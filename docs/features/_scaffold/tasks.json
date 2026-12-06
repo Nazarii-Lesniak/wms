@@ -1,0 +1,90 @@
+{
+  "slug": "_scaffold",
+  "tasks": [
+    {
+      "id": "S1",
+      "title": "Bootstrap Next.js 16 + TypeScript 7 + Biome 2 + Modular Domain folder skeleton",
+      "layer": "scaffold",
+      "deps": [],
+      "acs": [],
+      "dod": "pnpm install, pnpm typecheck, pnpm lint (including Biome 2.x layer-boundary and neon-http restriction overrides), and pnpm build succeed; src/app/[locale], src/proxy.ts (next-intl uk default + en), src/modules/<domain> placeholders, and src/shared kernel exist",
+      "files_hint": [
+        "package.json",
+        "tsconfig.json",
+        "next.config.ts",
+        "biome.json",
+        "src/proxy.ts",
+        "src/app/layout.tsx",
+        "src/app/globals.css",
+        "src/app/[locale]/layout.tsx",
+        "src/app/[locale]/page.tsx",
+        "src/app/api/health/route.ts",
+        "src/modules/inventory/index.ts",
+        "src/shared/errors/index.ts",
+        "src/shared/ids/index.ts",
+        "src/shared/i18n/routing.ts",
+        "messages/uk.json",
+        "messages/en.json"
+      ]
+    },
+    {
+      "id": "S2",
+      "title": "Wire Vitest 4 (unit + integration) and Playwright 1.58+ with skeleton smoke tests",
+      "layer": "scaffold",
+      "deps": ["S1"],
+      "acs": [],
+      "dod": "pnpm test:unit runs green (verifying UUIDv7 generator and AppError envelope) and the app-boot health smoke test passes against Next.js",
+      "files_hint": [
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "src/shared/ids/index.test.ts",
+        "src/shared/errors/index.test.ts",
+        "tests/e2e/smoke.spec.ts"
+      ]
+    },
+    {
+      "id": "S3",
+      "title": "Set up Docker PostgreSQL 18.7, Drizzle 0.45+ dual-driver WebSocket factory, and paired up/down SQL migration runner",
+      "layer": "scaffold",
+      "deps": ["S1"],
+      "acs": [],
+      "dod": "Local Postgres 18 boots via docker-compose.yml; dual-driver withTransaction() connects cleanly; pnpm db:migrate applies 0001_init_foundation.up.sql, pnpm db:rollback reverts 0001_init_foundation.down.sql, and re-applying succeeds cleanly",
+      "files_hint": [
+        "docker-compose.yml",
+        "drizzle.config.ts",
+        ".env.example",
+        "src/shared/db/client.ts",
+        "src/shared/db/transaction.ts",
+        "src/shared/db/schema/index.ts",
+        "src/shared/db/migrate.ts",
+        "migrations/0001_init_foundation.up.sql",
+        "migrations/0001_init_foundation.down.sql"
+      ]
+    },
+    {
+      "id": "S4",
+      "title": "Add GitHub Actions CI workflow (typecheck + Biome lint + unit + Postgres 18 migration/integration + build)",
+      "layer": "scaffold",
+      "deps": ["S2", "S3"],
+      "acs": [],
+      "dod": ".github/workflows/ci.yml is valid YAML using Node 26 + PNPM 10+ and PostgreSQL 18 service container, running typecheck, Biome lint/boundaries, unit tests, migrate/rollback/migrate round-trip, integration tests, and next build matching docs/architecture-map.md",
+      "files_hint": [
+        ".github/workflows/ci.yml"
+      ]
+    },
+    {
+      "id": "S5",
+      "title": "Write CLAUDE.md and distributed AGENTS.md files from the locked architecture foundation",
+      "layer": "scaffold",
+      "deps": ["S1"],
+      "acs": [],
+      "dod": "Root CLAUDE.md and distributed AGENTS.md files (root, src/modules/, src/shared/) accurately encode the locked stack versions, Biome layer boundaries, single-owner inventory rule, Postgres lock ordering, non-abbreviated naming, why-only comments, and Conventional Commits",
+      "files_hint": [
+        "CLAUDE.md",
+        "AGENTS.md",
+        "src/modules/AGENTS.md",
+        "src/shared/AGENTS.md"
+      ]
+    }
+  ]
+}
