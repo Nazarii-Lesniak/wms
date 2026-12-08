@@ -212,6 +212,7 @@ export class InvitationRepository {
           eq(warehouseInvitations.id, invitationId),
           eq(warehouseInvitations.warehouseId, warehouseId),
           eq(warehouseInvitations.status, "pending"),
+          gt(warehouseInvitations.expiresAt, sql`NOW()`),
         ),
       )
       .returning();

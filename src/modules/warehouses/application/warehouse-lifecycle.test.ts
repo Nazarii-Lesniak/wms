@@ -4,10 +4,16 @@ import type { WarehousesPorts } from "./ports";
 import { createShellContextUseCases } from "./shell-context";
 import { createWarehouseLifecycleUseCases } from "./warehouse-lifecycle";
 
+const W1_ID = "0194f6a0-0000-7000-8000-000000000010";
+const U1_ID = "0194f6a0-0000-7000-8000-000000000001";
+const U2_ID = "0194f6a0-0000-7000-8000-000000000002";
+const M1_ID = "0194f6a0-0000-7000-8000-000000000101";
+const M2_ID = "0194f6a0-0000-7000-8000-000000000102";
+
 function buildPorts(overrides: Partial<WarehousesPorts> = {}): WarehousesPorts {
   const warehouse = {
-    id: "w1",
-    ownerId: "u1",
+    id: W1_ID,
+    ownerId: U1_ID,
     name: "Kyiv Hub",
     address: "Kyiv",
     timezone: "Europe/Kyiv",
@@ -17,12 +23,13 @@ function buildPorts(overrides: Partial<WarehousesPorts> = {}): WarehousesPorts {
   };
 
   const membership = {
-    id: "m1",
-    warehouseId: "w1",
-    userId: "u1",
+    id: M1_ID,
+    warehouseId: W1_ID,
+    userId: U1_ID,
     isOwner: true,
     grantedRoles: ["system_administrator"] as const,
     activeRole: "system_administrator" as const,
+    roleClampedNoticePending: false,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -63,6 +70,7 @@ function buildPorts(overrides: Partial<WarehousesPorts> = {}): WarehousesPorts {
       listWarehouseMembers: vi.fn(async () => ({ items: [], nextCursor: null })),
       insertMembership: vi.fn(async () => membership),
       updateActiveRole: vi.fn(async (_w, _u, role) => ({ ...membership, activeRole: role })),
+      clearRoleClampedNotice: vi.fn(async () => undefined),
       updateGrantedRoles: vi.fn(async () => membership),
       deleteMembership: vi.fn(async () => true),
     },
@@ -95,7 +103,7 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
     const ports = buildPorts();
     const lifecycle = createWarehouseLifecycleUseCases(ports);
 
-    const created = await lifecycle.createCustomWarehouse("u1", {
+    const created = await lifecycle.createCustomWarehouse(U1_ID, {
       name: "Kyiv Hub",
       address: "Kyiv",
       timezone: "Europe/Kyiv",
@@ -103,7 +111,7 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
     expect(created.ok).toBe(true);
 
     vi.mocked(ports.warehouses.countOwnedCustomWarehouses).mockResolvedValueOnce(1);
-    const blocked = await lifecycle.createCustomWarehouse("u1", {
+    const blocked = await lifecycle.createCustomWarehouse(U1_ID, {
       name: "Second Hub",
       address: null,
       timezone: "Europe/Kyiv",
@@ -121,7 +129,7 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
     const ports = buildPorts();
     const lifecycle = createWarehouseLifecycleUseCases(ports);
 
-    const mismatch = await lifecycle.deleteWarehouseInDangerZone("u1", "w1", {
+    const mismatch = await lifecycle.deleteWarehouseInDangerZone(U1_ID, W1_ID, {
       confirmationName: "kyiv hub",
     });
     expect(mismatch.ok).toBe(false);
@@ -130,7 +138,7 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
       expect(mismatch.error.details?.reason).toBe(WAREHOUSE_ERROR_REASONS.DANGER_ZONE_MISMATCH);
     }
 
-    const ownerLeave = await lifecycle.leaveWarehouse("u1", "w1");
+    const ownerLeave = await lifecycle.leaveWarehouse(U1_ID, W1_ID);
     expect(ownerLeave.ok).toBe(false);
     if (!ownerLeave.ok) {
       expect(ownerLeave.error.code).toBe("FORBIDDEN");
@@ -138,35 +146,73 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
     }
   });
 
-  it("clamps revoked active role and surfaces Active Task/Cart Banner on role mismatch", async () => {
+  it("enforces active-role precedence for Warehouse Owner metadata edits and rejects malformed UUIDs (F-05, F-17)", async () => {
+    const ports = buildPorts();
+    const lifecycle = createWarehouseLifecycleUseCases(ports);
+
+    vi.mocked(ports.memberships.findByWarehouseAndUser).mockResolvedValueOnce({
+      id: M1_ID,
+      warehouseId: W1_ID,
+      userId: U1_ID,
+      isOwner: true,
+      grantedRoles: ["system_administrator"],
+      activeRole: "picker",
+      roleClampedNoticePending: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const denied = await lifecycle.updateWarehouseMetadata(U1_ID, W1_ID, {
+      name: "Renamed Hub",
+      address: "Kyiv",
+      timezone: "Europe/Kyiv",
+    });
+    expect(denied.ok).toBe(false);
+    if (!denied.ok) {
+      expect(denied.error.code).toBe("FORBIDDEN");
+    }
+
+    const badUuid = await lifecycle.updateWarehouseMetadata(U1_ID, "not-a-uuid", {
+      name: "Renamed Hub",
+      address: "Kyiv",
+      timezone: "Europe/Kyiv",
+    });
+    expect(badUuid.ok).toBe(false);
+    if (!badUuid.ok) {
+      expect(badUuid.error.code).toBe("NOT_FOUND");
+    }
+  });
+
+  it("surfaces pending role-clamped notice and clears it on next shell load (F-06)", async () => {
     const ports = buildPorts({
       activeWorkProvider: {
         getActiveWorkForMember: vi.fn(async () => ({
           kind: "cart" as const,
           owningRole: "picker" as const,
           summary: "2 items in cart",
-          resumePath: "/uk/w/w1/outbound",
+          resumePath: `/uk/w/${W1_ID}/outbound`,
         })),
       },
     });
     vi.mocked(ports.memberships.findByWarehouseAndUser).mockResolvedValueOnce({
-      id: "m2",
-      warehouseId: "w1",
-      userId: "u2",
+      id: M2_ID,
+      warehouseId: W1_ID,
+      userId: U2_ID,
       isOwner: false,
       grantedRoles: ["receiver", "packer"],
-      activeRole: "picker",
+      activeRole: "receiver",
+      roleClampedNoticePending: true,
       createdAt: new Date(),
       updatedAt: new Date(),
     });
 
     const shell = createShellContextUseCases(ports);
-    const context = await shell.getWarehouseShellContext("u2", "w1");
+    const context = await shell.getWarehouseShellContext(U2_ID, W1_ID);
     expect(context.ok).toBe(true);
     if (context.ok) {
       expect(context.value.activeRole).toBe("receiver");
       expect(context.value.roleClamped).toBe(true);
       expect(context.value.activeWorkBanner?.owningRole).toBe("picker");
     }
+    expect(ports.memberships.clearRoleClampedNotice).toHaveBeenCalledWith(W1_ID, U2_ID);
   });
 });

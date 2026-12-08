@@ -1,4 +1,5 @@
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
+import { isValidUuid } from "@/shared/ids";
 import {
   canCreateOwnedWarehouse,
   canLeaveWarehouse,
@@ -118,6 +119,10 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
         readonly timezone?: string;
       },
     ): Promise<Result<WarehouseEntity, AppError>> {
+      if (!isValidUuid(warehouseId)) {
+        return err(createAppError("NOT_FOUND", "Warehouse not found."));
+      }
+
       const parsed = updateWarehouseSchema.safeParse(input);
       if (!parsed.success) {
         return err(
@@ -131,7 +136,7 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
       if (!membership) {
         return err(createAppError("NOT_FOUND", "Warehouse not found."));
       }
-      if (!membership.isOwner && membership.activeRole !== "system_administrator") {
+      if (membership.activeRole !== "system_administrator") {
         return err(createAppError("FORBIDDEN", "Active System Administrator role is required."));
       }
 
@@ -139,6 +144,17 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
         const locked = await ports.warehouses.lockWarehouseRowForUpdate(transaction, warehouseId);
         if (!locked) {
           return err(createAppError("NOT_FOUND", "Warehouse not found."));
+        }
+        const txMembership = await ports.memberships.findByWarehouseAndUserInTx(
+          transaction,
+          warehouseId,
+          userId,
+        );
+        if (!txMembership) {
+          return err(createAppError("NOT_FOUND", "Warehouse not found."));
+        }
+        if (txMembership.activeRole !== "system_administrator") {
+          return err(createAppError("FORBIDDEN", "Active System Administrator role is required."));
         }
         const updated = await ports.warehouses.updateWarehouseMetadata(
           transaction,
@@ -157,6 +173,10 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
       warehouseId: string,
       input: { readonly confirmationName: string },
     ): Promise<Result<PostLoginLandingResult, AppError>> {
+      if (!isValidUuid(warehouseId)) {
+        return err(createAppError("NOT_FOUND", "Warehouse not found."));
+      }
+
       const parsed = deleteWarehouseSchema.safeParse(input);
       if (!parsed.success) {
         return err(
@@ -183,9 +203,12 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
         if (!membership.isOwner) {
           return err(
             createAppError("FORBIDDEN", "Only the Warehouse Owner can delete this warehouse.", {
-              reason: "warehouses.owner_required",
+              reason: WAREHOUSE_ERROR_REASONS.OWNER_REQUIRED,
             }),
           );
+        }
+        if (membership.activeRole !== "system_administrator") {
+          return err(createAppError("FORBIDDEN", "Active System Administrator role is required."));
         }
 
         if (!matchesWarehouseNameVerbatim(locked.name, parsed.data.confirmationName)) {
@@ -215,6 +238,9 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
       userId: string,
       warehouseId: string,
     ): Promise<Result<PostLoginLandingResult, AppError>> {
+      if (!isValidUuid(warehouseId)) {
+        return err(createAppError("NOT_FOUND", "Warehouse not found."));
+      }
       const leaveOutcome = await ports.runInTransaction(async (transaction) => {
         const locked = await ports.warehouses.lockWarehouseRowForUpdate(transaction, warehouseId);
         if (!locked) {

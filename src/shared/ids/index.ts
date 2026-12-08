@@ -1,4 +1,5 @@
 const UUID_V7_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 let lastTimestampMs = 0;
 let lastSequence = 0;
@@ -43,4 +44,8 @@ export function generateUuidV7(nowMs: number = Date.now()): string {
 
 export function isValidUuidV7(value: string): boolean {
   return UUID_V7_PATTERN.test(value);
+}
+
+export function isValidUuid(value: string): boolean {
+  return UUID_PATTERN.test(value);
 }

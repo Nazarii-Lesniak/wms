@@ -193,6 +193,7 @@ export class MembershipRepository {
       .update(warehouseMemberships)
       .set({
         activeRole,
+        roleClampedNoticePending: false,
         updatedAt: sql`NOW()`,
       })
       .where(
@@ -205,20 +206,44 @@ export class MembershipRepository {
     return rows[0] ?? null;
   }
 
+  async clearRoleClampedNotice(warehouseId: string, userId: string): Promise<void> {
+    const database = getDatabase();
+    await database
+      .update(warehouseMemberships)
+      .set({
+        roleClampedNoticePending: false,
+        updatedAt: sql`NOW()`,
+      })
+      .where(
+        and(
+          eq(warehouseMemberships.warehouseId, warehouseId),
+          eq(warehouseMemberships.userId, userId),
+        ),
+      );
+  }
+
   async updateGrantedRoles(
     transaction: DatabaseTransaction,
+    warehouseId: string,
     membershipId: string,
     grantedRoles: readonly OperationalRole[],
     nextActiveRole: OperationalRole,
+    roleClampedNoticePending: boolean,
   ): Promise<WarehouseMembershipRecord | null> {
     const rows = await transaction
       .update(warehouseMemberships)
       .set({
         grantedRoles: [...grantedRoles],
         activeRole: nextActiveRole,
+        roleClampedNoticePending,
         updatedAt: sql`NOW()`,
       })
-      .where(eq(warehouseMemberships.id, membershipId))
+      .where(
+        and(
+          eq(warehouseMemberships.warehouseId, warehouseId),
+          eq(warehouseMemberships.id, membershipId),
+        ),
+      )
       .returning();
     return rows[0] ?? null;
   }

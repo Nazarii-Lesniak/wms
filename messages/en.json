@@ -217,6 +217,9 @@
       "warehouses_zero_roles_forbidden": "An active member must hold at least one role. Use Remove Member to free the Seat.",
       "warehouses_last_admin_protected": "A warehouse must retain at least one System Administrator.",
       "warehouses_invitation_invalid": "This invitation link has expired, been revoked, or already been used.",
+      "warehouses_invitation_not_pending": "This invitation is no longer pending.",
+      "warehouses_already_member": "This account already holds a Seat in this warehouse.",
+      "warehouses_owner_required": "Only the Warehouse Owner can perform this action.",
       "warehouses_ungranted_role": "You do not have permission to activate that role."
     }
   }

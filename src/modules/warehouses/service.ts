@@ -153,12 +153,23 @@ export function buildDefaultWarehousesPorts(): WarehousesPorts {
         ),
       updateActiveRole: (warehouseId, userId, activeRole) =>
         membershipRepository.updateActiveRole(warehouseId, userId, activeRole),
-      updateGrantedRoles: (tx, membershipId, grantedRoles, nextActiveRole) =>
+      clearRoleClampedNotice: (warehouseId, userId) =>
+        membershipRepository.clearRoleClampedNotice(warehouseId, userId),
+      updateGrantedRoles: (
+        tx,
+        warehouseId,
+        membershipId,
+        grantedRoles,
+        nextActiveRole,
+        roleClampedNoticePending,
+      ) =>
         membershipRepository.updateGrantedRoles(
           tx as Parameters<typeof membershipRepository.updateGrantedRoles>[0],
+          warehouseId,
           membershipId,
           grantedRoles,
           nextActiveRole,
+          roleClampedNoticePending,
         ),
       deleteMembership: (tx, warehouseId, membershipId) =>
         membershipRepository.deleteMembership(

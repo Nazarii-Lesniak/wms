@@ -49,6 +49,7 @@ export const warehouseMemberships = pgTable(
     isOwner: boolean("is_owner").notNull().default(false),
     grantedRoles: text("granted_roles").array().notNull(),
     activeRole: varchar("active_role", { length: 32 }).notNull(),
+    roleClampedNoticePending: boolean("role_clamped_notice_pending").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

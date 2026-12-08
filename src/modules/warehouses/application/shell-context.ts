@@ -1,4 +1,5 @@
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
+import { isValidUuid } from "@/shared/ids";
 import {
   type ActiveWorkBannerPayload,
   canActivateRole,
@@ -33,6 +34,10 @@ export function createShellContextUseCases(ports: WarehousesPorts) {
       userId: string,
       warehouseId: string,
     ): Promise<Result<WarehouseShellContext, AppError>> {
+      if (!isValidUuid(warehouseId)) {
+        return err(createAppError("NOT_FOUND", "Warehouse not found."));
+      }
+
       const [warehouse, membership] = await Promise.all([
         ports.warehouses.findById(warehouseId),
         ports.memberships.findByWarehouseAndUser(warehouseId, userId),
@@ -49,8 +54,11 @@ export function createShellContextUseCases(ports: WarehousesPorts) {
         currentActiveRole: membership.activeRole as OperationalRole,
       });
 
+      const roleClamped = clamped.clamped || Boolean(membership.roleClampedNoticePending);
       if (clamped.clamped) {
         await ports.memberships.updateActiveRole(warehouseId, userId, clamped.activeRole);
+      } else if (membership.roleClampedNoticePending) {
+        await ports.memberships.clearRoleClampedNotice(warehouseId, userId);
       }
 
       const [activeWork, memberCount, pendingInviteCount, accessiblePage, ownedCount] =
@@ -74,7 +82,7 @@ export function createShellContextUseCases(ports: WarehousesPorts) {
           grantedRoles,
         }),
         activeRole: clamped.activeRole,
-        roleClamped: clamped.clamped,
+        roleClamped,
         activeWorkBanner: resolveActiveWorkBanner(clamped.activeRole, activeWork),
         seatsUsed: memberCount + pendingInviteCount,
         seatsLimit: FREE_TIER_QUOTAS.maxWarehouseSeats,
@@ -88,6 +96,9 @@ export function createShellContextUseCases(ports: WarehousesPorts) {
       warehouseId: string,
       input: { readonly targetRole: OperationalRole },
     ): Promise<Result<WarehouseShellContext, AppError>> {
+      if (!isValidUuid(warehouseId)) {
+        return err(createAppError("NOT_FOUND", "Warehouse not found."));
+      }
       const parsed = switchActiveRoleSchema.safeParse(input);
       if (!parsed.success) {
         return err(createAppError("VALIDATION_ERROR", "Invalid operational role."));

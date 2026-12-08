@@ -1,4 +1,5 @@
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
+import { isValidUuid } from "@/shared/ids";
 import {
   canReserveSeat,
   createInvitationSchema,
@@ -42,7 +43,34 @@ export function createInvitationUseCases(
     callerUserId: string,
     warehouseId: string,
   ): Promise<Result<MembershipEntity, AppError>> {
+    if (!isValidUuid(warehouseId)) {
+      return err(createAppError("NOT_FOUND", "Warehouse not found."));
+    }
     const membership = await ports.memberships.findByWarehouseAndUser(warehouseId, callerUserId);
+    if (!membership) {
+      return err(createAppError("NOT_FOUND", "Warehouse not found."));
+    }
+    if (membership.activeRole !== "system_administrator") {
+      return err(
+        createAppError(
+          "FORBIDDEN",
+          "Active System Administrator role is required to manage invitations.",
+        ),
+      );
+    }
+    return ok(membership);
+  }
+
+  async function requireActiveSystemAdminInTx(
+    transaction: unknown,
+    callerUserId: string,
+    warehouseId: string,
+  ): Promise<Result<MembershipEntity, AppError>> {
+    const membership = await ports.memberships.findByWarehouseAndUserInTx(
+      transaction,
+      warehouseId,
+      callerUserId,
+    );
     if (!membership) {
       return err(createAppError("NOT_FOUND", "Warehouse not found."));
     }
@@ -106,6 +134,15 @@ export function createInvitationUseCases(
           return err(createAppError("NOT_FOUND", "Warehouse not found."));
         }
 
+        const txAdminCheck = await requireActiveSystemAdminInTx(
+          transaction,
+          callerUserId,
+          warehouseId,
+        );
+        if (!txAdminCheck.ok) {
+          return txAdminCheck;
+        }
+
         const [memberCount, pendingInviteCount] = await Promise.all([
           ports.memberships.countWarehouseMembers(transaction, warehouseId),
           ports.invitations.countUnexpiredPending(transaction, warehouseId),
@@ -137,6 +174,9 @@ export function createInvitationUseCases(
       if (!adminCheck.ok) {
         return adminCheck;
       }
+      if (!isValidUuid(invitationId)) {
+        return err(createAppError("NOT_FOUND", "Invitation not found."));
+      }
 
       return ports.runInTransaction(async (transaction) => {
         const lockedWarehouse = await ports.warehouses.lockWarehouseRowForUpdate(
@@ -147,6 +187,15 @@ export function createInvitationUseCases(
           return err(createAppError("NOT_FOUND", "Warehouse not found."));
         }
 
+        const txAdminCheck = await requireActiveSystemAdminInTx(
+          transaction,
+          callerUserId,
+          warehouseId,
+        );
+        if (!txAdminCheck.ok) {
+          return txAdminCheck;
+        }
+
         const revoked = await ports.invitations.revokePending(
           transaction,
           warehouseId,
@@ -155,7 +204,7 @@ export function createInvitationUseCases(
         if (!revoked) {
           return err(
             createAppError("CONFLICT", "Invitation is no longer pending.", {
-              reason: "warehouses.invitation_not_pending",
+              reason: WAREHOUSE_ERROR_REASONS.INVITATION_NOT_PENDING,
             }),
           );
         }

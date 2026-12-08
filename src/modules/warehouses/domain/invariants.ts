@@ -17,9 +17,11 @@ export const WAREHOUSE_ERROR_REASONS = {
   OWNER_CANNOT_LEAVE: "warehouses.owner_cannot_leave",
   DANGER_ZONE_MISMATCH: "warehouses.danger_zone_name_mismatch",
   INVITATION_INVALID: "warehouses.invitation_invalid",
+  INVITATION_NOT_PENDING: "warehouses.invitation_not_pending",
   ALREADY_MEMBER: "warehouses.already_member",
   UNGRANTED_ROLE: "warehouses.ungranted_role",
-  DIRECT_ADD_FAILED: "warehouses.direct_add_failed",
+  DIRECT_ADD_UNAVAILABLE: "warehouses.direct_add_unavailable",
+  OWNER_REQUIRED: "warehouses.owner_required",
 } as const;
 
 export function canCreateOwnedWarehouse(ownedCustomWarehouseCount: number): Result<void, AppError> {

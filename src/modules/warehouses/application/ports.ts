@@ -19,6 +19,7 @@ export interface MembershipEntity {
   readonly isOwner: boolean;
   readonly grantedRoles: readonly string[];
   readonly activeRole: string;
+  readonly roleClampedNoticePending: boolean;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -143,11 +144,14 @@ export interface WarehousesPorts {
       userId: string,
       activeRole: OperationalRole,
     ): Promise<MembershipEntity | null>;
+    clearRoleClampedNotice(warehouseId: string, userId: string): Promise<void>;
     updateGrantedRoles(
       transaction: unknown,
+      warehouseId: string,
       membershipId: string,
       grantedRoles: readonly OperationalRole[],
       nextActiveRole: OperationalRole,
+      roleClampedNoticePending: boolean,
     ): Promise<MembershipEntity | null>;
     deleteMembership(
       transaction: unknown,

@@ -4,10 +4,17 @@ import { createInvitationUseCases } from "./invitations";
 import type { WarehousesPorts } from "./ports";
 import { createStaffManagementUseCases } from "./staff-management";
 
+const W1_ID = "0194f6a0-0000-7000-8000-000000000010";
+const OWNER_ID = "0194f6a0-0000-7000-8000-000000000001";
+const JOINER_ID = "0194f6a0-0000-7000-8000-000000000002";
+const M_OWNER_ID = "0194f6a0-0000-7000-8000-000000000101";
+const M_STAFF_ID = "0194f6a0-0000-7000-8000-000000000102";
+const INV_1_ID = "0194f6a0-0000-7000-8000-000000000201";
+
 function buildPorts(): WarehousesPorts {
   const warehouse = {
-    id: "w1",
-    ownerId: "owner-1",
+    id: W1_ID,
+    ownerId: OWNER_ID,
     name: "Kyiv Hub",
     address: null,
     timezone: "Europe/Kyiv",
@@ -17,12 +24,13 @@ function buildPorts(): WarehousesPorts {
   };
 
   const ownerMembership = {
-    id: "m-owner",
-    warehouseId: "w1",
-    userId: "owner-1",
+    id: M_OWNER_ID,
+    warehouseId: W1_ID,
+    userId: OWNER_ID,
     isOwner: true,
     grantedRoles: ["system_administrator"],
     activeRole: "system_administrator",
+    roleClampedNoticePending: false,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -43,7 +51,7 @@ function buildPorts(): WarehousesPorts {
     memberships: {
       findByWarehouseAndUser: vi.fn(async () => ownerMembership),
       findByWarehouseAndUserInTx: vi.fn(async (_tx, _w, uid) =>
-        uid === "owner-1" ? ownerMembership : null,
+        uid === OWNER_ID ? ownerMembership : null,
       ),
       findByIdInTx: vi.fn(async () => ownerMembership),
       countWarehouseMembers: vi.fn(async () => 3),
@@ -51,16 +59,18 @@ function buildPorts(): WarehousesPorts {
       countSystemAdministrators: vi.fn(async () => 1),
       listWarehouseMembers: vi.fn(async () => ({ items: [], nextCursor: null })),
       insertMembership: vi.fn(async (_tx, input) => ({
-        id: "m-new",
+        id: M_STAFF_ID,
         warehouseId: input.warehouseId,
         userId: input.userId,
         isOwner: input.isOwner,
         grantedRoles: [...input.grantedRoles],
         activeRole: input.activeRole,
+        roleClampedNoticePending: false,
         createdAt: new Date(),
         updatedAt: new Date(),
       })),
       updateActiveRole: vi.fn(async () => ownerMembership),
+      clearRoleClampedNotice: vi.fn(async () => undefined),
       updateGrantedRoles: vi.fn(async () => ownerMembership),
       deleteMembership: vi.fn(async () => true),
     },
@@ -69,7 +79,7 @@ function buildPorts(): WarehousesPorts {
       countUnexpiredPendingReadOnly: vi.fn(async () => 1),
       listWarehouseInvitations: vi.fn(async () => ({ items: [], nextCursor: null })),
       insertInvitation: vi.fn(async (_tx, input) => ({
-        id: "inv-1",
+        id: INV_1_ID,
         warehouseId: input.warehouseId,
         createdByUserId: input.createdByUserId,
         tokenHash: input.tokenHash,
@@ -85,9 +95,9 @@ function buildPorts(): WarehousesPorts {
       findByTokenHash: vi.fn(async () => ({
         warehouseName: "Kyiv Hub",
         invitation: {
-          id: "inv-1",
-          warehouseId: "w1",
-          createdByUserId: "owner-1",
+          id: INV_1_ID,
+          warehouseId: W1_ID,
+          createdByUserId: OWNER_ID,
           tokenHash: "hashed",
           grantedRoles: ["packer", "receiver"],
           status: "pending",
@@ -100,14 +110,14 @@ function buildPorts(): WarehousesPorts {
         },
       })),
       redeemAtomically: vi.fn(async () => ({
-        id: "inv-1",
-        warehouseId: "w1",
-        createdByUserId: "owner-1",
+        id: INV_1_ID,
+        warehouseId: W1_ID,
+        createdByUserId: OWNER_ID,
         tokenHash: "hashed",
         grantedRoles: ["packer", "receiver"],
         status: "redeemed",
         expiresAt: new Date(Date.now() + 3600_000),
-        redeemedByUserId: "joiner-1",
+        redeemedByUserId: JOINER_ID,
         redeemedAt: new Date(),
         revokedAt: null,
         createdAt: new Date(),
@@ -136,7 +146,7 @@ describe("T10: staff management and invitations use cases", () => {
 
     // Self direct-add returns uniform NOT_FOUND (warehouses.direct_add_unavailable).
     vi.mocked(ports.auth.findAccountByEmailOrUsername).mockResolvedValueOnce({
-      id: "owner-1",
+      id: OWNER_ID,
       email: "owner@warehouse.ua",
       emailVerified: false,
       username: "owner",
@@ -144,7 +154,7 @@ describe("T10: staff management and invitations use cases", () => {
       image: null,
       lastVisitedWarehouseId: null,
     });
-    const selfAdd = await staff.directAddWarehouseMember("owner-1", "w1", {
+    const selfAdd = await staff.directAddWarehouseMember(OWNER_ID, W1_ID, {
       identifier: "owner@warehouse.ua",
       grantedRoles: ["picker"],
     });
@@ -156,7 +166,7 @@ describe("T10: staff management and invitations use cases", () => {
 
     // 5-Seat cap (3 members + 2 unexpired pending invites = 5) blocks direct-add.
     vi.mocked(ports.invitations.countUnexpiredPending).mockResolvedValueOnce(2);
-    const quotaBlocked = await staff.directAddWarehouseMember("owner-1", "w1", {
+    const quotaBlocked = await staff.directAddWarehouseMember(OWNER_ID, W1_ID, {
       identifier: "someone@warehouse.ua",
       grantedRoles: ["picker"],
     });
@@ -167,6 +177,54 @@ describe("T10: staff management and invitations use cases", () => {
     }
   });
 
+  it("persists roleClampedNoticePending with warehouseId filter and re-verifies admin inside tx (F-06, F-14, F-15)", async () => {
+    const ports = buildPorts();
+    const staff = createStaffManagementUseCases(ports);
+
+    vi.mocked(ports.memberships.findByIdInTx).mockResolvedValueOnce({
+      id: M_STAFF_ID,
+      warehouseId: W1_ID,
+      userId: JOINER_ID,
+      isOwner: false,
+      grantedRoles: ["picker", "packer"],
+      activeRole: "picker",
+      roleClampedNoticePending: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const updated = await staff.updateMemberRoles(OWNER_ID, W1_ID, M_STAFF_ID, {
+      grantedRoles: ["packer"],
+    });
+    expect(updated.ok).toBe(true);
+    expect(ports.memberships.updateGrantedRoles).toHaveBeenCalledWith(
+      expect.anything(),
+      W1_ID,
+      M_STAFF_ID,
+      ["packer"],
+      "packer",
+      true,
+    );
+
+    // TOCTOU: if caller lost admin role between pre-check and tx lock, mutation is rejected.
+    vi.mocked(ports.memberships.findByWarehouseAndUserInTx).mockResolvedValueOnce({
+      id: M_OWNER_ID,
+      warehouseId: W1_ID,
+      userId: OWNER_ID,
+      isOwner: false,
+      grantedRoles: ["picker"],
+      activeRole: "picker",
+      roleClampedNoticePending: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const toctouBlocked = await staff.removeWarehouseMember(OWNER_ID, W1_ID, M_STAFF_ID);
+    expect(toctouBlocked.ok).toBe(false);
+    if (!toctouBlocked.ok) {
+      expect(toctouBlocked.error.code).toBe("FORBIDDEN");
+    }
+  });
+
   it("refuses invitation redemption without consuming token when caller is already a member", async () => {
     const ports = buildPorts();
     const invitations = createInvitationUseCases(ports, {
@@ -174,7 +232,7 @@ describe("T10: staff management and invitations use cases", () => {
       hashToken: () => "hashed",
     });
 
-    const alreadyMember = await invitations.redeemPendingInvitation("owner-1", "raw-token");
+    const alreadyMember = await invitations.redeemPendingInvitation(OWNER_ID, "raw-token");
     expect(alreadyMember.ok).toBe(false);
     if (!alreadyMember.ok) {
       expect(alreadyMember.error.code).toBe("CONFLICT");
@@ -182,7 +240,7 @@ describe("T10: staff management and invitations use cases", () => {
     }
     expect(ports.invitations.redeemAtomically).not.toHaveBeenCalled();
 
-    const redeemed = await invitations.redeemPendingInvitation("joiner-1", "raw-token");
+    const redeemed = await invitations.redeemPendingInvitation(JOINER_ID, "raw-token");
     expect(redeemed.ok).toBe(true);
     if (redeemed.ok) {
       expect(redeemed.value.activeRole).toBe("receiver");

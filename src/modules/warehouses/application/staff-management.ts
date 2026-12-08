@@ -1,5 +1,6 @@
 import { AUTH_ERROR_REASONS } from "@/modules/auth";
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
+import { isValidUuid } from "@/shared/ids";
 import {
   canModifyMemberRoles,
   canRemoveMember,
@@ -18,7 +19,34 @@ export function createStaffManagementUseCases(ports: WarehousesPorts) {
     callerUserId: string,
     warehouseId: string,
   ): Promise<Result<MembershipEntity, AppError>> {
+    if (!isValidUuid(warehouseId)) {
+      return err(createAppError("NOT_FOUND", "Warehouse not found."));
+    }
     const membership = await ports.memberships.findByWarehouseAndUser(warehouseId, callerUserId);
+    if (!membership) {
+      return err(createAppError("NOT_FOUND", "Warehouse not found."));
+    }
+    if (membership.activeRole !== "system_administrator") {
+      return err(
+        createAppError(
+          "FORBIDDEN",
+          "Active System Administrator role is required to manage staff.",
+        ),
+      );
+    }
+    return ok(membership);
+  }
+
+  async function requireActiveSystemAdminInTx(
+    transaction: unknown,
+    callerUserId: string,
+    warehouseId: string,
+  ): Promise<Result<MembershipEntity, AppError>> {
+    const membership = await ports.memberships.findByWarehouseAndUserInTx(
+      transaction,
+      warehouseId,
+      callerUserId,
+    );
     if (!membership) {
       return err(createAppError("NOT_FOUND", "Warehouse not found."));
     }
@@ -93,6 +121,15 @@ export function createStaffManagementUseCases(ports: WarehousesPorts) {
           return err(createAppError("NOT_FOUND", "Warehouse not found."));
         }
 
+        const txAdminCheck = await requireActiveSystemAdminInTx(
+          transaction,
+          callerUserId,
+          warehouseId,
+        );
+        if (!txAdminCheck.ok) {
+          return txAdminCheck;
+        }
+
         const [memberCount, pendingInviteCount] = await Promise.all([
           ports.memberships.countWarehouseMembers(transaction, warehouseId),
           ports.invitations.countUnexpiredPending(transaction, warehouseId),
@@ -108,7 +145,7 @@ export function createStaffManagementUseCases(ports: WarehousesPorts) {
             createAppError(
               "NOT_FOUND",
               "Unable to add this account directly. Check the identifier or send a Pending Invitation link.",
-              { reason: "warehouses.direct_add_unavailable" },
+              { reason: WAREHOUSE_ERROR_REASONS.DIRECT_ADD_UNAVAILABLE },
             ),
           );
         }
@@ -148,6 +185,9 @@ export function createStaffManagementUseCases(ports: WarehousesPorts) {
       if (!adminCheck.ok) {
         return adminCheck;
       }
+      if (!isValidUuid(membershipId)) {
+        return err(createAppError("NOT_FOUND", "Warehouse member not found."));
+      }
 
       if (!Array.isArray(input.grantedRoles) || input.grantedRoles.length === 0) {
         return err(
@@ -173,6 +213,15 @@ export function createStaffManagementUseCases(ports: WarehousesPorts) {
         );
         if (!lockedWarehouse) {
           return err(createAppError("NOT_FOUND", "Warehouse not found."));
+        }
+
+        const txAdminCheck = await requireActiveSystemAdminInTx(
+          transaction,
+          callerUserId,
+          warehouseId,
+        );
+        if (!txAdminCheck.ok) {
+          return txAdminCheck;
         }
 
         const target = await ports.memberships.findByIdInTx(transaction, warehouseId, membershipId);
@@ -207,9 +256,11 @@ export function createStaffManagementUseCases(ports: WarehousesPorts) {
 
         const updated = await ports.memberships.updateGrantedRoles(
           transaction,
+          warehouseId,
           membershipId,
           parsed.data.grantedRoles,
           clamped.activeRole,
+          clamped.clamped,
         );
         if (!updated) {
           return err(createAppError("NOT_FOUND", "Warehouse member not found."));
@@ -227,6 +278,9 @@ export function createStaffManagementUseCases(ports: WarehousesPorts) {
       if (!adminCheck.ok) {
         return adminCheck;
       }
+      if (!isValidUuid(membershipId)) {
+        return err(createAppError("NOT_FOUND", "Warehouse member not found."));
+      }
 
       return ports.runInTransaction(async (transaction) => {
         const lockedWarehouse = await ports.warehouses.lockWarehouseRowForUpdate(
@@ -235,6 +289,15 @@ export function createStaffManagementUseCases(ports: WarehousesPorts) {
         );
         if (!lockedWarehouse) {
           return err(createAppError("NOT_FOUND", "Warehouse not found."));
+        }
+
+        const txAdminCheck = await requireActiveSystemAdminInTx(
+          transaction,
+          callerUserId,
+          warehouseId,
+        );
+        if (!txAdminCheck.ok) {
+          return txAdminCheck;
         }
 
         const target = await ports.memberships.findByIdInTx(transaction, warehouseId, membershipId);

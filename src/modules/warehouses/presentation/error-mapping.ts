@@ -12,6 +12,9 @@ const REASON_TO_MESSAGE_KEY: Readonly<Record<string, string>> = {
   "warehouses.zero_roles_forbidden": "errors.reasons.warehouses_zero_roles_forbidden",
   "warehouses.last_admin_protected": "errors.reasons.warehouses_last_admin_protected",
   "warehouses.invitation_invalid": "errors.reasons.warehouses_invitation_invalid",
+  "warehouses.invitation_not_pending": "errors.reasons.warehouses_invitation_not_pending",
+  "warehouses.already_member": "errors.reasons.warehouses_already_member",
+  "warehouses.owner_required": "errors.reasons.warehouses_owner_required",
   "warehouses.ungranted_role": "errors.reasons.warehouses_ungranted_role",
   "auth.rate_limited": "errors.reasons.auth_rate_limited",
 };

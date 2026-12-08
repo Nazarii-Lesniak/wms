@@ -217,6 +217,9 @@
       "warehouses_zero_roles_forbidden": "Активний учасник повинен мати хоча б одну роль. Скористайтеся видаленням учасника, щоб звільнити місце.",
       "warehouses_last_admin_protected": "На складі має залишатися принаймні один системний адміністратор.",
       "warehouses_invitation_invalid": "Посилання-запрошення прострочене, відкликане або вже використане.",
+      "warehouses_invitation_not_pending": "Це запрошення більше не є активним.",
+      "warehouses_already_member": "Цей акаунт уже має місце на цьому складі.",
+      "warehouses_owner_required": "Цю дію може виконати лише власник складу.",
       "warehouses_ungranted_role": "У вас немає доступу до обраної ролі."
     }
   }

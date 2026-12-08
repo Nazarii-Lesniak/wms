@@ -10,9 +10,10 @@ export function resolveSettingsPosture(input: {
   readonly isOwner: boolean;
   readonly activeRole: OperationalRole;
 }): WarehouseSettingsPosture {
+  const isActiveAdmin = input.activeRole === "system_administrator";
   return {
-    canEditMetadata: input.isOwner || input.activeRole === "system_administrator",
-    canSeeDangerZone: input.isOwner,
+    canEditMetadata: isActiveAdmin,
+    canSeeDangerZone: input.isOwner && isActiveAdmin,
     canLeaveWarehouse: !input.isOwner,
   };
 }
