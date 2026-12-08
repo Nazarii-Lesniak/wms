@@ -1,0 +1,172 @@
+import { describe, expect, it } from "vitest";
+import {
+  type ActiveWorkBannerPayload,
+  noopActiveWorkProvider,
+  resolveActiveWorkBanner,
+} from "./active-work-port";
+import {
+  canCreateOwnedWarehouse,
+  canLeaveWarehouse,
+  canModifyMemberRoles,
+  canRemoveMember,
+  canReserveSeat,
+  FREE_TIER_QUOTAS,
+  matchesWarehouseNameVerbatim,
+} from "./invariants";
+import {
+  canActivateRole,
+  clampActiveRole,
+  getVisibleNavigationGroups,
+  OPERATIONAL_ROLES,
+  resolveHighestPriorityRole,
+} from "./roles";
+import { createWarehouseSchema, updateWarehouseSchema } from "./validation";
+
+describe("T4: warehouses domain roles, quotas, invariants, and ActiveWorkProviderPort", () => {
+  it("defines all 9 canonical operational roles in exact priority order", () => {
+    expect(OPERATIONAL_ROLES).toEqual([
+      "system_administrator",
+      "warehouse_manager",
+      "wms_operator",
+      "receiver",
+      "picker",
+      "checker",
+      "packer",
+      "loader",
+      "inventory_auditor",
+    ]);
+    expect(resolveHighestPriorityRole(["packer", "receiver", "inventory_auditor"])).toBe(
+      "receiver",
+    );
+  });
+
+  it("enforces owner full-role switching and invited-member clamping", () => {
+    expect(
+      canActivateRole({
+        isOwner: true,
+        grantedRoles: ["system_administrator"],
+        targetRole: "picker",
+      }),
+    ).toBe(true);
+    expect(
+      canActivateRole({
+        isOwner: false,
+        grantedRoles: ["picker", "packer"],
+        targetRole: "system_administrator",
+      }),
+    ).toBe(false);
+
+    const clamped = clampActiveRole({
+      isOwner: false,
+      grantedRoles: ["packer", "receiver"],
+      currentActiveRole: "picker",
+    });
+    expect(clamped).toEqual({ activeRole: "receiver", clamped: true });
+
+    const ownerNotClamped = clampActiveRole({
+      isOwner: true,
+      grantedRoles: ["system_administrator"],
+      currentActiveRole: "loader",
+    });
+    expect(ownerNotClamped).toEqual({ activeRole: "loader", clamped: false });
+  });
+
+  it("filters workspace navigation groups by active operational role", () => {
+    const adminGroups = getVisibleNavigationGroups("system_administrator").map((g) => g.key);
+    expect(adminGroups).toContain("workspace");
+    expect(adminGroups).toContain("administration");
+
+    const pickerGroups = getVisibleNavigationGroups("picker").map((g) => g.key);
+    expect(pickerGroups).toContain("workspace");
+    expect(pickerGroups).toContain("operations");
+    expect(pickerGroups).not.toContain("administration");
+  });
+
+  it("enforces Free-tier quotas, owner/last-admin guards, leave guard, and verbatim Danger Zone match", () => {
+    expect(FREE_TIER_QUOTAS).toEqual({
+      maxOwnedCustomWarehouses: 1,
+      maxWarehouseSeats: 5,
+      invitationTtlHours: 168,
+    });
+
+    expect(canCreateOwnedWarehouse(0).ok).toBe(true);
+    expect(canCreateOwnedWarehouse(1).ok).toBe(false);
+    expect(canReserveSeat(4).ok).toBe(true);
+    expect(canReserveSeat(5).ok).toBe(false);
+
+    expect(
+      canModifyMemberRoles({
+        targetIsOwner: true,
+        nextGrantedRoles: ["picker"],
+        remainingAdminCountAfterChange: 1,
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      canModifyMemberRoles({
+        targetIsOwner: false,
+        nextGrantedRoles: [],
+        remainingAdminCountAfterChange: 1,
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      canModifyMemberRoles({
+        targetIsOwner: false,
+        nextGrantedRoles: ["picker"],
+        remainingAdminCountAfterChange: 0,
+      }).ok,
+    ).toBe(false);
+
+    expect(canRemoveMember({ targetIsOwner: true, remainingAdminCountAfterRemoval: 1 }).ok).toBe(
+      false,
+    );
+    expect(canRemoveMember({ targetIsOwner: false, remainingAdminCountAfterRemoval: 0 }).ok).toBe(
+      false,
+    );
+    expect(canRemoveMember({ targetIsOwner: false, remainingAdminCountAfterRemoval: 1 }).ok).toBe(
+      true,
+    );
+
+    expect(canLeaveWarehouse({ isOwner: true }).ok).toBe(false);
+    expect(canLeaveWarehouse({ isOwner: false }).ok).toBe(true);
+
+    expect(matchesWarehouseNameVerbatim("Kyiv Hub", "Kyiv Hub")).toBe(true);
+    expect(matchesWarehouseNameVerbatim("Kyiv Hub", "kyiv hub")).toBe(false);
+    expect(matchesWarehouseNameVerbatim("Kyiv Hub", "Kyiv Hub ")).toBe(false);
+  });
+
+  it("resolves Active Task/Cart Banner only when owningRole differs from activeRole", async () => {
+    const emptyWork = await noopActiveWorkProvider.getActiveWorkForMember("u1", "w1");
+    expect(emptyWork).toBeNull();
+    expect(resolveActiveWorkBanner("picker", emptyWork)).toBeNull();
+
+    const activeWork: ActiveWorkBannerPayload = {
+      kind: "cart",
+      owningRole: "picker",
+      summary: "3 items in picking cart",
+      resumePath: "/uk/w/w1/outbound",
+    };
+
+    expect(resolveActiveWorkBanner("picker", activeWork)).toBeNull();
+    expect(resolveActiveWorkBanner("receiver", activeWork)).toEqual(activeWork);
+  });
+
+  it("validates warehouse create and update payloads", () => {
+    expect(
+      createWarehouseSchema.safeParse({
+        name: "  Kyiv Central Hub  ",
+        address: "Kyiv, Ukraine",
+        timezone: "Europe/Kyiv",
+      }).success,
+    ).toBe(true);
+    expect(createWarehouseSchema.safeParse({ name: "A" }).success).toBe(false);
+    expect(
+      updateWarehouseSchema.safeParse({
+        name: "Updated Hub",
+        address: null,
+        timezone: "UTC",
+      }).success,
+    ).toBe(true);
+  });
+});

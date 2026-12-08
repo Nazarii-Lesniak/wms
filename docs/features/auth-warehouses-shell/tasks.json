@@ -65,7 +65,7 @@
         "src/modules/warehouses/domain/"
       ],
       "file": "docs/features/auth-warehouses-shell/tasks/t04-warehouses-domain-roles-quotas-and-port.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T5",
