@@ -1,8 +1,8 @@
 import "dotenv/config";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { closeDatabase, getDatabase } from "@/shared/db/client";
-import { users } from "@/shared/db/schema";
+import { users, warehouseInvitations } from "@/shared/db/schema";
 import { generateUuidV7 } from "@/shared/ids";
 import {
   createCustomWarehouse,
@@ -10,7 +10,9 @@ import {
   deleteWarehouseInDangerZone,
   directAddWarehouseMember,
   getWarehouseShellContext,
+  inspectPendingInvitation,
   leaveWarehouse,
+  listWarehouseMembers,
   redeemPendingInvitation,
   removeWarehouseMember,
   revokePendingInvitation,
@@ -245,5 +247,122 @@ describe("T16: warehouses PostgreSQL 18 concurrency, quota, and lifecycle integr
     await deleteWarehouseInDangerZone(ownerId, warehouseId, {
       confirmationName: "Seat Race Hub",
     });
+  });
+
+  it("enforces expired-invite rejection, staff guards, cross-tenant denial, and per-warehouse active-role isolation (AC-08, AC-09, AC-10)", async () => {
+    const ownerA = await seedUser("ownerA");
+    const ownerB = await seedUser("ownerB");
+    const staffUser = await seedUser("staffU");
+    const outsider = await seedUser("outU");
+
+    const whA = await createCustomWarehouse(ownerA, { name: "Alpha Hub", timezone: "Europe/Kyiv" });
+    const whB = await createCustomWarehouse(ownerB, { name: "Beta Hub", timezone: "Europe/Kyiv" });
+    expect(whA.ok && whB.ok).toBe(true);
+    if (!whA.ok || !whB.ok) return;
+
+    const db = getDatabase();
+    const staffRow = await db
+      .select({ username: users.username })
+      .from(users)
+      .where(eq(users.id, staffUser))
+      .limit(1);
+    const staffUsername = staffRow[0]?.username ?? "";
+
+    // Expired invitation rejection on inspect + redeem (AC-08).
+    const expiredInvite = await createPendingInvitation(ownerA, whA.value.id, {
+      grantedRoles: ["picker"],
+    });
+    expect(expiredInvite.ok).toBe(true);
+    if (expiredInvite.ok) {
+      await db
+        .update(warehouseInvitations)
+        .set({ expiresAt: sql`NOW() - INTERVAL '1 hour'` })
+        .where(eq(warehouseInvitations.id, expiredInvite.value.invitation.id));
+
+      const inspected = await inspectPendingInvitation(expiredInvite.value.rawToken, outsider);
+      expect(inspected.ok).toBe(false);
+      if (!inspected.ok) {
+        expect(inspected.error.code).toBe("GONE");
+      }
+      const redeemed = await redeemPendingInvitation(outsider, expiredInvite.value.rawToken);
+      expect(redeemed.ok).toBe(false);
+      if (!redeemed.ok) {
+        expect(redeemed.error.details?.reason).toBe(WAREHOUSE_ERROR_REASONS.INVITATION_INVALID);
+      }
+    }
+
+    // Add staffUser to both Alpha Hub and Beta Hub with distinct role sets.
+    const addedA = await directAddWarehouseMember(ownerA, whA.value.id, {
+      identifier: staffUsername,
+      grantedRoles: ["picker", "packer"],
+    });
+    const addedB = await directAddWarehouseMember(ownerB, whB.value.id, {
+      identifier: staffUsername,
+      grantedRoles: ["receiver", "checker"],
+    });
+    expect(addedA.ok && addedB.ok).toBe(true);
+    if (!addedA.ok || !addedB.ok) return;
+
+    // Per-(user, warehouse) activeRole isolation (AC-10).
+    const switchA = await switchActiveRole(staffUser, whA.value.id, { targetRole: "packer" });
+    const switchB = await switchActiveRole(staffUser, whB.value.id, { targetRole: "checker" });
+    expect(switchA.ok && switchB.ok).toBe(true);
+    const ctxA = await getWarehouseShellContext(staffUser, whA.value.id, {
+      consumeClampedNotice: false,
+    });
+    const ctxB = await getWarehouseShellContext(staffUser, whB.value.id, {
+      consumeClampedNotice: false,
+    });
+    expect(ctxA.ok && ctxB.ok).toBe(true);
+    if (ctxA.ok && ctxB.ok) {
+      expect(ctxA.value.activeRole).toBe("packer");
+      expect(ctxB.value.activeRole).toBe("checker");
+    }
+
+    // Cross-tenant denial returns NOT_FOUND (AC-10).
+    const outsiderCtx = await getWarehouseShellContext(outsider, whA.value.id);
+    expect(outsiderCtx.ok).toBe(false);
+    if (!outsiderCtx.ok) {
+      expect(outsiderCtx.error.code).toBe("NOT_FOUND");
+    }
+
+    // Staff management guards: non-admin denied, owner protected, zero-roles rejected (AC-09).
+    const nonAdminEdit = await updateMemberRoles(staffUser, whA.value.id, addedA.value.id, {
+      grantedRoles: ["picker"],
+    });
+    expect(nonAdminEdit.ok).toBe(false);
+    if (!nonAdminEdit.ok) {
+      expect(nonAdminEdit.error.code).toBe("FORBIDDEN");
+    }
+
+    const membersA = await listWarehouseMembers(ownerA, whA.value.id);
+    expect(membersA.ok).toBe(true);
+    const ownerSeat = membersA.ok ? membersA.value.items.find((m) => m.isOwner) : undefined;
+    if (ownerSeat) {
+      const editOwner = await updateMemberRoles(ownerA, whA.value.id, ownerSeat.id, {
+        grantedRoles: ["picker"],
+      });
+      expect(editOwner.ok).toBe(false);
+      if (!editOwner.ok) {
+        expect(editOwner.error.details?.reason).toBe(WAREHOUSE_ERROR_REASONS.CANNOT_EDIT_OWNER);
+      }
+
+      const removeOwner = await removeWarehouseMember(ownerA, whA.value.id, ownerSeat.id);
+      expect(removeOwner.ok).toBe(false);
+      if (!removeOwner.ok) {
+        expect(removeOwner.error.details?.reason).toBe(WAREHOUSE_ERROR_REASONS.CANNOT_REMOVE_OWNER);
+      }
+    }
+
+    const zeroRoles = await updateMemberRoles(ownerA, whA.value.id, addedA.value.id, {
+      grantedRoles: [],
+    });
+    expect(zeroRoles.ok).toBe(false);
+    if (!zeroRoles.ok) {
+      expect(zeroRoles.error.code).toBe("VALIDATION_ERROR");
+    }
+
+    await deleteWarehouseInDangerZone(ownerA, whA.value.id, { confirmationName: "Alpha Hub" });
+    await deleteWarehouseInDangerZone(ownerB, whB.value.id, { confirmationName: "Beta Hub" });
   });
 });
