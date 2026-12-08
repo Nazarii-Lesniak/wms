@@ -83,10 +83,17 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
     await page.waitForURL("**/en/w/*", { timeout: 15_000 });
 
     // SCR-10 Create Warehouse dialog displays 1-warehouse Free-tier cap (AC-06).
-    await page.click('button[aria-label="Warehouse switcher"]');
+    if (isMobileProject) {
+      await page.getByRole("button", { name: "Open menu" }).click();
+    }
+    await page.locator('button[aria-label="Warehouse switcher"]:visible').click();
     await page.getByRole("menuitem", { name: "Create Custom Warehouse" }).click();
-    await expect(page.getByRole("dialog")).toContainText("1 owned Custom Warehouse");
-    await page.locator('[role="dialog"]').getByRole("button", { name: "Cancel" }).click();
+    const createDialog = page.getByRole("dialog", { name: "Create Custom Warehouse" });
+    await expect(createDialog).toContainText("1 owned Custom Warehouse");
+    await createDialog.getByRole("button", { name: "Cancel" }).click();
+    if (isMobileProject) {
+      await page.getByRole("button", { name: "Close" }).click();
+    }
 
     // SCR-06 Module placeholder + SCR-09 Account Settings (Pricing link, profile edit, password change).
     await page.goto(`${warehouseBase}/inbound`);
@@ -126,7 +133,8 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
     const joinerPage = await joinerContext.newPage();
     try {
       await joinerPage.goto(inviteUrl);
-      await expect(joinerPage.locator("h1")).toContainText(warehouseName);
+      await expect(joinerPage.locator("h1")).toContainText("Warehouse invitation");
+      await expect(joinerPage.locator("main")).toContainText(warehouseName);
       // Unauthenticated GET does not auto-redeem; follow Create account link preserving ?invite= token.
       await joinerPage.locator('a[href*="/sign-up?invite="]').click();
       await joinerPage.waitForURL("**/sign-up?invite=*", { timeout: 15_000 });
@@ -156,7 +164,9 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
       await page.reload();
       await page.getByLabel("Email or username").fill(joinerUsername);
       await page.getByRole("button", { name: "Direct add" }).click();
-      await expect(page.getByText(`@${joinerUsername}`).first()).toBeVisible({ timeout: 10_000 });
+      await expect(page.locator(`p:visible:has-text("@${joinerUsername}")`)).toBeVisible({
+        timeout: 10_000,
+      });
 
       await page.locator('button:visible:has-text("Edit roles")').first().click();
       const editDialog = page.locator('[role="dialog"]');
