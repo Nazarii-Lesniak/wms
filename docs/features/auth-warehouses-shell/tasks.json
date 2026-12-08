@@ -122,7 +122,7 @@
         "src/modules/warehouses/infrastructure/"
       ],
       "file": "docs/features/auth-warehouses-shell/tasks/t08-warehouses-row-locked-repositories.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T9",
