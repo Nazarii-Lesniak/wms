@@ -95,7 +95,7 @@
         "src/modules/auth/infrastructure/"
       ],
       "file": "docs/features/auth-warehouses-shell/tasks/t06-auth-better-auth-and-rate-limit-infra.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T7",
@@ -109,7 +109,7 @@
         "src/modules/auth/index.ts"
       ],
       "file": "docs/features/auth-warehouses-shell/tasks/t07-auth-use-cases-and-public-facade.md",
-      "status": "todo"
+      "status": "in_progress"
     },
     {
       "id": "T8",

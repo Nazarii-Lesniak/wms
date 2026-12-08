@@ -13,8 +13,8 @@
 | T3 | Implement auth domain invariants, rate-limit policy, and extend APP_ERROR_CODES | domain | Nazarii Lesniak | S | — | done | COMMIT |
 | T4 | Implement 9-role hierarchy, quota/owner/last-admin invariants, and ActiveWorkProviderPort | domain | Nazarii Lesniak | M | — | done | COMMIT |
 | T5 | Populate approved uk/en microcopy catalogs and Light/Dark @theme tokens | ui | Nazarii Lesniak | S | — | done | COMMIT |
-| T6 | Install Better Auth 1.7+, wire Drizzle adapter, bidirectional collision hooks, and PG rate-limit repo | infra | Nazarii Lesniak | M | T1, T3 | todo | — |
-| T7 | Implement auth use cases and public auth facade | app | Nazarii Lesniak | M | T6 | todo | — |
+| T6 | Install Better Auth 1.7+, wire Drizzle adapter, bidirectional collision hooks, and PG rate-limit repo | infra | Nazarii Lesniak | M | T1, T3 | done | COMMIT |
+| T7 | Implement auth use cases and public auth facade | app | Nazarii Lesniak | M | T6 | in_progress | RED |
 | T8 | Implement Drizzle repositories for warehouses, memberships, and invitations with SELECT FOR UPDATE | infra | Nazarii Lesniak | M | T2, T4 | todo | — |
 | T9 | Implement warehouse lifecycle, shell context, and active-role switch use cases | app | Nazarii Lesniak | M | T7, T8 | todo | — |
 | T10 | Implement staff management, rate-limited direct-add, and single-use invitation use cases | app | Nazarii Lesniak | M | T7, T8 | todo | — |

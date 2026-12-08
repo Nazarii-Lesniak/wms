@@ -1,0 +1,167 @@
+import { type BetterAuthOptions, betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { nextCookies } from "better-auth/next-js";
+import {
+  evaluateEmailCollision,
+  generateAutoUsername,
+  USERNAME_PATTERN,
+} from "@/modules/auth/domain";
+import { getDatabase } from "@/shared/db/client";
+import { accounts, sessions, users, verifications } from "@/shared/db/schema";
+import { generateUuidV7 } from "@/shared/ids";
+import { AuthUserRepository } from "./user-repository";
+
+export interface BetterAuthRuntimeConfig {
+  readonly secret?: string;
+  readonly baseURL?: string;
+  readonly googleClientId?: string;
+  readonly googleClientSecret?: string;
+}
+
+export function buildBetterAuthOptions(config: BetterAuthRuntimeConfig = {}): BetterAuthOptions {
+  const secret =
+    config.secret ?? process.env.BETTER_AUTH_SECRET ?? "wms-dev-secret-change-in-production-32ch";
+  const baseURL = config.baseURL ?? process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+  const googleClientId = config.googleClientId ?? process.env.GOOGLE_CLIENT_ID;
+  const googleClientSecret = config.googleClientSecret ?? process.env.GOOGLE_CLIENT_SECRET;
+
+  const userRepository = new AuthUserRepository();
+
+  return {
+    secret,
+    baseURL,
+    emailAndPassword: {
+      enabled: true,
+      requireEmailVerification: false,
+      minPasswordLength: 8,
+      maxPasswordLength: 128,
+    },
+    socialProviders:
+      googleClientId && googleClientSecret
+        ? {
+            google: {
+              clientId: googleClientId,
+              clientSecret: googleClientSecret,
+            },
+          }
+        : undefined,
+    account: {
+      // Automatic OAuth linking on unauthenticated sign-in is strictly forbidden (ADR-0002, AC-03).
+      accountLinking: {
+        enabled: false,
+      },
+    },
+    user: {
+      modelName: "users",
+      fields: {
+        name: "displayName",
+      },
+      additionalFields: {
+        username: {
+          type: "string",
+          required: true,
+          input: true,
+        },
+        lastVisitedWarehouseId: {
+          type: "string",
+          required: false,
+          input: false,
+        },
+      },
+    },
+    session: {
+      modelName: "sessions",
+    },
+    verification: {
+      modelName: "verifications",
+    },
+    advanced: {
+      database: {
+        generateId: () => generateUuidV7(),
+      },
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            const candidateEmail =
+              typeof user.email === "string" ? user.email.trim().toLowerCase() : "";
+            const rawUsername =
+              typeof (user as Record<string, unknown>).username === "string"
+                ? ((user as Record<string, unknown>).username as string).trim()
+                : "";
+
+            const existing = candidateEmail
+              ? await userRepository.findByEmail(candidateEmail)
+              : null;
+            if (existing) {
+              const providers = await userRepository.listProviderIds(existing.id);
+              const incomingMethod = rawUsername ? "credential" : "google";
+              const collision = evaluateEmailCollision({
+                incomingMethod,
+                existingUser: {
+                  emailVerified: existing.emailVerified,
+                  providers,
+                },
+              });
+              if (!collision.ok) {
+                throw new Error(collision.error.message);
+              }
+            }
+
+            let resolvedUsername = rawUsername;
+            if (!USERNAME_PATTERN.test(resolvedUsername)) {
+              for (let attempt = 0; attempt < 5; attempt += 1) {
+                const candidate = generateAutoUsername({
+                  email: candidateEmail,
+                  displayName: typeof user.name === "string" ? user.name : null,
+                });
+                const existingUsername = await userRepository.findByUsername(candidate);
+                if (!existingUsername) {
+                  resolvedUsername = candidate;
+                  break;
+                }
+              }
+            }
+
+            return {
+              data: {
+                ...user,
+                email: candidateEmail,
+                username: resolvedUsername,
+              },
+            };
+          },
+        },
+      },
+    },
+    plugins: [nextCookies()],
+  };
+}
+
+function createBetterAuthInstance() {
+  const options = buildBetterAuthOptions();
+  return betterAuth({
+    ...options,
+    database: drizzleAdapter(getDatabase(), {
+      provider: "pg",
+      schema: {
+        users,
+        sessions,
+        accounts,
+        verifications,
+      },
+    }),
+  });
+}
+
+export type BetterAuthInstance = ReturnType<typeof createBetterAuthInstance>;
+
+let cachedAuthInstance: BetterAuthInstance | null = null;
+
+export function getBetterAuth(): BetterAuthInstance {
+  if (!cachedAuthInstance) {
+    cachedAuthInstance = createBetterAuthInstance();
+  }
+  return cachedAuthInstance;
+}
