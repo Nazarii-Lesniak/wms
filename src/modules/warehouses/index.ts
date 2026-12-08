@@ -1,1 +1,301 @@
-export const WAREHOUSES_MODULE_NAME = "warehouses" as const;
+import {
+  consumeRateLimit,
+  findAccountByEmailOrUsername,
+  updateLastVisitedWarehouse,
+} from "@/modules/auth";
+import { withTransaction } from "@/shared/db/transaction";
+import type { AppError, Result } from "@/shared/errors";
+import type {
+  AccessibleWarehouseItem,
+  InvitationListItem,
+  MemberListItem,
+  PageResult,
+  WarehouseEntity,
+  WarehousesPorts,
+} from "./application/ports";
+import {
+  createShellContextUseCases,
+  type WarehouseShellContext,
+} from "./application/shell-context";
+import {
+  createWarehouseLifecycleUseCases,
+  type PostLoginLandingResult,
+} from "./application/warehouse-lifecycle";
+import {
+  type ActiveWorkBannerPayload,
+  type ActiveWorkProviderPort,
+  FREE_TIER_QUOTAS,
+  getVisibleNavigationGroups,
+  type NavigationGroup,
+  type NavigationItem,
+  noopActiveWorkProvider,
+  OPERATIONAL_ROLES,
+  type OperationalRole,
+  WAREHOUSE_ERROR_REASONS,
+} from "./domain";
+import { InvitationRepository } from "./infrastructure/invitation-repository";
+import { MembershipRepository } from "./infrastructure/membership-repository";
+import { WarehouseRepository } from "./infrastructure/warehouse-repository";
+
+export type {
+  AccessibleWarehouseItem,
+  ActiveWorkBannerPayload,
+  ActiveWorkProviderPort,
+  InvitationListItem,
+  MemberListItem,
+  NavigationGroup,
+  NavigationItem,
+  OperationalRole,
+  PageResult,
+  PostLoginLandingResult,
+  WarehouseEntity,
+  WarehouseShellContext,
+};
+
+export { FREE_TIER_QUOTAS, getVisibleNavigationGroups, OPERATIONAL_ROLES, WAREHOUSE_ERROR_REASONS };
+
+let activeWorkProvider: ActiveWorkProviderPort = noopActiveWorkProvider;
+
+export function setActiveWorkProvider(provider: ActiveWorkProviderPort): void {
+  activeWorkProvider = provider;
+}
+
+export function buildDefaultWarehousesPorts(): WarehousesPorts {
+  const warehouseRepository = new WarehouseRepository();
+  const membershipRepository = new MembershipRepository();
+  const invitationRepository = new InvitationRepository();
+
+  return {
+    runInTransaction: (work) => withTransaction((transaction) => work(transaction)),
+    warehouses: {
+      lockUserRowForUpdate: (tx, userId) =>
+        warehouseRepository.lockUserRowForUpdate(
+          tx as Parameters<typeof warehouseRepository.lockUserRowForUpdate>[0],
+          userId,
+        ),
+      lockWarehouseRowForUpdate: (tx, warehouseId) =>
+        warehouseRepository.lockWarehouseRowForUpdate(
+          tx as Parameters<typeof warehouseRepository.lockWarehouseRowForUpdate>[0],
+          warehouseId,
+        ),
+      findById: (warehouseId) => warehouseRepository.findById(warehouseId),
+      countOwnedCustomWarehouses: (tx, ownerId) =>
+        warehouseRepository.countOwnedCustomWarehouses(
+          tx as Parameters<typeof warehouseRepository.countOwnedCustomWarehouses>[0],
+          ownerId,
+        ),
+      countOwnedCustomWarehousesReadOnly: (ownerId) =>
+        warehouseRepository.countOwnedCustomWarehousesReadOnly(ownerId),
+      listAccessibleWarehouses: (userId, pagination) =>
+        warehouseRepository.listAccessibleWarehouses(userId, pagination),
+      createWarehouseWithOwnerSeat: (tx, input) =>
+        warehouseRepository.createWarehouseWithOwnerSeat(
+          tx as Parameters<typeof warehouseRepository.createWarehouseWithOwnerSeat>[0],
+          input,
+        ),
+      updateWarehouseMetadata: (tx, warehouseId, input) =>
+        warehouseRepository.updateWarehouseMetadata(
+          tx as Parameters<typeof warehouseRepository.updateWarehouseMetadata>[0],
+          warehouseId,
+          input,
+        ),
+      deleteWarehouseCascade: (tx, warehouseId) =>
+        warehouseRepository.deleteWarehouseCascade(
+          tx as Parameters<typeof warehouseRepository.deleteWarehouseCascade>[0],
+          warehouseId,
+        ),
+    },
+    memberships: {
+      findByWarehouseAndUser: (warehouseId, userId) =>
+        membershipRepository.findByWarehouseAndUser(warehouseId, userId),
+      findByWarehouseAndUserInTx: (tx, warehouseId, userId) =>
+        membershipRepository.findByWarehouseAndUserInTx(
+          tx as Parameters<typeof membershipRepository.findByWarehouseAndUserInTx>[0],
+          warehouseId,
+          userId,
+        ),
+      findByIdInTx: (tx, warehouseId, membershipId) =>
+        membershipRepository.findByIdInTx(
+          tx as Parameters<typeof membershipRepository.findByIdInTx>[0],
+          warehouseId,
+          membershipId,
+        ),
+      countWarehouseMembers: (tx, warehouseId) =>
+        membershipRepository.countWarehouseMembers(
+          tx as Parameters<typeof membershipRepository.countWarehouseMembers>[0],
+          warehouseId,
+        ),
+      countWarehouseMembersReadOnly: (warehouseId) =>
+        membershipRepository.countWarehouseMembersReadOnly(warehouseId),
+      countSystemAdministrators: (tx, warehouseId) =>
+        membershipRepository.countSystemAdministrators(
+          tx as Parameters<typeof membershipRepository.countSystemAdministrators>[0],
+          warehouseId,
+        ),
+      listWarehouseMembers: (warehouseId, pagination) =>
+        membershipRepository.listWarehouseMembers(warehouseId, pagination),
+      insertMembership: (tx, input) =>
+        membershipRepository.insertMembership(
+          tx as Parameters<typeof membershipRepository.insertMembership>[0],
+          input,
+        ),
+      updateActiveRole: (warehouseId, userId, activeRole) =>
+        membershipRepository.updateActiveRole(warehouseId, userId, activeRole),
+      updateGrantedRoles: (tx, membershipId, grantedRoles, nextActiveRole) =>
+        membershipRepository.updateGrantedRoles(
+          tx as Parameters<typeof membershipRepository.updateGrantedRoles>[0],
+          membershipId,
+          grantedRoles,
+          nextActiveRole,
+        ),
+      deleteMembership: (tx, warehouseId, membershipId) =>
+        membershipRepository.deleteMembership(
+          tx as Parameters<typeof membershipRepository.deleteMembership>[0],
+          warehouseId,
+          membershipId,
+        ),
+    },
+    invitations: {
+      countUnexpiredPending: (tx, warehouseId) =>
+        invitationRepository.countUnexpiredPending(
+          tx as Parameters<typeof invitationRepository.countUnexpiredPending>[0],
+          warehouseId,
+        ),
+      countUnexpiredPendingReadOnly: (warehouseId) =>
+        invitationRepository.countUnexpiredPendingReadOnly(warehouseId),
+      listWarehouseInvitations: (warehouseId, pagination) =>
+        invitationRepository.listWarehouseInvitations(warehouseId, pagination),
+      insertInvitation: (tx, input) =>
+        invitationRepository.insertInvitation(
+          tx as Parameters<typeof invitationRepository.insertInvitation>[0],
+          input,
+        ),
+      findByTokenHash: (tokenHash) => invitationRepository.findByTokenHash(tokenHash),
+      redeemAtomically: (tx, tokenHash, redeemedByUserId) =>
+        invitationRepository.redeemAtomically(
+          tx as Parameters<typeof invitationRepository.redeemAtomically>[0],
+          tokenHash,
+          redeemedByUserId,
+        ),
+      revokePending: (tx, warehouseId, invitationId) =>
+        invitationRepository.revokePending(
+          tx as Parameters<typeof invitationRepository.revokePending>[0],
+          warehouseId,
+          invitationId,
+        ),
+    },
+    auth: {
+      findAccountByEmailOrUsername,
+      consumeRateLimit,
+      updateLastVisitedWarehouse,
+    },
+    activeWorkProvider,
+  };
+}
+
+export async function listAccessibleWarehouses(
+  userId: string,
+  pagination?: { readonly after?: string; readonly limit?: number },
+): Promise<Result<PageResult<AccessibleWarehouseItem>, AppError>> {
+  return createWarehouseLifecycleUseCases(buildDefaultWarehousesPorts()).listAccessibleWarehouses(
+    userId,
+    pagination,
+  );
+}
+
+export async function countOwnedCustomWarehouses(userId: string): Promise<number> {
+  return createWarehouseLifecycleUseCases(buildDefaultWarehousesPorts()).countOwnedCustomWarehouses(
+    userId,
+  );
+}
+
+export async function resolvePostLoginLanding(
+  userId: string,
+  lastVisitedWarehouseId: string | null,
+): Promise<PostLoginLandingResult> {
+  return createWarehouseLifecycleUseCases(buildDefaultWarehousesPorts()).resolvePostLoginLanding(
+    userId,
+    lastVisitedWarehouseId,
+  );
+}
+
+export async function createCustomWarehouse(
+  userId: string,
+  input: { readonly name: string; readonly address?: string | null; readonly timezone?: string },
+): Promise<Result<WarehouseEntity, AppError>> {
+  return createWarehouseLifecycleUseCases(buildDefaultWarehousesPorts()).createCustomWarehouse(
+    userId,
+    input,
+  );
+}
+
+export async function updateWarehouseMetadata(
+  userId: string,
+  warehouseId: string,
+  input: { readonly name: string; readonly address?: string | null; readonly timezone?: string },
+): Promise<Result<WarehouseEntity, AppError>> {
+  return createWarehouseLifecycleUseCases(buildDefaultWarehousesPorts()).updateWarehouseMetadata(
+    userId,
+    warehouseId,
+    input,
+  );
+}
+
+export async function deleteWarehouseInDangerZone(
+  userId: string,
+  warehouseId: string,
+  input: { readonly confirmationName: string },
+): Promise<Result<PostLoginLandingResult, AppError>> {
+  return createWarehouseLifecycleUseCases(
+    buildDefaultWarehousesPorts(),
+  ).deleteWarehouseInDangerZone(userId, warehouseId, input);
+}
+
+export async function leaveWarehouse(
+  userId: string,
+  warehouseId: string,
+): Promise<Result<PostLoginLandingResult, AppError>> {
+  return createWarehouseLifecycleUseCases(buildDefaultWarehousesPorts()).leaveWarehouse(
+    userId,
+    warehouseId,
+  );
+}
+
+export async function getWarehouseShellContext(
+  userId: string,
+  warehouseId: string,
+): Promise<Result<WarehouseShellContext, AppError>> {
+  return createShellContextUseCases(buildDefaultWarehousesPorts()).getWarehouseShellContext(
+    userId,
+    warehouseId,
+  );
+}
+
+export async function requireWarehouseContext(
+  userId: string,
+  warehouseId: string,
+): Promise<Result<WarehouseShellContext, AppError>> {
+  return getWarehouseShellContext(userId, warehouseId);
+}
+
+export async function switchActiveRole(
+  userId: string,
+  warehouseId: string,
+  input: { readonly targetRole: OperationalRole },
+): Promise<Result<WarehouseShellContext, AppError>> {
+  return createShellContextUseCases(buildDefaultWarehousesPorts()).switchActiveRole(
+    userId,
+    warehouseId,
+    input,
+  );
+}
+
+export function assertRole(
+  context: WarehouseShellContext,
+  allowedRoles: readonly OperationalRole[],
+): Result<void, AppError> {
+  return createShellContextUseCases(buildDefaultWarehousesPorts()).assertRole(
+    context,
+    allowedRoles,
+  );
+}

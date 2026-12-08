@@ -137,7 +137,7 @@
         "src/modules/warehouses/index.ts"
       ],
       "file": "docs/features/auth-warehouses-shell/tasks/t09-warehouses-core-context-and-lifecycle-use-cases.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T10",
@@ -152,7 +152,7 @@
         "src/modules/warehouses/index.ts"
       ],
       "file": "docs/features/auth-warehouses-shell/tasks/t10-warehouses-staff-and-invitations-use-cases.md",
-      "status": "todo"
+      "status": "in_progress"
     },
     {
       "id": "T11",
