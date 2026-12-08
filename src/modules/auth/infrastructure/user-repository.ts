@@ -25,6 +25,14 @@ function toSummary(record: UserRecord): AuthUserSummary {
   };
 }
 
+function isForeignKeyViolationError(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  const candidate = error as { code?: unknown; cause?: { code?: unknown } };
+  return candidate.code === "23503" || candidate.cause?.code === "23503";
+}
+
 export class AuthUserRepository {
   async findById(userId: string): Promise<AuthUserSummary | null> {
     const database = getDatabase();
@@ -110,16 +118,31 @@ export class AuthUserRepository {
 
   async updateLastVisitedWarehouse(userId: string, warehouseId: string | null): Promise<void> {
     const database = getDatabase();
-    // Guard against concurrent warehouse deletion violating fk_users_last_visited_warehouse (23503).
+    // Guard against concurrent warehouse deletion violating fk_users_last_visited_warehouse (23503),
+    // including in-flight READ COMMITTED deletes where the subquery sees the pre-commit row.
     const safeWarehouseId = warehouseId
       ? sql<string | null>`(SELECT id FROM warehouses WHERE id = ${warehouseId})`
       : null;
-    await database
-      .update(users)
-      .set({
-        lastVisitedWarehouseId: safeWarehouseId,
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, userId));
+    try {
+      await database
+        .update(users)
+        .set({
+          lastVisitedWarehouseId: safeWarehouseId,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, userId));
+    } catch (error) {
+      if (warehouseId !== null && isForeignKeyViolationError(error)) {
+        await database
+          .update(users)
+          .set({
+            lastVisitedWarehouseId: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, userId));
+        return;
+      }
+      throw error;
+    }
   }
 }

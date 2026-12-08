@@ -41,7 +41,11 @@ export const createInvitationSchema = z.object({
 });
 
 export const directAddMemberSchema = z.object({
-  identifier: z.string().trim().min(1, "warehouses.validation.identifierRequired").max(255),
+  identifier: z
+    .string()
+    .trim()
+    .min(1, "warehouses.validation.identifierRequired")
+    .max(255, "warehouses.validation.identifierMaxLength"),
   grantedRoles: grantedRolesSchema,
 });
 

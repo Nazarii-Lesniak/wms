@@ -67,6 +67,7 @@ export function StaffManagementClient({
     Readonly<Record<string, readonly string[]>>
   >({});
   const [createdInviteUrl, setCreatedInviteUrl] = useState<string | null>(null);
+  const [inviteRolesErrorKey, setInviteRolesErrorKey] = useState<string | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [editRolesErrorKey, setEditRolesErrorKey] = useState<string | null>(null);
   const [removeMemberErrorKey, setRemoveMemberErrorKey] = useState<string | null>(null);
@@ -84,9 +85,10 @@ export function StaffManagementClient({
 
   function handleCreateInvite() {
     if (inviteRoles.length === 0) {
-      setErrorKey("errors.reasons.warehouses_zero_roles_forbidden");
+      setInviteRolesErrorKey("warehouses.validation.rolesRequired");
       return;
     }
+    setInviteRolesErrorKey(null);
     setErrorKey(null);
     startTransition(async () => {
       const result = await createPendingInvitationAction({
@@ -253,7 +255,13 @@ export function StaffManagementClient({
             options={roleOptions}
             selected={inviteRoles}
             disabled={quotaFull || isPending}
-            onChange={setInviteRoles}
+            onChange={(nextRoles) => {
+              setInviteRoles(nextRoles);
+              if (nextRoles.length > 0) {
+                setInviteRolesErrorKey(null);
+              }
+            }}
+            error={inviteRolesErrorKey ? t(inviteRolesErrorKey) : undefined}
           />
           <Button
             onClick={handleCreateInvite}

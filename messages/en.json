@@ -238,7 +238,8 @@
       "nameMinLength": "Warehouse name must be at least 2 characters.",
       "nameMaxLength": "Warehouse name must be at most 80 characters.",
       "addressMaxLength": "Address must be at most 255 characters.",
-      "identifierRequired": "Enter an email address or username."
+      "identifierRequired": "Enter an email address or username.",
+      "identifierMaxLength": "Identifier must be at most 255 characters."
     }
   }
 }
