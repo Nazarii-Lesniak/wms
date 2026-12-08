@@ -70,7 +70,11 @@ function buildPorts(overrides: Partial<WarehousesPorts> = {}): WarehousesPorts {
       listWarehouseMembers: vi.fn(async () => ({ items: [], nextCursor: null })),
       insertMembership: vi.fn(async () => membership),
       updateActiveRole: vi.fn(async (_w, _u, role) => ({ ...membership, activeRole: role })),
-      clearRoleClampedNotice: vi.fn(async () => undefined),
+      updateActiveRoleInTx: vi.fn(async (_tx, _w, _u, role) => ({
+        ...membership,
+        activeRole: role,
+      })),
+      clearRoleClampedNotice: vi.fn(async () => true),
       updateGrantedRoles: vi.fn(async () => membership),
       deleteMembership: vi.fn(async () => true),
     },
@@ -216,7 +220,7 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
     expect(ports.memberships.clearRoleClampedNotice).toHaveBeenCalledWith(W1_ID, U2_ID);
 
     // Ungranted role switch is rejected with FORBIDDEN / UNGRANTED_ROLE (AC-10).
-    vi.mocked(ports.memberships.findByWarehouseAndUser).mockResolvedValueOnce({
+    vi.mocked(ports.memberships.findByWarehouseAndUserInTx).mockResolvedValueOnce({
       id: M2_ID,
       warehouseId: W1_ID,
       userId: U2_ID,
@@ -309,5 +313,50 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
       expect(nonOwnerDelete.error.code).toBe("FORBIDDEN");
       expect(nonOwnerDelete.error.details?.reason).toBe(WAREHOUSE_ERROR_REASONS.OWNER_REQUIRED);
     }
+  });
+
+  it("runs switchActiveRole transactionally and avoids clearing roleClampedNoticePending on read-only checks (R2-05, R2-10)", async () => {
+    const ports = buildPorts();
+    const shell = createShellContextUseCases(ports);
+
+    vi.mocked(ports.memberships.findByWarehouseAndUserInTx).mockResolvedValueOnce({
+      id: M2_ID,
+      warehouseId: W1_ID,
+      userId: U2_ID,
+      isOwner: false,
+      grantedRoles: ["picker", "packer"],
+      activeRole: "picker",
+      roleClampedNoticePending: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    vi.mocked(ports.memberships.updateActiveRoleInTx).mockResolvedValueOnce(null);
+    const racedSwitch = await shell.switchActiveRole(U2_ID, W1_ID, { targetRole: "packer" });
+    expect(racedSwitch.ok).toBe(false);
+    if (!racedSwitch.ok) {
+      expect(racedSwitch.error.code).toBe("FORBIDDEN");
+      expect(racedSwitch.error.details?.reason).toBe(WAREHOUSE_ERROR_REASONS.UNGRANTED_ROLE);
+    }
+    expect(ports.warehouses.lockWarehouseRowForUpdate).toHaveBeenCalled();
+
+    vi.mocked(ports.memberships.findByWarehouseAndUser).mockResolvedValueOnce({
+      id: M2_ID,
+      warehouseId: W1_ID,
+      userId: U2_ID,
+      isOwner: false,
+      grantedRoles: ["packer"],
+      activeRole: "packer",
+      roleClampedNoticePending: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const readOnlyContext = await shell.getWarehouseShellContext(U2_ID, W1_ID, {
+      consumeClampedNotice: false,
+    });
+    expect(readOnlyContext.ok).toBe(true);
+    if (readOnlyContext.ok) {
+      expect(readOnlyContext.value.roleClamped).toBe(true);
+    }
+    expect(ports.memberships.clearRoleClampedNotice).not.toHaveBeenCalled();
   });
 });

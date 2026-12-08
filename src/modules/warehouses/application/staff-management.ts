@@ -260,7 +260,7 @@ export function createStaffManagementUseCases(ports: WarehousesPorts) {
           membershipId,
           parsed.data.grantedRoles,
           clamped.activeRole,
-          clamped.clamped,
+          clamped.clamped || Boolean(target.roleClampedNoticePending),
         );
         if (!updated) {
           return err(createAppError("NOT_FOUND", "Warehouse member not found."));

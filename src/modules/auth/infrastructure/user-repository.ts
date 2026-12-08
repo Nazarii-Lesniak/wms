@@ -110,10 +110,14 @@ export class AuthUserRepository {
 
   async updateLastVisitedWarehouse(userId: string, warehouseId: string | null): Promise<void> {
     const database = getDatabase();
+    // Guard against concurrent warehouse deletion violating fk_users_last_visited_warehouse (23503).
+    const safeWarehouseId = warehouseId
+      ? sql<string | null>`(SELECT id FROM warehouses WHERE id = ${warehouseId})`
+      : null;
     await database
       .update(users)
       .set({
-        lastVisitedWarehouseId: warehouseId,
+        lastVisitedWarehouseId: safeWarehouseId,
         updatedAt: new Date(),
       })
       .where(eq(users.id, userId));

@@ -1,13 +1,13 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { getSession } from "@/modules/auth";
 import {
-  getWarehouseShellContext,
   isUpcomingModuleAllowedForRole,
   isValidUpcomingModule,
+  RoleClampedSync,
 } from "@/modules/warehouses";
 import { EmptyState, ErrorAlert, StatusBadge } from "@/shared/ui";
+import { requireWorkspacePageContext } from "../workspace-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -16,29 +16,22 @@ export default async function UpcomingModulePage({
 }: {
   params: Promise<{ locale: string; warehouseId: string; module: string }>;
 }) {
-  const { locale, warehouseId, module: moduleSegment } = await params;
+  const { locale: rawLocale, warehouseId, module: moduleSegment } = await params;
 
   if (!isValidUpcomingModule(moduleSegment)) {
     notFound();
   }
 
-  const session = await getSession();
-  if (!session) {
-    redirect(`/${locale}/sign-in`);
-  }
-
-  const contextOutcome = await getWarehouseShellContext(session.user.id, warehouseId);
-  if (!contextOutcome.ok) {
-    redirect(`/${locale}/onboarding`);
-  }
-
-  const context = contextOutcome.value;
+  const { locale, context } = await requireWorkspacePageContext(rawLocale, warehouseId, {
+    consumeClampedNotice: false,
+  });
   const t = await getTranslations();
   const allowed = isUpcomingModuleAllowedForRole(context.activeRole, moduleSegment);
 
   if (!allowed) {
     return (
       <div className="max-w-xl space-y-4">
+        <RoleClampedSync pending={context.roleClamped} />
         <ErrorAlert variant="warning" message={t("errors.FORBIDDEN")} />
         <Link
           href={`/${locale}/w/${warehouseId}`}
@@ -52,6 +45,7 @@ export default async function UpcomingModulePage({
 
   return (
     <div className="max-w-2xl space-y-4">
+      <RoleClampedSync pending={context.roleClamped} />
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-ink)]">
           {t(`shell.nav.items.${moduleSegment}`)}

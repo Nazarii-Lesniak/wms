@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gt, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, or, sql } from "drizzle-orm";
 import { getDatabase } from "@/shared/db/client";
 import { users, type WarehouseMembershipRecord, warehouseMemberships } from "@/shared/db/schema";
 import type { DatabaseTransaction } from "@/shared/db/transaction";
@@ -200,15 +200,46 @@ export class MembershipRepository {
         and(
           eq(warehouseMemberships.warehouseId, warehouseId),
           eq(warehouseMemberships.userId, userId),
+          or(
+            eq(warehouseMemberships.isOwner, true),
+            sql`${activeRole} = ANY(${warehouseMemberships.grantedRoles})`,
+          ),
         ),
       )
       .returning();
     return rows[0] ?? null;
   }
 
-  async clearRoleClampedNotice(warehouseId: string, userId: string): Promise<void> {
+  async updateActiveRoleInTx(
+    transaction: DatabaseTransaction,
+    warehouseId: string,
+    userId: string,
+    activeRole: OperationalRole,
+  ): Promise<WarehouseMembershipRecord | null> {
+    const rows = await transaction
+      .update(warehouseMemberships)
+      .set({
+        activeRole,
+        roleClampedNoticePending: false,
+        updatedAt: sql`NOW()`,
+      })
+      .where(
+        and(
+          eq(warehouseMemberships.warehouseId, warehouseId),
+          eq(warehouseMemberships.userId, userId),
+          or(
+            eq(warehouseMemberships.isOwner, true),
+            sql`${activeRole} = ANY(${warehouseMemberships.grantedRoles})`,
+          ),
+        ),
+      )
+      .returning();
+    return rows[0] ?? null;
+  }
+
+  async clearRoleClampedNotice(warehouseId: string, userId: string): Promise<boolean> {
     const database = getDatabase();
-    await database
+    const rows = await database
       .update(warehouseMemberships)
       .set({
         roleClampedNoticePending: false,
@@ -218,8 +249,11 @@ export class MembershipRepository {
         and(
           eq(warehouseMemberships.warehouseId, warehouseId),
           eq(warehouseMemberships.userId, userId),
+          eq(warehouseMemberships.roleClampedNoticePending, true),
         ),
-      );
+      )
+      .returning({ id: warehouseMemberships.id });
+    return rows.length > 0;
   }
 
   async updateGrantedRoles(

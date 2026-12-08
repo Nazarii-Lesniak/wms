@@ -33,6 +33,7 @@ export function createShellContextUseCases(ports: WarehousesPorts) {
     async getWarehouseShellContext(
       userId: string,
       warehouseId: string,
+      options: { readonly consumeClampedNotice?: boolean } = {},
     ): Promise<Result<WarehouseShellContext, AppError>> {
       if (!isValidUuid(warehouseId)) {
         return err(createAppError("NOT_FOUND", "Warehouse not found."));
@@ -54,11 +55,14 @@ export function createShellContextUseCases(ports: WarehousesPorts) {
         currentActiveRole: membership.activeRole as OperationalRole,
       });
 
-      const roleClamped = clamped.clamped || Boolean(membership.roleClampedNoticePending);
-      if (clamped.clamped) {
-        await ports.memberships.updateActiveRole(warehouseId, userId, clamped.activeRole);
-      } else if (membership.roleClampedNoticePending) {
-        await ports.memberships.clearRoleClampedNotice(warehouseId, userId);
+      const consumeClampedNotice = options.consumeClampedNotice ?? true;
+      let roleClamped = clamped.clamped || Boolean(membership.roleClampedNoticePending);
+      if (consumeClampedNotice) {
+        if (clamped.clamped) {
+          await ports.memberships.updateActiveRole(warehouseId, userId, clamped.activeRole);
+        } else if (membership.roleClampedNoticePending) {
+          roleClamped = await ports.memberships.clearRoleClampedNotice(warehouseId, userId);
+        }
       }
 
       const [activeWork, memberCount, pendingInviteCount, accessiblePage, ownedCount] =
@@ -104,28 +108,61 @@ export function createShellContextUseCases(ports: WarehousesPorts) {
         return err(createAppError("VALIDATION_ERROR", "Invalid operational role."));
       }
 
-      const membership = await ports.memberships.findByWarehouseAndUser(warehouseId, userId);
-      if (!membership) {
-        return err(createAppError("NOT_FOUND", "Warehouse not found."));
-      }
-
-      const grantedRoles = membership.grantedRoles as OperationalRole[];
-      if (
-        !canActivateRole({
-          isOwner: membership.isOwner,
-          grantedRoles,
-          targetRole: parsed.data.targetRole,
-        })
-      ) {
-        return err(
-          createAppError("FORBIDDEN", "You do not have permission to activate that role.", {
-            reason: WAREHOUSE_ERROR_REASONS.UNGRANTED_ROLE,
-          }),
+      const switchOutcome = await ports.runInTransaction(async (transaction) => {
+        const warehouse = await ports.warehouses.lockWarehouseRowForUpdate(
+          transaction,
+          warehouseId,
         );
+        if (!warehouse) {
+          return err(createAppError("NOT_FOUND", "Warehouse not found."));
+        }
+
+        const membership = await ports.memberships.findByWarehouseAndUserInTx(
+          transaction,
+          warehouseId,
+          userId,
+        );
+        if (!membership) {
+          return err(createAppError("NOT_FOUND", "Warehouse not found."));
+        }
+
+        const grantedRoles = membership.grantedRoles as OperationalRole[];
+        if (
+          !canActivateRole({
+            isOwner: membership.isOwner,
+            grantedRoles,
+            targetRole: parsed.data.targetRole,
+          })
+        ) {
+          return err(
+            createAppError("FORBIDDEN", "You do not have permission to activate that role.", {
+              reason: WAREHOUSE_ERROR_REASONS.UNGRANTED_ROLE,
+            }),
+          );
+        }
+
+        const updated = await ports.memberships.updateActiveRoleInTx(
+          transaction,
+          warehouseId,
+          userId,
+          parsed.data.targetRole,
+        );
+        if (!updated) {
+          return err(
+            createAppError("FORBIDDEN", "You do not have permission to activate that role.", {
+              reason: WAREHOUSE_ERROR_REASONS.UNGRANTED_ROLE,
+            }),
+          );
+        }
+
+        return ok(undefined);
+      });
+
+      if (!switchOutcome.ok) {
+        return switchOutcome;
       }
 
-      await ports.memberships.updateActiveRole(warehouseId, userId, parsed.data.targetRole);
-      return this.getWarehouseShellContext(userId, warehouseId);
+      return this.getWarehouseShellContext(userId, warehouseId, { consumeClampedNotice: false });
     },
 
     assertRole(

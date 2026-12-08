@@ -1,9 +1,8 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { getSession } from "@/modules/auth";
-import { getWarehouseShellContext } from "@/modules/warehouses";
+import { RoleClampedSync } from "@/modules/warehouses";
 import { StatusBadge } from "@/shared/ui";
+import { requireWorkspacePageContext } from "./workspace-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -12,22 +11,15 @@ export default async function WarehouseOverviewPage({
 }: {
   params: Promise<{ locale: string; warehouseId: string }>;
 }) {
-  const { locale, warehouseId } = await params;
-  const session = await getSession();
-  if (!session) {
-    redirect(`/${locale}/sign-in`);
-  }
-
-  const contextOutcome = await getWarehouseShellContext(session.user.id, warehouseId);
-  if (!contextOutcome.ok) {
-    redirect(`/${locale}/onboarding`);
-  }
-
-  const context = contextOutcome.value;
+  const { locale: rawLocale, warehouseId } = await params;
+  const { locale, context } = await requireWorkspacePageContext(rawLocale, warehouseId, {
+    consumeClampedNotice: false,
+  });
   const t = await getTranslations();
 
   return (
     <div className="space-y-6">
+      <RoleClampedSync pending={context.roleClamped} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-ink)]">

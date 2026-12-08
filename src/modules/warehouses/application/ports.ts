@@ -144,7 +144,13 @@ export interface WarehousesPorts {
       userId: string,
       activeRole: OperationalRole,
     ): Promise<MembershipEntity | null>;
-    clearRoleClampedNotice(warehouseId: string, userId: string): Promise<void>;
+    updateActiveRoleInTx(
+      transaction: unknown,
+      warehouseId: string,
+      userId: string,
+      activeRole: OperationalRole,
+    ): Promise<MembershipEntity | null>;
+    clearRoleClampedNotice(warehouseId: string, userId: string): Promise<boolean>;
     updateGrantedRoles(
       transaction: unknown,
       warehouseId: string,

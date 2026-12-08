@@ -70,7 +70,8 @@ function buildPorts(): WarehousesPorts {
         updatedAt: new Date(),
       })),
       updateActiveRole: vi.fn(async () => ownerMembership),
-      clearRoleClampedNotice: vi.fn(async () => undefined),
+      updateActiveRoleInTx: vi.fn(async () => ownerMembership),
+      clearRoleClampedNotice: vi.fn(async () => true),
       updateGrantedRoles: vi.fn(async () => ownerMembership),
       deleteMembership: vi.fn(async () => true),
     },
@@ -299,5 +300,34 @@ describe("T10: staff management and invitations use cases", () => {
         WAREHOUSE_ERROR_REASONS.INVITATION_NOT_PENDING,
       );
     }
+  });
+
+  it("preserves unread roleClampedNoticePending across a subsequent non-clamping role edit (R2-05)", async () => {
+    const ports = buildPorts();
+    const staff = createStaffManagementUseCases(ports);
+
+    vi.mocked(ports.memberships.findByIdInTx).mockResolvedValueOnce({
+      id: M_STAFF_ID,
+      warehouseId: W1_ID,
+      userId: JOINER_ID,
+      isOwner: false,
+      grantedRoles: ["packer"],
+      activeRole: "packer",
+      roleClampedNoticePending: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const preserved = await staff.updateMemberRoles(OWNER_ID, W1_ID, M_STAFF_ID, {
+      grantedRoles: ["packer", "receiver"],
+    });
+    expect(preserved.ok).toBe(true);
+    expect(ports.memberships.updateGrantedRoles).toHaveBeenLastCalledWith(
+      expect.anything(),
+      W1_ID,
+      M_STAFF_ID,
+      ["packer", "receiver"],
+      "packer",
+      true,
+    );
   });
 });

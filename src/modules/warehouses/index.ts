@@ -1,4 +1,5 @@
 export { CreateWarehouseDialog } from "./presentation/create-warehouse-dialog";
+export { resolveWorkspaceNoticeKey } from "./presentation/error-mapping";
 export { InviteRedemptionClient } from "./presentation/invite-redemption";
 export {
   isUpcomingModuleAllowedForRole,
@@ -6,6 +7,7 @@ export {
   UPCOMING_MODULE_SEGMENTS,
 } from "./presentation/module-access";
 export { OnboardingForm } from "./presentation/onboarding-form";
+export { RoleClampedSync } from "./presentation/role-clamped-sync";
 export { StaffManagementClient } from "./presentation/staff-management-client";
 export { WarehouseSettingsClient } from "./presentation/warehouse-settings-client";
 export { WorkspaceShellClient } from "./presentation/workspace-shell-client";

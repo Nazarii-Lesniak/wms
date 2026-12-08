@@ -153,6 +153,13 @@ export function buildDefaultWarehousesPorts(): WarehousesPorts {
         ),
       updateActiveRole: (warehouseId, userId, activeRole) =>
         membershipRepository.updateActiveRole(warehouseId, userId, activeRole),
+      updateActiveRoleInTx: (tx, warehouseId, userId, activeRole) =>
+        membershipRepository.updateActiveRoleInTx(
+          tx as Parameters<typeof membershipRepository.updateActiveRoleInTx>[0],
+          warehouseId,
+          userId,
+          activeRole,
+        ),
       clearRoleClampedNotice: (warehouseId, userId) =>
         membershipRepository.clearRoleClampedNotice(warehouseId, userId),
       updateGrantedRoles: (
@@ -287,10 +294,12 @@ export async function leaveWarehouse(
 export async function getWarehouseShellContext(
   userId: string,
   warehouseId: string,
+  options?: { readonly consumeClampedNotice?: boolean },
 ): Promise<Result<WarehouseShellContext, AppError>> {
   return createShellContextUseCases(buildDefaultWarehousesPorts()).getWarehouseShellContext(
     userId,
     warehouseId,
+    options,
   );
 }
 
@@ -298,7 +307,7 @@ export async function requireWarehouseContext(
   userId: string,
   warehouseId: string,
 ): Promise<Result<WarehouseShellContext, AppError>> {
-  return getWarehouseShellContext(userId, warehouseId);
+  return getWarehouseShellContext(userId, warehouseId, { consumeClampedNotice: false });
 }
 
 export async function switchActiveRole(
