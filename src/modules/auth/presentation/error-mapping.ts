@@ -17,3 +17,31 @@ export function resolveAuthErrorReasonKey(error: AppError): string {
   }
   return `errors.${error.code}`;
 }
+
+export function resolveSignInOAuthErrorKey(rawError?: string | null): string | null {
+  const normalized = rawError?.trim();
+  if (!normalized) {
+    return null;
+  }
+  if (normalized === "unverified_email_collision" || normalized === "account_not_linked") {
+    return "errors.reasons.auth_unverified_email_collision";
+  }
+  if (normalized === "access_denied") {
+    return "errors.UNAUTHORIZED";
+  }
+  return "errors.INTERNAL_ERROR";
+}
+
+export function resolveAccountOAuthErrorKey(rawError?: string | null): string | null {
+  const normalized = rawError?.trim();
+  if (!normalized) {
+    return null;
+  }
+  if (normalized === "account_already_linked_to_different_user") {
+    return "errors.reasons.auth_external_account_already_linked";
+  }
+  if (normalized === "access_denied") {
+    return "errors.UNAUTHORIZED";
+  }
+  return "errors.INTERNAL_ERROR";
+}

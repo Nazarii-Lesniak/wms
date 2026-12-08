@@ -206,5 +206,22 @@ describe("T7: auth application use cases", () => {
     });
     expect(setInitial.ok).toBe(true);
     expect(ports.provider.setInitialPassword).toHaveBeenCalled();
+
+    // Concurrent PostgreSQL 23505 unique violation on username update must map to CONFLICT (R2-12).
+    vi.mocked(ports.users.updateProfile).mockRejectedValueOnce(
+      Object.assign(new Error("duplicate key value violates unique constraint"), {
+        code: "23505",
+        constraint: "uq_users_username_lower",
+      }),
+    );
+    const raceTaken = await settings.updateProfile("0194f6a0-0000-7000-8000-000000000001", {
+      displayName: "Olena",
+      username: "raced_name",
+    });
+    expect(raceTaken.ok).toBe(false);
+    if (!raceTaken.ok) {
+      expect(raceTaken.error.code).toBe("CONFLICT");
+      expect(raceTaken.error.details?.reason).toBe(AUTH_ERROR_REASONS.USERNAME_TAKEN);
+    }
   });
 });

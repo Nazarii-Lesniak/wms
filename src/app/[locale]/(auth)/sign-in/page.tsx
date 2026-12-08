@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getSession, SignInForm } from "@/modules/auth";
+import { getSession, resolveSignInOAuthErrorKey, SignInForm } from "@/modules/auth";
 import { resolvePostLoginLanding } from "@/modules/warehouses";
 
 export const dynamic = "force-dynamic";
@@ -32,11 +32,7 @@ export default async function SignInPage({
     <SignInForm
       locale={locale}
       inviteToken={query.invite ?? null}
-      initialErrorKey={
-        query.error === "unverified_email_collision" || query.error === "account_not_linked"
-          ? "errors.reasons.auth_unverified_email_collision"
-          : null
-      }
+      initialErrorKey={resolveSignInOAuthErrorKey(query.error)}
     />
   );
 }

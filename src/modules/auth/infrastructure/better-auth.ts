@@ -39,6 +39,9 @@ export function buildBetterAuthOptions(config: BetterAuthRuntimeConfig = {}): Be
   return {
     secret,
     baseURL,
+    // Block direct HTTP access to credential/profile routes so all password/profile mutations
+    // pass through rate-limited, Zod-validated Server Actions while internal auth.api.* stays active.
+    disabledPaths: ["/sign-in/email", "/sign-up/email", "/update-user", "/change-password"],
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: false,
@@ -69,9 +72,12 @@ export function buildBetterAuthOptions(config: BetterAuthRuntimeConfig = {}): Be
         name: "displayName",
       },
       additionalFields: {
+        // Optional at Better Auth input parsing so Google OAuth user creation reaches
+        // databaseHooks.user.create.before to auto-generate a unique username; DB NOT NULL +
+        // chk_users_username_format and signUpSchema still enforce non-empty usernames.
         username: {
           type: "string",
-          required: true,
+          required: false,
           input: true,
         },
         lastVisitedWarehouseId: {

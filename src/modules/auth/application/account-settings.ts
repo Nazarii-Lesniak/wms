@@ -12,6 +12,14 @@ export interface CurrentAccountView {
   readonly linkedProviders: readonly AuthProviderId[];
 }
 
+function isUniqueViolationError(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  const candidate = error as { code?: unknown; cause?: { code?: unknown } };
+  return candidate.code === "23505" || candidate.cause?.code === "23505";
+}
+
 export function createAccountSettingsUseCases(ports: AuthPorts) {
   return {
     async getCurrentAccount(userId: string): Promise<Result<CurrentAccountView, AppError>> {
@@ -45,7 +53,19 @@ export function createAccountSettingsUseCases(ports: AuthPorts) {
         );
       }
 
-      const updated = await ports.users.updateProfile(userId, parsed.data);
+      let updated: AuthUserRecord | null;
+      try {
+        updated = await ports.users.updateProfile(userId, parsed.data);
+      } catch (error) {
+        if (isUniqueViolationError(error)) {
+          return err(
+            createAppError("CONFLICT", "This username is already taken.", {
+              reason: AUTH_ERROR_REASONS.USERNAME_TAKEN,
+            }),
+          );
+        }
+        throw error;
+      }
       if (!updated) {
         return err(createAppError("NOT_FOUND", "Account not found."));
       }

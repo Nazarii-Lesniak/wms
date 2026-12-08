@@ -1,5 +1,10 @@
 import { redirect } from "next/navigation";
-import { AccountSettingsClient, getCurrentAccount, getSession } from "@/modules/auth";
+import {
+  AccountSettingsClient,
+  getCurrentAccount,
+  getSession,
+  resolveAccountOAuthErrorKey,
+} from "@/modules/auth";
 import {
   countOwnedCustomWarehouses,
   FREE_TIER_QUOTAS,
@@ -10,10 +15,12 @@ export const dynamic = "force-dynamic";
 
 export default async function AccountSettingsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string }>;
+  searchParams: Promise<{ error?: string }>;
 }) {
-  const { locale } = await params;
+  const [{ locale }, query] = await Promise.all([params, searchParams]);
   const session = await getSession();
   if (!session) {
     redirect(`/${locale}/sign-in`);
@@ -44,6 +51,7 @@ export default async function AccountSettingsPage({
       ownedWarehousesCount={ownedCount}
       ownedWarehousesLimit={FREE_TIER_QUOTAS.maxOwnedCustomWarehouses}
       backHref={backHref}
+      initialOAuthErrorKey={resolveAccountOAuthErrorKey(query.error)}
     />
   );
 }

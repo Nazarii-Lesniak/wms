@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { Button, ErrorAlert, StatusBadge, TextField, Toast } from "@/shared/ui";
@@ -21,6 +22,7 @@ export interface AccountSettingsClientProps {
   readonly ownedWarehousesCount: number;
   readonly ownedWarehousesLimit: number;
   readonly backHref: string;
+  readonly initialOAuthErrorKey?: string | null;
 }
 
 export function AccountSettingsClient({
@@ -33,14 +35,19 @@ export function AccountSettingsClient({
   ownedWarehousesCount,
   ownedWarehousesLimit,
   backHref,
+  initialOAuthErrorKey,
 }: AccountSettingsClientProps) {
+  const router = useRouter();
   const t = useTranslations();
   const [displayName, setDisplayName] = useState(initialDisplayName);
   const [username, setUsername] = useState(initialUsername);
+  const [credentialLinked, setCredentialLinked] = useState(hasCredentialProvider);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [profileState, setProfileState] = useState<AuthActionState>({ ok: true });
-  const [passwordState, setPasswordState] = useState<AuthActionState>({ ok: true });
+  const [passwordState, setPasswordState] = useState<AuthActionState>(
+    initialOAuthErrorKey ? { ok: false, errorKey: initialOAuthErrorKey } : { ok: true },
+  );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -59,14 +66,16 @@ export function AccountSettingsClient({
     event.preventDefault();
     startTransition(async () => {
       const result = await updatePasswordAction({
-        currentPassword: hasCredentialProvider ? currentPassword : undefined,
+        currentPassword: credentialLinked ? currentPassword : undefined,
         newPassword,
       });
       setPasswordState(result);
       if (result.ok) {
+        setCredentialLinked(true);
         setCurrentPassword("");
         setNewPassword("");
         setToastMessage(t("account.passwordSaved"));
+        router.refresh();
       }
     });
   }
@@ -130,7 +139,7 @@ export function AccountSettingsClient({
           <ErrorAlert variant="error" message={t(passwordState.errorKey)} />
         ) : null}
         <form onSubmit={handlePasswordSubmit} className="space-y-4" noValidate>
-          {hasCredentialProvider ? (
+          {credentialLinked ? (
             <TextField
               label={t("account.currentPasswordLabel")}
               type="password"
@@ -158,9 +167,7 @@ export function AccountSettingsClient({
             passwordToggleLabels={{ show: t("common.show"), hide: t("common.hide") }}
           />
           <Button type="submit" pending={isPending} pendingLabel={t("common.saving")}>
-            {hasCredentialProvider
-              ? t("account.changePasswordButton")
-              : t("account.setPasswordButton")}
+            {credentialLinked ? t("account.changePasswordButton") : t("account.setPasswordButton")}
           </Button>
         </form>
 
@@ -186,6 +193,7 @@ export function AccountSettingsClient({
                       body: JSON.stringify({
                         provider: "google",
                         callbackURL: `/${locale}/account`,
+                        errorCallbackURL: `/${locale}/account`,
                       }),
                     });
                     if (response.status >= 200 && response.status < 300) {
@@ -197,7 +205,8 @@ export function AccountSettingsClient({
                     }
                     setPasswordState({
                       ok: false,
-                      errorKey: "errors.reasons.auth_external_account_already_linked",
+                      errorKey:
+                        response.status === 401 ? "errors.UNAUTHORIZED" : "errors.INTERNAL_ERROR",
                     });
                   } catch {
                     setPasswordState({ ok: false, errorKey: "errors.INTERNAL_ERROR" });

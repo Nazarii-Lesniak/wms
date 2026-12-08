@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { normalizeLocale } from "@/shared/i18n/routing";
@@ -118,6 +119,7 @@ export async function updateProfileAction(input: {
         | undefined,
     };
   }
+  revalidatePath("/[locale]/account", "page");
   return { ok: true, saved: true };
 }
 
@@ -140,5 +142,6 @@ export async function updatePasswordAction(input: {
         | undefined,
     };
   }
+  revalidatePath("/[locale]/account", "page");
   return { ok: true, saved: true };
 }

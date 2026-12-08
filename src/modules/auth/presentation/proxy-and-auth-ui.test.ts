@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { normalizeLocale } from "@/shared/i18n/routing";
-import { resolveAuthErrorReasonKey } from "./error-mapping";
+import {
+  resolveAccountOAuthErrorKey,
+  resolveAuthErrorReasonKey,
+  resolveSignInOAuthErrorKey,
+} from "./error-mapping";
 import { resolveProxyRedirect } from "./proxy-guard";
 
 describe("T12: auth proxy guard and error mapping", () => {
@@ -74,5 +78,24 @@ describe("T12: auth proxy guard and error mapping", () => {
     expect(normalizeLocale("/evil.com")).toBe("uk");
     expect(normalizeLocale("https://evil.com")).toBe("uk");
     expect(normalizeLocale("")).toBe("uk");
+  });
+
+  it("maps sign-in and account OAuth callback errors safely without swallowing failures (R2-03, R2-13)", () => {
+    expect(resolveSignInOAuthErrorKey(undefined)).toBeNull();
+    expect(resolveSignInOAuthErrorKey("unverified_email_collision")).toBe(
+      "errors.reasons.auth_unverified_email_collision",
+    );
+    expect(resolveSignInOAuthErrorKey("account_not_linked")).toBe(
+      "errors.reasons.auth_unverified_email_collision",
+    );
+    expect(resolveSignInOAuthErrorKey("access_denied")).toBe("errors.UNAUTHORIZED");
+    expect(resolveSignInOAuthErrorKey("state_mismatch")).toBe("errors.INTERNAL_ERROR");
+
+    expect(resolveAccountOAuthErrorKey(undefined)).toBeNull();
+    expect(resolveAccountOAuthErrorKey("account_already_linked_to_different_user")).toBe(
+      "errors.reasons.auth_external_account_already_linked",
+    );
+    expect(resolveAccountOAuthErrorKey("access_denied")).toBe("errors.UNAUTHORIZED");
+    expect(resolveAccountOAuthErrorKey("email_doesn't_match")).toBe("errors.INTERNAL_ERROR");
   });
 });
