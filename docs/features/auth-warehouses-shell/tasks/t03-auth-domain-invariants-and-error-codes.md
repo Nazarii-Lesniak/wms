@@ -11,8 +11,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T3 — Implement auth domain invariants, rate-limit policy, and extend APP_ERROR_CODES

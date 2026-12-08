@@ -52,7 +52,7 @@
         "src/modules/auth/domain/"
       ],
       "file": "docs/features/auth-warehouses-shell/tasks/t03-auth-domain-invariants-and-error-codes.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T4",

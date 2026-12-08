@@ -1,0 +1,53 @@
+import { z } from "zod";
+
+export const USERNAME_PATTERN = /^[A-Za-z0-9_-]{3,30}$/;
+
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email("auth.validation.emailInvalid")
+  .max(255, "auth.validation.emailTooLong");
+
+export const usernameSchema = z
+  .string()
+  .trim()
+  .regex(USERNAME_PATTERN, "auth.validation.usernameFormat");
+
+export const displayNameSchema = z
+  .string()
+  .trim()
+  .min(1, "auth.validation.displayNameRequired")
+  .max(80, "auth.validation.displayNameTooLong");
+
+export const passwordSchema = z
+  .string()
+  .min(8, "auth.validation.passwordMinLength")
+  .max(128, "auth.validation.passwordMaxLength");
+
+export const signUpSchema = z.object({
+  email: emailSchema,
+  username: usernameSchema,
+  displayName: displayNameSchema,
+  password: passwordSchema,
+});
+
+export const signInSchema = z.object({
+  identifier: z.string().trim().min(1, "auth.validation.identifierRequired").max(255),
+  password: z.string().min(1, "auth.validation.passwordRequired").max(128),
+});
+
+export const updateProfileSchema = z.object({
+  displayName: displayNameSchema,
+  username: usernameSchema,
+});
+
+export const setOrChangePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(128).optional(),
+  newPassword: passwordSchema,
+});
+
+export type SignUpInput = z.infer<typeof signUpSchema>;
+export type SignInInput = z.infer<typeof signInSchema>;
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+export type SetOrChangePasswordInput = z.infer<typeof setOrChangePasswordSchema>;
