@@ -1,6 +1,6 @@
 ---
 status: living
-updated_at: "2026-12-08"
+updated_at: "2026-12-09"
 ---
 
 # Roadmap — wms
@@ -20,7 +20,7 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 | # | Step | Source | Size | Status |
 |---|---|---|:---:|---|
 | 1 | Project scaffold & engineering foundation (`_scaffold`: Next.js 16, TS 7, Biome 2 boundaries, Drizzle dual-driver Postgres 18 + paired SQL migrations, `next-intl` `uk`/`en`, Vitest/Playwright smoke tests, CI, `AGENTS.md`) | `docs/architecture-map.md` `## Stack` | S | shipped |
-| 2 | Auth, multi-tenant warehouses & 9-role workspace shell (Better Auth Google/Email/Username, `warehouse_id` isolation, owned-only Free quotas for 1 custom warehouse + 5 seats, 9 fixed operational roles + `Warehouse Owner`, scoped Role Switcher + Active Task/Cart banner, Owner-only verbatim Danger Zone delete, adaptive mobile/desktop shell with click-accordion sidebar, themes, `uk`/`en` switch) — [`auth-warehouses-shell`](features/auth-warehouses-shell/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | building |
+| 2 | Auth, multi-tenant warehouses & 9-role workspace shell (Better Auth Google/Email/Username, `warehouse_id` isolation, owned-only Free quotas for 1 custom warehouse + 5 seats, 9 fixed operational roles + `Warehouse Owner`, scoped Role Switcher + Active Task/Cart banner, Owner-only verbatim Danger Zone delete, adaptive mobile/desktop shell with click-accordion sidebar, themes, `uk`/`en` switch) — [`auth-warehouses-shell`](features/auth-warehouses-shell/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | shipped |
 | 3 | Warehouse topology & 5-level bin addressing (zones, `Zone -> Aisle -> Rack -> Tier -> Slot` hierarchy, weight/dimension limits, static/dynamic modes, `pick_sequence` ordering, soft `is_frozen` lock/unblock, 100-bin Free quota) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | idea |
 | 4 | SKU catalog, packaging conversions, batches & partners (SKUs under 200-SKU Free quota, categories, `SKU_Packaging` base-UoM conversions, batch/expiry tracking & batch holds, suppliers/clients directory, optional ≤2 MB thumbnail via `StoragePort`) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | idea |
 | 5 | ACID three-counter inventory ledger & movement engine (`Stock_Quant` on-hand/allocated/expected, immutable zero-sum `Stock_Ledger`, virtual transit/system locations `cart_user_<id>` / `external_supplier` / `shipped` / `lost_and_found`, deterministic `FOR UPDATE` locking, static-bin & rule-based putaway suggestion, FEFO/FIFO allocation, manual bin-to-bin moves & stock view) | `docs/idea-brief.md` `## 2. Problem`, `## 5. Out of scope` | L | idea |
@@ -100,3 +100,4 @@ flowchart LR
 | Step | Shipped | Link |
 |---|---|---|
 | 1 · Project scaffold & engineering foundation (`_scaffold`) | 2026-12-08 | [changelog](features/_scaffold/changelog.md) |
+| 2 · Auth, multi-tenant warehouses & 9-role workspace shell (`auth-warehouses-shell`) | 2026-12-09 | [changelog](features/auth-warehouses-shell/changelog.md) |
