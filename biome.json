@@ -14,6 +14,7 @@
       "!playwright-report",
       "!test-results",
       "!docs",
+      "!CONTEXT.md",
       "!.agents",
       "!.claude",
       "!pnpm-lock.yaml"
