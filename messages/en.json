@@ -1,0 +1,17 @@
+{
+  "app": {
+    "title": "WMS — Warehouse Management System",
+    "subtitle": "Application skeleton is ready for domain feature development.",
+    "status": "System operational"
+  },
+  "errors": {
+    "INSUFFICIENT_STOCK": "Insufficient available stock to complete this operation.",
+    "LOCATION_FROZEN": "This bin location is currently frozen for cycle count or inspection.",
+    "TASK_ALREADY_CLAIMED": "This task has already been claimed by another worker.",
+    "QUOTA_EXCEEDED": "Free tier quota limit has been reached for this warehouse.",
+    "VALIDATION_ERROR": "Please check the submitted input fields.",
+    "FORBIDDEN": "You do not have permission to perform this action.",
+    "NOT_FOUND": "The requested record was not found.",
+    "INTERNAL_ERROR": "An unexpected error occurred. Please try again."
+  }
+}

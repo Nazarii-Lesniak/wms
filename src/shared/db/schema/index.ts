@@ -1,0 +1,12 @@
+import { pgTable, text, timestamp } from "drizzle-orm/pg-core";
+
+export const schemaMigrations = pgTable("_schema_migrations", {
+  version: text("version").primaryKey(),
+  appliedAt: timestamp("applied_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const systemFoundationMarkers = pgTable("system_foundation_markers", {
+  markerKey: text("marker_key").primaryKey(),
+  markerValue: text("marker_value").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

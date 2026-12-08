@@ -1,0 +1,198 @@
+{
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!node_modules",
+      "!.next",
+      "!out",
+      "!coverage",
+      "!playwright-report",
+      "!test-results",
+      "!docs",
+      "!.agents",
+      "!.claude",
+      "!pnpm-lock.yaml"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "nursery": {},
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "drizzle-orm/neon-http": "Stateless neon-http breaks interactive SELECT ... FOR UPDATE transactions. Use src/shared/db/client.ts with pooled WebSocket Pool instead (ADR-0003)."
+            },
+            "patterns": [
+              {
+                "group": ["@/shared/db/schema/inventory", "@/shared/db/schema/inventory/*"],
+                "message": "Single-owner stock invariant: only src/modules/inventory/infrastructure/** and src/shared/db/** may import the inventory schema (ADR-0002, ADR-0003)."
+              }
+            ]
+          }
+        }
+      },
+      "suspicious": {
+        "noImportCycles": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/modules/inventory/infrastructure/**", "src/shared/db/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "drizzle-orm/neon-http": "Stateless neon-http breaks interactive SELECT ... FOR UPDATE transactions. Use src/shared/db/client.ts with pooled WebSocket Pool instead (ADR-0003)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/modules/*/domain/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "drizzle-orm/neon-http": "Stateless neon-http is forbidden (ADR-0003).",
+                  "react": "Domain layer must stay framework-free pure TypeScript (ADR-0002).",
+                  "react-dom": "Domain layer must stay framework-free pure TypeScript (ADR-0002).",
+                  "next": "Domain layer must stay framework-free pure TypeScript (ADR-0002).",
+                  "drizzle-orm": "Domain layer must not depend on Drizzle ORM (ADR-0002)."
+                },
+                "patterns": [
+                  {
+                    "group": ["next/*", "drizzle-orm/*", "@/shared/db/*", "@/shared/db/schema/*"],
+                    "message": "Domain layer must stay pure TypeScript without Next.js or database dependencies (ADR-0002)."
+                  },
+                  {
+                    "group": ["../application/*", "../infrastructure/*", "../presentation/*"],
+                    "message": "Domain layer must not import outer layers (ADR-0002)."
+                  },
+                  {
+                    "group": ["@/modules/*/*", "../../**"],
+                    "message": "Cross-module imports must go through the target module's public index.ts facade (ADR-0002)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/modules/*/application/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "drizzle-orm/neon-http": "Stateless neon-http is forbidden (ADR-0003).",
+                  "react": "Application layer must not depend on React (ADR-0002).",
+                  "react-dom": "Application layer must not depend on React DOM (ADR-0002)."
+                },
+                "patterns": [
+                  {
+                    "group": ["../presentation/*", "../infrastructure/*"],
+                    "message": "Application layer must depend on domain and ports, not presentation or concrete infrastructure (ADR-0002)."
+                  },
+                  {
+                    "group": ["@/modules/*/*", "../../**"],
+                    "message": "Cross-module imports must go through the target module's public index.ts facade (ADR-0002)."
+                  },
+                  {
+                    "group": ["@/shared/db/schema/inventory", "@/shared/db/schema/inventory/*"],
+                    "message": "Single-owner stock invariant: inventory schema is restricted to src/modules/inventory/infrastructure/** (ADR-0002)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/modules/*/presentation/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "drizzle-orm/neon-http": "Stateless neon-http is forbidden (ADR-0003).",
+                  "drizzle-orm": "Presentation layer must not import Drizzle ORM directly (ADR-0002)."
+                },
+                "patterns": [
+                  {
+                    "group": ["drizzle-orm/*", "@/shared/db/*", "../infrastructure/*"],
+                    "message": "Presentation layer must call application use cases, never infrastructure or database directly (ADR-0002)."
+                  },
+                  {
+                    "group": ["@/modules/*/*", "../../**"],
+                    "message": "Cross-module imports must go through the target module's public index.ts facade (ADR-0002)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/app/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "drizzle-orm/neon-http": "Stateless neon-http is forbidden (ADR-0003).",
+                  "drizzle-orm": "src/app/ is a thin routing shell and must not query the database directly (ADR-0002)."
+                },
+                "patterns": [
+                  {
+                    "group": ["drizzle-orm/*", "@/shared/db/*", "@/modules/*/*"],
+                    "message": "src/app/ is routing-only: import modules through their public @/modules/<domain> facade (ADR-0002)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
