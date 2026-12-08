@@ -12,3 +12,4 @@ export const systemFoundationMarkers = pgTable("system_foundation_markers", {
 });
 
 export * from "./auth";
+export * from "./warehouses";

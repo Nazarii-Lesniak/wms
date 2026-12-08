@@ -19,8 +19,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T2 — Promote warehouses, memberships, invitations, and FK SQL migrations and Drizzle schema

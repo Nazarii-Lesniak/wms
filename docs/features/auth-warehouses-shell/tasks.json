@@ -38,7 +38,7 @@
         "src/shared/db/schema/index.ts"
       ],
       "file": "docs/features/auth-warehouses-shell/tasks/t02-promote-warehouses-migrations.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T3",

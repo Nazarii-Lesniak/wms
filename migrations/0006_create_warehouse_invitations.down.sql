@@ -1,0 +1,4 @@
+DROP INDEX IF EXISTS idx_warehouse_invitations_redeemed_by_user_id;
+DROP INDEX IF EXISTS idx_warehouse_invitations_created_by_user_id;
+DROP INDEX IF EXISTS idx_warehouse_invitations_warehouse_status_expires;
+DROP TABLE IF EXISTS warehouse_invitations;
