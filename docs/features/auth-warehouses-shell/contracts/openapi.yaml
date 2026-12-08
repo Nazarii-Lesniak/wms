@@ -1,0 +1,1254 @@
+openapi: 3.1.0
+
+info:
+  title: Auth, Warehouses & Shell API
+  version: 0.1.0
+  description: |
+    Multi-tenant bilingual (uk default, en) authentication, warehouse-membership, 9-role operational RBAC,
+    owned-only Free-tier quota (1 Custom Warehouse, 5 Seats), and adaptive mobile/desktop workspace shell
+    interface contract for auth-warehouses-shell. Backed by Next.js 16 App Router Server Actions and
+    Better Auth HTTP Route Handlers (ADR-0001), derived directly from data-model.md, sad.md §6, and spec.md §4-§5.
+
+servers:
+  - url: https://wms.example.test
+    description: Production (Vercel Free)
+  - url: http://localhost:3000
+    description: Local development
+
+security:
+  - BearerAuth: []
+
+paths:
+  /api/v1/auth/sign-up:
+    post:
+      summary: Register a new Account Holder with email, username, display name, and password
+      operationId: signUpWithPassword
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignUpRequest" }
+            example:
+              email: "new.user@example.test"
+              username: "new_user_01"
+              display_name: "Test User"
+              password: "ExamplePassword123!"
+              locale: "uk"
+              invite_token: null
+      responses:
+        "201":
+          description: Account created and authenticated session established
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSuccessResponse" }
+              example:
+                account:
+                  id: "0194f0a0-0000-7000-8000-000000000001"
+                  email: "new.user@example.test"
+                  email_verified: false
+                  username: "new_user_01"
+                  display_name: "Test User"
+                  image: null
+                  last_visited_warehouse_id: null
+                  created_at: "2026-12-08T12:00:00Z"
+                redirect_target: "/uk/onboarding"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "409":
+          description: Duplicate email/username or Google-owned email collision (AC-03)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "This email is already registered with Google sign-in."
+                details:
+                  reason: "auth.google_email_collision"
+        "429":
+          $ref: "#/components/responses/RateLimitedError"
+
+  /api/v1/auth/sign-in:
+    post:
+      summary: Sign in case-insensitively with email or username and password
+      operationId: signInWithCredentials
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignInRequest" }
+            example:
+              identifier: "new_user_01"
+              password: "ExamplePassword123!"
+              locale: "uk"
+              invite_token: null
+      responses:
+        "200":
+          description: Authenticated session established with deterministic landing target
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSuccessResponse" }
+              example:
+                account:
+                  id: "0194f0a0-0000-7000-8000-000000000001"
+                  email: "new.user@example.test"
+                  email_verified: false
+                  username: "new_user_01"
+                  display_name: "Test User"
+                  image: null
+                  last_visited_warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  created_at: "2026-12-08T12:00:00Z"
+                redirect_target: "/uk/w/0194f0a0-0000-7000-8000-000000000010"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "UNAUTHORIZED"
+                message: "Invalid email, username, or password."
+                details:
+                  reason: "auth.invalid_credentials"
+        "429":
+          $ref: "#/components/responses/RateLimitedError"
+
+  /api/v1/auth/google/callback:
+    post:
+      summary: Complete Google OAuth sign-in with bidirectional unverified-email collision guard
+      operationId: completeGoogleSignIn
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoogleCallbackRequest" }
+            example:
+              code: "oauth-code-placeholder"
+              state: "oauth-state-placeholder"
+              locale: "uk"
+              invite_token: null
+      responses:
+        "200":
+          description: Google sign-in completed and session established
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSuccessResponse" }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "409":
+          description: Unverified password account already owns this email — silent merge refused (AC-03)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "An unverified password account already uses this email. Sign in with password and link Google in Account Settings."
+                details:
+                  reason: "auth.unverified_email_collision"
+
+  /api/v1/auth/sign-out:
+    post:
+      summary: Invalidate the current active session
+      operationId: signOutCurrentSession
+      responses:
+        "204":
+          description: Current session invalidated
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/v1/auth/me:
+    get:
+      summary: Retrieve current Account Holder profile, linked providers, quota summary, and landing target
+      operationId: getCurrentAccount
+      responses:
+        "200":
+          description: Current Account Holder summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountSettingsResponse" }
+              example:
+                account:
+                  id: "0194f0a0-0000-7000-8000-000000000001"
+                  email: "admin@example.test"
+                  email_verified: false
+                  username: "warehouse_owner"
+                  display_name: "Test Owner"
+                  image: null
+                  last_visited_warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  created_at: "2026-12-08T12:00:00Z"
+                linked_providers: ["credential"]
+                quota_summary:
+                  owned_custom_warehouses: 1
+                  max_owned_custom_warehouses: 1
+                  pricing_route: "/uk/pricing"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+    patch:
+      summary: Update display name, username, or password on Account Settings (SCR-09)
+      operationId: updateCurrentAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountUpdateRequest" }
+            example:
+              display_name: "Test Owner Updated"
+              username: "warehouse_owner_01"
+      responses:
+        "200":
+          description: Profile or password updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountHolder" }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "409":
+          description: Username already taken (case-insensitive)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "This username is already taken."
+                details:
+                  reason: "auth.username_taken"
+
+  /api/v1/auth/me/link-google:
+    post:
+      summary: Explicitly link Google sign-in to the authenticated Account Holder (SCR-09)
+      operationId: linkGoogleAccount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoogleLinkRequest" }
+            example:
+              code: "oauth-link-code-placeholder"
+              state: "oauth-link-state-placeholder"
+      responses:
+        "200":
+          description: Google account linked
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountSettingsResponse" }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "409":
+          description: Google identity already linked to another Account Holder
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "This Google account is already linked to another user."
+                details:
+                  reason: "auth.external_account_already_linked"
+
+  /api/v1/warehouses:
+    get:
+      summary: List Custom Warehouses where the authenticated Account Holder holds an active Seat
+      operationId: listAccessibleWarehouses
+      parameters:
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+      responses:
+        "200":
+          description: Cursor-paginated list of accessible warehouses
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WarehousePage" }
+              example:
+                items:
+                  - id: "0194f0a0-0000-7000-8000-000000000010"
+                    owner_id: "0194f0a0-0000-7000-8000-000000000001"
+                    name: "Kyiv Central Hub"
+                    address: "10 Industrial Way"
+                    timezone: "Europe/Kyiv"
+                    is_sandbox: false
+                    created_at: "2026-12-08T12:05:00Z"
+                has_next: false
+                has_prev: false
+                next_cursor: null
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+    post:
+      summary: Create a new Custom Warehouse within the 1-owned Free-tier cap (SCR-04 / SCR-10)
+      operationId: createCustomWarehouse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WarehouseCreateRequest" }
+            example:
+              name: "Kyiv Central Hub"
+              address: "10 Industrial Way"
+              timezone: "Europe/Kyiv"
+      responses:
+        "201":
+          description: Custom Warehouse created with caller as Warehouse Owner and System Administrator
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Warehouse" }
+              example:
+                id: "0194f0a0-0000-7000-8000-000000000010"
+                owner_id: "0194f0a0-0000-7000-8000-000000000001"
+                name: "Kyiv Central Hub"
+                address: "10 Industrial Way"
+                timezone: "Europe/Kyiv"
+                is_sandbox: false
+                created_at: "2026-12-08T12:05:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "409":
+          description: Free-tier limit of 1 owned Custom Warehouse reached (AC-06)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "QUOTA_EXCEEDED"
+                message: "Free tier allows at most 1 owned Custom Warehouse."
+                details:
+                  reason: "warehouses.owned_warehouse_quota_reached"
+                  limit: 1
+
+  /api/v1/warehouses/{warehouseId}:
+    patch:
+      summary: Update warehouse metadata as active System Administrator (SCR-08)
+      operationId: updateWarehouseMetadata
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WarehouseUpdateRequest" }
+            example:
+              name: "Kyiv North Hub"
+              address: "12 Logistics Ave"
+              timezone: "Europe/Kyiv"
+      responses:
+        "200":
+          description: Warehouse metadata updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Warehouse" }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/v1/warehouses/{warehouseId}/delete:
+    post:
+      summary: Permanently delete Custom Warehouse in Owner-only Danger Zone with verbatim name confirmation (SCR-08)
+      operationId: deleteWarehouseInDangerZone
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DangerZoneDeleteRequest" }
+            example:
+              confirmation_name: "Kyiv North Hub"
+      responses:
+        "200":
+          description: Warehouse, memberships, and Pending Invitations atomically deleted; Free quota released
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NextWarehouseResponse" }
+              example:
+                next_warehouse_id: null
+                redirect_target: "/uk/onboarding"
+        "400":
+          description: Confirmation name does not match current warehouse name case-sensitively verbatim
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "VALIDATION_ERROR"
+                message: "Confirmation name must match the warehouse name exactly."
+                details:
+                  reason: "warehouses.confirmation_name_mismatch"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          description: Non-owner (including invited System Administrator) denied Danger Zone deletion
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "FORBIDDEN"
+                message: "Only the Warehouse Owner can permanently delete this warehouse."
+                details:
+                  reason: "warehouses.owner_required"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/v1/warehouses/{warehouseId}/leave:
+    post:
+      summary: Voluntarily leave an invited Custom Warehouse and release 1 Seat (SCR-08)
+      operationId: leaveWarehouse
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      responses:
+        "200":
+          description: Membership removed and Seat released
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NextWarehouseResponse" }
+              example:
+                next_warehouse_id: "0194f0a0-0000-7000-8000-000000000011"
+                redirect_target: "/uk/w/0194f0a0-0000-7000-8000-000000000011"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          description: Warehouse Owner cannot leave their own warehouse (AC-14)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "FORBIDDEN"
+                message: "Warehouse Owner cannot leave an owned warehouse. Use Danger Zone deletion instead."
+                details:
+                  reason: "warehouses.owner_cannot_leave"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/v1/warehouses/{warehouseId}/context:
+    get:
+      summary: Resolve live workspace shell context, clamped active role, and Active Task/Cart Banner state (SCR-05)
+      operationId: getWarehouseShellContext
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      responses:
+        "200":
+          description: Live verified workspace context
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WarehouseShellContextResponse" }
+              example:
+                warehouse:
+                  id: "0194f0a0-0000-7000-8000-000000000010"
+                  owner_id: "0194f0a0-0000-7000-8000-000000000001"
+                  name: "Kyiv Central Hub"
+                  address: "10 Industrial Way"
+                  timezone: "Europe/Kyiv"
+                  is_sandbox: false
+                  created_at: "2026-12-08T12:05:00Z"
+                membership:
+                  id: "0194f0a0-0000-7000-8000-000000000020"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  user_id: "0194f0a0-0000-7000-8000-000000000001"
+                  is_owner: true
+                  granted_roles: ["system_administrator"]
+                  active_role: "system_administrator"
+                  created_at: "2026-12-08T12:05:00Z"
+                role_clamped: false
+                active_work_banner: null
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/v1/warehouses/{warehouseId}/active-role:
+    patch:
+      summary: Switch active operational role strictly for (Account Holder, warehouse) (SCR-05)
+      operationId: switchActiveRole
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SwitchActiveRoleRequest" }
+            example:
+              active_role: "picker"
+      responses:
+        "200":
+          description: Active role updated and Active Task/Cart Banner re-evaluated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WarehouseShellContextResponse" }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/v1/warehouses/{warehouseId}/members:
+    get:
+      summary: List active warehouse members and 5-Seat quota usage as System Administrator (SCR-07)
+      operationId: listWarehouseMembers
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+      responses:
+        "200":
+          description: Cursor-paginated staff members
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WarehouseMemberPage" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/v1/warehouses/{warehouseId}/members/direct-add:
+    post:
+      summary: Directly add an existing Account Holder by email or username as System Administrator (SCR-07)
+      operationId: directAddWarehouseMember
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DirectAddMemberRequest" }
+            example:
+              identifier: "picker.user@example.test"
+              granted_roles: ["picker", "checker"]
+      responses:
+        "201":
+          description: Existing Account Holder added immediately occupying 1 Seat
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WarehouseMember" }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          description: Uniform non-enumerating error for missing, ineligible, or self identifier (AC-07)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "NOT_FOUND"
+                message: "Unable to add this account directly. Check the identifier or send a Pending Invitation link."
+                details:
+                  reason: "warehouses.direct_add_unavailable"
+        "409":
+          description: Duplicate member or 5-Seat Free quota reached (AC-07, AC-08)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "QUOTA_EXCEEDED"
+                message: "Free tier allows at most 5 Seats including Pending Invitations."
+                details:
+                  reason: "warehouses.seat_quota_reached"
+                  limit: 5
+        "429":
+          $ref: "#/components/responses/RateLimitedError"
+
+  /api/v1/warehouses/{warehouseId}/members/{membershipId}/roles:
+    patch:
+      summary: Update 1..9 granted operational roles for an invited member (SCR-07)
+      operationId: updateMemberRoles
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/MembershipId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateMemberRolesRequest" }
+            example:
+              granted_roles: ["receiver", "picker"]
+      responses:
+        "200":
+          description: Member role grants updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WarehouseMember" }
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          description: Non-admin or attempt to edit Warehouse Owner grants (AC-09)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "FORBIDDEN"
+                message: "Warehouse Owner role grants cannot be modified."
+                details:
+                  reason: "warehouses.owner_protected"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          description: Attempt to revoke the last remaining System Administrator (AC-09)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Cannot revoke the last System Administrator in this warehouse."
+                details:
+                  reason: "warehouses.last_admin_protected"
+
+  /api/v1/warehouses/{warehouseId}/members/{membershipId}:
+    delete:
+      summary: Explicitly remove an invited member and immediately release 1 Seat (SCR-07)
+      operationId: removeWarehouseMember
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/MembershipId"
+      responses:
+        "204":
+          description: Invited member removed and Seat released
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          description: Cannot remove the last System Administrator
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Cannot remove the last System Administrator in this warehouse."
+                details:
+                  reason: "warehouses.last_admin_protected"
+
+  /api/v1/warehouses/{warehouseId}/invitations:
+    get:
+      summary: List Pending Invitations (including retained Expired history) as System Administrator (SCR-07)
+      operationId: listWarehouseInvitations
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+      responses:
+        "200":
+          description: Cursor-paginated warehouse invitations
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WarehouseInvitationPage" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+    post:
+      summary: Create a single-use 7-day open bearer Pending Invitation reserving 1 Seat (SCR-07)
+      operationId: createPendingInvitation
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateInvitationRequest" }
+            example:
+              granted_roles: ["picker"]
+      responses:
+        "201":
+          description: Pending Invitation created and 1 Seat reserved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CreateInvitationResponse" }
+              example:
+                invitation:
+                  id: "0194f0a0-0000-7000-8000-000000000030"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  granted_roles: ["picker"]
+                  status: "pending"
+                  display_status: "pending"
+                  expires_at: "2026-12-15T12:00:00Z"
+                  created_at: "2026-12-08T12:00:00Z"
+                invite_url: "https://wms.example.test/uk/invite/example-opaque-token"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          description: 5-Seat Free quota reached (AC-08)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "QUOTA_EXCEEDED"
+                message: "Free tier allows at most 5 Seats including Pending Invitations."
+                details:
+                  reason: "warehouses.seat_quota_reached"
+                  limit: 5
+
+  /api/v1/warehouses/{warehouseId}/invitations/{invitationId}/revoke:
+    post:
+      summary: Revoke an unexpired Pending Invitation and release its reserved Seat (SCR-07)
+      operationId: revokePendingInvitation
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/InvitationId"
+      responses:
+        "200":
+          description: Pending Invitation revoked and Seat released
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WarehouseInvitation" }
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "409":
+          description: Invitation already redeemed or revoked
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "This invitation is no longer pending."
+                details:
+                  reason: "warehouses.invitation_not_pending"
+
+  /api/v1/invitations/{token}:
+    get:
+      summary: Inspect an open bearer Pending Invitation without consuming it (SCR-03)
+      operationId: inspectPendingInvitation
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/InvitationToken"
+      responses:
+        "200":
+          description: Valid invitation preview for SCR-03 Join/Switch confirmation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvitationPreviewResponse" }
+              example:
+                warehouse_name: "Kyiv Central Hub"
+                granted_roles: ["picker"]
+                expires_at: "2026-12-15T12:00:00Z"
+                already_member: false
+        "410":
+          description: Invitation expired, revoked, or already redeemed (AC-08)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "NOT_FOUND"
+                message: "This invitation link is no longer valid."
+                details:
+                  reason: "warehouses.invitation_invalid"
+
+  /api/v1/invitations/{token}/redeem:
+    post:
+      summary: Atomically redeem a Pending Invitation after explicit signed-in Join confirmation (SCR-03)
+      operationId: redeemPendingInvitation
+      parameters:
+        - $ref: "#/components/parameters/InvitationToken"
+      responses:
+        "200":
+          description: Invitation redeemed into an active Seat
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RedeemInvitationResponse" }
+              example:
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                membership_id: "0194f0a0-0000-7000-8000-000000000021"
+                active_role: "picker"
+                redirect_target: "/uk/w/0194f0a0-0000-7000-8000-000000000010"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "409":
+          description: Signed-in Account Holder already holds a Seat in this warehouse — token preserved unconsumed (AC-04)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "You already hold a Seat in this warehouse."
+                details:
+                  reason: "warehouses.already_member"
+        "410":
+          description: Invitation expired, revoked, or redeemed concurrently (AC-08)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "NOT_FOUND"
+                message: "This invitation link is no longer valid."
+                details:
+                  reason: "warehouses.invitation_invalid"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: SessionToken
+      description: Authenticated Better Auth session (HttpOnly cookie in browser / bearer token for API clients)
+
+  parameters:
+    WarehouseId:
+      in: path
+      name: warehouseId
+      required: true
+      schema: { type: string, format: uuid }
+    MembershipId:
+      in: path
+      name: membershipId
+      required: true
+      schema: { type: string, format: uuid }
+    InvitationId:
+      in: path
+      name: invitationId
+      required: true
+      schema: { type: string, format: uuid }
+    InvitationToken:
+      in: path
+      name: token
+      required: true
+      schema: { type: string, minLength: 16, maxLength: 128 }
+    CursorAfter:
+      in: query
+      name: after
+      schema: { type: string, format: uuid }
+    CursorBefore:
+      in: query
+      name: before
+      schema: { type: string, format: uuid }
+    CursorLimit:
+      in: query
+      name: limit
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  responses:
+    ValidationError:
+      description: Input validation failed
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "VALIDATION_ERROR"
+            message: "One or more input fields are invalid."
+            details:
+              fields:
+                name: "Must be between 2 and 80 characters."
+    UnauthorizedError:
+      description: Authentication required or session expired
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "UNAUTHORIZED"
+            message: "Authentication is required."
+    ForbiddenError:
+      description: Insufficient role or owner permission
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "FORBIDDEN"
+            message: "You do not have permission to perform this action."
+    NotFoundError:
+      description: Resource not found or not accessible in this tenant
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "NOT_FOUND"
+            message: "The requested resource was not found."
+    RateLimitedError:
+      description: Rate limit exceeded — localized cooldown active
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "RATE_LIMITED"
+            message: "Too many attempts. Please wait before trying again."
+            details:
+              retry_after_seconds: 900
+
+  schemas:
+    Locale:
+      type: string
+      enum: ["uk", "en"]
+
+    OperationalRole:
+      type: string
+      enum:
+        - system_administrator
+        - warehouse_manager
+        - wms_operator
+        - receiver
+        - picker
+        - checker
+        - packer
+        - loader
+        - inventory_auditor
+
+    Error:
+      type: object
+      required: [code, message]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - NOT_FOUND
+            - CONFLICT
+            - QUOTA_EXCEEDED
+            - RATE_LIMITED
+            - INTERNAL_ERROR
+        message: { type: string }
+        details:
+          type: object
+          additionalProperties: true
+
+    AccountHolder:
+      type: object
+      required: [id, email, email_verified, username, display_name, created_at]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email, maxLength: 255 }
+        email_verified: { type: boolean }
+        username: { type: string, minLength: 3, maxLength: 30, pattern: "^[A-Za-z0-9_-]{3,30}$" }
+        display_name: { type: string, minLength: 1, maxLength: 80 }
+        image: { type: [string, "null"] }
+        last_visited_warehouse_id: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+
+    SignUpRequest:
+      type: object
+      required: [email, username, display_name, password, locale]
+      additionalProperties: false
+      properties:
+        email: { type: string, format: email, maxLength: 255 }
+        username: { type: string, minLength: 3, maxLength: 30, pattern: "^[A-Za-z0-9_-]{3,30}$" }
+        display_name: { type: string, minLength: 1, maxLength: 80 }
+        password: { type: string, minLength: 8, maxLength: 128 }
+        locale: { $ref: "#/components/schemas/Locale" }
+        invite_token: { type: [string, "null"], minLength: 16, maxLength: 128 }
+
+    SignInRequest:
+      type: object
+      required: [identifier, password, locale]
+      additionalProperties: false
+      properties:
+        identifier: { type: string, minLength: 3, maxLength: 255 }
+        password: { type: string, minLength: 8, maxLength: 128 }
+        locale: { $ref: "#/components/schemas/Locale" }
+        invite_token: { type: [string, "null"], minLength: 16, maxLength: 128 }
+
+    GoogleCallbackRequest:
+      type: object
+      required: [code, state, locale]
+      additionalProperties: false
+      properties:
+        code: { type: string, minLength: 1 }
+        state: { type: string, minLength: 1 }
+        locale: { $ref: "#/components/schemas/Locale" }
+        invite_token: { type: [string, "null"], minLength: 16, maxLength: 128 }
+
+    GoogleLinkRequest:
+      type: object
+      required: [code, state]
+      additionalProperties: false
+      properties:
+        code: { type: string, minLength: 1 }
+        state: { type: string, minLength: 1 }
+
+    AuthSuccessResponse:
+      type: object
+      required: [account, redirect_target]
+      additionalProperties: false
+      properties:
+        account: { $ref: "#/components/schemas/AccountHolder" }
+        redirect_target: { type: string }
+
+    AccountSettingsResponse:
+      type: object
+      required: [account, linked_providers, quota_summary]
+      additionalProperties: false
+      properties:
+        account: { $ref: "#/components/schemas/AccountHolder" }
+        linked_providers:
+          type: array
+          items: { type: string, enum: ["credential", "google"] }
+        quota_summary:
+          type: object
+          required: [owned_custom_warehouses, max_owned_custom_warehouses, pricing_route]
+          additionalProperties: false
+          properties:
+            owned_custom_warehouses: { type: integer, minimum: 0 }
+            max_owned_custom_warehouses: { type: integer, minimum: 1 }
+            pricing_route: { type: string }
+
+    AccountUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        display_name: { type: string, minLength: 1, maxLength: 80 }
+        username: { type: string, minLength: 3, maxLength: 30, pattern: "^[A-Za-z0-9_-]{3,30}$" }
+        current_password: { type: string, minLength: 8, maxLength: 128 }
+        new_password: { type: string, minLength: 8, maxLength: 128 }
+
+    Warehouse:
+      type: object
+      required: [id, owner_id, name, timezone, is_sandbox, created_at]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        owner_id: { type: string, format: uuid }
+        name: { type: string, minLength: 2, maxLength: 80 }
+        address: { type: [string, "null"], maxLength: 255 }
+        timezone: { type: string, maxLength: 64 }
+        is_sandbox: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    WarehouseCreateRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 2, maxLength: 80 }
+        address: { type: [string, "null"], maxLength: 255 }
+        timezone: { type: string, maxLength: 64, default: "Europe/Kyiv" }
+
+    WarehouseUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 2, maxLength: 80 }
+        address: { type: [string, "null"], maxLength: 255 }
+        timezone: { type: string, maxLength: 64 }
+
+    DangerZoneDeleteRequest:
+      type: object
+      required: [confirmation_name]
+      additionalProperties: false
+      properties:
+        confirmation_name: { type: string, minLength: 2, maxLength: 80 }
+
+    NextWarehouseResponse:
+      type: object
+      required: [next_warehouse_id, redirect_target]
+      additionalProperties: false
+      properties:
+        next_warehouse_id: { type: [string, "null"], format: uuid }
+        redirect_target: { type: string }
+
+    WarehouseMembership:
+      type: object
+      required: [id, warehouse_id, user_id, is_owner, granted_roles, active_role, created_at]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        is_owner: { type: boolean }
+        granted_roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/OperationalRole" }
+        active_role: { $ref: "#/components/schemas/OperationalRole" }
+        created_at: { type: string, format: date-time }
+
+    WarehouseMember:
+      type: object
+      required: [membership, email, username, display_name]
+      additionalProperties: false
+      properties:
+        membership: { $ref: "#/components/schemas/WarehouseMembership" }
+        email: { type: string, format: email, maxLength: 255 }
+        username: { type: string, minLength: 3, maxLength: 30, pattern: "^[A-Za-z0-9_-]{3,30}$" }
+        display_name: { type: string, minLength: 1, maxLength: 80 }
+
+    ActiveWorkBannerPayload:
+      type: object
+      required: [work_kind, owning_role, summary_key, resume_route]
+      additionalProperties: false
+      properties:
+        work_kind: { type: string, enum: ["task", "virtual_cart"] }
+        owning_role: { $ref: "#/components/schemas/OperationalRole" }
+        summary_key: { type: string }
+        resume_route: { type: string }
+
+    WarehouseShellContextResponse:
+      type: object
+      required: [warehouse, membership, role_clamped, active_work_banner]
+      additionalProperties: false
+      properties:
+        warehouse: { $ref: "#/components/schemas/Warehouse" }
+        membership: { $ref: "#/components/schemas/WarehouseMembership" }
+        role_clamped: { type: boolean }
+        active_work_banner:
+          oneOf:
+            - { $ref: "#/components/schemas/ActiveWorkBannerPayload" }
+            - { type: "null" }
+
+    SwitchActiveRoleRequest:
+      type: object
+      required: [active_role]
+      additionalProperties: false
+      properties:
+        active_role: { $ref: "#/components/schemas/OperationalRole" }
+
+    DirectAddMemberRequest:
+      type: object
+      required: [identifier, granted_roles]
+      additionalProperties: false
+      properties:
+        identifier: { type: string, minLength: 3, maxLength: 255 }
+        granted_roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/OperationalRole" }
+
+    UpdateMemberRolesRequest:
+      type: object
+      required: [granted_roles]
+      additionalProperties: false
+      properties:
+        granted_roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/OperationalRole" }
+
+    WarehouseInvitation:
+      type: object
+      required: [id, warehouse_id, granted_roles, status, display_status, expires_at, created_at]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        granted_roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/OperationalRole" }
+        status: { type: string, enum: ["pending", "redeemed", "revoked"] }
+        display_status: { type: string, enum: ["pending", "redeemed", "revoked", "expired"] }
+        expires_at: { type: string, format: date-time }
+        redeemed_at: { type: [string, "null"], format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+
+    CreateInvitationRequest:
+      type: object
+      required: [granted_roles]
+      additionalProperties: false
+      properties:
+        granted_roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/OperationalRole" }
+
+    CreateInvitationResponse:
+      type: object
+      required: [invitation, invite_url]
+      additionalProperties: false
+      properties:
+        invitation: { $ref: "#/components/schemas/WarehouseInvitation" }
+        invite_url: { type: string, format: uri }
+
+    InvitationPreviewResponse:
+      type: object
+      required: [warehouse_name, granted_roles, expires_at, already_member]
+      additionalProperties: false
+      properties:
+        warehouse_name: { type: string, minLength: 2, maxLength: 80 }
+        granted_roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/OperationalRole" }
+        expires_at: { type: string, format: date-time }
+        already_member: { type: boolean }
+
+    RedeemInvitationResponse:
+      type: object
+      required: [warehouse_id, membership_id, active_role, redirect_target]
+      additionalProperties: false
+      properties:
+        warehouse_id: { type: string, format: uuid }
+        membership_id: { type: string, format: uuid }
+        active_role: { $ref: "#/components/schemas/OperationalRole" }
+        redirect_target: { type: string }
+
+    WarehousePage:
+      type: object
+      required: [items, has_next, has_prev]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Warehouse" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+
+    WarehouseMemberPage:
+      type: object
+      required: [items, has_next, has_prev, occupied_seats, max_seats]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/WarehouseMember" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+        occupied_seats: { type: integer, minimum: 0 }
+        max_seats: { type: integer, minimum: 1 }
+
+    WarehouseInvitationPage:
+      type: object
+      required: [items, has_next, has_prev, occupied_seats, max_seats]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/WarehouseInvitation" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+        occupied_seats: { type: integer, minimum: 0 }
+        max_seats: { type: integer, minimum: 1 }
