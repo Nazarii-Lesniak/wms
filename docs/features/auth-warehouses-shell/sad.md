@@ -268,6 +268,419 @@ sequenceDiagram
     Note over Invitee,DB: Postcondition: Single-use token is redeemed at most once; 5-Seat Free quota never overcommitted
 ```
 
+### Flow 1 (US-01): Registration, Credentials and Google Sign-In with Collision Guard
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant X as <external-system>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Visitor opens SCR-01, SCR-02, or arrives via SCR-03 invite link in uk or en
+    U->>UI: Open auth screen or submit credentials / Google sign-in
+    UI->>S: Check existing session or submit auth request with locale and optional invite token
+
+    alt Already authenticated visiting SCR-01 or SCR-02
+        S->>D: Resolve deterministic landing order (last visited, owned, first invited)
+        D-->>S: Landing destination
+        S-->>UI: Redirect away from auth screen to SCR-05 or SCR-04
+        UI-->>U: Display resolved workspace or onboarding
+    else Malformed input fields
+        S-->>UI: Return localized field validation errors
+        UI-->>U: Display plain-language errors beneath offending inputs
+    else Rate limit exceeded (IP+identifier or IP ceiling)
+        S->>D: Increment and evaluate rate-limit bucket
+        Note over S,D: persists rate_limit_bucket (informs data-model indexes on scope+key_hash+window_start)
+        D-->>S: Cooldown active
+        S-->>UI: Return localized cooldown notice
+        UI-->>U: Display cooldown feedback on SCR-01 or SCR-02
+    else Password registration or credentials sign-in
+        S->>D: Check rate-limit bucket and lookup account by case-insensitive email or username
+        D-->>S: Account lookup result
+        alt Password signup against existing Google-owned email
+            S-->>UI: Block duplicate registration and prompt Google sign-in
+            UI-->>U: Display collision notice on SCR-02
+        else Invalid credentials on sign-in
+            S->>D: Record failed sign-in attempt in rate-limit bucket
+            Note over S,D: persists rate_limit_bucket
+            D-->>S: Attempt recorded
+            S-->>UI: Return localized invalid-credentials error
+            UI-->>U: Display error on SCR-01
+        else Valid credentials or new registration
+            S->>D: Persist account (if signup) and active session
+            Note over S,D: persists user_account and auth_session (informs unique case-insensitive email/username indexes)
+            D-->>S: Session persisted
+            S->>D: Resolve invite return target or deterministic landing order
+            D-->>S: Target destination
+            S-->>UI: Redirect preserving locale to SCR-03 (if invite intent), SCR-05, or SCR-04
+            UI-->>U: Render target screen
+        end
+    else Google sign-in
+        S->>X: Exchange external identity credentials
+        X-->>S: Verified external identity profile
+        S->>D: Lookup existing account by external subject or email
+        D-->>S: Lookup result
+        alt Unverified password account already owns email
+            S-->>UI: Refuse silent merge and explain Account Settings linking path
+            UI-->>U: Display collision block notice on SCR-01 or SCR-02
+        else New or linked Google account
+            S->>D: Persist account with auto-generated unique username (if new) and active session
+            Note over S,D: persists user_account, external_account_link, and auth_session
+            D-->>S: Session persisted
+            S-->>UI: Redirect preserving locale to SCR-03 (if invite intent), SCR-05, or SCR-04
+            UI-->>U: Render target screen
+        end
+    end
+    Note over U,UI: Postcondition: Authenticated session active with locale and invite intent preserved; zero silent unverified-email merges
+```
+
+### Flow 2 (US-02): Create Custom Warehouse from Onboarding or Shell Switcher
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated Account Holder opens SCR-04 (zero warehouses) or SCR-10 (shell switcher)
+    U->>UI: Submit trimmed warehouse name (2-80 chars) and optional address or timezone
+    UI->>S: Request Custom Warehouse creation
+
+    alt Invalid warehouse name
+        S-->>UI: Return localized inline validation error
+        UI-->>U: Display validation feedback on SCR-04 or SCR-10
+    else Valid input
+        S->>D: Begin transaction, lock owner account row, and count owned Custom Warehouses
+        D-->>S: Owned warehouse count
+        alt Already owns 1 Custom Warehouse on Free tier
+            S-->>UI: Return owned-warehouse Free quota block
+            UI-->>U: Display plain 1-owned-warehouse limit notice on SCR-10
+        else Owns 0 Custom Warehouses (even if holding invited Seats)
+            S->>D: Insert Custom Warehouse and owner Seat with System Administrator role
+            Note over S,D: persists custom_warehouse and warehouse_membership (informs owner_id index)
+            D-->>S: Warehouse and owner membership committed
+            S-->>UI: Redirect to SCR-05 for newly created Custom Warehouse
+            UI-->>U: Open isolated workspace shell
+        end
+    end
+    Note over U,UI: Postcondition: At most 1 owned Custom Warehouse per Free Account Holder; owner holds Warehouse Owner + System Administrator
+```
+
+### Flow 3 (US-03): Manage Staff Seats, Pending Invitations, Direct-Add and 9-Role Grants
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated member opens SCR-07 for explicit warehouse context
+    U->>UI: Open staff management or submit invite, direct-add, role update, revoke, or remove action
+    UI->>S: Submit staff management request with warehouse context
+    S->>D: Verify active Seat and live System Administrator active role
+    D-->>S: Authorization result
+
+    alt Active role is not System Administrator
+        S-->>UI: Deny staff management access
+        UI-->>U: Display access-denied state
+    else Authorized System Administrator
+        alt Create Pending Invitation
+            S->>D: Lock warehouse row and count active Seats plus unexpired Pending Invitations
+            D-->>S: Occupied Seat count
+            alt Occupied Seats >= 5 or zero roles selected
+                S-->>UI: Block creation with localized quota or role-required error
+                UI-->>U: Display inline error on SCR-07
+            else Seats < 5 and >= 1 role selected
+                S->>D: Insert single-use expiring Pending Invitation reserving 1 Seat
+                Note over S,D: persists pending_invitation (informs warehouse_id+status+expires_at and token_hash indexes)
+                D-->>S: Invitation created
+                S-->>UI: Return copyable single-use link and updated N/5 Seat counter
+                UI-->>U: Display copyable link on SCR-07
+            end
+        else Direct-add existing Account Holder by email or username
+            S->>D: Check direct-add lookup rate limit (<= 10/min per Account Holder)
+            Note over S,D: persists rate_limit_bucket
+            D-->>S: Rate-limit check result
+            alt Lookup rate limit exceeded
+                S-->>UI: Return localized cooldown notice
+                UI-->>U: Display cooldown error on SCR-07
+            else Within lookup rate limit
+                S->>D: Lock warehouse row, check Seat count < 5, and lookup target Account Holder
+                D-->>S: Quota and target lookup result
+                alt Occupied Seats >= 5
+                    S-->>UI: Return 5-Seat Free quota error
+                    UI-->>U: Display quota limit error on SCR-07
+                else Target already holds a Seat in this warehouse
+                    S-->>UI: Return plain duplicate-member notice
+                    UI-->>U: Display already-a-member notice on SCR-07
+                else Target missing, ineligible, or self
+                    S-->>UI: Return uniform non-enumerating error suggesting Pending Invitation link
+                    UI-->>U: Display uniform error on SCR-07
+                else Valid Account Holder
+                    S->>D: Insert active Seat with selected 1..9 roles and deterministic default active role
+                    Note over S,D: persists warehouse_membership (informs unique warehouse_id+user_id index)
+                    D-->>S: Seat committed
+                    S-->>UI: Return updated staff list and N/5 Seat counter
+                    UI-->>U: Show added member immediately on SCR-07
+                end
+            end
+        else Edit member roles
+            S->>D: Lock warehouse row and load target membership and admin count
+            D-->>S: Membership and admin count
+            alt Target is Warehouse Owner, zero roles selected, or revokes last System Administrator
+                S-->>UI: Block update with plain invariant explanation
+                UI-->>U: Display invariant block notice on SCR-07
+            else Valid 1..9 role grant update
+                S->>D: Update granted roles (clamping active role on next action if revoked)
+                Note over S,D: persists updated role_grants on warehouse_membership
+                D-->>S: Role grants saved
+                S-->>UI: Return updated staff list
+                UI-->>U: Display saved roles on SCR-07
+            end
+        else Revoke Pending Invitation or explicitly remove invited member
+            S->>D: Lock warehouse row and verify target is not Warehouse Owner
+            D-->>S: Target check result
+            alt Target is Warehouse Owner
+                S-->>UI: Block removal of Warehouse Owner
+                UI-->>U: Display owner-protection notice on SCR-07
+            else Valid revoke or invited-member removal
+                S->>D: Mark invitation revoked or delete invited membership row
+                Note over S,D: persists revoked pending_invitation or removes warehouse_membership row
+                D-->>S: Seat released
+                S-->>UI: Return updated staff list and released N/5 Seat counter
+                UI-->>U: Refresh SCR-07
+            end
+        end
+    end
+    Note over U,UI: Postcondition: Free 5-Seat cap, >= 1 role per member, Warehouse Owner, and last System Administrator invariants hold
+```
+
+### Flow 4 (US-04): Switch Active Role and Display Active Task or Cart Banner
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated member is inside SCR-05 for a specific warehouse
+    U->>UI: Open Role Switcher and pick an operational role (or enter warehouse for first time)
+    UI->>S: Request active-role resolution or switch with explicit warehouse context
+    S->>D: Load live membership, Warehouse Owner flag, granted roles, and persisted active role
+    D-->>S: Live membership record
+
+    alt No active Seat in target warehouse
+        S-->>UI: Deny access and redirect to next available warehouse or SCR-04
+        UI-->>U: Display access-removed notice
+    else Requested role not granted (for invited member) or previously revoked
+        S->>D: Clamp active role to highest-priority remaining granted role (canonical 1..9 order)
+        Note over S,D: persists clamped active_role on warehouse_membership
+        D-->>S: Clamped role saved
+        S-->>UI: Return clamped role context and localized revocation notice
+        UI-->>U: Refresh SCR-05 navigation and display notice
+    else Authorized role (any of 9 for Warehouse Owner; Admin-granted for invited member)
+        S->>D: Persist active role strictly for (Account Holder, warehouse) pair
+        Note over S,D: persists active_role on warehouse_membership
+        D-->>S: Active role saved
+        S->>S: Query read-only active-work contract for member in current warehouse
+        alt Active work reported with owningRole != activeRole
+            S-->>UI: Return updated navigation and persistent Active Task/Cart Banner payload
+            UI-->>U: Render SCR-05 with non-overlapping banner and Switch back / Resume action
+            opt Member activates Switch back / Resume
+                U->>UI: Click Switch back / Resume on banner
+                UI->>S: Switch active role back to owningRole
+                S->>D: Persist owningRole as active role
+                Note over S,D: persists active_role on warehouse_membership
+                D-->>S: Active role updated
+                S-->>UI: Navigate to contract resume target with banner hidden
+                UI-->>U: Open resumed work view
+            end
+        else No active work or owningRole == activeRole
+            S-->>UI: Return updated role-filtered navigation with banner hidden
+            UI-->>U: Render clean SCR-05
+        end
+    end
+    Note over U,UI: Postcondition: Active role isolated per (Account Holder, warehouse); banner reflects live active-work mismatch only
+```
+
+### Flow 5 (US-05): Navigate Adaptive Shell and Manage Account Settings
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant X as <external-system>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated Account Holder uses SCR-05 on desktop sidebar or mobile navigation drawer
+    U->>UI: Interact with shell navigation, warehouse switcher, theme/locale toggle, or open SCR-09 Account Settings
+
+    alt Switch warehouse or navigate role-filtered destination (SCR-05, SCR-06, SCR-07, SCR-08)
+        UI->>S: Request destination with explicit warehouse context (showing layout-matched skeleton)
+        S->>D: Verify active Seat, live active role, and update last-visited warehouse hint
+        Note over S,D: persists last_visited_warehouse_id on user_account
+        D-->>S: Authorized destination data
+        S-->>UI: Render live Step 2 screen or SCR-06 localized upcoming-module placeholder
+        UI-->>U: Display adaptive view without horizontal overflow
+    else Switch Light/Dark theme or uk/en language
+        UI->>S: Apply theme preference or reload current route in target locale
+        S-->>UI: Return localized view preserving current route and warehouse context
+        UI-->>U: Render updated theme or locale
+    else Edit display name, username, or password on SCR-09
+        UI->>S: Submit profile or password update
+        S->>D: Validate uniqueness (case-insensitive username) and current password (if changing)
+        D-->>S: Validation result
+        alt Username taken or invalid fields / wrong current password
+            S-->>UI: Return localized inline validation error
+            UI-->>U: Display error on SCR-09
+        else Valid update
+            S->>D: Persist updated profile fields or password hash
+            Note over S,D: persists user_account and credential_account
+            D-->>S: Profile saved
+            S-->>UI: Return confirmation and updated profile
+            UI-->>U: Display saved state on SCR-09
+        end
+    else Explicitly link Google sign-in on SCR-09
+        UI->>S: Initiate authenticated external provider link
+        S->>X: Complete external identity authorization
+        X-->>S: Verified external identity
+        S->>D: Verify external identity is not linked to another Account Holder
+        D-->>S: Uniqueness check result
+        alt External identity already linked to another account
+            S-->>UI: Reject link with localized conflict notice
+            UI-->>U: Display conflict notice on SCR-09
+        else Available to link
+            S->>D: Persist explicit external account link for authenticated Account Holder
+            Note over S,D: persists external_account_link (informs unique provider+provider_account_id index)
+            D-->>S: Link saved
+            S-->>UI: Return updated linked-providers state
+            UI-->>U: Display linked Google status on SCR-09
+        end
+    else View Free-tier quota summary or logout current session on SCR-09
+        alt Logout current session
+            UI->>S: Request current-session logout
+            S->>D: Invalidate current active session record
+            Note over S,D: removes active auth_session row
+            D-->>S: Session invalidated
+            S-->>UI: Redirect to SCR-01 preserving locale
+            UI-->>U: Display SCR-01 sign-in screen
+        else Load Free-tier quota summary
+            UI->>S: Request account quota summary
+            S->>D: Read owned warehouse count (0..1) and occupied Seats (0..5)
+            D-->>S: Quota summary
+            S-->>UI: Render quota card and link to Step 10 Pricing
+            UI-->>U: Display quota summary on SCR-09
+        end
+    end
+    Note over U,UI: Postcondition: 100% desktop/mobile parity preserved; explicit Google linking and logout enforced server-side
+```
+
+### Flow 6 (US-06): Update Warehouse Metadata and Delete Warehouse in Danger Zone
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated member opens SCR-08 Warehouse Settings for explicit warehouse
+    U->>UI: Edit warehouse metadata or initiate Danger Zone permanent deletion
+    UI->>S: Submit metadata update or Danger Zone deletion request with warehouse context
+    S->>D: Verify live membership, active role, and Warehouse Owner flag
+    D-->>S: Authorization state
+
+    alt Metadata edit (name 2-80 trimmed chars, address, timezone)
+        alt Active role is not System Administrator
+            S-->>UI: Deny metadata edit
+            UI-->>U: Display access-denied notice on SCR-08
+        else Invalid trimmed name
+            S-->>UI: Return localized inline validation error
+            UI-->>U: Display field error on SCR-08
+        else Authorized System Administrator with valid metadata
+            S->>D: Update warehouse metadata
+            Note over S,D: persists updated custom_warehouse metadata
+            D-->>S: Metadata saved
+            S-->>UI: Return updated warehouse details
+            UI-->>U: Refresh SCR-08 and shell warehouse label
+        end
+    else Danger Zone permanent deletion
+        alt Caller is not Warehouse Owner (including invited System Administrator)
+            S-->>UI: Deny Danger Zone deletion
+            UI-->>U: Keep Danger Zone blocked and display owner-only denial
+        else Confirmation name does not match current warehouse name case-sensitively verbatim
+            S-->>UI: Block deletion with verbatim-mismatch feedback
+            UI-->>U: Display mismatch feedback on SCR-08
+        else Warehouse Owner provides exact verbatim confirmation
+            S->>D: Begin transaction, lock warehouse row, and atomically cascade-delete warehouse, memberships, and Pending Invitations
+            Note over S,D: removes custom_warehouse, warehouse_memberships, and pending_invitations atomically
+            D-->>S: Warehouse deletion committed and owner Free quota released
+            S->>D: Resolve next available warehouse for owner
+            D-->>S: Next warehouse or none
+            S-->>UI: Route owner to next SCR-05 or SCR-04 with confirmation notice
+            UI-->>U: Display next workspace or empty onboarding
+        end
+    end
+    Note over U,UI: Postcondition: Owner Free quota freed immediately; displaced members routed on next action to next warehouse or SCR-04
+```
+
+### Flow 7 (US-07): Voluntarily Leave Invited Custom Warehouse
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated member selects Leave Warehouse and confirms on SCR-08
+    U->>UI: Confirm Leave Warehouse on SCR-08
+    UI->>S: Submit voluntary leave request for explicit warehouse context
+    S->>D: Begin transaction, lock warehouse row, and load caller membership
+    D-->>S: Membership record
+
+    alt Caller is Warehouse Owner
+        S-->>UI: Block leaving owned warehouse and direct to Danger Zone deletion
+        UI-->>U: Display owner-leave block notice on SCR-08
+    else Caller is invited non-owner member
+        S->>D: Delete caller membership row to release 1 Seat
+        Note over S,D: removes caller row from warehouse_memberships
+        D-->>S: Seat released and transaction committed
+        S->>D: Resolve next available warehouse for caller
+        D-->>S: Next warehouse or none
+        S-->>UI: Route caller to next SCR-05 or SCR-04 with left-warehouse notice
+        UI-->>U: Display next workspace or empty onboarding
+    end
+    Note over U,UI: Postcondition: Invited Seat immediately released back to 5-Seat Free quota; Warehouse Owner cannot abandon owned warehouse
+```
+
+### Runtime Coverage Map (§4 User Stories & §5 ACs)
+
+| User Story | Acceptance Criteria | Covered by §6 Flow(s) |
+|---|---|---|
+| `US-01` | `AC-01`, `AC-02`, `AC-03`, `AC-04` | Flow 1 (`SCR-01`/`SCR-02`/`SCR-03` auth, rate limits, collision guard, invite intent), Flow 5 (`SCR-09` explicit Google link), Seed Flow 2 (`SCR-03` atomic Join redemption) |
+| `US-02` | `AC-05`, `AC-06` | Flow 2 (`SCR-04`/`SCR-10` creation + owned-only 1-warehouse Free cap) |
+| `US-03` | `AC-07`, `AC-08`, `AC-09` | Flow 3 (`SCR-07` 5-`Seat` cap, invites, direct-add, 1..9 role grants, owner/last-admin guards), Seed Flow 2 (invalid/expired/replayed invite rejection) |
+| `US-04` | `AC-10`, `AC-11` | Flow 4 & Seed Flow 1 (`SCR-05` `Role Switcher`, clamping, per-warehouse persistence, `Active Task/Cart Banner` + Switch back / Resume) |
+| `US-05` | `AC-12` | Flow 5 (`SCR-05`/`SCR-06`/`SCR-09` adaptive shell, theme/`uk`/`en`, profile/password/Google link/quota summary/logout) |
+| `US-06` | `AC-13` | Flow 6 (`SCR-08` `System Administrator` metadata edit, Owner-only verbatim `Danger Zone` deletion, displaced-member routing) |
+| `US-07` | `AC-14` | Flow 7 (`SCR-08` non-owner `Leave Warehouse`, Owner block) |
+
+*Flags for `design` / `data-model`:* All 7 flows use existing §5 participants and zero new external systems or message buses; persist notes highlight required indexes for `/sdd:data-model` (`users` case-insensitive email/username, `external_account_link` provider+subject, `auth_rate_limits` scope+key_hash+window_start, `custom_warehouse` owner_id, `warehouse_memberships` unique warehouse_id+user_id, `pending_invitations` token_hash and warehouse_id+status+expires_at).
+
 ## 7. Deployment view
 
 `auth-warehouses-shell` runs inside the single existing **Vercel Free** Next.js 16 deployment unit (serverless Node.js 26 functions + `src/proxy.ts`) connected to **Neon Free PostgreSQL 18** (`1 GB` storage, `100 CU-hrs/mo`, `5-minute` scale-to-zero) over the pooled WebSocket driver (`@neondatabase/serverless` + `ws`). Local development and GitHub Actions CI run against Docker `postgres:18-alpine` via `pg.Pool`. Zero separate worker processes, Redis instances, or SMTP servers are deployed.
