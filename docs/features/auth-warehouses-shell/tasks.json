@@ -203,7 +203,7 @@
         "src/app/[locale]/onboarding/"
       ],
       "file": "docs/features/auth-warehouses-shell/tasks/t13-invite-redemption-and-onboarding-screens.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T14",

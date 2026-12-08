@@ -15,8 +15,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T13 — Build SCR-03 (Invite Redemption), SCR-04 (Onboarding), and SCR-10 (Create Warehouse Dialog)
