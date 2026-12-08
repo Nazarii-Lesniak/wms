@@ -220,7 +220,7 @@
         "src/app/[locale]/w/[warehouseId]/[module]/"
       ],
       "file": "docs/features/auth-warehouses-shell/tasks/t14-adaptive-workspace-shell-and-overview.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T15",
