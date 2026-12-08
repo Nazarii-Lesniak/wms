@@ -12,7 +12,7 @@
 | T2 | Promote warehouses, memberships, invitations, and FK SQL migrations and Drizzle schema | migration | Nazarii Lesniak | S | T1 | done | COMMIT |
 | T3 | Implement auth domain invariants, rate-limit policy, and extend APP_ERROR_CODES | domain | Nazarii Lesniak | S | — | done | COMMIT |
 | T4 | Implement 9-role hierarchy, quota/owner/last-admin invariants, and ActiveWorkProviderPort | domain | Nazarii Lesniak | M | — | done | COMMIT |
-| T5 | Populate approved uk/en microcopy catalogs and Light/Dark @theme tokens | ui | Nazarii Lesniak | S | — | todo | — |
+| T5 | Populate approved uk/en microcopy catalogs and Light/Dark @theme tokens | ui | Nazarii Lesniak | S | — | done | COMMIT |
 | T6 | Install Better Auth 1.7+, wire Drizzle adapter, bidirectional collision hooks, and PG rate-limit repo | infra | Nazarii Lesniak | M | T1, T3 | todo | — |
 | T7 | Implement auth use cases and public auth facade | app | Nazarii Lesniak | M | T6 | todo | — |
 | T8 | Implement Drizzle repositories for warehouses, memberships, and invitations with SELECT FOR UPDATE | infra | Nazarii Lesniak | M | T2, T4 | todo | — |

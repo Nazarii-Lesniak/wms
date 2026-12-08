@@ -12,8 +12,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T5 — Populate approved uk/en microcopy catalogs and Light/Dark @theme tokens
