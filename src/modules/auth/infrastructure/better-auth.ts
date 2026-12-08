@@ -46,6 +46,7 @@ export function buildBetterAuthOptions(config: BetterAuthRuntimeConfig = {}): Be
           }
         : undefined,
     account: {
+      modelName: "accounts",
       // Automatic OAuth linking on unauthenticated sign-in is strictly forbidden (ADR-0002, AC-03).
       accountLinking: {
         enabled: false,

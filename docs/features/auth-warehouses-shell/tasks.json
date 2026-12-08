@@ -252,7 +252,7 @@
         "tests/e2e/auth-warehouses-shell.spec.ts"
       ],
       "file": "docs/features/auth-warehouses-shell/tasks/t16-concurrency-integration-and-mobile-desktop-e2e.md",
-      "status": "todo"
+      "status": "done"
     }
   ]
 }
