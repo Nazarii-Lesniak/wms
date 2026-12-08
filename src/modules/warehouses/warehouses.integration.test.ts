@@ -282,7 +282,8 @@ describe("T16: warehouses PostgreSQL 18 concurrency, quota, and lifecycle integr
       const inspected = await inspectPendingInvitation(expiredInvite.value.rawToken, outsider);
       expect(inspected.ok).toBe(false);
       if (!inspected.ok) {
-        expect(inspected.error.code).toBe("GONE");
+        expect(inspected.error.code).toBe("NOT_FOUND");
+        expect(inspected.error.details?.reason).toBe(WAREHOUSE_ERROR_REASONS.INVITATION_INVALID);
       }
       const redeemed = await redeemPendingInvitation(outsider, expiredInvite.value.rawToken);
       expect(redeemed.ok).toBe(false);

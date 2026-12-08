@@ -83,8 +83,8 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
     await page.waitForURL("**/en/w/*", { timeout: 15_000 });
 
     // SCR-10 Create Warehouse dialog displays 1-warehouse Free-tier cap (AC-06).
-    await page.click('button[aria-label="Switch warehouse"]');
-    await page.getByRole("menuitem", { name: "Create warehouse" }).click();
+    await page.click('button[aria-label="Warehouse switcher"]');
+    await page.getByRole("menuitem", { name: "Create Custom Warehouse" }).click();
     await expect(page.getByRole("dialog")).toContainText("1 owned Custom Warehouse");
     await page.locator('[role="dialog"]').getByRole("button", { name: "Cancel" }).click();
 
@@ -96,6 +96,10 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
     await page.locator('input[value="Олена Тест"]').fill("Olena Updated");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Profile updated.")).toBeVisible();
+    await page.getByLabel("Current password").fill("Password123!");
+    await page.getByLabel("New password").fill("Password123!");
+    await page.getByRole("button", { name: "Change password" }).click();
+    await expect(page.getByText("Password updated.")).toBeVisible();
 
     // SCR-07 Staff & Invitations: create Pending Invitation link + revoke an extra invitation.
     await page.goto(`${warehouseBase}/staff`);
@@ -107,9 +111,13 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
     await expect(inviteInput).toBeVisible({ timeout: 10_000 });
     const inviteUrl = await inviteInput.inputValue();
 
-    // Create a second invitation and revoke it via SCR-07 (AC-07).
+    // Create a second invitation and wait for both visible Revoke buttons before revoking the newest (AC-07).
+    const visibleRevokeButtons = page.locator('button:visible:has-text("Revoke")');
+    await expect(visibleRevokeButtons).toHaveCount(1, { timeout: 10_000 });
     await page.getByRole("button", { name: "Create invitation link" }).click();
-    await page.getByRole("button", { name: "Revoke" }).first().click();
+    await expect(visibleRevokeButtons).toHaveCount(2, { timeout: 10_000 });
+    await visibleRevokeButtons.first().click();
+    await expect(visibleRevokeButtons).toHaveCount(1, { timeout: 10_000 });
 
     // SCR-03 Invite Redemption + Leave Warehouse + Direct-Add + Edit Roles + Remove Member (AC-04, AC-07, AC-09, AC-14).
     const joinerSuffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
@@ -144,26 +152,36 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
       await joinerPage.waitForURL("**/en/onboarding?notice=warehouse_left", { timeout: 15_000 });
       await expect(joinerPage.locator('[role="alert"]')).toContainText("left the warehouse");
 
-      // Owner Direct-Adds the joiner back, edits roles, then removes them (AC-07, AC-09).
+      // Owner Direct-Adds the joiner back, verifies modal 0-role error, edits roles, then removes them (AC-07, AC-09).
       await page.reload();
       await page.getByLabel("Email or username").fill(joinerUsername);
-      await page.getByRole("button", { name: "Add member" }).click();
-      await expect(page.getByText(`@${joinerUsername}`)).toBeVisible({ timeout: 10_000 });
+      await page.getByRole("button", { name: "Direct add" }).click();
+      await expect(page.getByText(`@${joinerUsername}`).first()).toBeVisible({ timeout: 10_000 });
 
-      await page.getByRole("button", { name: "Edit roles" }).first().click();
+      await page.locator('button:visible:has-text("Edit roles")').first().click();
       const editDialog = page.locator('[role="dialog"]');
+      await editDialog.getByLabel("Picker").uncheck();
+      await editDialog.getByRole("button", { name: "Save" }).click();
+      await expect(editDialog.locator('[role="alert"]').first()).toBeVisible();
       await editDialog.getByLabel("Packer").check();
       await editDialog.getByRole("button", { name: "Save" }).click();
       await expect(editDialog).toBeHidden({ timeout: 10_000 });
 
-      await page.getByRole("button", { name: "Remove member" }).first().click();
+      await page
+        .locator(
+          'button:visible[aria-label="Remove member"], button:visible:has-text("Remove member")',
+        )
+        .first()
+        .click();
       await page.locator('[role="dialog"]').getByRole("button", { name: "Remove member" }).click();
-      await expect(page.getByText(`@${joinerUsername}`)).toBeHidden({ timeout: 10_000 });
+      await expect(page.getByText(`@${joinerUsername}`)).toHaveCount(0, { timeout: 10_000 });
 
       // Displaced member visiting removed warehouse route gets redirected with ?notice=access_removed (AC-13, F-08).
       await joinerPage.goto(`${warehouseBase}/settings`);
       await joinerPage.waitForURL("**/en/onboarding?notice=access_removed", { timeout: 15_000 });
-      await expect(joinerPage.locator('[role="alert"]')).toContainText("no longer available");
+      await expect(joinerPage.locator('[role="alert"]')).toContainText(
+        "You no longer have access to that warehouse.",
+      );
     } finally {
       await joinerContext.close();
     }
@@ -193,7 +211,7 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
     await expect(page.locator('[role="alert"]')).toContainText("permanently deleted");
 
     // Sign out -> SCR-01 Sign-in wrong password error -> valid sign-in (AC-01, AC-02).
-    await page.getByRole("button", { name: "Log out" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
     await page.waitForURL("**/en/sign-in", { timeout: 15_000 });
     await page.fill('input[name="identifier"]', username);
     await page.fill('input[name="password"]', "WrongPass123!");
