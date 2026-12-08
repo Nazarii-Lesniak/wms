@@ -13,8 +13,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "L"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T11 — Build 13 shared UI primitives in src/shared/ui and register them in docs/design-system.md

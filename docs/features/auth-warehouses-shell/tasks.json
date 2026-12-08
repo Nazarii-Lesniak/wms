@@ -168,7 +168,7 @@
         "docs/design-system.md"
       ],
       "file": "docs/features/auth-warehouses-shell/tasks/t11-shared-ui-primitives-and-design-system.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T12",

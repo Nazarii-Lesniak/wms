@@ -38,8 +38,21 @@ updated_at: "2026-12-08"
 | Component | Source (`file:line` / node / URL) | States it supports | Notes |
 |---|---|---|---|
 | `LocaleLayout` | `src/app/[locale]/layout.tsx:18` | default (`uk` / `en`) / not-found | Root bilingual `NextIntlClientProvider` shell with `suppressHydrationWarning` for `next-themes`. |
-| `StatusPill` (precedent) | `src/app/[locale]/page.tsx:10` | info (static) | Initial subtle-rounded pill badge precedent; replace with shared `StatusBadge` in `src/shared/ui/` on first UI feature. |
-| `BaseCursorSurface` | `src/app/globals.css:15` | default / text-input | Enforces surface/ink tokens and input-safe default arrow cursor preserving text selection inside inputs/textareas. |
+| `StatusPill` (precedent) | `src/app/[locale]/page.tsx:10` | info (static) | Initial subtle-rounded pill badge precedent; replaced by shared `StatusBadge` in `src/shared/ui/status-badge.tsx`. |
+| `BaseCursorSurface` | `src/app/globals.css:44` | default / text-input | Enforces surface/ink tokens and input-safe default arrow cursor preserving text selection inside inputs/textareas. |
+| `AuthCard` | `src/shared/ui/auth-card.tsx:11` | default / headerAction / footer | Centered responsive card container for auth (`SCR-01`/`SCR-02`), invite redemption (`SCR-03`), and onboarding (`SCR-04`). |
+| `Button` | `src/shared/ui/button.tsx:26` | primary / secondary / ghost / danger / pending / disabled | Touch-safe (`min-h-11`, `>= 44px`) button with built-in pending/disabled double-submit guard. |
+| `TextField` | `src/shared/ui/text-field.tsx:15` | default / invalid / hint / password toggle | Labeled input wiring `aria-invalid`, `aria-describedby` Zod error text, and accessible password visibility toggle. |
+| `ErrorAlert` | `src/shared/ui/error-alert.tsx:22` | info / warning / error / action CTA | Persistent semantic alert banner with `role="alert"` and localized guidance. |
+| `StatusBadge` | `src/shared/ui/status-badge.tsx:28` | neutral / info / success / warning / danger | Compact semantic pill pairing surface/ink contrast with a leading status dot (never color-only). |
+| `PageSkeleton` | `src/shared/ui/page-skeleton.tsx:6` | card / table / shell | Layout-matched Suspense loading skeleton holding `CLS <= 0.1`. |
+| `EmptyState` | `src/shared/ui/empty-state.tsx:9` | default / CTA | Structured title + concise operational explanation + single primary CTA block. |
+| `WorkspaceShell` | `src/shared/ui/workspace-shell.tsx:41` | desktop expanded / collapsed icon-rail / resizable / mobile drawer | Responsive shell with click-accordion sidebar, click-triggered icon-rail Popovers, drag-resize, and mobile Dialog drawer. |
+| `ActiveCartBanner` | `src/shared/ui/active-cart-banner.tsx:20` | hidden (`null`) / warning + resume CTA | Persistent non-overlapping cross-role active-work warning slot with Switch back & Resume action. |
+| `DataTable` | `src/shared/ui/data-table.tsx:18` | desktop table / mobile stacked cards / empty | High-density `tabular-nums` sticky-header desktop table collapsing to stacked mobile cards `< 768px`. |
+| `RoleCheckboxGroup` | `src/shared/ui/role-checkbox-group.tsx:20` | unchecked / checked / disabled / validation error | Accessible Radix Checkbox multi-select grid for the 9 canonical operational roles. |
+| `ConfirmDialog` | `src/shared/ui/confirm-dialog.tsx:31` | default / verbatim confirmation / danger / pending | Accessible Radix Dialog supporting destructive confirmations (`Danger Zone` verbatim match, `Leave Warehouse`) and modal creation (`SCR-10`). |
+| `Toast` | `src/shared/ui/toast.tsx:12` | hidden (`null`) / success / info / dismissible | Transient non-blocking accessible status notification (`aria-live="polite"`). |
 
 ## Interaction & writing conventions
 
