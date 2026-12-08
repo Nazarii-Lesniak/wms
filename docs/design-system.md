@@ -1,0 +1,54 @@
+---
+status: Living
+tool: code
+figma_file: ""
+pen_file: ""
+updated_at: "2026-12-08"
+---
+
+# Design system — wms
+
+> The project's **design canon**, produced once per repo by `design-system` and read by
+> `ux-flows` / `screens` / `implement` / `review`. Committed — the tool choice and the inventory
+> are team-wide, not per-developer. `architecture-map.md` §Frontend / UI foundation stays the
+> inventory of the **code**; this file is the **design-side** canon (tool, posture, tokens,
+> component inventory, cross-screen conventions). Refresh via `/sdd:design-system` when the
+> foundation changes.
+
+## Platform posture
+
+- **Posture:** responsive-both — 100% functional parity across warehouse-floor mobile phones and dispatcher/manager desktop screens; every operational flow must work end-to-end on both viewports without desktop-only or hover-only traps.
+- **Breakpoints / device classes:** Tailwind CSS v4 defaults — mobile (`< 768px`, single-column stacked cards, touch targets `>= 44px`, bottom/sheet drawers, reduced motion), tablet (`768px–1023px`, collapsible rail + compact grid), desktop (`>= 1024px`, resizable click-accordion sidebar + high-density tables and split views).
+
+## Design tool
+
+- **Tool:** code — inline markdown wireframes inside each feature's `docs/features/<slug>/screens.md` for MVP speed with zero external MCP dependency.
+- **Library location:** the in-repo components under `src/shared/ui/` (customized shadcn/ui Radix primitives styled with Tailwind v4 `@theme` tokens) are the library.
+
+## Token source
+
+- **Colors:** Tailwind CSS v4 `@theme` semantic tokens — `src/app/globals.css:8-12` (`--color-surface`, `--color-surface-muted`, `--color-ink`, `--color-ink-muted`, `--color-accent`; Light + Dark theme `.dark` overrides and semantic status/danger/warning/success tokens extend this same file when first needed).
+- **Spacing / sizing:** Tailwind CSS v4 spacing scale + subtle rounding radii — `src/app/globals.css:5-7` (`--radius-sm: 0.25rem`, `--radius-md: 0.375rem`, `--radius-lg: 0.5rem`).
+- **Typography:** Non-Geist, non-monospace system/readable UI sans stack — `src/app/globals.css:4` (`--font-sans`); tabular numerals (`tabular-nums`) required for stock counters, quantities, weights, and table metrics.
+
+## Component inventory
+
+> Greenfield baseline: `src/shared/ui/` has not been populated yet. Only materialized code anchors are listed below; as features ship, `screens.md` declares needed shared primitives as `NEW: <name>` (e.g. `DataTable`, `FilterBar`, `BarcodeScanInput`, `StatusBadge`, `ErrorAlert`, `WorkspaceShell`, `ActiveCartBanner`, `PageSkeleton`) and `/sdd:implement` registers each created `src/shared/ui/<file>:<line>` row here.
+
+| Component | Source (`file:line` / node / URL) | States it supports | Notes |
+|---|---|---|---|
+| `LocaleLayout` | `src/app/[locale]/layout.tsx:18` | default (`uk` / `en`) / not-found | Root bilingual `NextIntlClientProvider` shell with `suppressHydrationWarning` for `next-themes`. |
+| `StatusPill` (precedent) | `src/app/[locale]/page.tsx:10` | info (static) | Initial subtle-rounded pill badge precedent; replace with shared `StatusBadge` in `src/shared/ui/` on first UI feature. |
+| `BaseCursorSurface` | `src/app/globals.css:15` | default / text-input | Enforces surface/ink tokens and input-safe default arrow cursor preserving text selection inside inputs/textareas. |
+
+## Interaction & writing conventions
+
+- **Tables:** Compact high-density tables on desktop (`>= 768px`) with sticky headers, right-aligned `tabular-nums` stock/quantity columns, explicit sort indicators, and visible row actions (never hover-only); below `768px`, rows collapse into stacked operational cards exposing the same fields and actions.
+- **Filters:** Single horizontal filter bar above tables and task queues on desktop (collapsible filter drawer/sheet on mobile) with search input (SKU, barcode, document, bin), quick status/role filter chips, and an explicit reset action; persist active filters in URL search params so views survive refresh and sharing.
+- **Scanning & input forms:** Barcode-enabled flows provide the 3-way input pattern — focused USB keyboard-wedge text input (Enter submits), mobile camera scan trigger, and a 1-tap "Simulate Scan" button for solo evaluation; use `useActionState` for simple single-entity mutations and `react-hook-form` + `@hookform/resolvers` (`^5.0.0`) + Zod 4 for multi-line forms; label all quantity inputs with base UoM / packaging conversion context.
+- **Status badges:** Compact subtle-rounded pills (`--radius-md`) pairing semantic surface/ink contrast with a text label and optional leading dot/icon (never color-only): neutral (`Draft`, `New`, `Created`), info/accent (`Expected`, `Allocated`, `Queued`), active (`In Receiving`, `In Picking`, `In Progress`, `Checked`, `Packed`), success (`Received`, `Picked`, `Shipped`, `Completed`, `Closed`), warning (`Discrepancy`, `Short-Picked`, `Partially Fulfilled`, `Frozen`), danger (`Cancelled`, `Quarantine`, `Defect`).
+- **Errors:** Map typed `AppErrorCode` values (`src/shared/errors/index.ts:1-10`) to localized `uk`/`en` messages and never expose raw SQL or stack traces — inline field errors for `VALIDATION_ERROR`, persistent in-form/terminal alert banners with next-step guidance for operational blocks (`INSUFFICIENT_STOCK`, `LOCATION_FROZEN`, `TASK_ALREADY_CLAIMED`, `QUOTA_EXCEEDED`), transient toasts for async action feedback, and section-level error states with retry CTA for failed loads.
+- **Empty states:** Concise title + one-line operational explanation + single primary CTA (e.g. create document, reset filters, or seed Sandbox) — no decorative filler illustrations.
+- **Loading:** Layout-matched Suspense skeletons mirroring final table/card geometry (`PageSkeleton`); button-level pending spinners/disabled states on form submission to prevent double-submits.
+- **Validation:** Validate on submit and on blur for touched fields; attach Zod error messages directly beneath the offending input (`aria-invalid` + `aria-describedby`) and summarize multi-line form errors at the top of the form.
+- **Microcopy tone:** Operational, concise, and unambiguous in both Ukrainian (`uk`, default) and English (`en`) using canonical WMS glossary terms (never raw internal codes or slang); meaningful UI copy requires owner approval per feature.
