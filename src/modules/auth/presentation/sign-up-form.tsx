@@ -44,7 +44,30 @@ export function SignUpForm({ locale, inviteToken }: SignUpFormProps) {
     const callbackURL = inviteToken
       ? `/${locale}/invite/${encodeURIComponent(inviteToken)}`
       : `/${locale}`;
-    window.location.href = `/api/auth/sign-in/social?provider=google&callbackURL=${encodeURIComponent(callbackURL)}`;
+    const errorCallbackURL = `/${locale}/sign-in${querySuffix}`;
+    startTransition(async () => {
+      try {
+        const response = await fetch("/api/auth/sign-in/social", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            provider: "google",
+            callbackURL,
+            errorCallbackURL,
+          }),
+        });
+        if (response.status >= 200 && response.status < 300) {
+          const payload = (await response.json()) as { url?: string };
+          if (payload.url) {
+            window.location.assign(payload.url);
+            return;
+          }
+        }
+        setState({ ok: false, errorKey: "errors.INTERNAL_ERROR" });
+      } catch {
+        setState({ ok: false, errorKey: "errors.INTERNAL_ERROR" });
+      }
+    });
   }
 
   const emailError = state.fieldErrors?.email?.[0];

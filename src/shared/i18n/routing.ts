@@ -8,3 +8,7 @@ export const routing = defineRouting({
 });
 
 export type AppLocale = (typeof routing.locales)[number];
+
+export function normalizeLocale(rawLocale: string | null | undefined): AppLocale {
+  return rawLocale === "en" ? "en" : "uk";
+}

@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import createMiddleware from "next-intl/middleware";
-import { resolveProxyRedirect } from "@/modules/auth/presentation/proxy-guard";
+import { resolveProxyRedirect } from "@/shared/i18n/proxy-guard";
 import { routing } from "@/shared/i18n/routing";
 
 const intlMiddleware = createMiddleware(routing);

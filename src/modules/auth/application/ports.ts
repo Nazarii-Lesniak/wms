@@ -25,6 +25,16 @@ export interface AuthUserRepositoryPort {
 }
 
 export interface AuthRateLimitPort {
+  getAttemptStatus(input: {
+    readonly scope: RateLimitScope;
+    readonly rawKey: string;
+    readonly now?: Date;
+  }): Promise<{
+    readonly allowed: boolean;
+    readonly attemptCount: number;
+    readonly maxAttempts: number;
+    readonly retryAfterSeconds: number;
+  }>;
   consumeAttempt(input: {
     readonly scope: RateLimitScope;
     readonly rawKey: string;

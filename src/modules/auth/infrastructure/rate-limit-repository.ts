@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lte, sql } from "drizzle-orm";
+import { and, eq, gt, lte, sql } from "drizzle-orm";
 import { RATE_LIMIT_POLICIES, type RateLimitScope } from "@/modules/auth/domain";
 import { getDatabase } from "@/shared/db/client";
 import { authRateLimits } from "@/shared/db/schema";
@@ -28,6 +28,41 @@ export function computeRateLimitWindowStart(now: Date, windowSeconds: number): D
 }
 
 export class AuthRateLimitRepository {
+  async getAttemptStatus(input: RateLimitConsumeInput): Promise<RateLimitConsumeResult> {
+    const policy = RATE_LIMIT_POLICIES[input.scope];
+    const now = input.now ?? new Date();
+    const keyHash = hashRateLimitKey(input.scope, input.rawKey);
+    const windowStart = computeRateLimitWindowStart(now, policy.windowSeconds);
+    const expiresAt = new Date(windowStart.getTime() + policy.windowSeconds * 1000);
+
+    const database = getDatabase();
+    const rows = await database
+      .select({ attemptCount: authRateLimits.attemptCount })
+      .from(authRateLimits)
+      .where(
+        and(
+          eq(authRateLimits.scope, input.scope),
+          eq(authRateLimits.keyHash, keyHash),
+          eq(authRateLimits.windowStart, windowStart),
+          gt(authRateLimits.expiresAt, now),
+        ),
+      )
+      .limit(1);
+
+    const attemptCount = rows[0]?.attemptCount ?? 0;
+    const allowed = attemptCount < policy.maxAttempts;
+    const retryAfterSeconds = allowed
+      ? 0
+      : Math.max(1, Math.ceil((expiresAt.getTime() - now.getTime()) / 1000));
+
+    return {
+      allowed,
+      attemptCount,
+      maxAttempts: policy.maxAttempts,
+      retryAfterSeconds,
+    };
+  }
+
   async consumeAttempt(input: RateLimitConsumeInput): Promise<RateLimitConsumeResult> {
     const policy = RATE_LIMIT_POLICIES[input.scope];
     const now = input.now ?? new Date();

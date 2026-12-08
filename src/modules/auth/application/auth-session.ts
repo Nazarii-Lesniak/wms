@@ -100,6 +100,20 @@ export function createAuthSessionUseCases(ports: AuthPorts) {
       const normalizedIdentifier = normalizeIdentifier(parsed.data.identifier);
       const pairKey = `${command.sourceIp}:${normalizedIdentifier}`;
 
+      // Fail closed before credential lookup or password verification if either bucket is exhausted (AC-02).
+      const [pairStatus, ipStatus] = await Promise.all([
+        ports.rateLimits.getAttemptStatus({ scope: "sign_in_pair", rawKey: pairKey }),
+        ports.rateLimits.getAttemptStatus({ scope: "sign_in_ip", rawKey: command.sourceIp }),
+      ]);
+      if (!pairStatus.allowed || !ipStatus.allowed) {
+        return err(
+          createAppError("RATE_LIMITED", "Too many sign-in attempts. Please wait a few minutes.", {
+            reason: AUTH_ERROR_REASONS.RATE_LIMITED,
+            retryAfterSeconds: Math.max(pairStatus.retryAfterSeconds, ipStatus.retryAfterSeconds),
+          }),
+        );
+      }
+
       const matchedUser = await ports.users.findByEmailOrUsername(normalizedIdentifier);
       if (!matchedUser) {
         const pairLimit = await ports.rateLimits.consumeAttempt({

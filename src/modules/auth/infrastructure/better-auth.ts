@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { type BetterAuthOptions, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
@@ -19,8 +20,16 @@ export interface BetterAuthRuntimeConfig {
 }
 
 export function buildBetterAuthOptions(config: BetterAuthRuntimeConfig = {}): BetterAuthOptions {
-  const secret =
-    config.secret ?? process.env.BETTER_AUTH_SECRET ?? "wms-dev-secret-change-in-production-32ch";
+  const configuredSecret = config.secret ?? process.env.BETTER_AUTH_SECRET;
+  if (
+    process.env.NODE_ENV === "production" &&
+    (!configuredSecret || configuredSecret.length < 32)
+  ) {
+    throw new Error(
+      "BETTER_AUTH_SECRET must be set to a value of at least 32 characters in production.",
+    );
+  }
+  const secret = configuredSecret ?? "wms-dev-secret-change-in-production-32ch";
   const baseURL = config.baseURL ?? process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   const googleClientId = config.googleClientId ?? process.env.GOOGLE_CLIENT_ID;
   const googleClientSecret = config.googleClientSecret ?? process.env.GOOGLE_CLIENT_SECRET;
@@ -47,9 +56,11 @@ export function buildBetterAuthOptions(config: BetterAuthRuntimeConfig = {}): Be
         : undefined,
     account: {
       modelName: "accounts",
-      // Automatic OAuth linking on unauthenticated sign-in is strictly forbidden (ADR-0002, AC-03).
+      // Implicit OAuth linking on unauthenticated sign-in is forbidden (ADR-0002, AC-03),
+      // while explicit authenticated linking from Account Settings (SCR-09) stays enabled.
       accountLinking: {
-        enabled: false,
+        enabled: true,
+        disableImplicitLinking: true,
       },
     },
     user: {
@@ -122,6 +133,9 @@ export function buildBetterAuthOptions(config: BetterAuthRuntimeConfig = {}): Be
                   resolvedUsername = candidate;
                   break;
                 }
+              }
+              if (!USERNAME_PATTERN.test(resolvedUsername)) {
+                resolvedUsername = `user_${randomBytes(4).toString("hex")}`;
               }
             }
 

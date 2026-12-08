@@ -33,7 +33,7 @@ export default async function SignInPage({
       locale={locale}
       inviteToken={query.invite ?? null}
       initialErrorKey={
-        query.error === "unverified_email_collision"
+        query.error === "unverified_email_collision" || query.error === "account_not_linked"
           ? "errors.reasons.auth_unverified_email_collision"
           : null
       }

@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { normalizeLocale } from "@/shared/i18n/routing";
 import {
   requireAuth,
   signInWithCredentials,
@@ -51,10 +52,11 @@ export async function signInAction(input: {
     };
   }
 
+  const safeLocale = normalizeLocale(input.locale);
   if (input.inviteToken) {
-    redirect(`/${input.locale}/invite/${encodeURIComponent(input.inviteToken)}`);
+    redirect(`/${safeLocale}/invite/${encodeURIComponent(input.inviteToken)}`);
   }
-  redirect(`/${input.locale}`);
+  redirect(`/${safeLocale}`);
 }
 
 export async function signUpAction(input: {
@@ -84,15 +86,17 @@ export async function signUpAction(input: {
     };
   }
 
+  const safeLocale = normalizeLocale(input.locale);
   if (input.inviteToken) {
-    redirect(`/${input.locale}/invite/${encodeURIComponent(input.inviteToken)}`);
+    redirect(`/${safeLocale}/invite/${encodeURIComponent(input.inviteToken)}`);
   }
-  redirect(`/${input.locale}/onboarding`);
+  redirect(`/${safeLocale}/onboarding`);
 }
 
 export async function signOutAction(locale: string): Promise<void> {
+  const safeLocale = normalizeLocale(locale);
   await signOutCurrentSession();
-  redirect(`/${locale}/sign-in`);
+  redirect(`/${safeLocale}/sign-in`);
 }
 
 export async function updateProfileAction(input: {

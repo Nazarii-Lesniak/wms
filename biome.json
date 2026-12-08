@@ -172,7 +172,7 @@
       }
     },
     {
-      "includes": ["src/app/**"],
+      "includes": ["src/app/**", "src/proxy.ts"],
       "linter": {
         "rules": {
           "style": {

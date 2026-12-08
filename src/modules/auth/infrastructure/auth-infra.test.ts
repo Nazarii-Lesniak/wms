@@ -17,13 +17,27 @@ describe("T6: auth infrastructure unit invariants", () => {
     expect(windowStart.toISOString()).toBe("2026-12-08T10:15:00.000Z");
   });
 
-  it("enforces accountLinking.enabled: false and requireEmailVerification: false in Better Auth options", () => {
+  it("enables explicit account linking while disabling implicit linking and fail-closes missing secret in production", () => {
     const options = buildBetterAuthOptions({
       secret: "test-secret-at-least-32-characters-long",
       baseURL: "http://localhost:3000",
     });
     expect(options.emailAndPassword?.enabled).toBe(true);
     expect(options.emailAndPassword?.requireEmailVerification).toBe(false);
-    expect(options.account?.accountLinking?.enabled).toBe(false);
+    expect(options.account?.accountLinking?.enabled).toBe(true);
+    expect(options.account?.accountLinking?.disableImplicitLinking).toBe(true);
+
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousSecret = process.env.BETTER_AUTH_SECRET;
+    try {
+      (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+      delete process.env.BETTER_AUTH_SECRET;
+      expect(() => buildBetterAuthOptions({})).toThrow(/BETTER_AUTH_SECRET/);
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = previousNodeEnv;
+      if (previousSecret !== undefined) {
+        process.env.BETTER_AUTH_SECRET = previousSecret;
+      }
+    }
   });
 });

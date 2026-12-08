@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { normalizeLocale } from "@/shared/i18n/routing";
 import { resolveAuthErrorReasonKey } from "./error-mapping";
 import { resolveProxyRedirect } from "./proxy-guard";
 
@@ -65,5 +66,13 @@ describe("T12: auth proxy guard and error mapping", () => {
         details: { reason: "auth.rate_limited" },
       }),
     ).toBe("errors.reasons.auth_rate_limited");
+  });
+
+  it("sanitizes locale strings against open redirects (F-03)", () => {
+    expect(normalizeLocale("uk")).toBe("uk");
+    expect(normalizeLocale("en")).toBe("en");
+    expect(normalizeLocale("/evil.com")).toBe("uk");
+    expect(normalizeLocale("https://evil.com")).toBe("uk");
+    expect(normalizeLocale("")).toBe("uk");
   });
 });

@@ -166,8 +166,33 @@ export function AccountSettingsClient({
           {!hasGoogleProvider ? (
             <Button
               variant="secondary"
+              disabled={isPending}
               onClick={() => {
-                window.location.href = `/api/auth/link-social?provider=google&callbackURL=${encodeURIComponent(`/${locale}/account`)}`;
+                startTransition(async () => {
+                  try {
+                    const response = await fetch("/api/auth/link-social", {
+                      method: "POST",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({
+                        provider: "google",
+                        callbackURL: `/${locale}/account`,
+                      }),
+                    });
+                    if (response.status >= 200 && response.status < 300) {
+                      const payload = (await response.json()) as { url?: string };
+                      if (payload.url) {
+                        window.location.assign(payload.url);
+                        return;
+                      }
+                    }
+                    setPasswordState({
+                      ok: false,
+                      errorKey: "errors.reasons.auth_external_account_already_linked",
+                    });
+                  } catch {
+                    setPasswordState({ ok: false, errorKey: "errors.INTERNAL_ERROR" });
+                  }
+                });
               }}
             >
               {t("account.linkGoogleButton")}

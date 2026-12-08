@@ -26,6 +26,12 @@ function buildMockPorts(overrides: Partial<AuthPorts> = {}): AuthPorts {
       updateLastVisitedWarehouse: vi.fn(async () => undefined),
     },
     rateLimits: {
+      getAttemptStatus: vi.fn(async () => ({
+        allowed: true,
+        attemptCount: 0,
+        maxAttempts: 10,
+        retryAfterSeconds: 0,
+      })),
       consumeAttempt: vi.fn(async () => ({
         allowed: true,
         attemptCount: 1,
@@ -49,6 +55,12 @@ describe("T7: auth application use cases", () => {
   it("blocks sign-up when rate limited or when email collides with an existing Google account", async () => {
     const rateLimitedPorts = buildMockPorts({
       rateLimits: {
+        getAttemptStatus: vi.fn(async () => ({
+          allowed: true,
+          attemptCount: 0,
+          maxAttempts: 10,
+          retryAfterSeconds: 0,
+        })),
         consumeAttempt: vi.fn(async () => ({
           allowed: false,
           attemptCount: 11,
@@ -97,7 +109,7 @@ describe("T7: auth application use cases", () => {
     }
   });
 
-  it("signs in case-insensitively by username and enforces pair/IP rate limits on failures", async () => {
+  it("signs in case-insensitively by username and rejects already-rate-limited buckets before checking credentials", async () => {
     const ports = buildMockPorts();
     const useCases = createAuthSessionUseCases(ports);
 
@@ -111,6 +123,58 @@ describe("T7: auth application use cases", () => {
       email: "olena@warehouse.ua",
       password: "Password123!",
     });
+
+    // Exhausted sign_in_pair bucket must fail-closed BEFORE looking up credentials or verifying password (F-01 / AC-02).
+    const exhaustedPorts = buildMockPorts({
+      rateLimits: {
+        getAttemptStatus: vi.fn(async (input) =>
+          input.scope === "sign_in_pair"
+            ? { allowed: false, attemptCount: 10, maxAttempts: 10, retryAfterSeconds: 420 }
+            : { allowed: true, attemptCount: 3, maxAttempts: 50, retryAfterSeconds: 0 },
+        ),
+        consumeAttempt: vi.fn(async () => ({
+          allowed: false,
+          attemptCount: 11,
+          maxAttempts: 10,
+          retryAfterSeconds: 420,
+        })),
+      },
+    });
+    const exhaustedUseCases = createAuthSessionUseCases(exhaustedPorts);
+    const blocked = await exhaustedUseCases.signInWithCredentials({
+      identifier: "OLENA_ADMIN",
+      password: "Password123!",
+      sourceIp: "203.0.113.10",
+    });
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) {
+      expect(blocked.error.code).toBe("RATE_LIMITED");
+      expect(blocked.error.details?.reason).toBe(AUTH_ERROR_REASONS.RATE_LIMITED);
+    }
+    expect(exhaustedPorts.users.findByEmailOrUsername).not.toHaveBeenCalled();
+    expect(exhaustedPorts.provider.signInEmail).not.toHaveBeenCalled();
+
+    // Failed credential sign-in increments both sign_in_pair and sign_in_ip buckets and returns INVALID_CREDENTIALS.
+    const failedPorts = buildMockPorts();
+    vi.mocked(failedPorts.provider.signInEmail).mockResolvedValueOnce({
+      ok: false,
+      error: {
+        code: "UNAUTHORIZED",
+        message: "Invalid credentials",
+        details: { reason: AUTH_ERROR_REASONS.INVALID_CREDENTIALS },
+      },
+    });
+    const failedOutcome = await createAuthSessionUseCases(failedPorts).signInWithCredentials({
+      identifier: "olena_admin",
+      password: "WrongPassword1!",
+      sourceIp: "203.0.113.10",
+    });
+    expect(failedOutcome.ok).toBe(false);
+    if (!failedOutcome.ok) {
+      expect(failedOutcome.error.code).toBe("UNAUTHORIZED");
+      expect(failedOutcome.error.details?.reason).toBe(AUTH_ERROR_REASONS.INVALID_CREDENTIALS);
+    }
+    expect(failedPorts.rateLimits.consumeAttempt).toHaveBeenCalledTimes(2);
   });
 
   it("updates profile with unique username check and allows Google-only users to set initial password", async () => {
