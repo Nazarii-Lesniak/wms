@@ -79,8 +79,8 @@ Traceability:
 
 ### AC-01 (US-01) — happy path
 **Given** an unauthenticated visitor on the sign-in or registration screen in either Ukrainian (`uk`) or English (`en`)
-**When** the visitor registers or signs in with valid email or username and password, or completes Google sign-in
-**Then** the system grants immediate authenticated access without requiring email confirmation, preserves the selected language, and redirects the authenticated `Account Holder` away from sign-in and registration screens whenever they attempt to revisit them.
+**When** the visitor registers with mandatory email, username (3 to 30 letters, digits, underscores, or hyphens, unique case-insensitively), display name, and password (at least 8 characters), or signs in case-insensitively with email or username and password, or completes Google sign-in (which automatically generates a unique editable username)
+**Then** the system grants immediate authenticated access without requiring email confirmation, preserves the selected language, redirects the authenticated `Account Holder` away from sign-in and registration screens whenever they attempt to revisit them, and lands them in deterministic order: their last visited active warehouse, else their owned `Custom Warehouse`, else their first invited `Custom Warehouse`, else the empty onboarding screen.
 
 ### AC-02 (US-01) — error
 **Given** an unauthenticated visitor on the sign-in or registration screen
@@ -88,18 +88,18 @@ Traceability:
 **Then** the system blocks the request and displays clear, localized, plain-language validation messages beneath the offending inputs without exposing raw internal errors.
 
 ### AC-03 (US-01) — domain invariant
-**Given** an existing unverified email-and-password account already registered with a specific email address
-**When** a visitor completes Google sign-in using that same email address
-**Then** the system enforces the unverified-email identity isolation invariant by refusing to silently merge the Google identity into the unverified password account and explains in plain language that automatic merging is blocked to protect account ownership.
+**Given** an email address already registered under one authentication method (either an unverified email-and-password account or a Google sign-in account)
+**When** a visitor completes Google sign-in against an existing unverified password email, or attempts password registration against an existing Google account email
+**Then** the system enforces the unverified-email identity isolation invariant in both directions: it refuses to silently merge Google sign-in into an unverified password account, blocks duplicate password registration on a Google-owned email with a clear prompt to sign in via Google, and allows an already-authenticated `Account Holder` to explicitly link Google sign-in or set a password only from inside Account Settings.
 
 ### AC-04 (US-01) — cross-context
-**Given** an unauthenticated visitor who opens an unexpired, unused `Pending Invitation` link for a `Custom Warehouse`
-**When** the visitor completes registration or Google sign-in in their chosen language (`uk` or `en`)
-**Then** the system preserves both the chosen language and the invitation intent across authentication, atomically redeems the `Pending Invitation` into an active `Seat` with its pre-assigned roles, and opens that `Custom Warehouse` workspace instead of the empty onboarding screen.
+**Given** an unexpired, unused `Pending Invitation` open bearer link for a `Custom Warehouse` opened by either an unauthenticated visitor or an already-authenticated `Account Holder`
+**When** an unauthenticated visitor completes registration or Google sign-in in their chosen language (`uk` or `en`), or an already-authenticated `Account Holder` reviews the confirmation screen (showing the target warehouse, pre-assigned roles, and signed-in account with options to join or switch accounts) and explicitly confirms joining
+**Then** the system preserves the chosen language and invitation intent across authentication, never auto-redeems silently on page visit for signed-in accounts, refuses redemption without consuming the link if the signed-in `Account Holder` already holds a `Seat` in that warehouse, and upon valid confirmation atomically redeems the `Pending Invitation` into an active `Seat` with its pre-assigned roles and opens that `Custom Warehouse` workspace instead of empty onboarding.
 
 ### AC-05 (US-02) — happy path
 **Given** an authenticated `Account Holder` who currently owns zero `Custom Warehouse`s
-**When** the `Account Holder` submits a valid warehouse name (and optional address or timezone) on the onboarding screen
+**When** the `Account Holder` submits a valid warehouse name (2 to 80 characters after trimming leading and trailing whitespace, plus optional address or timezone) on the onboarding screen or from the shell warehouse switcher
 **Then** the system creates the isolated `Custom Warehouse`, assigns the `Account Holder` as its `Warehouse Owner` with `System Administrator` access, and opens the workspace shell for that warehouse.
 
 ### AC-06 (US-02) — domain invariant
@@ -109,8 +109,8 @@ Traceability:
 
 ### AC-07 (US-03) — happy path
 **Given** an active `System Administrator` in a `Custom Warehouse` with fewer than 5 occupied `Seat`s
-**When** the `System Administrator` creates a `Pending Invitation` with selected operational roles, directly adds an existing `Account Holder` by email or username, or revokes an unexpired `Pending Invitation`
-**Then** creating a `Pending Invitation` produces a single-use expiring copyable link and immediately reserves 1 `Seat`, direct-add grants the selected roles and occupies 1 `Seat`, and revoking a `Pending Invitation` invalidates the link and releases its reserved `Seat`.
+**When** the `System Administrator` creates an open bearer `Pending Invitation` with at least 1 selected operational role, directly adds an existing `Account Holder` by email or username with at least 1 selected role, removes an invited member explicitly, or revokes an unexpired `Pending Invitation`
+**Then** creating a `Pending Invitation` produces a single-use expiring copyable link (not bound to a pre-entered email) and immediately reserves 1 `Seat`; direct-add grants the selected roles, immediately occupies 1 `Seat`, and displays the member in the staff list (telling the admin plainly if that person already holds a `Seat` in this warehouse, and returning one uniform non-enumerating error suggesting to check the input or send a `Pending Invitation` link for any missing, ineligible, or self identifier); explicitly removing an invited member immediately revokes their access and frees 1 `Seat`; and revoking a `Pending Invitation` invalidates the link and releases its reserved `Seat`.
 
 ### AC-08 (US-03) — domain invariant
 **Given** a `Custom Warehouse` on the Free tier where active members plus unexpired `Pending Invitation`s already equal 5 `Seat`s
@@ -119,28 +119,28 @@ Traceability:
 
 ### AC-09 (US-03) — authorization
 **Given** an authenticated member in a `Custom Warehouse`
-**When** a non-admin member attempts to manage staff, or another `System Administrator` attempts to remove the `Warehouse Owner` or revoke the last remaining `System Administrator`, or a `System Administrator` revokes another member's currently active role
-**Then** the system denies non-admin staff management, blocks removing the `Warehouse Owner` or the last `System Administrator` with a plain-language invariant notice, and immediately enforces role revocation on the affected member's next action by clamping them to a remaining granted role (or removing warehouse access with a notice if no roles remain).
+**When** a non-admin member attempts to manage staff, or another `System Administrator` attempts to edit the role grants of or remove the `Warehouse Owner`, or attempts to save zero operational roles on any active member, or attempts to revoke the last remaining `System Administrator`, or revokes an invited member's currently active role while leaving at least 1 other role
+**Then** the system denies non-admin staff management, blocks editing or removing the `Warehouse Owner`, blocks leaving an active member with zero roles (directing the admin to use explicit member removal to free the `Seat`), blocks removing the last `System Administrator`, and immediately enforces active-role revocation on the affected member's next action by clamping them to their highest-priority remaining granted role with a clear localized notice.
 
 ### AC-10 (US-04) — authorization
 **Given** an authenticated member viewing a `Custom Warehouse` via the `Role Switcher`
-**When** a `Warehouse Owner` switches among any of the 9 fixed operational roles, or an invited member switches among their Admin-granted roles, or an invited member attempts to activate an ungranted role or act in a warehouse where they hold no `Seat`
-**Then** the system allows the `Warehouse Owner` to switch across all 9 roles and scopes the invited member strictly to their granted roles for that specific warehouse, denies any ungranted role or cross-tenant action, and ensures active role state never bleeds across warehouses or browser tabs.
+**When** a member enters the warehouse for the first time, or a `Warehouse Owner` switches among any of the 9 fixed operational roles, or an invited member switches among their Admin-granted roles, or an invited member attempts to activate an ungranted role or act in a warehouse where they hold no `Seat`
+**Then** the initial active role defaults deterministically to `System Administrator` for the `Warehouse Owner` and to the highest-priority granted role (in canonical order: `System Administrator`, `Warehouse Manager / Supervisor`, `WMS Operator / Dispatcher`, `Receiver`, `Picker / Storekeeper`, `Checker`, `Packer`, `Loader / Shipper`, `Inventory Auditor`) for an invited member; the system enforces the currently active role on navigation and actions (while the `Warehouse Owner` always retains the irrevocable ability to switch back to `System Administrator` via the `Role Switcher`), denies any ungranted role or cross-tenant action, and persists active role strictly per `(Account Holder, warehouse)` pair with explicit warehouse context on every action (completely isolating different warehouses across tabs, while same-warehouse tabs share and synchronize that warehouse's active role on the next action).
 
 ### AC-11 (US-04) — cross-context
-**Given** an authenticated member who switches their active operational role in a `Custom Warehouse`
-**When** the read-only active-work state contract reports an in-progress task or a non-empty virtual cart belonging to that member in the current warehouse
-**Then** the workspace shell displays a persistent, non-overlapping `Active Task/Cart Banner` warning the member about the active work until it is resumed or cleared, and renders no banner when the active-work provider reports empty state.
+**Given** an authenticated member viewing a `Custom Warehouse`
+**When** the read-only active-work state contract reports an in-progress task or a non-empty virtual cart belonging to that member in the current warehouse whose owning operational role differs from the member's currently selected role in the `Role Switcher`
+**Then** the workspace shell displays a persistent, non-overlapping `Active Task/Cart Banner` warning the member about the active work with an interactive switch-back and resume action supplied by the contract until the work is resumed or cleared, and hides the banner whenever the member is viewing the owning role or when the active-work provider reports empty state.
 
 ### AC-12 (US-05) — happy path
 **Given** an authenticated `Account Holder` using the workspace shell on either a desktop screen or a narrow mobile phone
-**When** the `Account Holder` expands or collapses navigation groups, collapses or resizes the desktop sidebar, opens the mobile navigation drawer, switches Light or Dark theme, switches language between `uk` and `en`, or opens bottom-left account settings (profile, logout, plan limits link)
+**When** the `Account Holder` switches warehouses or initiates creating their first owned `Custom Warehouse` (when owning 0) via the shell warehouse switcher, expands or collapses role-filtered navigation groups (live Step 2 destinations plus localized empty-state placeholders for upcoming WMS modules), collapses or resizes the desktop sidebar, opens the mobile navigation drawer, switches Light or Dark theme, switches language between `uk` and `en`, or uses bottom-left account settings (editing display name, username, password change or setup, explicit Google sign-in linking, viewing current Free-tier quota usage with a link to the future Pricing page, and logging out of the current session)
 **Then** every control is accessible via click or tap with identical functionality across desktop and mobile, displays layout-matched loading skeletons while loading, preserves text selection under the default arrow cursor, and renders Ukrainian and English labels without horizontal overflow or hidden controls.
 
 ### AC-13 (US-06) — authorization
 **Given** an authenticated member viewing warehouse settings for a `Custom Warehouse`
-**When** a non-owner (including an invited `System Administrator`) attempts to access `Danger Zone` deletion, or the `Warehouse Owner` submits a mismatched confirmation name, or the `Warehouse Owner` reads the irreversibility warning and confirms by typing the exact warehouse name verbatim
-**Then** the system denies `Danger Zone` deletion to all non-owners, keeps deletion blocked until the warehouse name matches verbatim, and upon valid owner confirmation atomically removes the warehouse along with all its memberships and `Pending Invitation`s, immediately releases the owner's Free-tier warehouse quota, routes the owner to their next warehouse or empty onboarding, and cleanly routes displaced members on their next action to their next available warehouse or onboarding with a clear localized notice.
+**When** an active `System Administrator` updates warehouse metadata (name of 2 to 80 trimmed characters, optional address, or timezone), or a non-owner (including an invited `System Administrator`) attempts to access `Danger Zone` deletion, or the `Warehouse Owner` submits a confirmation name that does not match the current warehouse name exactly (case-sensitive), or the `Warehouse Owner` reads the irreversibility warning and confirms by typing the exact current warehouse name verbatim
+**Then** the system allows `System Administrator` metadata edits, denies `Danger Zone` deletion to all non-owners, keeps deletion blocked until the typed confirmation matches the current warehouse name case-sensitively verbatim, and upon valid owner confirmation atomically removes the warehouse along with all its memberships and `Pending Invitation`s, immediately releases the owner's Free-tier warehouse quota, routes the owner to their next warehouse or empty onboarding, and cleanly routes displaced members on their next action to their next available warehouse or onboarding with a clear localized notice.
 
 ### AC-14 (US-07) — domain invariant
 **Given** an authenticated member in a `Custom Warehouse`
@@ -154,7 +154,7 @@ Traceability:
 | Latency p95 authentication & warehouse/staff writes | ≤ 400 ms (warm) | Server action / handler timing in staging & integration smoke checks (excluding serverless cold-start wakeup) |
 | Latency p95 workspace shell & membership reads | ≤ 250 ms (warm) | Server render / query timing in CI & staging checks |
 | Throughput | ≥ 20 req/s per instance | Smoke load check in CI/staging within Free-tier connection pool bounds |
-| Availability | 99.5% | Monthly SLO window (excluding planned Free-tier provider maintenance) |
+| Availability | 99.5% | Passive monthly SLI: ratio of non-server-error responses across real user traffic and CI verification runs from hosting request logs (no background database health polling, preserving 5-minute serverless scale-to-zero) |
 | Concurrency & quota accuracy | 0 quota overcommits (`≤ 1` owned `Custom Warehouse`, `≤ 5` `Seat`s incl. unexpired `Pending Invitation`s) and 0 duplicate invitation redemptions | Atomic transactional enforcement verified by concurrent integration tests in CI |
 | Mobile & desktop layout stability | 0 px horizontal overflow at 360 px viewport in both `uk` and `en`; CLS ≤ 0.1 on shell load | Automated desktop and mobile browser E2E checks in CI |
 
@@ -166,9 +166,9 @@ Traceability:
 - **Abuse cases:**
   - *Cross-tenant access & multi-tab context bleed:* Any attempt to access or mutate a `Custom Warehouse` where the caller lacks an active `Seat` is denied (or hidden as non-existent to prevent warehouse-existence probing); active role and warehouse context are bound per view/action rather than a global mutable session pointer.
   - *Unverified-email external sign-in pre-hijacking:* Because signup has no mandatory email verification gate, verified Google sign-in is never silently merged into an existing unverified password account; automatic merging is blocked and explained plainly to protect account ownership.
-  - *Direct-add account enumeration & invite-link replay:* Direct-add lookups are rate-limited (`≤ 10` lookup attempts per minute per `Account Holder`) with non-enumerating error phrasing; `Pending Invitation` links use high-entropy single-use expiring tokens immediately invalidated on redemption, revocation, or warehouse deletion.
+  - *Direct-add account enumeration & invite-link replay:* Direct-add lookups are rate-limited (`≤ 10` lookup attempts per minute per `Account Holder`) and return one uniform non-enumerating error for missing, ineligible, or self identifiers while valid adds update the staff list immediately (and already-members receive a plain duplicate-member notice); `Pending Invitation` links use high-entropy single-use expiring tokens immediately invalidated on redemption, revocation, or warehouse deletion.
   - *Privilege escalation & admin lockout:* Non-owners are denied `Danger Zone` deletion; non-admins are denied staff management; another `System Administrator` is blocked from removing the `Warehouse Owner` or the last `System Administrator`; revoking an active role takes effect on the member's very next action.
-  - *Auth brute-force / spam:* Sign-in and registration attempts are rate-limited (`≤ 10` failed attempts per 15 minutes per account/source) with friendly localized cooldown feedback.
+  - *Auth brute-force / spam:* Failed sign-in attempts are rate-limited to `≤ 10` failed attempts per 15 minutes per `(source IP, account identifier)` pair plus a higher `≤ 50` failed attempts per 15 minutes per source IP ceiling (preventing cross-IP account lockout while supporting shared warehouse NAT Wi-Fi); registration is rate-limited to `≤ 10` total attempts per 15 minutes per source IP, all returning friendly localized cooldown feedback.
 - **Security review:** Required — M-sized feature introducing authentication, multi-tenant isolation, 9-role RBAC, and confidential PII handling.
 
 ## 7. Metrics / KPIs
