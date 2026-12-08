@@ -1,6 +1,6 @@
 ---
 status: living
-updated_at: "2026-12-07"
+updated_at: "2026-12-08"
 ---
 
 # Roadmap — wms
@@ -19,7 +19,7 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 
 | # | Step | Source | Size | Status |
 |---|---|---|:---:|---|
-| 1 | Project scaffold & engineering foundation (`_scaffold`: Next.js 16, TS 7, Biome 2 boundaries, Drizzle dual-driver Postgres 18 + paired SQL migrations, `next-intl` `uk`/`en`, Vitest/Playwright smoke tests, CI, `AGENTS.md`) | `docs/architecture-map.md` `## Stack` | S | idea |
+| 1 | Project scaffold & engineering foundation (`_scaffold`: Next.js 16, TS 7, Biome 2 boundaries, Drizzle dual-driver Postgres 18 + paired SQL migrations, `next-intl` `uk`/`en`, Vitest/Playwright smoke tests, CI, `AGENTS.md`) | `docs/architecture-map.md` `## Stack` | S | shipped |
 | 2 | Auth, multi-tenant warehouses & 8-role workspace shell (Better Auth Google/Email/Username, `warehouse_id` isolation, Free quotas for 1 custom warehouse + 5 seats, 8 fixed operational roles, scoped Role Switcher + Active Task/Cart banner, Owner-only verbatim Danger Zone delete, adaptive mobile/desktop shell with click-accordion sidebar, themes, `uk`/`en` switch) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | idea |
 | 3 | Warehouse topology & 5-level bin addressing (zones, `Zone -> Aisle -> Rack -> Tier -> Slot` hierarchy, weight/dimension limits, static/dynamic modes, `pick_sequence` ordering, soft `is_frozen` lock/unblock, 100-bin Free quota) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | idea |
 | 4 | SKU catalog, packaging conversions, batches & partners (SKUs under 200-SKU Free quota, categories, `SKU_Packaging` base-UoM conversions, batch/expiry tracking & batch holds, suppliers/clients directory, optional ≤2 MB thumbnail via `StoragePort`) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | idea |
@@ -99,4 +99,4 @@ flowchart LR
 
 | Step | Shipped | Link |
 |---|---|---|
-| — | — | — |
+| 1 · Project scaffold & engineering foundation (`_scaffold`) | 2026-12-08 | [changelog](features/_scaffold/changelog.md) |
