@@ -5,6 +5,7 @@ import { closeDatabase, getDatabase } from "@/shared/db/client";
 import { accounts, authRateLimits, users } from "@/shared/db/schema";
 import { generateUuidV7 } from "@/shared/ids";
 import { AUTH_ERROR_REASONS, evaluateEmailCollision } from "./domain";
+import { buildBetterAuthOptions } from "./infrastructure/better-auth";
 import { AuthRateLimitRepository, hashRateLimitKey } from "./infrastructure/rate-limit-repository";
 import { AuthUserRepository } from "./infrastructure/user-repository";
 
@@ -81,6 +82,29 @@ describe("T16: auth PostgreSQL 18 security & rate-limit integration suite", () =
       );
     }
 
+    // Exercise the actual Better Auth user.create.before databaseHook against the live PG row (F-13, AC-03).
+    const authOptions = buildBetterAuthOptions({
+      secret: "test-secret-at-least-32-characters-long",
+      baseURL: "http://localhost:3000",
+    });
+    const beforeCreateHook = authOptions.databaseHooks?.user?.create?.before;
+    expect(beforeCreateHook).toBeDefined();
+    if (beforeCreateHook) {
+      await expect(
+        beforeCreateHook(
+          {
+            id: generateUuidV7(),
+            email: passwordEmail,
+            emailVerified: true,
+            name: "Google Attacker",
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+          null,
+        ),
+      ).rejects.toThrow();
+    }
+
     const existingGoogle = await userRepository.findByEmail(googleEmail.toUpperCase());
     expect(existingGoogle).not.toBeNull();
     const googleProviders = await userRepository.listProviderIds(googleUserId);
@@ -112,6 +136,14 @@ describe("T16: auth PostgreSQL 18 security & rate-limit integration suite", () =
     );
     expect(pairResults.filter((r) => r.allowed)).toHaveLength(10);
     expect(pairResults.filter((r) => !r.allowed)).toHaveLength(2);
+
+    // Pre-check getAttemptStatus must report allowed: false without incrementing (F-01, AC-02).
+    const preCheck = await rateLimitRepository.getAttemptStatus({
+      scope: "sign_in_pair",
+      rawKey: pairKey,
+    });
+    expect(preCheck.allowed).toBe(false);
+    expect(preCheck.attemptCount).toBe(12);
 
     const signUpResults = await Promise.all(
       Array.from({ length: 11 }, () =>

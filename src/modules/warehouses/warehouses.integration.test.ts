@@ -8,9 +8,13 @@ import {
   createCustomWarehouse,
   createPendingInvitation,
   deleteWarehouseInDangerZone,
+  directAddWarehouseMember,
   getWarehouseShellContext,
   leaveWarehouse,
   redeemPendingInvitation,
+  removeWarehouseMember,
+  revokePendingInvitation,
+  switchActiveRole,
   updateMemberRoles,
   WAREHOUSE_ERROR_REASONS,
 } from "./service";
@@ -145,20 +149,96 @@ describe("T16: warehouses PostgreSQL 18 concurrency, quota, and lifecycle integr
 
       const winnerMembership = winners[0]?.ok ? winners[0].value : null;
       if (winnerMembership) {
-        // Active-role clamping when picker is revoked leaving packer.
+        // Active-role clamping when picker is revoked leaving packer; one-shot roleClamped flag fires once (F-06, AC-09).
         const updated = await updateMemberRoles(ownerId, warehouseId, winnerMembership.id, {
           grantedRoles: ["packer"],
         });
         expect(updated.ok).toBe(true);
-        const ctx = await getWarehouseShellContext(winnerMembership.userId, warehouseId);
-        expect(ctx.ok).toBe(true);
-        if (ctx.ok) {
-          expect(ctx.value.activeRole).toBe("packer");
+        const firstCtx = await getWarehouseShellContext(winnerMembership.userId, warehouseId);
+        expect(firstCtx.ok).toBe(true);
+        if (firstCtx.ok) {
+          expect(firstCtx.value.activeRole).toBe("packer");
+          expect(firstCtx.value.roleClamped).toBe(true);
+        }
+        const secondCtx = await getWarehouseShellContext(winnerMembership.userId, warehouseId);
+        expect(secondCtx.ok).toBe(true);
+        if (secondCtx.ok) {
+          expect(secondCtx.value.roleClamped).toBe(false);
         }
 
-        // Invited non-owner can leave warehouse cleanly.
+        // Invited-only member can still create their own 1st Custom Warehouse (AC-06).
+        const ownWarehouse = await createCustomWarehouse(winnerMembership.userId, {
+          name: "Joiner Own Hub",
+          timezone: "Europe/Kyiv",
+        });
+        expect(ownWarehouse.ok).toBe(true);
+        if (ownWarehouse.ok) {
+          await deleteWarehouseInDangerZone(winnerMembership.userId, ownWarehouse.value.id, {
+            confirmationName: "Joiner Own Hub",
+          });
+        }
+
+        // Switching to ungranted role is denied (AC-10).
+        const ungrantedSwitch = await switchActiveRole(winnerMembership.userId, warehouseId, {
+          targetRole: "system_administrator",
+        });
+        expect(ungrantedSwitch.ok).toBe(false);
+        if (!ungrantedSwitch.ok) {
+          expect(ungrantedSwitch.error.code).toBe("FORBIDDEN");
+        }
+
+        // Invited non-owner can leave warehouse cleanly and immediately frees Seat (AC-14).
         const left = await leaveWarehouse(winnerMembership.userId, warehouseId);
         expect(left.ok).toBe(true);
+
+        // Freed Seat allows a new direct-add + duplicate check + removal (AC-07).
+        const directTargetId = await seedUser("directuser");
+        const directTargetRow = await getDatabase()
+          .select({ username: users.username })
+          .from(users)
+          .where(eq(users.id, directTargetId))
+          .limit(1);
+        const directUsername = directTargetRow[0]?.username ?? "";
+
+        const directAdded = await directAddWarehouseMember(ownerId, warehouseId, {
+          identifier: directUsername,
+          grantedRoles: ["checker"],
+        });
+        expect(directAdded.ok).toBe(true);
+
+        const duplicateAdd = await directAddWarehouseMember(ownerId, warehouseId, {
+          identifier: directUsername,
+          grantedRoles: ["checker"],
+        });
+        expect(duplicateAdd.ok).toBe(false);
+        if (!duplicateAdd.ok) {
+          expect(duplicateAdd.error.details?.reason).toBe(WAREHOUSE_ERROR_REASONS.ALREADY_MEMBER);
+        }
+
+        if (directAdded.ok) {
+          const removed = await removeWarehouseMember(ownerId, warehouseId, directAdded.value.id);
+          expect(removed.ok).toBe(true);
+        }
+      }
+    }
+
+    // Revoking an unexpired pending invitation frees its Seat and blocks redemption (AC-07, AC-08).
+    if (invite2.ok) {
+      const revoked = await revokePendingInvitation(
+        ownerId,
+        warehouseId,
+        invite2.value.invitation.id,
+      );
+      expect(revoked.ok).toBe(true);
+      const redeemRevoked = await redeemPendingInvitation(
+        joiners[0] ?? ownerId,
+        invite2.value.rawToken,
+      );
+      expect(redeemRevoked.ok).toBe(false);
+      if (!redeemRevoked.ok) {
+        expect(redeemRevoked.error.details?.reason).toBe(
+          WAREHOUSE_ERROR_REASONS.INVITATION_INVALID,
+        );
       }
     }
 

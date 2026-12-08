@@ -246,4 +246,58 @@ describe("T10: staff management and invitations use cases", () => {
       expect(redeemed.value.activeRole).toBe("receiver");
     }
   });
+
+  it("handles direct-add happy/duplicate/rate-limited paths and invitation revocation conflict (AC-07, AC-08)", async () => {
+    const ports = buildPorts();
+    const staff = createStaffManagementUseCases(ports);
+    const invitations = createInvitationUseCases(ports, {
+      generateRawToken: () => "raw-token",
+      hashToken: () => "hashed",
+    });
+
+    // Direct-add happy path.
+    vi.mocked(ports.auth.findAccountByEmailOrUsername).mockResolvedValueOnce({
+      id: JOINER_ID,
+      email: "joiner@warehouse.ua",
+      emailVerified: false,
+      username: "joiner_user",
+      displayName: "Joiner",
+      image: null,
+      lastVisitedWarehouseId: null,
+    });
+    const added = await staff.directAddWarehouseMember(OWNER_ID, W1_ID, {
+      identifier: "joiner_user",
+      grantedRoles: ["packer", "receiver"],
+    });
+    expect(added.ok).toBe(true);
+    if (added.ok) {
+      expect(added.value.activeRole).toBe("receiver");
+    }
+
+    // Direct-add rate-limited.
+    vi.mocked(ports.auth.consumeRateLimit).mockResolvedValueOnce({
+      allowed: false,
+      attemptCount: 11,
+      maxAttempts: 10,
+      retryAfterSeconds: 45,
+    });
+    const limited = await staff.directAddWarehouseMember(OWNER_ID, W1_ID, {
+      identifier: "joiner_user",
+      grantedRoles: ["picker"],
+    });
+    expect(limited.ok).toBe(false);
+    if (!limited.ok) {
+      expect(limited.error.code).toBe("RATE_LIMITED");
+    }
+
+    // Revoking a non-pending or expired invitation returns CONFLICT / INVITATION_NOT_PENDING.
+    const revokeConflict = await invitations.revokePendingInvitation(OWNER_ID, W1_ID, INV_1_ID);
+    expect(revokeConflict.ok).toBe(false);
+    if (!revokeConflict.ok) {
+      expect(revokeConflict.error.code).toBe("CONFLICT");
+      expect(revokeConflict.error.details?.reason).toBe(
+        WAREHOUSE_ERROR_REASONS.INVITATION_NOT_PENDING,
+      );
+    }
+  });
 });

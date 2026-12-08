@@ -214,5 +214,100 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
       expect(context.value.activeWorkBanner?.owningRole).toBe("picker");
     }
     expect(ports.memberships.clearRoleClampedNotice).toHaveBeenCalledWith(W1_ID, U2_ID);
+
+    // Ungranted role switch is rejected with FORBIDDEN / UNGRANTED_ROLE (AC-10).
+    vi.mocked(ports.memberships.findByWarehouseAndUser).mockResolvedValueOnce({
+      id: M2_ID,
+      warehouseId: W1_ID,
+      userId: U2_ID,
+      isOwner: false,
+      grantedRoles: ["receiver"],
+      activeRole: "receiver",
+      roleClampedNoticePending: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const ungranted = await shell.switchActiveRole(U2_ID, W1_ID, {
+      targetRole: "system_administrator",
+    });
+    expect(ungranted.ok).toBe(false);
+    if (!ungranted.ok) {
+      expect(ungranted.error.code).toBe("FORBIDDEN");
+      expect(ungranted.error.details?.reason).toBe(WAREHOUSE_ERROR_REASONS.UNGRANTED_ROLE);
+    }
+  });
+
+  it("resolves all 4 post-login landing branches and denies non-owner Danger Zone deletion (AC-01, AC-13)", async () => {
+    const ports = buildPorts();
+    const lifecycle = createWarehouseLifecycleUseCases(ports);
+    const W2_ID = "0194f6a0-0000-7000-8000-000000000020";
+
+    // Branch 1: 0 accessible warehouses -> null (onboarding).
+    vi.mocked(ports.warehouses.listAccessibleWarehouses).mockResolvedValueOnce({
+      items: [],
+      nextCursor: null,
+    });
+    expect(await lifecycle.resolvePostLoginLanding(U1_ID, W1_ID)).toEqual({
+      nextWarehouseId: null,
+    });
+
+    // Branch 2: valid lastVisitedWarehouseId -> returns it.
+    expect(await lifecycle.resolvePostLoginLanding(U1_ID, W1_ID)).toEqual({
+      nextWarehouseId: W1_ID,
+    });
+
+    // Branch 3: stale lastVisitedWarehouseId -> falls back to owned custom warehouse.
+    expect(await lifecycle.resolvePostLoginLanding(U1_ID, W2_ID)).toEqual({
+      nextWarehouseId: W1_ID,
+    });
+
+    // Branch 4: invited-only user -> returns earliest accessible warehouse.
+    vi.mocked(ports.warehouses.listAccessibleWarehouses).mockResolvedValueOnce({
+      items: [
+        {
+          warehouse: {
+            id: W2_ID,
+            ownerId: U2_ID,
+            name: "Invited Hub",
+            address: null,
+            timezone: "Europe/Kyiv",
+            isSandbox: false,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+          membership: {
+            id: M2_ID,
+            isOwner: false,
+            grantedRoles: ["picker"],
+            activeRole: "picker",
+          },
+        },
+      ],
+      nextCursor: null,
+    });
+    expect(await lifecycle.resolvePostLoginLanding(U1_ID, null)).toEqual({
+      nextWarehouseId: W2_ID,
+    });
+
+    // Non-owner Danger Zone delete is rejected with FORBIDDEN / OWNER_REQUIRED.
+    vi.mocked(ports.memberships.findByWarehouseAndUserInTx).mockResolvedValueOnce({
+      id: M2_ID,
+      warehouseId: W1_ID,
+      userId: U2_ID,
+      isOwner: false,
+      grantedRoles: ["system_administrator"],
+      activeRole: "system_administrator",
+      roleClampedNoticePending: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const nonOwnerDelete = await lifecycle.deleteWarehouseInDangerZone(U2_ID, W1_ID, {
+      confirmationName: "Kyiv Hub",
+    });
+    expect(nonOwnerDelete.ok).toBe(false);
+    if (!nonOwnerDelete.ok) {
+      expect(nonOwnerDelete.error.code).toBe("FORBIDDEN");
+      expect(nonOwnerDelete.error.details?.reason).toBe(WAREHOUSE_ERROR_REASONS.OWNER_REQUIRED);
+    }
   });
 });
