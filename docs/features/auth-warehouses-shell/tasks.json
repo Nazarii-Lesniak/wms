@@ -152,7 +152,7 @@
         "src/modules/warehouses/index.ts"
       ],
       "file": "docs/features/auth-warehouses-shell/tasks/t10-warehouses-staff-and-invitations-use-cases.md",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": "T11",

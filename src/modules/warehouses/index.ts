@@ -5,10 +5,17 @@ import {
 } from "@/modules/auth";
 import { withTransaction } from "@/shared/db/transaction";
 import type { AppError, Result } from "@/shared/errors";
+import {
+  type CreatedInvitationResult,
+  createInvitationUseCases,
+  type InspectedInvitationResult,
+} from "./application/invitations";
 import type {
   AccessibleWarehouseItem,
+  InvitationEntity,
   InvitationListItem,
   MemberListItem,
+  MembershipEntity,
   PageResult,
   WarehouseEntity,
   WarehousesPorts,
@@ -17,6 +24,7 @@ import {
   createShellContextUseCases,
   type WarehouseShellContext,
 } from "./application/shell-context";
+import { createStaffManagementUseCases } from "./application/staff-management";
 import {
   createWarehouseLifecycleUseCases,
   type PostLoginLandingResult,
@@ -33,7 +41,11 @@ import {
   type OperationalRole,
   WAREHOUSE_ERROR_REASONS,
 } from "./domain";
-import { InvitationRepository } from "./infrastructure/invitation-repository";
+import {
+  generateRawInvitationToken,
+  hashInvitationToken,
+  InvitationRepository,
+} from "./infrastructure/invitation-repository";
 import { MembershipRepository } from "./infrastructure/membership-repository";
 import { WarehouseRepository } from "./infrastructure/warehouse-repository";
 
@@ -299,3 +311,118 @@ export function assertRole(
     allowedRoles,
   );
 }
+
+const defaultTokenHelpers = {
+  generateRawToken: generateRawInvitationToken,
+  hashToken: hashInvitationToken,
+};
+
+export async function listWarehouseMembers(
+  callerUserId: string,
+  warehouseId: string,
+  pagination?: { readonly after?: string; readonly limit?: number },
+): Promise<Result<PageResult<MemberListItem>, AppError>> {
+  return createStaffManagementUseCases(buildDefaultWarehousesPorts()).listWarehouseMembers(
+    callerUserId,
+    warehouseId,
+    pagination,
+  );
+}
+
+export async function directAddWarehouseMember(
+  callerUserId: string,
+  warehouseId: string,
+  input: { readonly identifier: string; readonly grantedRoles: readonly OperationalRole[] },
+): Promise<Result<MembershipEntity, AppError>> {
+  return createStaffManagementUseCases(buildDefaultWarehousesPorts()).directAddWarehouseMember(
+    callerUserId,
+    warehouseId,
+    input,
+  );
+}
+
+export async function updateMemberRoles(
+  callerUserId: string,
+  warehouseId: string,
+  membershipId: string,
+  input: { readonly grantedRoles: readonly OperationalRole[] },
+): Promise<Result<MembershipEntity, AppError>> {
+  return createStaffManagementUseCases(buildDefaultWarehousesPorts()).updateMemberRoles(
+    callerUserId,
+    warehouseId,
+    membershipId,
+    input,
+  );
+}
+
+export async function removeWarehouseMember(
+  callerUserId: string,
+  warehouseId: string,
+  membershipId: string,
+): Promise<Result<void, AppError>> {
+  return createStaffManagementUseCases(buildDefaultWarehousesPorts()).removeWarehouseMember(
+    callerUserId,
+    warehouseId,
+    membershipId,
+  );
+}
+
+export async function listWarehouseInvitations(
+  callerUserId: string,
+  warehouseId: string,
+  pagination?: { readonly after?: string; readonly limit?: number },
+): Promise<Result<PageResult<InvitationListItem>, AppError>> {
+  return createInvitationUseCases(
+    buildDefaultWarehousesPorts(),
+    defaultTokenHelpers,
+  ).listWarehouseInvitations(callerUserId, warehouseId, pagination);
+}
+
+export async function createPendingInvitation(
+  callerUserId: string,
+  warehouseId: string,
+  input: { readonly grantedRoles: readonly OperationalRole[] },
+): Promise<Result<CreatedInvitationResult, AppError>> {
+  return createInvitationUseCases(
+    buildDefaultWarehousesPorts(),
+    defaultTokenHelpers,
+  ).createPendingInvitation(callerUserId, warehouseId, input);
+}
+
+export async function revokePendingInvitation(
+  callerUserId: string,
+  warehouseId: string,
+  invitationId: string,
+): Promise<Result<InvitationEntity, AppError>> {
+  return createInvitationUseCases(
+    buildDefaultWarehousesPorts(),
+    defaultTokenHelpers,
+  ).revokePendingInvitation(callerUserId, warehouseId, invitationId);
+}
+
+export async function inspectPendingInvitation(
+  rawToken: string,
+  viewerUserId: string | null,
+): Promise<Result<InspectedInvitationResult, AppError>> {
+  return createInvitationUseCases(
+    buildDefaultWarehousesPorts(),
+    defaultTokenHelpers,
+  ).inspectPendingInvitation(rawToken, viewerUserId);
+}
+
+export async function redeemPendingInvitation(
+  callerUserId: string,
+  rawToken: string,
+): Promise<Result<MembershipEntity, AppError>> {
+  return createInvitationUseCases(
+    buildDefaultWarehousesPorts(),
+    defaultTokenHelpers,
+  ).redeemPendingInvitation(callerUserId, rawToken);
+}
+
+export type {
+  CreatedInvitationResult,
+  InspectedInvitationResult,
+  InvitationEntity,
+  MembershipEntity,
+};

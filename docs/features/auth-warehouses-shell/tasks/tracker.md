@@ -17,7 +17,7 @@
 | T7 | Implement auth use cases and public auth facade | app | Nazarii Lesniak | M | T6 | done | COMMIT |
 | T8 | Implement Drizzle repositories for warehouses, memberships, and invitations with SELECT FOR UPDATE | infra | Nazarii Lesniak | M | T2, T4 | done | COMMIT |
 | T9 | Implement warehouse lifecycle, shell context, and active-role switch use cases | app | Nazarii Lesniak | M | T7, T8 | done | COMMIT |
-| T10 | Implement staff management, rate-limited direct-add, and single-use invitation use cases | app | Nazarii Lesniak | M | T7, T8 | in_progress | RED |
+| T10 | Implement staff management, rate-limited direct-add, and single-use invitation use cases | app | Nazarii Lesniak | M | T7, T8 | done | COMMIT |
 | T11 | Build 13 shared UI primitives in src/shared/ui and register them in docs/design-system.md | ui | Nazarii Lesniak | L | T5 | todo | — |
 | T12 | Wire Better Auth HTTP route, src/proxy.ts guards, auth Server Actions, and SCR-01/SCR-02/SCR-09 | ports | Nazarii Lesniak | L | T7, T11 | todo | — |
 | T13 | Build SCR-03 (Invite Redemption), SCR-04 (Onboarding), and SCR-10 (Create Warehouse Dialog) | ui | Nazarii Lesniak | M | T9, T10, T11 | todo | — |
