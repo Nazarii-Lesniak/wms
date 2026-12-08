@@ -89,19 +89,21 @@ export function WarehouseSettingsClient({
             value={name}
             disabled={!posture.canEditMetadata || isPending}
             onChange={(event) => setName(event.target.value)}
-            error={fieldErrors.name?.[0] ? t("errors.VALIDATION_ERROR") : undefined}
+            error={fieldErrors.name?.[0] ? t(fieldErrors.name[0]) : undefined}
           />
           <TextField
             label={`${t("onboarding.addressLabel")} (${t("common.optional")})`}
             value={address}
             disabled={!posture.canEditMetadata || isPending}
             onChange={(event) => setAddress(event.target.value)}
+            error={fieldErrors.address?.[0] ? t(fieldErrors.address[0]) : undefined}
           />
           <TextField
             label={t("onboarding.timezoneLabel")}
             value={timezone}
             disabled={!posture.canEditMetadata || isPending}
             onChange={(event) => setTimezone(event.target.value)}
+            error={fieldErrors.timezone?.[0] ? t("errors.VALIDATION_ERROR") : undefined}
           />
           {posture.canEditMetadata ? (
             <Button type="submit" pending={isPending} pendingLabel={t("common.saving")}>

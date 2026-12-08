@@ -92,7 +92,7 @@ export function OnboardingForm({ locale, notice }: OnboardingFormProps) {
           placeholder={t("onboarding.namePlaceholder")}
           value={name}
           onChange={(event) => setName(event.target.value)}
-          error={state.fieldErrors?.name?.[0] ? t("errors.VALIDATION_ERROR") : undefined}
+          error={state.fieldErrors?.name?.[0] ? t(state.fieldErrors.name[0]) : undefined}
         />
         <TextField
           label={`${t("onboarding.addressLabel")} (${t("common.optional")})`}
@@ -100,12 +100,14 @@ export function OnboardingForm({ locale, notice }: OnboardingFormProps) {
           placeholder={t("onboarding.addressPlaceholder")}
           value={address}
           onChange={(event) => setAddress(event.target.value)}
+          error={state.fieldErrors?.address?.[0] ? t(state.fieldErrors.address[0]) : undefined}
         />
         <TextField
           label={t("onboarding.timezoneLabel")}
           name="timezone"
           value={timezone}
           onChange={(event) => setTimezone(event.target.value)}
+          error={state.fieldErrors?.timezone?.[0] ? t("errors.VALIDATION_ERROR") : undefined}
         />
         <Button type="submit" fullWidth pending={isPending} pendingLabel={t("common.saving")}>
           {t("onboarding.createWarehouseCta")}

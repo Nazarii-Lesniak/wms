@@ -63,8 +63,13 @@ export function StaffManagementClient({
   const [inviteRoles, setInviteRoles] = useState<string[]>(["picker"]);
   const [directIdentifier, setDirectIdentifier] = useState("");
   const [directRoles, setDirectRoles] = useState<string[]>(["picker"]);
+  const [directFieldErrors, setDirectFieldErrors] = useState<
+    Readonly<Record<string, readonly string[]>>
+  >({});
   const [createdInviteUrl, setCreatedInviteUrl] = useState<string | null>(null);
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [editRolesErrorKey, setEditRolesErrorKey] = useState<string | null>(null);
+  const [removeMemberErrorKey, setRemoveMemberErrorKey] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [editingMember, setEditingMember] = useState<StaffMemberRow | null>(null);
   const [editingRoles, setEditingRoles] = useState<string[]>([]);
@@ -105,10 +110,12 @@ export function StaffManagementClient({
   function handleDirectAdd(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (directRoles.length === 0) {
+      setDirectFieldErrors({ grantedRoles: ["warehouses.validation.rolesRequired"] });
       setErrorKey("errors.reasons.warehouses_zero_roles_forbidden");
       return;
     }
     setErrorKey(null);
+    setDirectFieldErrors({});
     startTransition(async () => {
       const result = await directAddWarehouseMemberAction({
         locale,
@@ -116,11 +123,15 @@ export function StaffManagementClient({
         identifier: directIdentifier,
         grantedRoles: directRoles as OperationalRole[],
       });
-      if (!result.ok && result.errorKey) {
-        setErrorKey(result.errorKey);
+      if (!result.ok) {
+        if (result.errorKey) {
+          setErrorKey(result.errorKey);
+        }
+        setDirectFieldErrors(result.fieldErrors ?? {});
         return;
       }
       setDirectIdentifier("");
+      setDirectFieldErrors({});
       setToastMessage(t("common.save"));
       router.refresh();
     });
@@ -129,10 +140,10 @@ export function StaffManagementClient({
   function handleSaveMemberRoles() {
     if (!editingMember) return;
     if (editingRoles.length === 0) {
-      setErrorKey("errors.reasons.warehouses_zero_roles_forbidden");
+      setEditRolesErrorKey("errors.reasons.warehouses_zero_roles_forbidden");
       return;
     }
-    setErrorKey(null);
+    setEditRolesErrorKey(null);
     startTransition(async () => {
       const result = await updateMemberRolesAction({
         locale,
@@ -141,10 +152,11 @@ export function StaffManagementClient({
         grantedRoles: editingRoles as OperationalRole[],
       });
       if (!result.ok && result.errorKey) {
-        setErrorKey(result.errorKey);
+        setEditRolesErrorKey(result.errorKey);
         return;
       }
       setEditingMember(null);
+      setEditRolesErrorKey(null);
       setToastMessage(t("common.save"));
       router.refresh();
     });
@@ -152,7 +164,7 @@ export function StaffManagementClient({
 
   function handleRemoveMember() {
     if (!removingMember) return;
-    setErrorKey(null);
+    setRemoveMemberErrorKey(null);
     startTransition(async () => {
       const result = await removeWarehouseMemberAction({
         locale,
@@ -160,10 +172,11 @@ export function StaffManagementClient({
         membershipId: removingMember.id,
       });
       if (!result.ok && result.errorKey) {
-        setErrorKey(result.errorKey);
+        setRemoveMemberErrorKey(result.errorKey);
         return;
       }
       setRemovingMember(null);
+      setRemoveMemberErrorKey(null);
       router.refresh();
     });
   }
@@ -262,6 +275,9 @@ export function StaffManagementClient({
               value={directIdentifier}
               disabled={quotaFull || isPending}
               onChange={(event) => setDirectIdentifier(event.target.value)}
+              error={
+                directFieldErrors.identifier?.[0] ? t(directFieldErrors.identifier[0]) : undefined
+              }
             />
             <RoleCheckboxGroup
               label={t("staff.selectRolesLabel")}
@@ -269,6 +285,11 @@ export function StaffManagementClient({
               selected={directRoles}
               disabled={quotaFull || isPending}
               onChange={setDirectRoles}
+              error={
+                directFieldErrors.grantedRoles?.[0]
+                  ? t(directFieldErrors.grantedRoles[0])
+                  : undefined
+              }
             />
             <Button
               type="submit"
@@ -327,14 +348,22 @@ export function StaffManagementClient({
                     <Button
                       variant="secondary"
                       onClick={() => {
+                        setEditRolesErrorKey(null);
                         setEditingMember(row);
                         setEditingRoles([...row.grantedRoles]);
                       }}
                     >
                       {t("staff.editRoles")}
                     </Button>
-                    <Button variant="danger" onClick={() => setRemovingMember(row)}>
-                      <Trash2 className="h-4 w-4" />
+                    <Button
+                      variant="danger"
+                      aria-label={t("staff.removeMember")}
+                      onClick={() => {
+                        setRemoveMemberErrorKey(null);
+                        setRemovingMember(row);
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   </div>
                 ),
@@ -499,7 +528,10 @@ export function StaffManagementClient({
       <ConfirmDialog
         open={editingMember !== null}
         onOpenChange={(open) => {
-          if (!open) setEditingMember(null);
+          if (!open) {
+            setEditingMember(null);
+            setEditRolesErrorKey(null);
+          }
         }}
         title={t("staff.editRoles")}
         confirmLabel={t("common.save")}
@@ -507,18 +539,29 @@ export function StaffManagementClient({
         pending={isPending}
         onConfirm={handleSaveMemberRoles}
       >
-        <RoleCheckboxGroup
-          label={t("staff.selectRolesLabel")}
-          options={roleOptions}
-          selected={editingRoles}
-          onChange={setEditingRoles}
-        />
+        <div className="space-y-3">
+          {editRolesErrorKey ? <ErrorAlert variant="error" message={t(editRolesErrorKey)} /> : null}
+          <RoleCheckboxGroup
+            label={t("staff.selectRolesLabel")}
+            options={roleOptions}
+            selected={editingRoles}
+            onChange={setEditingRoles}
+            error={
+              editRolesErrorKey === "errors.reasons.warehouses_zero_roles_forbidden"
+                ? t(editRolesErrorKey)
+                : undefined
+            }
+          />
+        </div>
       </ConfirmDialog>
 
       <ConfirmDialog
         open={removingMember !== null}
         onOpenChange={(open) => {
-          if (!open) setRemovingMember(null);
+          if (!open) {
+            setRemovingMember(null);
+            setRemoveMemberErrorKey(null);
+          }
         }}
         title={t("staff.removeMember")}
         description={
@@ -531,7 +574,11 @@ export function StaffManagementClient({
         confirmVariant="danger"
         pending={isPending}
         onConfirm={handleRemoveMember}
-      />
+      >
+        {removeMemberErrorKey ? (
+          <ErrorAlert variant="error" message={t(removeMemberErrorKey)} />
+        ) : null}
+      </ConfirmDialog>
 
       <Toast
         message={toastMessage}

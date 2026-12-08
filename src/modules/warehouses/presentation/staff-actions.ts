@@ -60,7 +60,13 @@ export async function createPendingInvitationAction(input: {
   });
   if (!outcome.ok) {
     await redirectIfWarehouseAccessLost(safeLocale, auth.value.user.id, outcome.error);
-    return { ok: false, errorKey: resolveWarehouseErrorKey(outcome.error) };
+    return {
+      ok: false,
+      errorKey: resolveWarehouseErrorKey(outcome.error),
+      fieldErrors: outcome.error.details?.fieldErrors as
+        | Readonly<Record<string, readonly string[]>>
+        | undefined,
+    };
   }
 
   revalidatePath(`/${safeLocale}/w/${input.warehouseId}`, "layout");
@@ -88,7 +94,13 @@ export async function revokePendingInvitationAction(input: {
   );
   if (!outcome.ok) {
     await redirectIfWarehouseAccessLost(safeLocale, auth.value.user.id, outcome.error);
-    return { ok: false, errorKey: resolveWarehouseErrorKey(outcome.error) };
+    return {
+      ok: false,
+      errorKey: resolveWarehouseErrorKey(outcome.error),
+      fieldErrors: outcome.error.details?.fieldErrors as
+        | Readonly<Record<string, readonly string[]>>
+        | undefined,
+    };
   }
 
   revalidatePath(`/${safeLocale}/w/${input.warehouseId}`, "layout");
@@ -113,7 +125,13 @@ export async function directAddWarehouseMemberAction(input: {
   });
   if (!outcome.ok) {
     await redirectIfWarehouseAccessLost(safeLocale, auth.value.user.id, outcome.error);
-    return { ok: false, errorKey: resolveWarehouseErrorKey(outcome.error) };
+    return {
+      ok: false,
+      errorKey: resolveWarehouseErrorKey(outcome.error),
+      fieldErrors: outcome.error.details?.fieldErrors as
+        | Readonly<Record<string, readonly string[]>>
+        | undefined,
+    };
   }
 
   revalidatePath(`/${safeLocale}/w/${input.warehouseId}`, "layout");
@@ -140,7 +158,13 @@ export async function updateMemberRolesAction(input: {
   );
   if (!outcome.ok) {
     await redirectIfWarehouseAccessLost(safeLocale, auth.value.user.id, outcome.error);
-    return { ok: false, errorKey: resolveWarehouseErrorKey(outcome.error) };
+    return {
+      ok: false,
+      errorKey: resolveWarehouseErrorKey(outcome.error),
+      fieldErrors: outcome.error.details?.fieldErrors as
+        | Readonly<Record<string, readonly string[]>>
+        | undefined,
+    };
   }
 
   revalidatePath(`/${safeLocale}/w/${input.warehouseId}`, "layout");
@@ -165,7 +189,13 @@ export async function removeWarehouseMemberAction(input: {
   );
   if (!outcome.ok) {
     await redirectIfWarehouseAccessLost(safeLocale, auth.value.user.id, outcome.error);
-    return { ok: false, errorKey: resolveWarehouseErrorKey(outcome.error) };
+    return {
+      ok: false,
+      errorKey: resolveWarehouseErrorKey(outcome.error),
+      fieldErrors: outcome.error.details?.fieldErrors as
+        | Readonly<Record<string, readonly string[]>>
+        | undefined,
+    };
   }
 
   revalidatePath(`/${safeLocale}/w/${input.warehouseId}`, "layout");
@@ -221,7 +251,13 @@ export async function deleteWarehouseInDangerZoneAction(input: {
   });
   if (!outcome.ok) {
     await redirectIfWarehouseAccessLost(safeLocale, auth.value.user.id, outcome.error);
-    return { ok: false, errorKey: resolveWarehouseErrorKey(outcome.error) };
+    return {
+      ok: false,
+      errorKey: resolveWarehouseErrorKey(outcome.error),
+      fieldErrors: outcome.error.details?.fieldErrors as
+        | Readonly<Record<string, readonly string[]>>
+        | undefined,
+    };
   }
 
   if (outcome.value.nextWarehouseId) {
@@ -243,7 +279,13 @@ export async function leaveWarehouseAction(input: {
   const outcome = await leaveWarehouse(auth.value.user.id, input.warehouseId);
   if (!outcome.ok) {
     await redirectIfWarehouseAccessLost(safeLocale, auth.value.user.id, outcome.error);
-    return { ok: false, errorKey: resolveWarehouseErrorKey(outcome.error) };
+    return {
+      ok: false,
+      errorKey: resolveWarehouseErrorKey(outcome.error),
+      fieldErrors: outcome.error.details?.fieldErrors as
+        | Readonly<Record<string, readonly string[]>>
+        | undefined,
+    };
   }
 
   if (outcome.value.nextWarehouseId) {

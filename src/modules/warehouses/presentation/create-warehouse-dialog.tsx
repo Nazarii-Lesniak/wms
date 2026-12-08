@@ -76,18 +76,20 @@ export function CreateWarehouseDialog({
             placeholder={t("onboarding.namePlaceholder")}
             value={name}
             onChange={(event) => setName(event.target.value)}
-            error={state.fieldErrors?.name?.[0] ? t("errors.VALIDATION_ERROR") : undefined}
+            error={state.fieldErrors?.name?.[0] ? t(state.fieldErrors.name[0]) : undefined}
           />
           <TextField
             label={`${t("onboarding.addressLabel")} (${t("common.optional")})`}
             placeholder={t("onboarding.addressPlaceholder")}
             value={address}
             onChange={(event) => setAddress(event.target.value)}
+            error={state.fieldErrors?.address?.[0] ? t(state.fieldErrors.address[0]) : undefined}
           />
           <TextField
             label={t("onboarding.timezoneLabel")}
             value={timezone}
             onChange={(event) => setTimezone(event.target.value)}
+            error={state.fieldErrors?.timezone?.[0] ? t("errors.VALIDATION_ERROR") : undefined}
           />
         </div>
       )}

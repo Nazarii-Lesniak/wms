@@ -161,12 +161,19 @@ export function WorkspaceShellClient({
   }
 
   function handleResumeActiveWork(banner: ActiveCartBannerItem) {
+    setErrorKey(null);
     startTransition(async () => {
-      await switchActiveRoleAction({
+      const result = await switchActiveRoleAction({
         locale,
         warehouseId,
         targetRole: banner.owningRole as OperationalRole,
       });
+      if (!result.ok) {
+        if (result.errorKey) {
+          setErrorKey(result.errorKey);
+        }
+        return;
+      }
       router.push(banner.resumePath);
       router.refresh();
     });

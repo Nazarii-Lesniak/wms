@@ -231,5 +231,14 @@
       "warehouses_owner_required": "Цю дію може виконати лише власник складу.",
       "warehouses_ungranted_role": "У вас немає доступу до обраної ролі."
     }
+  },
+  "warehouses": {
+    "validation": {
+      "rolesRequired": "Оберіть принаймні одну операційну роль.",
+      "nameMinLength": "Назва складу має містити щонайменше 2 символи.",
+      "nameMaxLength": "Назва складу має містити не більше 80 символів.",
+      "addressMaxLength": "Адреса має містити не більше 255 символів.",
+      "identifierRequired": "Введіть email або ім'я користувача."
+    }
   }
 }

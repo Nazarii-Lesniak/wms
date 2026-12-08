@@ -231,5 +231,14 @@
       "warehouses_owner_required": "Only the Warehouse Owner can perform this action.",
       "warehouses_ungranted_role": "You do not have permission to activate that role."
     }
+  },
+  "warehouses": {
+    "validation": {
+      "rolesRequired": "Select at least one operational role.",
+      "nameMinLength": "Warehouse name must be at least 2 characters.",
+      "nameMaxLength": "Warehouse name must be at most 80 characters.",
+      "addressMaxLength": "Address must be at most 255 characters.",
+      "identifierRequired": "Enter an email address or username."
+    }
   }
 }

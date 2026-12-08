@@ -1,5 +1,7 @@
+import { getTranslations } from "next-intl/server";
 import { PageSkeleton } from "@/shared/ui";
 
-export default function StaffLoading() {
-  return <PageSkeleton variant="table" lines={5} />;
+export default async function WarehouseStaffLoading() {
+  const t = await getTranslations();
+  return <PageSkeleton lines={5} loadingLabel={t("common.loading")} />;
 }
