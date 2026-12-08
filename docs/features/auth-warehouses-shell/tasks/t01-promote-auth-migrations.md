@@ -14,8 +14,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T1 — Promote auth core and rate-limit SQL migrations and Drizzle auth schema

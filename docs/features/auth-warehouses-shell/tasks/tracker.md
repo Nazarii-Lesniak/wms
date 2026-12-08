@@ -8,7 +8,7 @@
 
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
-| T1 | Promote auth core and rate-limit SQL migrations and Drizzle auth schema | migration | Nazarii Lesniak | S | — | todo | — |
+| T1 | Promote auth core and rate-limit SQL migrations and Drizzle auth schema | migration | Nazarii Lesniak | S | — | done | COMMIT |
 | T2 | Promote warehouses, memberships, invitations, and FK SQL migrations and Drizzle schema | migration | Nazarii Lesniak | S | T1 | todo | — |
 | T3 | Implement auth domain invariants, rate-limit policy, and extend APP_ERROR_CODES | domain | Nazarii Lesniak | S | — | todo | — |
 | T4 | Implement 9-role hierarchy, quota/owner/last-admin invariants, and ActiveWorkProviderPort | domain | Nazarii Lesniak | M | — | todo | — |

@@ -10,3 +10,5 @@ export const systemFoundationMarkers = pgTable("system_foundation_markers", {
   markerValue: text("marker_value").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export * from "./auth";
