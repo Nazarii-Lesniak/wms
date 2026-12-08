@@ -109,7 +109,7 @@
         "src/modules/auth/index.ts"
       ],
       "file": "docs/features/auth-warehouses-shell/tasks/t07-auth-use-cases-and-public-facade.md",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": "T8",

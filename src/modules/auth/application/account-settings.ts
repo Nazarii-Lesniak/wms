@@ -1,0 +1,96 @@
+import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
+import {
+  AUTH_ERROR_REASONS,
+  type AuthProviderId,
+  setOrChangePasswordSchema,
+  updateProfileSchema,
+} from "../domain";
+import type { AuthPorts, AuthUserRecord } from "./ports";
+
+export interface CurrentAccountView {
+  readonly user: AuthUserRecord;
+  readonly linkedProviders: readonly AuthProviderId[];
+}
+
+export function createAccountSettingsUseCases(ports: AuthPorts) {
+  return {
+    async getCurrentAccount(userId: string): Promise<Result<CurrentAccountView, AppError>> {
+      const user = await ports.users.findById(userId);
+      if (!user) {
+        return err(createAppError("UNAUTHORIZED", "Authentication is required."));
+      }
+      const linkedProviders = await ports.users.listProviderIds(userId);
+      return ok({ user, linkedProviders });
+    },
+
+    async updateProfile(
+      userId: string,
+      input: { readonly displayName: string; readonly username: string },
+    ): Promise<Result<AuthUserRecord, AppError>> {
+      const parsed = updateProfileSchema.safeParse(input);
+      if (!parsed.success) {
+        return err(
+          createAppError("VALIDATION_ERROR", "Please check your profile fields.", {
+            fieldErrors: parsed.error.flatten().fieldErrors,
+          }),
+        );
+      }
+
+      const existing = await ports.users.findByUsername(parsed.data.username);
+      if (existing && existing.id !== userId) {
+        return err(
+          createAppError("CONFLICT", "This username is already taken.", {
+            reason: AUTH_ERROR_REASONS.USERNAME_TAKEN,
+          }),
+        );
+      }
+
+      const updated = await ports.users.updateProfile(userId, parsed.data);
+      if (!updated) {
+        return err(createAppError("NOT_FOUND", "Account not found."));
+      }
+      return ok(updated);
+    },
+
+    async updatePassword(
+      userId: string,
+      input: { readonly currentPassword?: string; readonly newPassword: string },
+    ): Promise<Result<void, AppError>> {
+      const parsed = setOrChangePasswordSchema.safeParse(input);
+      if (!parsed.success) {
+        return err(
+          createAppError("VALIDATION_ERROR", "Password must be at least 8 characters.", {
+            fieldErrors: parsed.error.flatten().fieldErrors,
+          }),
+        );
+      }
+
+      const providers = await ports.users.listProviderIds(userId);
+      const hasCredential = providers.includes("credential");
+
+      if (hasCredential) {
+        if (!parsed.data.currentPassword) {
+          return err(
+            createAppError("VALIDATION_ERROR", "Current password is required.", {
+              fieldErrors: { currentPassword: ["auth.validation.passwordRequired"] },
+            }),
+          );
+        }
+        return ports.provider.changePassword({
+          currentPassword: parsed.data.currentPassword,
+          newPassword: parsed.data.newPassword,
+        });
+      }
+
+      return ports.provider.setInitialPassword({ newPassword: parsed.data.newPassword });
+    },
+
+    async linkGoogleAccount(userId: string, callbackURL: string): Promise<Result<void, AppError>> {
+      const providers = await ports.users.listProviderIds(userId);
+      if (providers.includes("google")) {
+        return ok(undefined);
+      }
+      return ports.provider.linkGoogleAccount({ callbackURL });
+    },
+  };
+}

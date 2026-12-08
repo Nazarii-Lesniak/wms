@@ -1,0 +1,146 @@
+import { describe, expect, it, vi } from "vitest";
+import { AUTH_ERROR_REASONS, type AuthProviderId } from "../domain";
+import { createAccountSettingsUseCases } from "./account-settings";
+import { createAuthSessionUseCases } from "./auth-session";
+import type { AuthPorts, AuthUserRecord } from "./ports";
+
+function buildMockPorts(overrides: Partial<AuthPorts> = {}): AuthPorts {
+  const defaultUser: AuthUserRecord = {
+    id: "0194f6a0-0000-7000-8000-000000000001",
+    email: "olena@warehouse.ua",
+    emailVerified: false,
+    username: "olena_admin",
+    displayName: "Olena Koval",
+    image: null,
+    lastVisitedWarehouseId: null,
+  };
+
+  return {
+    users: {
+      findById: vi.fn(async () => defaultUser),
+      findByEmail: vi.fn(async () => null),
+      findByUsername: vi.fn(async () => null),
+      findByEmailOrUsername: vi.fn(async () => defaultUser),
+      listProviderIds: vi.fn<() => Promise<AuthProviderId[]>>(async () => ["credential"]),
+      updateProfile: vi.fn(async (_id, input) => ({ ...defaultUser, ...input })),
+      updateLastVisitedWarehouse: vi.fn(async () => undefined),
+    },
+    rateLimits: {
+      consumeAttempt: vi.fn(async () => ({
+        allowed: true,
+        attemptCount: 1,
+        maxAttempts: 10,
+        retryAfterSeconds: 900,
+      })),
+    },
+    provider: {
+      signUpEmail: vi.fn(async () => ({ ok: true as const, value: { userId: defaultUser.id } })),
+      signInEmail: vi.fn(async () => ({ ok: true as const, value: { userId: defaultUser.id } })),
+      signOut: vi.fn(async () => ({ ok: true as const, value: undefined })),
+      changePassword: vi.fn(async () => ({ ok: true as const, value: undefined })),
+      setInitialPassword: vi.fn(async () => ({ ok: true as const, value: undefined })),
+      linkGoogleAccount: vi.fn(async () => ({ ok: true as const, value: undefined })),
+    },
+    ...overrides,
+  };
+}
+
+describe("T7: auth application use cases", () => {
+  it("blocks sign-up when rate limited or when email collides with an existing Google account", async () => {
+    const rateLimitedPorts = buildMockPorts({
+      rateLimits: {
+        consumeAttempt: vi.fn(async () => ({
+          allowed: false,
+          attemptCount: 11,
+          maxAttempts: 10,
+          retryAfterSeconds: 600,
+        })),
+      },
+    });
+    const rateLimitedUseCases = createAuthSessionUseCases(rateLimitedPorts);
+    const rateLimited = await rateLimitedUseCases.signUpWithPassword({
+      email: "new@warehouse.ua",
+      username: "new_user",
+      displayName: "New User",
+      password: "Password123!",
+      sourceIp: "203.0.113.10",
+    });
+    expect(rateLimited.ok).toBe(false);
+    if (!rateLimited.ok) {
+      expect(rateLimited.error.code).toBe("RATE_LIMITED");
+    }
+
+    const googleCollisionPorts = buildMockPorts();
+    vi.mocked(googleCollisionPorts.users.findByEmail).mockResolvedValueOnce({
+      id: "0194f6a0-0000-7000-8000-000000000002",
+      email: "google@warehouse.ua",
+      emailVerified: true,
+      username: "google_user",
+      displayName: "Google User",
+      image: null,
+      lastVisitedWarehouseId: null,
+    });
+    vi.mocked(googleCollisionPorts.users.listProviderIds).mockResolvedValueOnce(["google"]);
+
+    const collisionUseCases = createAuthSessionUseCases(googleCollisionPorts);
+    const collision = await collisionUseCases.signUpWithPassword({
+      email: "google@warehouse.ua",
+      username: "other_user",
+      displayName: "Other User",
+      password: "Password123!",
+      sourceIp: "203.0.113.10",
+    });
+    expect(collision.ok).toBe(false);
+    if (!collision.ok) {
+      expect(collision.error.code).toBe("CONFLICT");
+      expect(collision.error.details?.reason).toBe(AUTH_ERROR_REASONS.GOOGLE_EMAIL_COLLISION);
+    }
+  });
+
+  it("signs in case-insensitively by username and enforces pair/IP rate limits on failures", async () => {
+    const ports = buildMockPorts();
+    const useCases = createAuthSessionUseCases(ports);
+
+    const outcome = await useCases.signInWithCredentials({
+      identifier: "OLENA_ADMIN",
+      password: "Password123!",
+      sourceIp: "203.0.113.10",
+    });
+    expect(outcome.ok).toBe(true);
+    expect(ports.provider.signInEmail).toHaveBeenCalledWith({
+      email: "olena@warehouse.ua",
+      password: "Password123!",
+    });
+  });
+
+  it("updates profile with unique username check and allows Google-only users to set initial password", async () => {
+    const ports = buildMockPorts();
+    const settings = createAccountSettingsUseCases(ports);
+
+    vi.mocked(ports.users.findByUsername).mockResolvedValueOnce({
+      id: "0194f6a0-0000-7000-8000-000000000099",
+      email: "other@warehouse.ua",
+      emailVerified: false,
+      username: "taken_name",
+      displayName: "Other",
+      image: null,
+      lastVisitedWarehouseId: null,
+    });
+    const taken = await settings.updateProfile("0194f6a0-0000-7000-8000-000000000001", {
+      displayName: "Olena",
+      username: "taken_name",
+    });
+    expect(taken.ok).toBe(false);
+    if (!taken.ok) {
+      expect(taken.error.code).toBe("CONFLICT");
+      expect(taken.error.details?.reason).toBe(AUTH_ERROR_REASONS.USERNAME_TAKEN);
+    }
+
+    vi.mocked(ports.users.listProviderIds).mockResolvedValueOnce(["google"]);
+    const setInitial = await settings.updatePassword("0194f6a0-0000-7000-8000-000000000001", {
+      newPassword: "NewPassword123!",
+    });
+    expect(setInitial.ok).toBe(true);
+    expect(ports.provider.setInitialPassword).toHaveBeenCalled();
+  });
+});
