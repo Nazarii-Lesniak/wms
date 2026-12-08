@@ -1,0 +1,258 @@
+{
+  "slug": "auth-warehouses-shell",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Promote auth core and rate-limit SQL migrations and Drizzle auth schema",
+      "layer": "migration",
+      "deps": [],
+      "acs": ["AC-01", "AC-02", "AC-03"],
+      "dod": "Staged migrations 01 and 02 are promoted to live migrations/ (0002-0003), apply/rollback/re-apply cleanly against PostgreSQL 18, and match src/shared/db/schema/auth.ts.",
+      "files_hint": [
+        "docs/features/auth-warehouses-shell/migrations/01_create_auth_core.up.sql",
+        "docs/features/auth-warehouses-shell/migrations/01_create_auth_core.down.sql",
+        "docs/features/auth-warehouses-shell/migrations/02_create_auth_rate_limits.up.sql",
+        "docs/features/auth-warehouses-shell/migrations/02_create_auth_rate_limits.down.sql",
+        "src/shared/db/schema/auth.ts"
+      ],
+      "file": "docs/features/auth-warehouses-shell/tasks/t01-promote-auth-migrations.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Promote warehouses, memberships, invitations, and FK SQL migrations and Drizzle schema",
+      "layer": "migration",
+      "deps": ["T1"],
+      "acs": ["AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-09", "AC-10", "AC-13", "AC-14"],
+      "dod": "Staged migrations 03-06 are promoted to live migrations/ (0004-0007), apply/rollback/re-apply cleanly against PostgreSQL 18, and export complete Drizzle schemas.",
+      "files_hint": [
+        "docs/features/auth-warehouses-shell/migrations/03_create_warehouses.up.sql",
+        "docs/features/auth-warehouses-shell/migrations/03_create_warehouses.down.sql",
+        "docs/features/auth-warehouses-shell/migrations/04_create_warehouse_memberships.up.sql",
+        "docs/features/auth-warehouses-shell/migrations/04_create_warehouse_memberships.down.sql",
+        "docs/features/auth-warehouses-shell/migrations/05_create_warehouse_invitations.up.sql",
+        "docs/features/auth-warehouses-shell/migrations/05_create_warehouse_invitations.down.sql",
+        "docs/features/auth-warehouses-shell/migrations/06_add_users_last_visited_warehouse_fk.up.sql",
+        "docs/features/auth-warehouses-shell/migrations/06_add_users_last_visited_warehouse_fk.down.sql",
+        "src/shared/db/schema/warehouses.ts",
+        "src/shared/db/schema/index.ts"
+      ],
+      "file": "docs/features/auth-warehouses-shell/tasks/t02-promote-warehouses-migrations.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Implement auth domain invariants, rate-limit policy, and extend APP_ERROR_CODES",
+      "layer": "domain",
+      "deps": [],
+      "acs": ["AC-01", "AC-02", "AC-03"],
+      "dod": "Unit tests in src/modules/auth/domain/*.test.ts pass for validation, auto-username, bidirectional collision evaluation, rate-limit policies, and extended APP_ERROR_CODES.",
+      "files_hint": [
+        "src/shared/errors/index.ts",
+        "src/modules/auth/domain/"
+      ],
+      "file": "docs/features/auth-warehouses-shell/tasks/t03-auth-domain-invariants-and-error-codes.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Implement 9-role hierarchy, quota/owner/last-admin invariants, and ActiveWorkProviderPort",
+      "layer": "domain",
+      "deps": [],
+      "acs": ["AC-05", "AC-06", "AC-08", "AC-09", "AC-10", "AC-11", "AC-13", "AC-14"],
+      "dod": "Unit tests in src/modules/warehouses/domain/*.test.ts pass for canonical 9-role priority, active-role clamping, Free quotas, owner/last-admin guards, verbatim Danger Zone match, and ActiveWorkProviderPort.",
+      "files_hint": [
+        "src/modules/warehouses/domain/"
+      ],
+      "file": "docs/features/auth-warehouses-shell/tasks/t04-warehouses-domain-roles-quotas-and-port.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Populate approved uk/en microcopy catalogs and Light/Dark @theme tokens",
+      "layer": "ui",
+      "deps": [],
+      "acs": ["AC-01", "AC-02", "AC-12"],
+      "dod": "Key-parity unit test passes for messages/uk.json and messages/en.json using verbatim owner-approved copy from screens.md, and Light/Dark semantic @theme tokens are defined in src/app/globals.css.",
+      "files_hint": [
+        "messages/uk.json",
+        "messages/en.json",
+        "src/app/globals.css"
+      ],
+      "file": "docs/features/auth-warehouses-shell/tasks/t05-bilingual-microcopy-and-theme-tokens.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Install Better Auth 1.7+, wire Drizzle adapter, bidirectional collision hooks, and PG rate-limit repo",
+      "layer": "infra",
+      "deps": ["T1", "T3"],
+      "acs": ["AC-01", "AC-02", "AC-03"],
+      "dod": "Better Auth 1.7+ is configured with Drizzle adapter, accountLinking.enabled: false, bidirectional collision hooks, and PostgreSQL integration tests pass for AuthRateLimitRepository and AuthUserRepository.",
+      "files_hint": [
+        "package.json",
+        "pnpm-lock.yaml",
+        "src/modules/auth/infrastructure/"
+      ],
+      "file": "docs/features/auth-warehouses-shell/tasks/t06-auth-better-auth-and-rate-limit-infra.md",
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Implement auth use cases and public auth facade",
+      "layer": "app",
+      "deps": ["T6"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-12"],
+      "dod": "Unit tests in src/modules/auth/application/*.test.ts pass for sign-up, sign-in, logout, profile/password updates, Google link guard, and rate-limit facade exports in src/modules/auth/index.ts.",
+      "files_hint": [
+        "src/modules/auth/application/",
+        "src/modules/auth/index.ts"
+      ],
+      "file": "docs/features/auth-warehouses-shell/tasks/t07-auth-use-cases-and-public-facade.md",
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "Implement Drizzle repositories for warehouses, memberships, and invitations with SELECT FOR UPDATE",
+      "layer": "infra",
+      "deps": ["T2", "T4"],
+      "acs": ["AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-09", "AC-10", "AC-13", "AC-14"],
+      "dod": "PostgreSQL 18 integration tests pass for WarehouseRepository, MembershipRepository, and InvitationRepository verifying parent-first SELECT FOR UPDATE locks, dynamic expiry, cascade delete, and cursor pagination.",
+      "files_hint": [
+        "src/modules/warehouses/infrastructure/"
+      ],
+      "file": "docs/features/auth-warehouses-shell/tasks/t08-warehouses-row-locked-repositories.md",
+      "status": "todo"
+    },
+    {
+      "id": "T9",
+      "title": "Implement warehouse lifecycle, shell context, and active-role switch use cases",
+      "layer": "app",
+      "deps": ["T7", "T8"],
+      "acs": ["AC-05", "AC-06", "AC-10", "AC-11", "AC-13", "AC-14"],
+      "dod": "Unit tests pass for create/update/delete/leave warehouse, deterministic post-login landing, live shell context with active-role clamping, and ActiveWorkProviderPort banner resolution.",
+      "files_hint": [
+        "src/modules/warehouses/application/warehouse-lifecycle.ts",
+        "src/modules/warehouses/application/shell-context.ts",
+        "src/modules/warehouses/index.ts"
+      ],
+      "file": "docs/features/auth-warehouses-shell/tasks/t09-warehouses-core-context-and-lifecycle-use-cases.md",
+      "status": "todo"
+    },
+    {
+      "id": "T10",
+      "title": "Implement staff management, rate-limited direct-add, and single-use invitation use cases",
+      "layer": "app",
+      "deps": ["T7", "T8"],
+      "acs": ["AC-04", "AC-07", "AC-08", "AC-09"],
+      "dod": "Unit tests pass for 5-Seat cap enforcement, rate-limited direct-add uniform errors, role-grant edits with owner/last-admin guards, and single-use invitation inspection, revocation, and redemption.",
+      "files_hint": [
+        "src/modules/warehouses/application/staff-management.ts",
+        "src/modules/warehouses/application/invitations.ts",
+        "src/modules/warehouses/index.ts"
+      ],
+      "file": "docs/features/auth-warehouses-shell/tasks/t10-warehouses-staff-and-invitations-use-cases.md",
+      "status": "todo"
+    },
+    {
+      "id": "T11",
+      "title": "Build 13 shared UI primitives in src/shared/ui and register them in docs/design-system.md",
+      "layer": "ui",
+      "deps": ["T5"],
+      "acs": ["AC-02", "AC-11", "AC-12"],
+      "dod": "All 13 NEW shared UI primitives from screens.md are built under src/shared/ui/, pass component unit tests, and are registered with file:line anchors in docs/design-system.md.",
+      "files_hint": [
+        "package.json",
+        "pnpm-lock.yaml",
+        "src/shared/ui/",
+        "docs/design-system.md"
+      ],
+      "file": "docs/features/auth-warehouses-shell/tasks/t11-shared-ui-primitives-and-design-system.md",
+      "status": "todo"
+    },
+    {
+      "id": "T12",
+      "title": "Wire Better Auth HTTP route, src/proxy.ts guards, auth Server Actions, and SCR-01/SCR-02/SCR-09",
+      "layer": "ports",
+      "deps": ["T7", "T11"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-12"],
+      "dod": "Better Auth /api/auth/[...all], locale-preserving src/proxy.ts guards, and SCR-01/SCR-02/SCR-09 implement all screens.md states with unit tests passing and zero redirect loops.",
+      "files_hint": [
+        "src/proxy.ts",
+        "src/app/api/auth/",
+        "src/modules/auth/presentation/",
+        "src/app/[locale]/(auth)/",
+        "src/app/[locale]/account/"
+      ],
+      "file": "docs/features/auth-warehouses-shell/tasks/t12-auth-route-handler-proxy-and-screens.md",
+      "status": "todo"
+    },
+    {
+      "id": "T13",
+      "title": "Build SCR-03 (Invite Redemption), SCR-04 (Onboarding), and SCR-10 (Create Warehouse Dialog)",
+      "layer": "ui",
+      "deps": ["T9", "T10", "T11"],
+      "acs": ["AC-04", "AC-05", "AC-06", "AC-08"],
+      "dod": "SCR-03, SCR-04, and SCR-10 implement all screens.md states with unit tests passing and SCR-03 strictly never auto-redeeming on GET.",
+      "files_hint": [
+        "src/modules/warehouses/presentation/onboarding-actions.ts",
+        "src/modules/warehouses/presentation/invite-redemption.tsx",
+        "src/modules/warehouses/presentation/onboarding-form.tsx",
+        "src/modules/warehouses/presentation/create-warehouse-dialog.tsx",
+        "src/app/[locale]/invite/",
+        "src/app/[locale]/onboarding/"
+      ],
+      "file": "docs/features/auth-warehouses-shell/tasks/t13-invite-redemption-and-onboarding-screens.md",
+      "status": "todo"
+    },
+    {
+      "id": "T14",
+      "title": "Build SCR-05 (Adaptive Workspace Shell & Overview) and SCR-06 (Upcoming Module Placeholders)",
+      "layer": "ui",
+      "deps": ["T9", "T11", "T13"],
+      "acs": ["AC-01", "AC-10", "AC-11", "AC-12"],
+      "dod": "Tenant-guarded [warehouseId]/layout.tsx (zero use cache), SCR-05 adaptive shell/Role Switcher/ActiveCartBanner/Overview, and SCR-06 placeholders pass unit tests and match screens.md.",
+      "files_hint": [
+        "src/modules/warehouses/presentation/shell-actions.ts",
+        "src/modules/warehouses/presentation/workspace-shell-client.tsx",
+        "src/app/[locale]/w/[warehouseId]/layout.tsx",
+        "src/app/[locale]/w/[warehouseId]/page.tsx",
+        "src/app/[locale]/w/[warehouseId]/[module]/"
+      ],
+      "file": "docs/features/auth-warehouses-shell/tasks/t14-adaptive-workspace-shell-and-overview.md",
+      "status": "todo"
+    },
+    {
+      "id": "T15",
+      "title": "Build SCR-07 (Staff & Invitations Management) and SCR-08 (Warehouse Settings, Danger Zone, Leave)",
+      "layer": "ui",
+      "deps": ["T9", "T10", "T11", "T14"],
+      "acs": ["AC-07", "AC-08", "AC-09", "AC-13", "AC-14"],
+      "dod": "SCR-07 and SCR-08 implement all screens.md states across desktop and 360px mobile cards with unit tests passing for staff, invitation, metadata, verbatim Danger Zone, and Leave actions.",
+      "files_hint": [
+        "src/modules/warehouses/presentation/staff-actions.ts",
+        "src/modules/warehouses/presentation/staff-management-client.tsx",
+        "src/modules/warehouses/presentation/warehouse-settings-client.tsx",
+        "src/app/[locale]/w/[warehouseId]/staff/",
+        "src/app/[locale]/w/[warehouseId]/settings/"
+      ],
+      "file": "docs/features/auth-warehouses-shell/tasks/t15-staff-invitations-and-warehouse-settings-screens.md",
+      "status": "todo"
+    },
+    {
+      "id": "T16",
+      "title": "Add PostgreSQL 18 concurrency/security integration tests and desktop + 360px mobile Playwright E2E suite",
+      "layer": "tests",
+      "deps": ["T12", "T13", "T14", "T15"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12", "AC-13", "AC-14"],
+      "dod": "PostgreSQL 18 concurrency/security integration tests and desktop + 360px mobile Playwright E2E tests (uk & en, 0px overflow) pass alongside typecheck, lint, unit tests, and build.",
+      "files_hint": [
+        "src/modules/auth/auth.integration.test.ts",
+        "src/modules/warehouses/warehouses.integration.test.ts",
+        "tests/e2e/auth-warehouses-shell.spec.ts"
+      ],
+      "file": "docs/features/auth-warehouses-shell/tasks/t16-concurrency-integration-and-mobile-desktop-e2e.md",
+      "status": "todo"
+    }
+  ]
+}
