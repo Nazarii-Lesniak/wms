@@ -21,6 +21,7 @@ export {
 } from "./role-checkbox-group";
 export { StatusBadge, type StatusBadgeProps, type StatusBadgeVariant } from "./status-badge";
 export { TextField, type TextFieldProps } from "./text-field";
+export { ThemeProvider } from "./theme-provider";
 export { Toast, type ToastProps } from "./toast";
 export {
   type ShellNavGroup,

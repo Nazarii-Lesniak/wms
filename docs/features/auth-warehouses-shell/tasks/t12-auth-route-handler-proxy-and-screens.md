@@ -14,8 +14,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "L"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T12 — Wire Better Auth HTTP route, src/proxy.ts guards, auth Server Actions, and SCR-01/SCR-02/SCR-09

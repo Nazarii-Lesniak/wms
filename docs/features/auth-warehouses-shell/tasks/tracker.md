@@ -19,7 +19,7 @@
 | T9 | Implement warehouse lifecycle, shell context, and active-role switch use cases | app | Nazarii Lesniak | M | T7, T8 | done | COMMIT |
 | T10 | Implement staff management, rate-limited direct-add, and single-use invitation use cases | app | Nazarii Lesniak | M | T7, T8 | done | COMMIT |
 | T11 | Build 13 shared UI primitives in src/shared/ui and register them in docs/design-system.md | ui | Nazarii Lesniak | L | T5 | done | COMMIT |
-| T12 | Wire Better Auth HTTP route, src/proxy.ts guards, auth Server Actions, and SCR-01/SCR-02/SCR-09 | ports | Nazarii Lesniak | L | T7, T11 | todo | — |
+| T12 | Wire Better Auth HTTP route, src/proxy.ts guards, auth Server Actions, and SCR-01/SCR-02/SCR-09 | ports | Nazarii Lesniak | L | T7, T11 | done | COMMIT |
 | T13 | Build SCR-03 (Invite Redemption), SCR-04 (Onboarding), and SCR-10 (Create Warehouse Dialog) | ui | Nazarii Lesniak | M | T9, T10, T11 | todo | — |
 | T14 | Build SCR-05 (Adaptive Workspace Shell & Overview) and SCR-06 (Upcoming Module Placeholders) | ui | Nazarii Lesniak | L | T9, T11, T13 | todo | — |
 | T15 | Build SCR-07 (Staff & Invitations Management) and SCR-08 (Warehouse Settings, Danger Zone, Leave) | ui | Nazarii Lesniak | L | T9, T10, T11, T14 | todo | — |

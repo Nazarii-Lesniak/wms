@@ -1,0 +1,128 @@
+"use client";
+
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { useState, useTransition } from "react";
+import { AuthCard, Button, ErrorAlert, TextField } from "@/shared/ui";
+import { type AuthActionState, signInAction } from "./actions";
+
+export interface SignInFormProps {
+  readonly locale: string;
+  readonly inviteToken?: string | null;
+  readonly initialErrorKey?: string | null;
+}
+
+export function SignInForm({ locale, inviteToken, initialErrorKey }: SignInFormProps) {
+  const t = useTranslations();
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [state, setState] = useState<AuthActionState>({
+    ok: true,
+    errorKey: initialErrorKey ?? undefined,
+  });
+  const [isPending, startTransition] = useTransition();
+
+  const otherLocale = locale === "uk" ? "en" : "uk";
+  const querySuffix = inviteToken ? `?invite=${encodeURIComponent(inviteToken)}` : "";
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    startTransition(async () => {
+      const result = await signInAction({
+        locale,
+        identifier,
+        password,
+        inviteToken,
+      });
+      if (result) {
+        setState(result);
+      }
+    });
+  }
+
+  function handleGoogleSignIn() {
+    const callbackURL = inviteToken
+      ? `/${locale}/invite/${encodeURIComponent(inviteToken)}`
+      : `/${locale}`;
+    window.location.href = `/api/auth/sign-in/social?provider=google&callbackURL=${encodeURIComponent(callbackURL)}`;
+  }
+
+  const identifierErrorKey = state.fieldErrors?.identifier?.[0];
+  const passwordErrorKey = state.fieldErrors?.password?.[0];
+
+  return (
+    <AuthCard
+      title={t("auth.signInTitle")}
+      headerAction={
+        <Link
+          href={`/${otherLocale}/sign-in${querySuffix}`}
+          className="inline-flex min-h-9 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+        >
+          {otherLocale.toUpperCase()}
+        </Link>
+      }
+      footer={
+        <span>
+          {t("auth.noAccountPrompt")}{" "}
+          <Link
+            href={`/${locale}/sign-up${querySuffix}`}
+            className="font-medium text-[var(--color-accent)] hover:underline"
+          >
+            {t("auth.createAccountLink")}
+          </Link>
+        </span>
+      }
+    >
+      {inviteToken ? (
+        <ErrorAlert variant="info" message={t("auth.pendingInviteBannerSignIn")} />
+      ) : null}
+
+      {state.errorKey ? (
+        <ErrorAlert
+          variant={
+            state.errorKey.includes("rate_limited") || state.errorKey.includes("collision")
+              ? "warning"
+              : "error"
+          }
+          message={t(state.errorKey)}
+        />
+      ) : null}
+
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <TextField
+          label={t("auth.identifierLabel")}
+          name="identifier"
+          autoComplete="username"
+          value={identifier}
+          onChange={(event) => setIdentifier(event.target.value)}
+          error={identifierErrorKey ? t(identifierErrorKey) : undefined}
+        />
+        <TextField
+          label={t("auth.passwordLabel")}
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          error={passwordErrorKey ? t(passwordErrorKey) : undefined}
+          passwordToggleLabels={{ show: t("common.show"), hide: t("common.hide") }}
+        />
+        <Button type="submit" fullWidth pending={isPending} pendingLabel={t("common.loading")}>
+          {t("auth.signInSubmit")}
+        </Button>
+      </form>
+
+      <div className="relative flex items-center py-1">
+        <div className="flex-grow border-t border-[var(--color-border)]" />
+        <span className="mx-3 text-xs uppercase text-[var(--color-ink-muted)]">
+          {t("auth.orDivider")}
+        </span>
+        <div className="flex-grow border-t border-[var(--color-border)]" />
+      </div>
+
+      <Button variant="secondary" fullWidth onClick={handleGoogleSignIn} disabled={isPending}>
+        {t("auth.continueWithGoogle")}
+      </Button>
+    </AuthCard>
+  );
+}

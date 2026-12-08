@@ -1,0 +1,148 @@
+"use client";
+
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { useState, useTransition } from "react";
+import { AuthCard, Button, ErrorAlert, TextField } from "@/shared/ui";
+import { type AuthActionState, signUpAction } from "./actions";
+
+export interface SignUpFormProps {
+  readonly locale: string;
+  readonly inviteToken?: string | null;
+}
+
+export function SignUpForm({ locale, inviteToken }: SignUpFormProps) {
+  const t = useTranslations();
+  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [password, setPassword] = useState("");
+  const [state, setState] = useState<AuthActionState>({ ok: true });
+  const [isPending, startTransition] = useTransition();
+
+  const otherLocale = locale === "uk" ? "en" : "uk";
+  const querySuffix = inviteToken ? `?invite=${encodeURIComponent(inviteToken)}` : "";
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    startTransition(async () => {
+      const result = await signUpAction({
+        locale,
+        email,
+        username,
+        displayName,
+        password,
+        inviteToken,
+      });
+      if (result) {
+        setState(result);
+      }
+    });
+  }
+
+  function handleGoogleSignUp() {
+    const callbackURL = inviteToken
+      ? `/${locale}/invite/${encodeURIComponent(inviteToken)}`
+      : `/${locale}`;
+    window.location.href = `/api/auth/sign-in/social?provider=google&callbackURL=${encodeURIComponent(callbackURL)}`;
+  }
+
+  const emailError = state.fieldErrors?.email?.[0];
+  const usernameError = state.fieldErrors?.username?.[0];
+  const displayNameError = state.fieldErrors?.displayName?.[0];
+  const passwordError = state.fieldErrors?.password?.[0];
+
+  return (
+    <AuthCard
+      title={t("auth.signUpTitle")}
+      headerAction={
+        <Link
+          href={`/${otherLocale}/sign-up${querySuffix}`}
+          className="inline-flex min-h-9 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+        >
+          {otherLocale.toUpperCase()}
+        </Link>
+      }
+      footer={
+        <span>
+          {t("auth.haveAccountPrompt")}{" "}
+          <Link
+            href={`/${locale}/sign-in${querySuffix}`}
+            className="font-medium text-[var(--color-accent)] hover:underline"
+          >
+            {t("auth.signInLink")}
+          </Link>
+        </span>
+      }
+    >
+      {inviteToken ? (
+        <ErrorAlert variant="info" message={t("auth.pendingInviteBannerSignUp")} />
+      ) : null}
+
+      {state.errorKey ? (
+        <ErrorAlert
+          variant={
+            state.errorKey.includes("rate_limited") || state.errorKey.includes("collision")
+              ? "warning"
+              : "error"
+          }
+          message={t(state.errorKey)}
+        />
+      ) : null}
+
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <TextField
+          label={t("auth.emailLabel")}
+          name="email"
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          error={emailError ? t(emailError) : undefined}
+        />
+        <TextField
+          label={t("auth.usernameLabel")}
+          name="username"
+          autoComplete="username"
+          value={username}
+          onChange={(event) => setUsername(event.target.value)}
+          error={usernameError ? t(usernameError) : undefined}
+        />
+        <TextField
+          label={t("auth.displayNameLabel")}
+          name="displayName"
+          autoComplete="name"
+          value={displayName}
+          onChange={(event) => setDisplayName(event.target.value)}
+          error={displayNameError ? t(displayNameError) : undefined}
+        />
+        <TextField
+          label={t("auth.passwordLabel")}
+          name="password"
+          type="password"
+          autoComplete="new-password"
+          hint={t("auth.passwordHint")}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          error={passwordError ? t(passwordError) : undefined}
+          passwordToggleLabels={{ show: t("common.show"), hide: t("common.hide") }}
+        />
+        <Button type="submit" fullWidth pending={isPending} pendingLabel={t("common.loading")}>
+          {t("auth.signUpSubmit")}
+        </Button>
+      </form>
+
+      <div className="relative flex items-center py-1">
+        <div className="flex-grow border-t border-[var(--color-border)]" />
+        <span className="mx-3 text-xs uppercase text-[var(--color-ink-muted)]">
+          {t("auth.orDivider")}
+        </span>
+        <div className="flex-grow border-t border-[var(--color-border)]" />
+      </div>
+
+      <Button variant="secondary" fullWidth onClick={handleGoogleSignUp} disabled={isPending}>
+        {t("auth.continueWithGoogle")}
+      </Button>
+    </AuthCard>
+  );
+}

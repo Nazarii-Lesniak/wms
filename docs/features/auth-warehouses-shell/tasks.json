@@ -185,7 +185,7 @@
         "src/app/[locale]/account/"
       ],
       "file": "docs/features/auth-warehouses-shell/tasks/t12-auth-route-handler-proxy-and-screens.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T13",
