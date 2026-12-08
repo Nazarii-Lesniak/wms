@@ -26,9 +26,9 @@ export default async function WarehouseLayout({
   if (!contextOutcome.ok) {
     const landing = await resolvePostLoginLanding(session.user.id, null);
     if (landing.nextWarehouseId) {
-      redirect(`/${locale}/w/${landing.nextWarehouseId}`);
+      redirect(`/${locale}/w/${landing.nextWarehouseId}?notice=access_removed`);
     }
-    redirect(`/${locale}/onboarding`);
+    redirect(`/${locale}/onboarding?notice=access_removed`);
   }
 
   const context = contextOutcome.value;

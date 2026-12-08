@@ -16,10 +16,10 @@ import {
   Warehouse,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
-import { type ReactNode, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useState, useTransition } from "react";
 import {
   ActiveCartBanner,
   type ActiveCartBannerItem,
@@ -31,6 +31,7 @@ import {
 } from "@/shared/ui";
 import { FREE_TIER_QUOTAS, getVisibleNavigationGroups, type OperationalRole } from "../domain";
 import { CreateWarehouseDialog } from "./create-warehouse-dialog";
+import { resolveWorkspaceNoticeKey } from "./error-mapping";
 import { signOutFromShellAction, switchActiveRoleAction } from "./shell-actions";
 
 export interface ShellWarehouseOption {
@@ -80,6 +81,7 @@ export function WorkspaceShellClient({
   const t = useTranslations();
   const pathname = usePathname();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { resolvedTheme, setTheme } = useTheme();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(
@@ -87,6 +89,20 @@ export function WorkspaceShellClient({
   );
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const noticeParam = searchParams.get("notice");
+  useEffect(() => {
+    if (roleClamped) {
+      setToastMessage(t("shell.roleClampedNotice"));
+    }
+  }, [roleClamped, t]);
+
+  useEffect(() => {
+    const noticeKey = resolveWorkspaceNoticeKey(noticeParam);
+    if (noticeKey) {
+      setToastMessage(t(noticeKey));
+    }
+  }, [noticeParam, t]);
 
   const otherLocale = locale === "uk" ? "en" : "uk";
   const otherLocalePath = pathname.replace(new RegExp(`^/${locale}(?=/|$)`), `/${otherLocale}`);
@@ -318,6 +334,9 @@ export function WorkspaceShellClient({
         expandLabel={t("shell.expandSidebar")}
         openMenuLabel={t("shell.openMenu")}
         closeMenuLabel={t("common.close")}
+        navAriaLabel={t("shell.navAriaLabel")}
+        railAriaLabel={t("shell.railAriaLabel")}
+        resizeAriaLabel={t("shell.resizeAriaLabel")}
         renderLink={(item, onNavigate) => (
           <Link
             href={item.href}

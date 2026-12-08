@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { resolveWarehouseErrorKey } from "./error-mapping";
+import { resolveWarehouseErrorKey, resolveWorkspaceNoticeKey } from "./error-mapping";
 
 describe("T13: warehouse onboarding & invite error mapping", () => {
+  it("maps whitelisted workspace notice codes and drops untrusted raw query strings (F-08)", () => {
+    expect(resolveWorkspaceNoticeKey("warehouse_deleted")).toBe("notices.warehouseDeleted");
+    expect(resolveWorkspaceNoticeKey("warehouse_left")).toBe("notices.warehouseLeft");
+    expect(resolveWorkspaceNoticeKey("access_removed")).toBe("notices.accessRemoved");
+    expect(resolveWorkspaceNoticeKey("<script>alert(1)</script>")).toBeNull();
+    expect(resolveWorkspaceNoticeKey(null)).toBeNull();
+  });
+
   it("maps warehouse quota, direct-add, Danger Zone, and invitation reasons to approved i18n keys", () => {
     expect(
       resolveWarehouseErrorKey({

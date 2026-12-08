@@ -30,6 +30,9 @@ export interface WorkspaceShellProps {
   readonly expandLabel: string;
   readonly openMenuLabel: string;
   readonly closeMenuLabel: string;
+  readonly navAriaLabel?: string;
+  readonly railAriaLabel?: string;
+  readonly resizeAriaLabel?: string;
   readonly renderLink: (item: ShellNavItem, onNavigate?: () => void) => ReactNode;
   readonly children: ReactNode;
 }
@@ -47,6 +50,9 @@ export function WorkspaceShell({
   expandLabel,
   openMenuLabel,
   closeMenuLabel,
+  navAriaLabel = "Workspace navigation",
+  railAriaLabel = "Workspace icon rail navigation",
+  resizeAriaLabel = "Resize sidebar",
   renderLink,
   children,
 }: WorkspaceShellProps) {
@@ -88,7 +94,7 @@ export function WorkspaceShell({
 
   function renderExpandedNav(onNavigate?: () => void) {
     return (
-      <nav aria-label="Workspace navigation" className="flex-1 space-y-2 overflow-y-auto px-2 py-3">
+      <nav aria-label={navAriaLabel} className="flex-1 space-y-2 overflow-y-auto px-2 py-3">
         {navGroups.map((group) => {
           const isOpen = expandedGroups[group.key] ?? true;
           return (
@@ -123,7 +129,7 @@ export function WorkspaceShell({
   function renderCollapsedRailNav() {
     return (
       <nav
-        aria-label="Workspace icon rail navigation"
+        aria-label={railAriaLabel}
         className="flex flex-1 flex-col items-center gap-2 overflow-y-auto py-3"
       >
         {navGroups.map((group) => (
@@ -191,7 +197,7 @@ export function WorkspaceShell({
         {!collapsed ? (
           <button
             type="button"
-            aria-label="Resize sidebar"
+            aria-label={resizeAriaLabel}
             onMouseDown={startResize}
             className="absolute top-0 right-0 h-full w-1.5 cursor-col-resize bg-transparent hover:bg-[var(--color-accent)]/30"
           />

@@ -136,6 +136,11 @@ export function AccountSettingsClient({
               type="password"
               value={currentPassword}
               onChange={(event) => setCurrentPassword(event.target.value)}
+              error={
+                passwordState.fieldErrors?.currentPassword?.[0]
+                  ? t(passwordState.fieldErrors.currentPassword[0])
+                  : undefined
+              }
               passwordToggleLabels={{ show: t("common.show"), hide: t("common.hide") }}
             />
           ) : null}
@@ -145,6 +150,11 @@ export function AccountSettingsClient({
             hint={t("auth.passwordHint")}
             value={newPassword}
             onChange={(event) => setNewPassword(event.target.value)}
+            error={
+              passwordState.fieldErrors?.newPassword?.[0]
+                ? t(passwordState.fieldErrors.newPassword[0])
+                : undefined
+            }
             passwordToggleLabels={{ show: t("common.show"), hide: t("common.hide") }}
           />
           <Button type="submit" pending={isPending} pendingLabel={t("common.saving")}>
@@ -214,7 +224,12 @@ export function AccountSettingsClient({
             limit: ownedWarehousesLimit,
           })}
         </p>
-        <p className="text-xs text-[var(--color-ink-muted)]">{t("account.pricingLink")}</p>
+        <Link
+          href={`/${locale}/pricing`}
+          className="inline-flex min-h-9 items-center text-xs font-medium text-[var(--color-accent)] hover:underline"
+        >
+          {t("account.pricingLink")}
+        </Link>
       </section>
 
       <div className="flex justify-end">

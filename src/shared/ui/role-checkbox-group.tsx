@@ -2,6 +2,7 @@
 
 import * as Checkbox from "@radix-ui/react-checkbox";
 import { Check } from "lucide-react";
+import { useId } from "react";
 
 export interface RoleOption {
   readonly value: string;
@@ -25,6 +26,8 @@ export function RoleCheckboxGroup({
   error,
   onChange,
 }: RoleCheckboxGroupProps) {
+  const groupId = useId();
+
   function toggleRole(roleValue: string, checked: boolean) {
     if (checked) {
       if (!selected.includes(roleValue)) {
@@ -41,7 +44,7 @@ export function RoleCheckboxGroup({
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {options.map((option) => {
           const isChecked = selected.includes(option.value);
-          const inputId = `role-checkbox-${option.value}`;
+          const inputId = `${groupId}-${option.value}`;
           return (
             <label
               key={option.value}

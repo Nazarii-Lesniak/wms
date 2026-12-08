@@ -104,6 +104,9 @@
     "collapseSidebar": "Collapse sidebar",
     "expandSidebar": "Expand sidebar",
     "openMenu": "Open menu",
+    "navAriaLabel": "Workspace navigation",
+    "railAriaLabel": "Workspace icon rail navigation",
+    "resizeAriaLabel": "Resize sidebar",
     "accountSettings": "Account settings",
     "signOut": "Sign out",
     "overviewTitle": "Warehouse overview",
@@ -151,6 +154,7 @@
     "copyInviteLink": "Copy link",
     "inviteCreatedNotice": "Invitation link created. Copy it now — the raw token will not be shown again.",
     "noInvitations": "No invitations yet.",
+    "statusColumn": "Status",
     "statusPending": "Pending",
     "statusRedeemed": "Redeemed",
     "statusRevoked": "Revoked",
@@ -185,6 +189,11 @@
     "quotasSection": "Plan & quotas",
     "ownedWarehousesQuota": "Owned warehouses: {used} / {limit}",
     "pricingLink": "View plans (coming soon)"
+  },
+  "notices": {
+    "warehouseDeleted": "The warehouse was permanently deleted.",
+    "warehouseLeft": "You left the warehouse and your Seat has been freed.",
+    "accessRemoved": "You no longer have access to that warehouse."
   },
   "errors": {
     "INSUFFICIENT_STOCK": "Insufficient available stock to complete this operation.",

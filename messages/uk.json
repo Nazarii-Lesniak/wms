@@ -104,6 +104,9 @@
     "collapseSidebar": "Згорнути меню",
     "expandSidebar": "Розгорнути меню",
     "openMenu": "Відкрити меню",
+    "navAriaLabel": "Навігація робочого простору",
+    "railAriaLabel": "Компактна навігація робочого простору",
+    "resizeAriaLabel": "Змінити ширину бічної панелі",
     "accountSettings": "Налаштування акаунту",
     "signOut": "Вийти",
     "overviewTitle": "Огляд складу",
@@ -151,6 +154,7 @@
     "copyInviteLink": "Скопіювати посилання",
     "inviteCreatedNotice": "Посилання-запрошення створено. Скопіюйте його зараз — токен більше не показуватиметься.",
     "noInvitations": "Ще немає жодного запрошення.",
+    "statusColumn": "Статус",
     "statusPending": "Очікує",
     "statusRedeemed": "Використано",
     "statusRevoked": "Відкликано",
@@ -185,6 +189,11 @@
     "quotasSection": "Тариф і ліміти",
     "ownedWarehousesQuota": "Власні склади: {used} / {limit}",
     "pricingLink": "Переглянути тарифи (скоро)"
+  },
+  "notices": {
+    "warehouseDeleted": "Склад остаточно видалено.",
+    "warehouseLeft": "Ви покинули склад, і ваше місце звільнилося.",
+    "accessRemoved": "У вас більше немає доступу до цього складу."
   },
   "errors": {
     "INSUFFICIENT_STOCK": "Недостатньо доступного залишку для виконання операції.",

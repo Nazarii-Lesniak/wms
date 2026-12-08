@@ -26,3 +26,16 @@ export function resolveWarehouseErrorKey(error: AppError): string {
   }
   return `errors.${error.code}`;
 }
+
+const WORKSPACE_NOTICE_KEYS: Readonly<Record<string, string>> = {
+  warehouse_deleted: "notices.warehouseDeleted",
+  warehouse_left: "notices.warehouseLeft",
+  access_removed: "notices.accessRemoved",
+};
+
+export function resolveWorkspaceNoticeKey(rawNotice: string | null | undefined): string | null {
+  if (!rawNotice) {
+    return null;
+  }
+  return WORKSPACE_NOTICE_KEYS[rawNotice] ?? null;
+}

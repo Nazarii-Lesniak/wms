@@ -4,7 +4,12 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { AuthCard, Button, ErrorAlert, TextField } from "@/shared/ui";
-import { createCustomWarehouseAction, type WarehouseActionState } from "./onboarding-actions";
+import { resolveWorkspaceNoticeKey } from "./error-mapping";
+import {
+  createCustomWarehouseAction,
+  signOutFromOnboardingAction,
+  type WarehouseActionState,
+} from "./onboarding-actions";
 
 export interface OnboardingFormProps {
   readonly locale: string;
@@ -18,6 +23,9 @@ export function OnboardingForm({ locale, notice }: OnboardingFormProps) {
   const [timezone, setTimezone] = useState("Europe/Kyiv");
   const [state, setState] = useState<WarehouseActionState>({ ok: true });
   const [isPending, startTransition] = useTransition();
+
+  const otherLocale = locale === "uk" ? "en" : "uk";
+  const noticeKey = resolveWorkspaceNoticeKey(notice);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -39,15 +47,37 @@ export function OnboardingForm({ locale, notice }: OnboardingFormProps) {
       title={t("onboarding.title")}
       subtitle={t("onboarding.subtitle")}
       headerAction={
-        <Link
-          href={`/${locale}/account`}
-          className="inline-flex min-h-9 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+        <div className="flex items-center gap-1.5">
+          <Link
+            href={`/${otherLocale}/onboarding`}
+            aria-label={t("common.language")}
+            className="inline-flex min-h-9 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+          >
+            {otherLocale.toUpperCase()}
+          </Link>
+          <Link
+            href={`/${locale}/account`}
+            className="inline-flex min-h-9 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+          >
+            {t("shell.accountSettings")}
+          </Link>
+        </div>
+      }
+      footer={
+        <Button
+          variant="ghost"
+          disabled={isPending}
+          onClick={() => {
+            startTransition(async () => {
+              await signOutFromOnboardingAction(locale);
+            });
+          }}
         >
-          {t("shell.accountSettings")}
-        </Link>
+          {t("shell.signOut")}
+        </Button>
       }
     >
-      {notice ? <ErrorAlert variant="info" message={notice} /> : null}
+      {noticeKey ? <ErrorAlert variant="info" message={t(noticeKey)} /> : null}
       {state.errorKey ? (
         <ErrorAlert
           variant={state.errorKey.includes("quota") ? "warning" : "error"}

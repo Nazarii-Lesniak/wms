@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAuth, signOutCurrentSession } from "@/modules/auth";
+import { normalizeLocale } from "@/shared/i18n/routing";
 import type { OperationalRole } from "../domain";
-import { switchActiveRole } from "../service";
+import { resolvePostLoginLanding, switchActiveRole } from "../service";
 import { resolveWarehouseErrorKey } from "./error-mapping";
 
 export interface SwitchRoleActionState {
@@ -17,9 +18,10 @@ export async function switchActiveRoleAction(input: {
   readonly warehouseId: string;
   readonly targetRole: OperationalRole;
 }): Promise<SwitchRoleActionState> {
+  const safeLocale = normalizeLocale(input.locale);
   const auth = await requireAuth();
   if (!auth.ok) {
-    redirect(`/${input.locale}/sign-in`);
+    redirect(`/${safeLocale}/sign-in`);
   }
 
   const outcome = await switchActiveRole(auth.value.user.id, input.warehouseId, {
@@ -27,17 +29,25 @@ export async function switchActiveRoleAction(input: {
   });
 
   if (!outcome.ok) {
+    if (outcome.error.code === "NOT_FOUND") {
+      const landing = await resolvePostLoginLanding(auth.value.user.id, null);
+      if (landing.nextWarehouseId) {
+        redirect(`/${safeLocale}/w/${landing.nextWarehouseId}?notice=access_removed`);
+      }
+      redirect(`/${safeLocale}/onboarding?notice=access_removed`);
+    }
     return {
       ok: false,
       errorKey: resolveWarehouseErrorKey(outcome.error),
     };
   }
 
-  revalidatePath(`/${input.locale}/w/${input.warehouseId}`, "layout");
+  revalidatePath(`/${safeLocale}/w/${input.warehouseId}`, "layout");
   return { ok: true };
 }
 
 export async function signOutFromShellAction(locale: string): Promise<void> {
+  const safeLocale = normalizeLocale(locale);
   await signOutCurrentSession();
-  redirect(`/${locale}/sign-in`);
+  redirect(`/${safeLocale}/sign-in`);
 }

@@ -405,7 +405,7 @@ export function StaffManagementClient({
             },
             {
               key: "status",
-              header: t("common.theme"),
+              header: t("staff.statusColumn"),
               renderCell: (row) => (
                 <StatusBadge
                   variant={

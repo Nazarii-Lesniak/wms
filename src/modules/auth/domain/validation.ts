@@ -43,7 +43,7 @@ export const updateProfileSchema = z.object({
 });
 
 export const setOrChangePasswordSchema = z.object({
-  currentPassword: z.string().min(1).max(128).optional(),
+  currentPassword: z.string().min(1, "auth.validation.passwordRequired").max(128).optional(),
   newPassword: passwordSchema,
 });
 

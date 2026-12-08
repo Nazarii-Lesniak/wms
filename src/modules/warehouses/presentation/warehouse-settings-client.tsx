@@ -37,6 +37,7 @@ export function WarehouseSettingsClient({
   const [address, setAddress] = useState(initialAddress);
   const [timezone, setTimezone] = useState(initialTimezone);
   const [errorKey, setErrorKey] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, readonly string[]>>>({});
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
@@ -47,6 +48,7 @@ export function WarehouseSettingsClient({
   function handleSaveMetadata(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorKey(null);
+    setFieldErrors({});
     startTransition(async () => {
       const result = await updateWarehouseMetadataAction({
         locale,
@@ -55,8 +57,13 @@ export function WarehouseSettingsClient({
         address,
         timezone,
       });
-      if (!result.ok && result.errorKey) {
-        setErrorKey(result.errorKey);
+      if (!result.ok) {
+        if (result.errorKey) {
+          setErrorKey(result.errorKey);
+        }
+        if (result.fieldErrors) {
+          setFieldErrors(result.fieldErrors);
+        }
         return;
       }
       setToastMessage(t("warehouseSettings.savedNotice"));
@@ -82,6 +89,7 @@ export function WarehouseSettingsClient({
             value={name}
             disabled={!posture.canEditMetadata || isPending}
             onChange={(event) => setName(event.target.value)}
+            error={fieldErrors.name?.[0] ? t("errors.VALIDATION_ERROR") : undefined}
           />
           <TextField
             label={`${t("onboarding.addressLabel")} (${t("common.optional")})`}

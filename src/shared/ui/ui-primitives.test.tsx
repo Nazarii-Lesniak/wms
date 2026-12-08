@@ -88,19 +88,30 @@ describe("T11: 13 shared UI primitives and design-system registration", () => {
     expect(activeBanner).toContain("3 items in cart");
     expect(activeBanner).toContain("Switch back &amp; resume");
 
-    const rolesHtml = renderToStaticMarkup(
-      <RoleCheckboxGroup
-        label="Select roles"
-        options={[
-          { value: "system_administrator", label: "System Administrator" },
-          { value: "picker", label: "Picker" },
-        ]}
-        selected={["picker"]}
-        onChange={() => undefined}
-      />,
+    const dualRolesHtml = renderToStaticMarkup(
+      <div>
+        <RoleCheckboxGroup
+          label="Invite roles"
+          options={[{ value: "picker", label: "Picker" }]}
+          selected={["picker"]}
+          onChange={() => undefined}
+        />
+        <RoleCheckboxGroup
+          label="Direct-add roles"
+          options={[{ value: "picker", label: "Picker" }]}
+          selected={[]}
+          onChange={() => undefined}
+        />
+      </div>,
     );
-    expect(rolesHtml).toContain("System Administrator");
-    expect(rolesHtml).toContain("Picker");
+    const idMatches = [...dualRolesHtml.matchAll(/for="([^"]+)"/g)].map((match) => match[1]);
+    expect(idMatches).toHaveLength(2);
+    expect(idMatches[0]).not.toBe(idMatches[1]);
+
+    const skeletonHtml = renderToStaticMarkup(
+      <PageSkeleton variant="shell" loadingLabel="Завантаження..." />,
+    );
+    expect(skeletonHtml).toContain('aria-label="Завантаження..."');
   });
 
   it("registers all 13 new shared UI primitives in docs/design-system.md", () => {
