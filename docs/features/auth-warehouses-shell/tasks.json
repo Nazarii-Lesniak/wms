@@ -237,7 +237,7 @@
         "src/app/[locale]/w/[warehouseId]/settings/"
       ],
       "file": "docs/features/auth-warehouses-shell/tasks/t15-staff-invitations-and-warehouse-settings-screens.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T16",

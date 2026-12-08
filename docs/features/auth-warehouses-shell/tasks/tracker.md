@@ -22,7 +22,7 @@
 | T12 | Wire Better Auth HTTP route, src/proxy.ts guards, auth Server Actions, and SCR-01/SCR-02/SCR-09 | ports | Nazarii Lesniak | L | T7, T11 | done | COMMIT |
 | T13 | Build SCR-03 (Invite Redemption), SCR-04 (Onboarding), and SCR-10 (Create Warehouse Dialog) | ui | Nazarii Lesniak | M | T9, T10, T11 | done | COMMIT |
 | T14 | Build SCR-05 (Adaptive Workspace Shell & Overview) and SCR-06 (Upcoming Module Placeholders) | ui | Nazarii Lesniak | L | T9, T11, T13 | done | COMMIT |
-| T15 | Build SCR-07 (Staff & Invitations Management) and SCR-08 (Warehouse Settings, Danger Zone, Leave) | ui | Nazarii Lesniak | L | T9, T10, T11, T14 | todo | — |
+| T15 | Build SCR-07 (Staff & Invitations Management) and SCR-08 (Warehouse Settings, Danger Zone, Leave) | ui | Nazarii Lesniak | L | T9, T10, T11, T14 | done | COMMIT |
 | T16 | Add PostgreSQL 18 concurrency/security integration tests and desktop + 360px mobile Playwright E2E suite | tests | Nazarii Lesniak | M | T12, T13, T14, T15 | todo | — |
 
 **Total:** 16 tasks, ~10 person-days.
