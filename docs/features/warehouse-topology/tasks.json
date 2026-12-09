@@ -147,7 +147,7 @@
         "src/modules/topology/presentation/bulk-bin-generator-dialog.tsx"
       ],
       "file": "docs/features/warehouse-topology/tasks/t09-zone-bin-and-bulk-generator-dialogs.md",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": "T10",
@@ -161,7 +161,7 @@
         "src/modules/topology/presentation/soft-freeze-dialog.tsx"
       ],
       "file": "docs/features/warehouse-topology/tasks/t10-lifecycle-confirm-and-soft-freeze-dialogs.md",
-      "status": "todo"
+      "status": "in_progress"
     },
     {
       "id": "T11",
