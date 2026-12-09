@@ -1,0 +1,2 @@
+DROP INDEX IF EXISTS idx_topology_bulk_rate_limit_events_user_attempted;
+DROP TABLE IF EXISTS topology_bulk_rate_limit_events;
