@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createAppError } from "@/shared/errors";
 import { TOPOLOGY_ERROR_REASONS } from "../domain";
@@ -131,11 +133,45 @@ describe("T8: topology service facade, Zod 4 schemas, and error mapping", () => 
     const rateLimited = resolveTopologyError(
       createAppError("RATE_LIMITED", "Rate limited", {
         reason: TOPOLOGY_ERROR_REASONS.BULK_RATE_LIMIT_EXCEEDED,
-        retryAfterSeconds: 42,
+        retry_after_seconds: 42,
       }),
     );
     expect(rateLimited.errorKey).toBe("errors.reasons.topology_bulk_rate_limit_exceeded");
     expect(rateLimited.errorParams).toEqual({ seconds: 42 });
+
+    // F-04: canonical_address, conflictingAddress, and remaining_active_bins interpolate cleanly
+    const dupSingle = resolveTopologyError(
+      createAppError("CONFLICT", "Duplicate", {
+        reason: TOPOLOGY_ERROR_REASONS.BIN_ADDRESS_DUPLICATE,
+        canonical_address: "STG-01-02-1-A",
+      }),
+    );
+    expect(dupSingle.errorParams).toEqual({ address: "STG-01-02-1-A" });
+
+    const dupBulk = resolveTopologyError(
+      createAppError("CONFLICT", "Duplicate", {
+        reason: TOPOLOGY_ERROR_REASONS.BIN_ADDRESS_DUPLICATE,
+        conflictingAddress: "STG-01-02-1-B",
+      }),
+    );
+    expect(dupBulk.errorParams).toEqual({ address: "STG-01-02-1-B" });
+
+    const quotaCustom = resolveTopologyError(
+      createAppError("QUOTA_EXCEEDED", "Quota", {
+        reason: TOPOLOGY_ERROR_REASONS.CUSTOM_BIN_QUOTA_EXCEEDED,
+        remaining_active_bins: 3,
+      }),
+    );
+    expect(quotaCustom.errorParams).toEqual({ remaining: 3 });
+
+    const repoRoot = path.resolve(import.meta.dirname, "../../../..");
+    for (const localeFile of ["messages/en.json", "messages/uk.json"]) {
+      const messages = JSON.parse(readFileSync(path.join(repoRoot, localeFile), "utf8")) as {
+        errors: { reasons: Record<string, string> };
+      };
+      expect(messages.errors.reasons.topology_bin_address_duplicate).toContain("{address}");
+      expect(messages.errors.reasons.topology_custom_bin_quota_exceeded).toContain("{remaining}");
+    }
   });
 
   it("exports typed server facade functions including setBinOccupancyProvider and applyAutomaticShortPickFreeze", () => {

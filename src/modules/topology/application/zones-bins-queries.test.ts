@@ -111,6 +111,8 @@ function makeMockPorts(overrides?: Partial<TopologyCorePorts>): {
       }),
       findById: async (warehouseId, zoneId) =>
         state.zones.find((z) => z.warehouseId === warehouseId && z.id === zoneId) ?? null,
+      findByIdInTx: async (_tx, warehouseId, zoneId) =>
+        state.zones.find((z) => z.warehouseId === warehouseId && z.id === zoneId) ?? null,
       lockZoneForUpdate: async (_tx, warehouseId, zoneId) =>
         state.zones.find((z) => z.warehouseId === warehouseId && z.id === zoneId) ?? null,
       findByCodeInTx: async (_tx, warehouseId, code) =>

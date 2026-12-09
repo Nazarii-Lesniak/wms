@@ -1,8 +1,43 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@radix-ui/react-dialog", () => ({
+  Root: ({ open, children }: { readonly open?: boolean; readonly children?: ReactNode }) =>
+    open ? <div data-testid="dialog-root">{children}</div> : null,
+  Portal: ({ children }: { readonly children?: ReactNode }) => <>{children}</>,
+  Overlay: ({ className }: { readonly className?: string }) => <div className={className} />,
+  Content: ({
+    children,
+    className,
+  }: {
+    readonly children?: ReactNode;
+    readonly className?: string;
+  }) => (
+    <div role="dialog" className={className}>
+      {children}
+    </div>
+  ),
+  Title: ({
+    children,
+    className,
+  }: {
+    readonly children?: ReactNode;
+    readonly className?: string;
+  }) => <h2 className={className}>{children}</h2>,
+  Description: ({
+    children,
+    className,
+  }: {
+    readonly children?: ReactNode;
+    readonly className?: string;
+  }) => <p className={className}>{children}</p>,
+  Close: ({ children }: { readonly children?: ReactNode }) => <>{children}</>,
+}));
+
 import { BinFormDialog, computeBinAddressPreview } from "./bin-form-dialog";
 import { BulkBinGeneratorDialog, computeBulkGeneratorPreview } from "./bulk-bin-generator-dialog";
 import { isPopulatedZoneLocked, ZoneFormDialog } from "./zone-form-dialog";
@@ -11,41 +46,63 @@ const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 const enMessages = JSON.parse(
   readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"),
 ) as Record<string, unknown>;
+const ukMessages = JSON.parse(
+  readFileSync(path.join(REPO_ROOT, "messages/uk.json"), "utf8"),
+) as Record<string, unknown>;
+
+const sampleEmptyZone = {
+  id: "0194f0b0-0000-7000-8000-000000000010",
+  warehouseId: "wh-1",
+  code: "STG",
+  displayName: "Main Storage",
+  zoneType: "storage" as const,
+  totalBinCount: 0,
+  activeBinCount: 0,
+  createdAt: new Date("2026-12-09T10:00:00.000Z"),
+  updatedAt: new Date("2026-12-09T10:00:00.000Z"),
+};
+
+const samplePopulatedZone = {
+  ...sampleEmptyZone,
+  totalBinCount: 2,
+  activeBinCount: 2,
+};
+
+const sampleBin = {
+  id: "0194f0b0-0000-7000-8000-000000000020",
+  warehouseId: "wh-1",
+  zoneId: sampleEmptyZone.id,
+  zoneCode: "STG",
+  zoneDisplayName: "Main Storage",
+  zoneType: "storage" as const,
+  aisle: "01",
+  rack: "02",
+  tier: 3,
+  slot: "A",
+  canonicalAddress: "STG-01-02-3-A",
+  tierLevel: 3,
+  storageMode: "dynamic" as const,
+  pickSequence: 10,
+  maxWeightKg: 500,
+  maxLengthCm: 120,
+  maxWidthCm: 80,
+  maxHeightCm: 150,
+  isActive: true,
+  isFrozen: false,
+  currentFreezeReasonCode: null,
+  createdAt: new Date("2026-12-09T10:00:00.000Z"),
+  updatedAt: new Date("2026-12-09T10:00:00.000Z"),
+};
 
 describe("T9: SCR-02 ZoneFormDialog, SCR-04 BinFormDialog, SCR-05 BulkBinGeneratorDialog", () => {
-  it("detects populated Zone immutability and renders ZoneFormDialog (SCR-02)", () => {
-    expect(
-      isPopulatedZoneLocked({
-        id: "z-1",
-        warehouseId: "wh-1",
-        code: "STG",
-        displayName: "Storage",
-        zoneType: "storage",
-        totalBinCount: 0,
-        activeBinCount: 0,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      }),
-    ).toBe(false);
+  it("detects populated Zone immutability and renders open SCR-02 create & populated-edit states", () => {
+    expect(isPopulatedZoneLocked(sampleEmptyZone)).toBe(false);
+    expect(isPopulatedZoneLocked(samplePopulatedZone)).toBe(true);
 
-    expect(
-      isPopulatedZoneLocked({
-        id: "z-1",
-        warehouseId: "wh-1",
-        code: "STG",
-        displayName: "Storage",
-        zoneType: "storage",
-        totalBinCount: 2,
-        activeBinCount: 0,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      }),
-    ).toBe(true);
-
-    const html = renderToStaticMarkup(
-      <NextIntlClientProvider locale="en" messages={enMessages}>
+    const createHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="Europe/Kyiv">
         <ZoneFormDialog
-          open={false}
+          open={true}
           onOpenChange={() => undefined}
           locale="en"
           warehouseId="wh-1"
@@ -54,10 +111,64 @@ describe("T9: SCR-02 ZoneFormDialog, SCR-04 BinFormDialog, SCR-05 BulkBinGenerat
         />
       </NextIntlClientProvider>,
     );
-    expect(typeof html).toBe("string");
+    expect(createHtml).toContain("Create Zone");
+    expect(createHtml).toContain("Zone code (2–8 ASCII alphanumeric)");
+    expect(createHtml).toContain('placeholder="Main Storage"');
+
+    const ukCreateHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="uk" messages={ukMessages} timeZone="Europe/Kyiv">
+        <ZoneFormDialog
+          open={true}
+          onOpenChange={() => undefined}
+          locale="uk"
+          warehouseId="wh-1"
+          zone={null}
+          onSuccess={() => undefined}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(ukCreateHtml).toContain('placeholder="Основне сховище"');
+
+    const populatedEditHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="Europe/Kyiv">
+        <ZoneFormDialog
+          open={true}
+          onOpenChange={() => undefined}
+          locale="en"
+          warehouseId="wh-1"
+          zone={samplePopulatedZone}
+          onSuccess={() => undefined}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(populatedEditHtml).toContain("Edit Zone");
+    expect(populatedEditHtml).toContain(
+      "Code and operational type are locked while this Zone contains Bins.",
+    );
+    expect(populatedEditHtml).toMatch(/disabled=""[^>]*value="STG"/);
+    expect(populatedEditHtml).toMatch(/<select[^>]*disabled=""/);
+
+    const errorParamHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="Europe/Kyiv">
+        <ZoneFormDialog
+          open={true}
+          onOpenChange={() => undefined}
+          locale="en"
+          warehouseId="wh-1"
+          zone={null}
+          onSuccess={() => undefined}
+          initialActionResult={{
+            ok: false,
+            errorKey: "errors.reasons.topology_custom_bin_quota_exceeded",
+            errorParams: { remaining: 0 },
+          }}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(errorParamHtml).toContain("Remaining slots: 0.");
   });
 
-  it("computes live canonical barcode and Tier Level preview for BinFormDialog (SCR-04)", () => {
+  it("renders open SCR-04 BinFormDialog in create and edit modes with immutable address lock", () => {
     expect(
       computeBinAddressPreview({
         zoneCode: "STG",
@@ -68,23 +179,43 @@ describe("T9: SCR-02 ZoneFormDialog, SCR-04 BinFormDialog, SCR-05 BulkBinGenerat
       }),
     ).toEqual({ canonicalAddress: "STG-01-02-3-A", tierLevel: 3 });
 
-    const html = renderToStaticMarkup(
-      <NextIntlClientProvider locale="en" messages={enMessages}>
+    const createHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="Europe/Kyiv">
         <BinFormDialog
-          open={false}
+          open={true}
           onOpenChange={() => undefined}
           locale="en"
           warehouseId="wh-1"
-          zones={[]}
+          zones={[sampleEmptyZone]}
           bin={null}
           onSuccess={() => undefined}
         />
       </NextIntlClientProvider>,
     );
-    expect(typeof html).toBe("string");
+    expect(createHtml).toContain("Create 5-level Bin");
+    expect(createHtml).toContain("Target Zone");
+    expect(createHtml).toContain("Aisle");
+    expect(createHtml).toContain("Max Weight (kg)");
+
+    const editHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="Europe/Kyiv">
+        <BinFormDialog
+          open={true}
+          onOpenChange={() => undefined}
+          locale="en"
+          warehouseId="wh-1"
+          zones={[sampleEmptyZone]}
+          bin={sampleBin}
+          onSuccess={() => undefined}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(editHtml).toContain("Edit Bin");
+    expect(editHtml).toMatch(/disabled=""[^>]*value="STG-01-02-3-A"/);
+    expect(editHtml).toMatch(/disabled=""[^>]*value="3"/);
   });
 
-  it("computes live bulk batch count and quota delta preview for BulkBinGeneratorDialog (SCR-05)", () => {
+  it("renders open SCR-05 BulkBinGeneratorDialog with default 8-Bin preview and metric fields", () => {
     expect(
       computeBulkGeneratorPreview({
         aisleFrom: "1",
@@ -128,14 +259,14 @@ describe("T9: SCR-02 ZoneFormDialog, SCR-04 BinFormDialog, SCR-05 BulkBinGenerat
       exceedsWarehouseQuota: true,
     });
 
-    const html = renderToStaticMarkup(
-      <NextIntlClientProvider locale="en" messages={enMessages}>
+    const openHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="Europe/Kyiv">
         <BulkBinGeneratorDialog
-          open={false}
+          open={true}
           onOpenChange={() => undefined}
           locale="en"
           warehouseId="wh-1"
-          zones={[]}
+          zones={[sampleEmptyZone]}
           quotaSummary={{
             activeBinCount: 0,
             activeBinCap: 100,
@@ -146,6 +277,43 @@ describe("T9: SCR-02 ZoneFormDialog, SCR-04 BinFormDialog, SCR-05 BulkBinGenerat
         />
       </NextIntlClientProvider>,
     );
-    expect(typeof html).toBe("string");
+    expect(openHtml).toContain("Bulk Bin Generator (Snake-Route)");
+    expect(openHtml).toContain("Batch size: 8 Bins · Quota after: 8 / 100");
+    expect(openHtml).toContain("Max Weight (kg)");
+    expect(openHtml).toContain("Max Length (cm)");
+    expect(openHtml).toContain("Max Width (cm)");
+    expect(openHtml).toContain("Max Height (cm)");
+
+    const metricErrorHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="Europe/Kyiv">
+        <BulkBinGeneratorDialog
+          open={true}
+          onOpenChange={() => undefined}
+          locale="en"
+          warehouseId="wh-1"
+          zones={[sampleEmptyZone]}
+          quotaSummary={{
+            activeBinCount: 0,
+            activeBinCap: 100,
+            remainingActiveBins: 100,
+            isSandbox: false,
+          }}
+          onSuccess={() => undefined}
+          initialActionResult={{
+            ok: false,
+            errorKey: "errors.reasons.topology_bulk_rate_limit_exceeded",
+            errorParams: { seconds: 42 },
+            fieldErrors: {
+              maxWeightKg: ["topology.validation.metricPositive"],
+              maxLengthCm: ["topology.validation.metricPositive"],
+              maxWidthCm: ["topology.validation.metricPositive"],
+              maxHeightCm: ["topology.validation.metricPositive"],
+            },
+          }}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(metricErrorHtml).toContain("Wait 42s before retrying.");
+    expect(metricErrorHtml.match(/Capacity limit must be greater than zero/g)?.length).toBe(4);
   });
 });

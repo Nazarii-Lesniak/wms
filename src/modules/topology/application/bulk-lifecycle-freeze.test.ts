@@ -94,6 +94,8 @@ function makeExtendedMockPorts(params?: {
       listByWarehouse: async () => ({ items: [], hasNext: false, nextCursor: null }),
       findById: async (warehouseId, zoneId) =>
         state.zones.find((z) => z.warehouseId === warehouseId && z.id === zoneId) ?? null,
+      findByIdInTx: async (_tx, warehouseId, zoneId) =>
+        state.zones.find((z) => z.warehouseId === warehouseId && z.id === zoneId) ?? null,
       lockZoneForUpdate: async (_tx, warehouseId, zoneId) =>
         state.zones.find((z) => z.warehouseId === warehouseId && z.id === zoneId) ?? null,
       findByCodeInTx: async (_tx, warehouseId, code) =>
@@ -308,7 +310,7 @@ describe("T7: Bulk Bin Generator, Bin lifecycle + BinOccupancyPort, and Soft Fre
         code: "RATE_LIMITED",
         details: {
           reason: TOPOLOGY_ERROR_REASONS.BULK_RATE_LIMIT_EXCEEDED,
-          retryAfterSeconds: 42,
+          retry_after_seconds: 42,
         },
       },
     });
@@ -546,6 +548,236 @@ describe("T7: Bulk Bin Generator, Bin lifecycle + BinOccupancyPort, and Soft Fre
           reasonCode: AUTOMATIC_FREEZE_REASON_CODE,
         },
       },
+    });
+  });
+
+  it("reads zones via findByIdInTx inside active transactions (F-08)", async () => {
+    const { ports } = makeExtendedMockPorts();
+    const txToken = { txId: "active-tx" };
+    let findByIdInTxCalls = 0;
+
+    ports.runInTransaction = async (work) => work(txToken);
+    ports.zones.findById = async () => {
+      throw new Error("Non-transactional zones.findById must not be called inside a transaction.");
+    };
+    ports.zones.findByIdInTx = async (transaction, warehouseId, zoneId) => {
+      expect(transaction).toBe(txToken);
+      findByIdInTxCalls += 1;
+      return warehouseId === "wh-1" && zoneId === "z-stg"
+        ? {
+            id: "z-stg",
+            warehouseId: "wh-1",
+            code: "STG",
+            displayName: "Main Storage",
+            zoneType: "storage",
+            createdAt: new Date("2026-12-09T11:00:00.000Z"),
+            updatedAt: new Date("2026-12-09T11:00:00.000Z"),
+          }
+        : null;
+    };
+
+    const binA = await ports.bins.insertBin(txToken, {
+      id: "b-tx-1",
+      warehouseId: "wh-1",
+      zoneId: "z-stg",
+      aisle: "01",
+      rack: "01",
+      tier: 1,
+      slot: "A",
+      canonicalAddress: "STG-01-01-1-A",
+      tierLevel: 1,
+      storageMode: "dynamic",
+      pickSequence: 10,
+      maxWeightKg: null,
+      maxLengthCm: null,
+      maxWidthCm: null,
+      maxHeightCm: null,
+    });
+    const binB = await ports.bins.insertBin(txToken, {
+      id: "b-tx-2",
+      warehouseId: "wh-1",
+      zoneId: "z-stg",
+      aisle: "01",
+      rack: "01",
+      tier: 1,
+      slot: "B",
+      canonicalAddress: "STG-01-01-1-B",
+      tierLevel: 1,
+      storageMode: "dynamic",
+      pickSequence: 20,
+      maxWeightKg: null,
+      maxLengthCm: null,
+      maxWidthCm: null,
+      maxHeightCm: null,
+    });
+
+    const lifecycle = createBinLifecycleUseCases(ports);
+    const freezeUc = createSoftFreezeUseCases(ports);
+
+    expect(await lifecycle.deactivateBin("u-admin", "wh-1", binA.id)).toMatchObject({ ok: true });
+    expect(await lifecycle.deleteBin("u-admin", "wh-1", binA.id)).toMatchObject({ ok: true });
+
+    // Switch role to supervisor for manual softFreezeBin, then run automatic short-pick freeze.
+    const supervisorPorts = makeExtendedMockPorts();
+    supervisorPorts.state.activeRole = "warehouse_manager";
+    supervisorPorts.ports.runInTransaction = async (work) => work(txToken);
+    supervisorPorts.ports.zones.findById = ports.zones.findById;
+    supervisorPorts.ports.zones.findByIdInTx = ports.zones.findByIdInTx;
+    await supervisorPorts.ports.bins.insertBin(txToken, binB);
+
+    const supFreezeUc = createSoftFreezeUseCases(supervisorPorts.ports);
+    expect(
+      await supFreezeUc.softFreezeBin("u-sup", "wh-1", binB.id, {
+        reasonCode: "damaged_rack_safety_hazard",
+        note: null,
+      }),
+    ).toMatchObject({ ok: true });
+
+    expect(
+      await freezeUc.applyAutomaticShortPickFreeze(txToken, {
+        warehouseId: "wh-1",
+        binId: binB.id,
+        actorUserId: "u-picker",
+        note: "Uncommitted zone tx",
+      }),
+    ).toMatchObject({ ok: true });
+
+    expect(findByIdInTxCalls).toBe(4);
+  });
+
+  it("enforces the 200-active-Bin Sandbox ceiling independently of Custom 100-Bin cap (F-07 / AC-09)", async () => {
+    const { ports, state } = makeExtendedMockPorts({ isSandbox: true });
+    const bulkUc = createBulkGenerateUseCase(ports);
+    const lifecycle = createBinLifecycleUseCases(ports);
+
+    // 1st batch of 100 Bins in Sandbox succeeds (100 / 200)
+    const batch1 = await bulkUc.bulkGenerateBins("u-1", "wh-1", {
+      zoneId: "z-stg",
+      aisleFrom: 1,
+      aisleTo: 10,
+      rackFrom: 1,
+      rackTo: 10,
+      tierFrom: 1,
+      tierTo: 1,
+      slotType: "alpha",
+      slotFrom: "A",
+      slotTo: "A",
+      storageMode: "dynamic",
+      maxWeightKg: null,
+      maxLengthCm: null,
+      maxWidthCm: null,
+      maxHeightCm: null,
+    });
+    expect(batch1).toMatchObject({
+      ok: true,
+      value: {
+        createdCount: 100,
+        quotaSummary: {
+          activeBinCount: 100,
+          activeBinCap: 200,
+          remainingActiveBins: 100,
+          isSandbox: true,
+        },
+      },
+    });
+
+    // 2nd batch of 100 Bins in Sandbox succeeds past Custom's 100-bin limit (200 / 200)
+    const batch2 = await bulkUc.bulkGenerateBins("u-1", "wh-1", {
+      zoneId: "z-stg",
+      aisleFrom: 11,
+      aisleTo: 20,
+      rackFrom: 1,
+      rackTo: 10,
+      tierFrom: 1,
+      tierTo: 1,
+      slotType: "alpha",
+      slotFrom: "A",
+      slotTo: "A",
+      storageMode: "dynamic",
+      maxWeightKg: null,
+      maxLengthCm: null,
+      maxWidthCm: null,
+      maxHeightCm: null,
+    });
+    expect(batch2).toMatchObject({
+      ok: true,
+      value: {
+        createdCount: 100,
+        quotaSummary: {
+          activeBinCount: 200,
+          activeBinCap: 200,
+          remainingActiveBins: 0,
+          isSandbox: true,
+        },
+      },
+    });
+
+    // 201st Bin is rejected with SANDBOX_BIN_QUOTA_EXCEEDED
+    const overflow = await bulkUc.bulkGenerateBins("u-1", "wh-1", {
+      zoneId: "z-stg",
+      aisleFrom: 21,
+      aisleTo: 21,
+      rackFrom: 1,
+      rackTo: 1,
+      tierFrom: 1,
+      tierTo: 1,
+      slotType: "alpha",
+      slotFrom: "A",
+      slotTo: "A",
+      storageMode: "dynamic",
+      maxWeightKg: null,
+      maxLengthCm: null,
+      maxWidthCm: null,
+      maxHeightCm: null,
+    });
+    expect(overflow).toMatchObject({
+      ok: false,
+      error: {
+        code: "QUOTA_EXCEEDED",
+        details: {
+          reason: TOPOLOGY_ERROR_REASONS.SANDBOX_BIN_QUOTA_EXCEEDED,
+          active_bin_cap: 200,
+          remaining_active_bins: 0,
+        },
+      },
+    });
+
+    // Deactivating 1 frees a Sandbox slot, reactivating restores 200/200, and seeding an inactive 201st cannot reactivate
+    const firstBin = state.bins[0];
+    if (!firstBin) throw new Error("Expected first sandbox bin");
+    const extraInactive = await ports.bins.insertBin(
+      {},
+      {
+        id: "b-sandbox-extra",
+        warehouseId: "wh-1",
+        zoneId: "z-stg",
+        aisle: "99",
+        rack: "01",
+        tier: 1,
+        slot: "A",
+        canonicalAddress: "STG-99-01-1-A",
+        tierLevel: 1,
+        storageMode: "dynamic",
+        pickSequence: null,
+        maxWeightKg: null,
+        maxLengthCm: null,
+        maxWidthCm: null,
+        maxHeightCm: null,
+      },
+    );
+    await ports.bins.updateActiveState({}, "wh-1", extraInactive.id, false);
+    expect(await lifecycle.reactivateBin("u-1", "wh-1", extraInactive.id)).toMatchObject({
+      ok: false,
+      error: {
+        code: "QUOTA_EXCEEDED",
+        details: { reason: TOPOLOGY_ERROR_REASONS.SANDBOX_BIN_QUOTA_EXCEEDED },
+      },
+    });
+
+    expect(await lifecycle.deactivateBin("u-1", "wh-1", firstBin.id)).toMatchObject({ ok: true });
+    expect(await lifecycle.reactivateBin("u-1", "wh-1", extraInactive.id)).toMatchObject({
+      ok: true,
+      value: { quotaSummary: { activeBinCount: 200, activeBinCap: 200 } },
     });
   });
 });

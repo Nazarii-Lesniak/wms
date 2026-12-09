@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
-import { BinDetailClient } from "./bin-detail-client";
+import { BinDetailClient, buildDeletedBinRedirectHref } from "./bin-detail-client";
 import {
   parseTopologyDirectorySearchParams,
   TopologyDirectoryClient,
@@ -22,6 +22,9 @@ import {
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 const enMessages = JSON.parse(
   readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"),
+) as Record<string, unknown>;
+const ukMessages = JSON.parse(
+  readFileSync(path.join(REPO_ROOT, "messages/uk.json"), "utf8"),
 ) as Record<string, unknown>;
 
 const now = new Date("2026-12-09T10:00:00.000Z");
@@ -98,6 +101,32 @@ describe("T11: SCR-01 TopologyDirectoryClient and SCR-03 BinDetailClient", () =>
         is_active: "maybe",
       }),
     ).toMatchObject({ invalidQuery: true });
+
+    expect(
+      parseTopologyDirectorySearchParams({
+        zone_id: "not-a-uuid",
+        after: "bad-cursor",
+      }),
+    ).toMatchObject({
+      invalidQuery: true,
+      filters: {
+        zoneId: undefined,
+        after: undefined,
+      },
+    });
+
+    expect(
+      parseTopologyDirectorySearchParams({
+        deleted: "1",
+        readiness_warning: "storage",
+        zone_type: "storage",
+      }),
+    ).toMatchObject({
+      invalidQuery: false,
+      deletedBinToast: true,
+      readinessWarningZoneType: "storage",
+      normalizedQueryString: "zone_type=storage",
+    });
   });
 
   it("renders SCR-01 with role-gated controls, quota counter, empty states, and preserved filter links (AC-13)", () => {
@@ -117,8 +146,8 @@ describe("T11: SCR-01 TopologyDirectoryClient and SCR-03 BinDetailClient", () =>
           capabilities={{ canConfigureTopology: false, canManageSoftFreeze: false }}
           activeFilters={{}}
           currentQueryString="zone_type=storage&is_frozen=true"
-          hasNext={false}
-          nextCursor={null}
+          hasNext={true}
+          nextCursor="0194f0b0-0000-7000-8000-000000000099"
           invalidQuery={false}
         />
       </NextIntlClientProvider>,
@@ -127,9 +156,37 @@ describe("T11: SCR-01 TopologyDirectoryClient and SCR-03 BinDetailClient", () =>
     expect(pickerHtml).toContain("Active Bins: 1 / 100");
     expect(pickerHtml).toContain("STG-01-02-1-A");
     expect(pickerHtml).toContain("Damaged Rack / Safety Hazard");
+    expect(pickerHtml).toContain("Next page");
+    expect(pickerHtml).not.toContain(">Confirm<");
+    expect(pickerHtml).toContain("inline-flex min-h-11 items-center font-mono text-base");
     expect(pickerHtml).not.toContain("Create Zone");
     expect(pickerHtml).not.toContain("Bulk Generate");
     expect(pickerHtml).not.toContain("Soft Freeze</button>");
+
+    const ukHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="uk" messages={ukMessages} timeZone="Europe/Kyiv">
+        <TopologyDirectoryClient
+          locale="uk"
+          warehouseId="wh-1"
+          zones={[sampleZone]}
+          bins={[sampleBin]}
+          quotaSummary={{
+            activeBinCount: 1,
+            activeBinCap: 100,
+            remainingActiveBins: 99,
+            isSandbox: false,
+          }}
+          capabilities={{ canConfigureTopology: false, canManageSoftFreeze: false }}
+          activeFilters={{}}
+          currentQueryString=""
+          hasNext={false}
+          nextCursor={null}
+          invalidQuery={false}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(ukHtml).toContain("500 кг");
+    expect(ukHtml).toContain("120×80×150 см");
 
     const adminEmptyHtml = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" messages={enMessages} timeZone="Europe/Kyiv">
@@ -192,5 +249,56 @@ describe("T11: SCR-01 TopologyDirectoryClient and SCR-03 BinDetailClient", () =>
     );
 
     expect(emptyHistoryHtml).toContain("No Soft Freeze events recorded");
+
+    const ukDetailHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="uk" messages={ukMessages} timeZone="Europe/Kyiv">
+        <BinDetailClient
+          locale="uk"
+          warehouseId="wh-1"
+          bin={sampleBin}
+          freezeHistory={[]}
+          capabilities={{ canConfigureTopology: false, canManageSoftFreeze: false }}
+          backQueryString=""
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(ukDetailHtml).toContain("500 кг");
+    expect(ukDetailHtml).toContain("120×80×150 см");
+
+    // F-03: deleting from SCR-03 preserves toast & readiness warning across redirect to SCR-01
+    const redirectHref = buildDeletedBinRedirectHref(
+      "/en/w/wh-1/topology?zone_type=storage",
+      "storage",
+    );
+    expect(redirectHref).toBe(
+      "/en/w/wh-1/topology?zone_type=storage&deleted=1&readiness_warning=storage",
+    );
+
+    const afterDeleteHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="Europe/Kyiv">
+        <TopologyDirectoryClient
+          locale="en"
+          warehouseId="wh-1"
+          zones={[sampleZone]}
+          bins={[]}
+          quotaSummary={{
+            activeBinCount: 0,
+            activeBinCap: 100,
+            remainingActiveBins: 100,
+            isSandbox: false,
+          }}
+          capabilities={{ canConfigureTopology: true, canManageSoftFreeze: false }}
+          activeFilters={{}}
+          currentQueryString=""
+          hasNext={false}
+          nextCursor={null}
+          invalidQuery={false}
+          initialDeletedToast={true}
+          initialReadinessWarningZoneType="storage"
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(afterDeleteHtml).toContain("Bin permanently deleted.");
+    expect(afterDeleteHtml).toContain("0 active unfrozen Bins remain in Storage Zones");
   });
 });

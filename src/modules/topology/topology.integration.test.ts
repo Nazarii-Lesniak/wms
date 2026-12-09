@@ -8,7 +8,15 @@ import {
   switchActiveRole,
 } from "@/modules/warehouses";
 import { closeDatabase, getDatabase } from "@/shared/db/client";
-import { binFreezeEvents, bins, users, warehouses, zones } from "@/shared/db/schema";
+import {
+  binFreezeEvents,
+  bins,
+  topologyBulkRateLimitEvents,
+  users,
+  warehouseMemberships,
+  warehouses,
+  zones,
+} from "@/shared/db/schema";
 import { withTransaction } from "@/shared/db/transaction";
 import { generateUuidV7 } from "@/shared/ids";
 import {
@@ -247,6 +255,16 @@ describe("T12: topology PostgreSQL 18 concurrency, quota, occupancy, and securit
       timezone: "Europe/Kyiv",
       isSandbox: true,
     });
+    await getDatabase()
+      .insert(warehouseMemberships)
+      .values({
+        id: generateUuidV7(),
+        warehouseId: sandboxId,
+        userId: ownerId,
+        isOwner: true,
+        grantedRoles: ["system_administrator"],
+        activeRole: "system_administrator",
+      });
     createdWarehouseIds.push({ ownerId, warehouseId: sandboxId, name: "Sandbox Hub" });
 
     const db = getDatabase();
@@ -382,6 +400,114 @@ describe("T12: topology PostgreSQL 18 concurrency, quota, occupancy, and securit
       }),
     ).toMatchObject({ ok: true });
     await switchActiveRole(ownerId, warehouseId, { targetRole: "system_administrator" });
+
+    // Exercise Sandbox 200-active-Bin ceiling and Custom-cap independence (F-07 / AC-09)
+    // plus user-scoped rate-limit pruning (F-10).
+    const outsiderExpiredEventId = generateUuidV7();
+    await db.insert(topologyBulkRateLimitEvents).values({
+      id: outsiderExpiredEventId,
+      userId: outsiderId,
+      attemptedAt: new Date(Date.now() - 120_000),
+    });
+
+    const sandboxZone = await createZone(ownerId, sandboxId, {
+      code: "SBX",
+      displayName: "Sandbox Storage",
+      zoneType: "storage",
+    });
+    expect(sandboxZone.ok).toBe(true);
+    if (!sandboxZone.ok) return;
+
+    const sandboxBatch1 = await bulkGenerateBins(ownerId, sandboxId, {
+      zoneId: sandboxZone.value.id,
+      aisleFrom: 1,
+      aisleTo: 10,
+      rackFrom: 1,
+      rackTo: 10,
+      tierFrom: 1,
+      tierTo: 1,
+      slotType: "alpha",
+      slotFrom: "A",
+      slotTo: "A",
+      storageMode: "dynamic",
+      maxWeightKg: null,
+      maxLengthCm: null,
+      maxWidthCm: null,
+      maxHeightCm: null,
+    });
+    expect(sandboxBatch1).toMatchObject({
+      ok: true,
+      value: { createdCount: 100, quotaSummary: { activeBinCount: 100, activeBinCap: 200 } },
+    });
+
+    // Pruning by ownerId must not delete outsiderId's expired rate-limit row (F-10).
+    expect(
+      await db
+        .select({ id: topologyBulkRateLimitEvents.id })
+        .from(topologyBulkRateLimitEvents)
+        .where(eq(topologyBulkRateLimitEvents.id, outsiderExpiredEventId)),
+    ).toHaveLength(1);
+    await db
+      .delete(topologyBulkRateLimitEvents)
+      .where(eq(topologyBulkRateLimitEvents.id, outsiderExpiredEventId));
+
+    const sandboxBatch2 = await bulkGenerateBins(ownerId, sandboxId, {
+      zoneId: sandboxZone.value.id,
+      aisleFrom: 11,
+      aisleTo: 20,
+      rackFrom: 1,
+      rackTo: 10,
+      tierFrom: 1,
+      tierTo: 1,
+      slotType: "alpha",
+      slotFrom: "A",
+      slotTo: "A",
+      storageMode: "dynamic",
+      maxWeightKg: null,
+      maxLengthCm: null,
+      maxWidthCm: null,
+      maxHeightCm: null,
+    });
+    expect(sandboxBatch2).toMatchObject({
+      ok: true,
+      value: {
+        createdCount: 100,
+        quotaSummary: { activeBinCount: 200, activeBinCap: 200, remainingActiveBins: 0 },
+      },
+    });
+
+    const sandboxOverflow = await createBin(ownerId, sandboxId, {
+      zoneId: sandboxZone.value.id,
+      aisle: "21",
+      rack: "1",
+      tier: 1,
+      slot: "A",
+      storageMode: "dynamic",
+      pickSequence: null,
+      maxWeightKg: null,
+      maxLengthCm: null,
+      maxWidthCm: null,
+      maxHeightCm: null,
+    });
+    expect(sandboxOverflow).toMatchObject({
+      ok: false,
+      error: {
+        code: "QUOTA_EXCEEDED",
+        details: {
+          reason: TOPOLOGY_ERROR_REASONS.SANDBOX_BIN_QUOTA_EXCEEDED,
+          active_bin_cap: 200,
+          remaining_active_bins: 0,
+        },
+      },
+    });
+
+    const customQuotaCheck = await listBins(ownerId, warehouseId, { limit: 10 });
+    expect(customQuotaCheck).toMatchObject({
+      ok: true,
+      value: {
+        quotaSummary: { activeBinCount: 1, activeBinCap: 100, isSandbox: false },
+      },
+    });
 
     // Danger Zone warehouse deletion cascades cleanly with 0 orphan topology rows.
     const deletedWh = await deleteWarehouseInDangerZone(ownerId, warehouseId, {

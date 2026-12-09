@@ -1,8 +1,10 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import {
   BinFreezeEventRepository,
   BinRepository,
   BulkRateLimitRepository,
+  buildBulkRateLimitPruneCondition,
   computeBulkRateLimitDecision,
   escapeLikePattern,
   parseNullableMetricNumber,
@@ -66,5 +68,16 @@ describe("T5: topology Drizzle repositories and sliding-window bulk rate-limit h
     expect(parseNullableMetricNumber(null)).toBeNull();
     expect(parseNullableMetricNumber("500.25")).toBe(500.25);
     expect(parseNullableMetricNumber(120)).toBe(120);
+  });
+
+  it("scopes bulk rate-limit prune condition by both user_id and attempted_at (F-10)", () => {
+    const cutoff = new Date("2026-12-09T11:59:00.000Z");
+    const condition = buildBulkRateLimitPruneCondition("user-123", cutoff);
+    expect(condition).toBeDefined();
+    if (!condition) return;
+    const query = new PgDialect().sqlToQuery(condition);
+    expect(query.sql).toContain('"user_id"');
+    expect(query.sql).toContain('"attempted_at"');
+    expect(query.params).toContain("user-123");
   });
 });

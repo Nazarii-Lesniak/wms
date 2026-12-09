@@ -95,17 +95,64 @@ test.describe("warehouse-topology E2E (desktop + mobile Pixel 7, uk & en)", () =
     await zoneDialog.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Zone created.")).toBeVisible({ timeout: 10_000 });
 
-    // Bulk Generate 4 snake-route Bins (SCR-05).
+    // Bulk Generate 8 snake-route Bins using default bounds (F-02, SCR-05).
     await page.getByRole("button", { name: "Bulk Generate" }).click();
     const bulkDialog = page.getByRole("dialog", { name: "Bulk Bin Generator (Snake-Route)" });
-    await expect(bulkDialog).toContainText("Batch size: 4 Bins");
+    await expect(bulkDialog).toContainText("Batch size: 8 Bins");
     await bulkDialog.getByRole("button", { name: "Bulk Generate" }).click();
-    await expect(page.getByText("Generated 4 Bins in snake-route order.")).toBeVisible({
+    await expect(page.getByText("Generated 8 Bins in snake-route order.")).toBeVisible({
       timeout: 10_000,
     });
-    await expect(page.getByText("Active Bins: 4 / 100")).toBeVisible();
+    await expect(page.getByText("Active Bins: 8 / 100")).toBeVisible();
     await expect(page.getByText("STG-01-01-1-A")).toBeVisible();
     await assertLayoutAndTouchTargets();
+
+    // Create & edit an individual Bin (SCR-04), then deactivate & permanently delete via SCR-06 + Zone delete.
+    await page.getByRole("button", { name: "Create Bin" }).click();
+    const createBinDialog = page.getByRole("dialog", { name: "Create 5-level Bin" });
+    await createBinDialog.getByLabel(/Aisle/i).fill("02");
+    await createBinDialog.getByLabel(/Rack/i).fill("01");
+    await createBinDialog.getByLabel(/Slot/i).fill("A");
+    await expect(createBinDialog).toContainText("STG-02-01-1-A");
+    await createBinDialog.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Bin created.")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("Active Bins: 9 / 100")).toBeVisible();
+
+    await page.getByRole("link", { name: "STG-02-01-1-A" }).first().click();
+    await page.waitForURL("**/topology/bins/*", { timeout: 15_000 });
+    await page.getByRole("button", { name: "Edit" }).click();
+    const editBinDialog = page.getByRole("dialog", { name: "Edit Bin" });
+    await editBinDialog.getByLabel(/Max Weight/i).fill("300");
+    await editBinDialog.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Bin attributes updated.")).toBeVisible({ timeout: 10_000 });
+
+    // Deactivate then reactivate then permanently delete via SCR-06 ConfirmDialog, verifying F-03 redirect toast.
+    await page.getByRole("button", { name: "Deactivate" }).click();
+    const deactivateDialog = page.getByRole("dialog", { name: /Deactivate Bin STG-02-01-1-A/i });
+    await deactivateDialog.getByRole("button", { name: "Deactivate" }).click();
+    await expect(page.getByText("Bin softly deactivated.")).toBeVisible({ timeout: 10_000 });
+
+    await page.getByRole("button", { name: "Delete permanently" }).click();
+    const deleteBinDialog = page.getByRole("dialog", {
+      name: /Delete Bin STG-02-01-1-A permanently/i,
+    });
+    await deleteBinDialog.getByRole("button", { name: "Delete permanently" }).click();
+    await page.waitForURL("**/en/w/*/topology*", { timeout: 15_000 });
+    await expect(page.getByText("Bin permanently deleted.")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("Active Bins: 8 / 100")).toBeVisible();
+
+    // Create and delete an empty Zone via SCR-06 ConfirmDialog.
+    await page.getByRole("button", { name: "Create Zone" }).first().click();
+    const emptyZoneDialog = page.getByRole("dialog", { name: "Create Zone" });
+    await emptyZoneDialog.getByLabel(/Zone code/i).fill("PCK");
+    await emptyZoneDialog.getByLabel(/Display name/i).fill("Packing");
+    await emptyZoneDialog.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Zone created.")).toBeVisible({ timeout: 10_000 });
+
+    await page.getByRole("button", { name: "Delete Zone PCK" }).click();
+    const deleteZoneDialog = page.getByRole("dialog", { name: /Delete Zone PCK/i });
+    await deleteZoneDialog.getByRole("button", { name: "Delete Zone" }).click();
+    await expect(page.getByText("Zone deleted.")).toBeVisible({ timeout: 10_000 });
 
     // Switch Role to Warehouse Manager / Supervisor and place & unblock Soft Freeze (SCR-07 -> SCR-03).
     if (isMobileProject) {
