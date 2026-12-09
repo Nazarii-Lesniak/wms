@@ -7,6 +7,7 @@ export {
 export {
   type BulkRateLimitDecision,
   BulkRateLimitRepository,
+  buildBulkRateLimitPruneCondition,
   computeBulkRateLimitDecision,
   toUserAdvisoryLockKeys,
 } from "./bulk-rate-limit-repository";

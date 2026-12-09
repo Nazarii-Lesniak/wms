@@ -51,6 +51,13 @@ export function computeBulkRateLimitDecision(params: {
   };
 }
 
+export function buildBulkRateLimitPruneCondition(userId: string, cutoff: Date) {
+  return and(
+    eq(topologyBulkRateLimitEvents.userId, userId),
+    lte(topologyBulkRateLimitEvents.attemptedAt, cutoff),
+  );
+}
+
 /**
  * Enforces the 10-attempts / trailing-60s cap per Account Holder across Custom and
  * Sandbox Warehouses combined inside a short pre-flight transaction (ADR-0005).
@@ -66,7 +73,7 @@ export class BulkRateLimitRepository {
 
       await transaction
         .delete(topologyBulkRateLimitEvents)
-        .where(lte(topologyBulkRateLimitEvents.attemptedAt, cutoff));
+        .where(buildBulkRateLimitPruneCondition(userId, cutoff));
 
       const recentRows = await transaction
         .select({ attemptedAt: topologyBulkRateLimitEvents.attemptedAt })

@@ -121,6 +121,11 @@ export interface TopologyCorePorts {
       readonly nextCursor: string | null;
     }>;
     findById(warehouseId: string, zoneId: string): Promise<ZoneDto | null>;
+    findByIdInTx(
+      transaction: unknown,
+      warehouseId: string,
+      zoneId: string,
+    ): Promise<ZoneDto | null>;
     lockZoneForUpdate(
       transaction: unknown,
       warehouseId: string,

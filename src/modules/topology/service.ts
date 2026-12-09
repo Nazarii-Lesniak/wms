@@ -1,7 +1,7 @@
 import { lockWarehouseForUpdate, requireWarehouseContext } from "@/modules/warehouses";
 import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
 import { type AppError, err, type Result } from "@/shared/errors";
-import { generateUuidV7 } from "@/shared/ids";
+import { generateUuidV7, isValidUuid } from "@/shared/ids";
 import {
   type BinDeactivateResult,
   type BinReactivateResult,
@@ -39,7 +39,7 @@ import {
   createSoftFreezeUseCases,
 } from "./application/soft-freeze-use-cases";
 import { createZonesUseCases } from "./application/zones-use-cases";
-import type { StorageMode, ZoneType } from "./domain";
+import { type StorageMode, validationFieldError, type ZoneType } from "./domain";
 import {
   BinFreezeEventRepository,
   BinRepository,
@@ -88,6 +88,8 @@ export function buildDefaultTopologyPorts(): TopologyExtendedPorts {
       listByWarehouse: (warehouseId, options) =>
         zoneRepository.listByWarehouse(warehouseId, options),
       findById: (warehouseId, zoneId) => zoneRepository.findById(warehouseId, zoneId),
+      findByIdInTx: (transaction, warehouseId, zoneId) =>
+        zoneRepository.findByIdInTx(transaction as DatabaseTransaction, warehouseId, zoneId),
       lockZoneForUpdate: (transaction, warehouseId, zoneId) =>
         zoneRepository.lockZoneForUpdate(transaction as DatabaseTransaction, warehouseId, zoneId),
       findByCodeInTx: (transaction, warehouseId, normalizedCode) =>
@@ -201,6 +203,12 @@ export async function listZones(
   warehouseId: string,
   options?: { readonly zoneType?: ZoneType; readonly after?: string; readonly limit?: number },
 ): Promise<Result<ZonePageDto, AppError>> {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId)) {
+    return err(createResourceNotFoundError());
+  }
+  if (options?.after && !isValidUuid(options.after)) {
+    return validationFieldError("after", "Cursor must be a valid UUID.");
+  }
   return withTopologyAuditLog("listZones", warehouseId, userId, () =>
     createTopologyQueriesUseCases(buildDefaultTopologyPorts()).listZones(
       userId,
@@ -224,6 +232,15 @@ export async function listBins(
     readonly limit?: number;
   },
 ): Promise<Result<BinDirectoryPageDto, AppError>> {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId)) {
+    return err(createResourceNotFoundError());
+  }
+  if (filters?.zoneId && !isValidUuid(filters.zoneId)) {
+    return validationFieldError("zoneId", "Zone ID filter must be a valid UUID.");
+  }
+  if (filters?.after && !isValidUuid(filters.after)) {
+    return validationFieldError("after", "Cursor must be a valid UUID.");
+  }
   return withTopologyAuditLog("listBins", warehouseId, userId, () =>
     createTopologyQueriesUseCases(buildDefaultTopologyPorts()).listBins(
       userId,
@@ -238,6 +255,9 @@ export async function getBinDetail(
   warehouseId: string,
   binId: string,
 ): Promise<Result<BinDetailDto, AppError>> {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId) || !isValidUuid(binId)) {
+    return err(createResourceNotFoundError());
+  }
   return withTopologyAuditLog("getBinDetail", warehouseId, userId, () =>
     createTopologyQueriesUseCases(buildDefaultTopologyPorts()).getBinDetail(
       userId,
@@ -252,6 +272,9 @@ export async function createZone(
   warehouseId: string,
   input: { readonly code: string; readonly displayName: string; readonly zoneType: string },
 ): Promise<Result<ZoneDto, AppError>> {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId)) {
+    return err(createResourceNotFoundError());
+  }
   return withTopologyAuditLog("createZone", warehouseId, userId, () =>
     createZonesUseCases(buildDefaultTopologyPorts()).createZone(userId, warehouseId, input),
   );
@@ -263,6 +286,9 @@ export async function updateZone(
   zoneId: string,
   input: { readonly code?: string; readonly displayName: string; readonly zoneType?: string },
 ): Promise<Result<ZoneDto, AppError>> {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId) || !isValidUuid(zoneId)) {
+    return err(createResourceNotFoundError());
+  }
   return withTopologyAuditLog("updateZone", warehouseId, userId, () =>
     createZonesUseCases(buildDefaultTopologyPorts()).updateZone(userId, warehouseId, zoneId, input),
   );
@@ -273,6 +299,9 @@ export async function deleteZone(
   warehouseId: string,
   zoneId: string,
 ): Promise<Result<{ readonly deletedZoneId: string }, AppError>> {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId) || !isValidUuid(zoneId)) {
+    return err(createResourceNotFoundError());
+  }
   return withTopologyAuditLog("deleteZone", warehouseId, userId, () =>
     createZonesUseCases(buildDefaultTopologyPorts()).deleteZone(userId, warehouseId, zoneId),
   );
@@ -295,6 +324,9 @@ export async function createBin(
     readonly maxHeightCm: number | null;
   },
 ): Promise<Result<BinDto, AppError>> {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId) || !isValidUuid(input.zoneId)) {
+    return err(createResourceNotFoundError());
+  }
   return withTopologyAuditLog("createBin", warehouseId, userId, () =>
     createBinsUseCases(buildDefaultTopologyPorts()).createBin(userId, warehouseId, input),
   );
@@ -313,8 +345,43 @@ export async function updateBin(
     readonly maxHeightCm: number | null;
   },
 ): Promise<Result<BinDto, AppError>> {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId) || !isValidUuid(binId)) {
+    return err(createResourceNotFoundError());
+  }
   return withTopologyAuditLog("updateBin", warehouseId, userId, () =>
     createBinsUseCases(buildDefaultTopologyPorts()).updateBin(userId, warehouseId, binId, input),
+  );
+}
+
+export async function preflightBulkGenerateBins(
+  userId: string,
+  warehouseId: string,
+): Promise<Result<void, AppError>> {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId)) {
+    return err(createResourceNotFoundError());
+  }
+  return withTopologyAuditLog("preflightBulkGenerateBins", warehouseId, userId, () =>
+    createBulkGenerateUseCase(buildDefaultTopologyPorts()).preflightBulkGenerate(
+      userId,
+      warehouseId,
+    ),
+  );
+}
+
+export async function executeBulkGenerateBinsAfterPreflight(
+  userId: string,
+  warehouseId: string,
+  input: BulkGenerateBinsInput,
+): Promise<Result<BulkGenerateBinsResult, AppError>> {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId) || !isValidUuid(input.zoneId)) {
+    return err(createResourceNotFoundError());
+  }
+  return withTopologyAuditLog("bulkGenerateBins", warehouseId, userId, () =>
+    createBulkGenerateUseCase(buildDefaultTopologyPorts()).executeBulkGenerate(
+      userId,
+      warehouseId,
+      input,
+    ),
   );
 }
 
@@ -323,6 +390,9 @@ export async function bulkGenerateBins(
   warehouseId: string,
   input: BulkGenerateBinsInput,
 ): Promise<Result<BulkGenerateBinsResult, AppError>> {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId) || !isValidUuid(input.zoneId)) {
+    return err(createResourceNotFoundError());
+  }
   return withTopologyAuditLog("bulkGenerateBins", warehouseId, userId, () =>
     createBulkGenerateUseCase(buildDefaultTopologyPorts()).bulkGenerateBins(
       userId,
@@ -337,6 +407,9 @@ export async function deactivateBin(
   warehouseId: string,
   binId: string,
 ): Promise<Result<BinDeactivateResult, AppError>> {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId) || !isValidUuid(binId)) {
+    return err(createResourceNotFoundError());
+  }
   return withTopologyAuditLog("deactivateBin", warehouseId, userId, () =>
     createBinLifecycleUseCases(buildDefaultTopologyPorts()).deactivateBin(
       userId,
@@ -351,6 +424,9 @@ export async function deleteBin(
   warehouseId: string,
   binId: string,
 ): Promise<Result<DeleteBinResult, AppError>> {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId) || !isValidUuid(binId)) {
+    return err(createResourceNotFoundError());
+  }
   return withTopologyAuditLog("deleteBin", warehouseId, userId, () =>
     createBinLifecycleUseCases(buildDefaultTopologyPorts()).deleteBin(userId, warehouseId, binId),
   );
@@ -361,6 +437,9 @@ export async function reactivateBin(
   warehouseId: string,
   binId: string,
 ): Promise<Result<BinReactivateResult, AppError>> {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId) || !isValidUuid(binId)) {
+    return err(createResourceNotFoundError());
+  }
   return withTopologyAuditLog("reactivateBin", warehouseId, userId, () =>
     createBinLifecycleUseCases(buildDefaultTopologyPorts()).reactivateBin(
       userId,
@@ -376,6 +455,9 @@ export async function softFreezeBin(
   binId: string,
   input: { readonly reasonCode: string; readonly note?: string | null },
 ): Promise<Result<BinFreezeMutationResult, AppError>> {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId) || !isValidUuid(binId)) {
+    return err(createResourceNotFoundError());
+  }
   return withTopologyAuditLog("softFreezeBin", warehouseId, userId, () =>
     createSoftFreezeUseCases(buildDefaultTopologyPorts()).softFreezeBin(
       userId,
@@ -392,6 +474,9 @@ export async function unblockBin(
   binId: string,
   input: { readonly reasonCode: string; readonly note?: string | null },
 ): Promise<Result<BinUnblockMutationResult, AppError>> {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId) || !isValidUuid(binId)) {
+    return err(createResourceNotFoundError());
+  }
   return withTopologyAuditLog("unblockBin", warehouseId, userId, () =>
     createSoftFreezeUseCases(buildDefaultTopologyPorts()).unblockBin(
       userId,
@@ -415,6 +500,13 @@ export async function applyAutomaticShortPickFreeze(
     readonly note?: string | null;
   },
 ): Promise<Result<AutomaticShortPickFreezeResult, AppError>> {
+  if (
+    !isValidUuid(input.warehouseId) ||
+    !isValidUuid(input.binId) ||
+    !isValidUuid(input.actorUserId)
+  ) {
+    return err(createResourceNotFoundError());
+  }
   return withTopologyAuditLog(
     "applyAutomaticShortPickFreeze",
     input.warehouseId,

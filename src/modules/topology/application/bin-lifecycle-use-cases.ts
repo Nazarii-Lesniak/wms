@@ -87,7 +87,7 @@ export function createBinLifecycleUseCases(ports: TopologyExtendedPorts) {
         const eligibility = isBinEligibleForDeactivation(occupancy);
         if (!eligibility.ok) return eligibility;
 
-        const zone = await ports.zones.findById(warehouseId, lockedBin.zoneId);
+        const zone = await ports.zones.findByIdInTx(transaction, warehouseId, lockedBin.zoneId);
         if (!zone) {
           return err(createResourceNotFoundError());
         }
@@ -160,7 +160,7 @@ export function createBinLifecycleUseCases(ports: TopologyExtendedPorts) {
         const eligibility = isBinEligibleForHardDelete(occupancy, hasFreezeEvents ? 1 : 0);
         if (!eligibility.ok) return eligibility;
 
-        const zone = await ports.zones.findById(warehouseId, lockedBin.zoneId);
+        const zone = await ports.zones.findByIdInTx(transaction, warehouseId, lockedBin.zoneId);
         if (!zone) {
           return err(createResourceNotFoundError());
         }

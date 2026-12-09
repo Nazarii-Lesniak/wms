@@ -83,7 +83,7 @@ export function createSoftFreezeUseCases(ports: TopologyExtendedPorts) {
           );
         }
 
-        const zone = await ports.zones.findById(warehouseId, lockedBin.zoneId);
+        const zone = await ports.zones.findByIdInTx(transaction, warehouseId, lockedBin.zoneId);
         if (!zone) {
           return err(createResourceNotFoundError());
         }
@@ -222,7 +222,7 @@ export function createSoftFreezeUseCases(ports: TopologyExtendedPorts) {
         );
       }
 
-      const zone = await ports.zones.findById(input.warehouseId, lockedBin.zoneId);
+      const zone = await ports.zones.findByIdInTx(transaction, input.warehouseId, lockedBin.zoneId);
       if (!zone) {
         return err(createResourceNotFoundError());
       }

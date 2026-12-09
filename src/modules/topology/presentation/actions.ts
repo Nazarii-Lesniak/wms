@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { z } from "zod";
 import { requireAuth } from "@/modules/auth";
 import { normalizeLocale } from "@/shared/i18n/routing";
+import { isValidUuid } from "@/shared/ids";
 import type { ZoneType } from "../domain";
 import {
   type BinDeactivateResult,
@@ -13,13 +14,14 @@ import {
   type BinReactivateResult,
   type BinUnblockMutationResult,
   type BulkGenerateBinsResult,
-  bulkGenerateBins,
   createBin,
   createZone,
   type DeleteBinResult,
   deactivateBin,
   deleteBin,
   deleteZone,
+  executeBulkGenerateBinsAfterPreflight,
+  preflightBulkGenerateBins,
   reactivateBin,
   softFreezeBin,
   unblockBin,
@@ -45,6 +47,13 @@ export interface TopologyActionResult<TData = undefined> {
   readonly errorParams?: Readonly<Record<string, string | number>>;
   readonly fieldErrors?: Readonly<Record<string, readonly string[]>>;
   readonly readinessWarningZoneType?: ZoneType;
+}
+
+function invalidUuidFailure<TData>(): TopologyActionResult<TData> {
+  return {
+    ok: false,
+    errorKey: "errors.reasons.topology_resource_not_found",
+  };
 }
 
 function zodErrorToActionFailure<TData>(
@@ -75,6 +84,9 @@ export async function createZoneAction(input: {
   const auth = await requireAuth();
   if (!auth.ok) {
     redirect(`/${safeLocale}/sign-in`);
+  }
+  if (!isValidUuid(input.warehouseId)) {
+    return invalidUuidFailure();
   }
 
   const parsed = zoneCreateSchema.safeParse({
@@ -107,6 +119,9 @@ export async function updateZoneAction(input: {
   const auth = await requireAuth();
   if (!auth.ok) {
     redirect(`/${safeLocale}/sign-in`);
+  }
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.zoneId)) {
+    return invalidUuidFailure();
   }
 
   const parsed = zoneUpdateSchema.safeParse({
@@ -142,6 +157,9 @@ export async function deleteZoneAction(input: {
   if (!auth.ok) {
     redirect(`/${safeLocale}/sign-in`);
   }
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.zoneId)) {
+    return invalidUuidFailure();
+  }
 
   const outcome = await deleteZone(auth.value.user.id, input.warehouseId, input.zoneId);
   if (!outcome.ok) {
@@ -171,6 +189,9 @@ export async function createBinAction(input: {
   const auth = await requireAuth();
   if (!auth.ok) {
     redirect(`/${safeLocale}/sign-in`);
+  }
+  if (!isValidUuid(input.warehouseId)) {
+    return invalidUuidFailure();
   }
 
   const parsed = binCreateSchema.safeParse(input);
@@ -202,6 +223,9 @@ export async function updateBinAction(input: {
   const auth = await requireAuth();
   if (!auth.ok) {
     redirect(`/${safeLocale}/sign-in`);
+  }
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.binId)) {
+    return invalidUuidFailure();
   }
 
   const parsed = binUpdateSchema.safeParse(input);
@@ -242,13 +266,25 @@ export async function bulkGenerateBinsAction(input: {
   if (!auth.ok) {
     redirect(`/${safeLocale}/sign-in`);
   }
+  if (!isValidUuid(input.warehouseId)) {
+    return invalidUuidFailure();
+  }
+
+  const preflight = await preflightBulkGenerateBins(auth.value.user.id, input.warehouseId);
+  if (!preflight.ok) {
+    return { ok: false, ...resolveTopologyError(preflight.error) };
+  }
 
   const parsed = bulkGenerateBinsSchema.safeParse(input);
   if (!parsed.success) {
     return zodErrorToActionFailure(parsed.error.issues);
   }
 
-  const outcome = await bulkGenerateBins(auth.value.user.id, input.warehouseId, parsed.data);
+  const outcome = await executeBulkGenerateBinsAfterPreflight(
+    auth.value.user.id,
+    input.warehouseId,
+    parsed.data,
+  );
   if (!outcome.ok) {
     return { ok: false, ...resolveTopologyError(outcome.error) };
   }
@@ -266,6 +302,9 @@ export async function deactivateBinAction(input: {
   const auth = await requireAuth();
   if (!auth.ok) {
     redirect(`/${safeLocale}/sign-in`);
+  }
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.binId)) {
+    return invalidUuidFailure();
   }
 
   const outcome = await deactivateBin(auth.value.user.id, input.warehouseId, input.binId);
@@ -293,6 +332,9 @@ export async function reactivateBinAction(input: {
   if (!auth.ok) {
     redirect(`/${safeLocale}/sign-in`);
   }
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.binId)) {
+    return invalidUuidFailure();
+  }
 
   const outcome = await reactivateBin(auth.value.user.id, input.warehouseId, input.binId);
   if (!outcome.ok) {
@@ -312,6 +354,9 @@ export async function deleteBinAction(input: {
   const auth = await requireAuth();
   if (!auth.ok) {
     redirect(`/${safeLocale}/sign-in`);
+  }
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.binId)) {
+    return invalidUuidFailure();
   }
 
   const outcome = await deleteBin(auth.value.user.id, input.warehouseId, input.binId);
@@ -340,6 +385,9 @@ export async function softFreezeBinAction(input: {
   const auth = await requireAuth();
   if (!auth.ok) {
     redirect(`/${safeLocale}/sign-in`);
+  }
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.binId)) {
+    return invalidUuidFailure();
   }
 
   const parsed = manualSoftFreezeSchema.safeParse({
@@ -381,6 +429,9 @@ export async function unblockBinAction(input: {
   const auth = await requireAuth();
   if (!auth.ok) {
     redirect(`/${safeLocale}/sign-in`);
+  }
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.binId)) {
+    return invalidUuidFailure();
   }
 
   const parsed = unblockBinSchema.safeParse({
