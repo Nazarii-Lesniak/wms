@@ -132,7 +132,7 @@
         "src/modules/topology/presentation/actions.ts"
       ],
       "file": "docs/features/warehouse-topology/tasks/t08-topology-facade-zod-actions-and-error-mapping.md",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": "T9",
@@ -147,7 +147,7 @@
         "src/modules/topology/presentation/bulk-bin-generator-dialog.tsx"
       ],
       "file": "docs/features/warehouse-topology/tasks/t09-zone-bin-and-bulk-generator-dialogs.md",
-      "status": "todo"
+      "status": "in_progress"
     },
     {
       "id": "T10",
