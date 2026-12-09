@@ -53,6 +53,10 @@ updated_at: "2026-12-08"
 | `RoleCheckboxGroup` | `src/shared/ui/role-checkbox-group.tsx:20` | unchecked / checked / disabled / validation error | Accessible Radix Checkbox multi-select grid for the 9 canonical operational roles. |
 | `ConfirmDialog` | `src/shared/ui/confirm-dialog.tsx:31` | default / verbatim confirmation / danger / pending | Accessible Radix Dialog supporting destructive confirmations (`Danger Zone` verbatim match, `Leave Warehouse`) and modal creation (`SCR-10`). |
 | `Toast` | `src/shared/ui/toast.tsx:12` | hidden (`null`) / success / info / dismissible | Transient non-blocking accessible status notification (`aria-live="polite"`). |
+| `SelectField` | `src/shared/ui/select-field.tsx:18` | default / placeholder / disabled / invalid / hint | Touch-safe (`min-h-11`) labeled `<select>` wiring `aria-invalid` and `aria-describedby` inline error feedback. |
+| `TextAreaField` | `src/shared/ui/text-area-field.tsx:12` | default / required / counter (`N / 500`) / invalid / hint | Accessible multiline `<textarea>` with live `maxLength` counter and inline Zod error alert. |
+| `FormDialog` | `src/shared/ui/form-dialog.tsx:25` | desktop modal / mobile bottom-sheet / error summary / pending / disabled | Multi-field scrollable Radix Dialog with `ErrorAlert` summary slot and sticky touch-safe footer actions. |
+| `FilterBar` | `src/shared/ui/filter-bar.tsx:21` | desktop horizontal bar / mobile filter drawer (`>= 44px`) / active count / reset | URL-syncable search and multi-filter bar with collapsible mobile drawer and explicit Reset action. |
 
 ## Interaction & writing conventions
 

@@ -11,7 +11,7 @@
 | T1 | Promote topology SQL migrations (01–04) and add Drizzle schema | migration | Nazarii Lesniak | S | — | done | COMMIT |
 | T2 | Implement topology domain invariants, snake-route generator, and freeze unions | domain | Nazarii Lesniak | M | — | done | COMMIT |
 | T3 | Extend warehouses facade with lockWarehouseForUpdate and 9-role topology nav | wiring | Nazarii Lesniak | S | — | done | COMMIT |
-| T4 | Build 4 new shared UI primitives, register in design system, and add uk/en microcopy | ui | Nazarii Lesniak | M | — | in_progress | RED |
+| T4 | Build 4 new shared UI primitives, register in design system, and add uk/en microcopy | ui | Nazarii Lesniak | M | — | done | COMMIT |
 | T5 | Implement Drizzle topology repositories and sliding-window bulk rate-limit repository | infra | Nazarii Lesniak | M | T1, T2 | todo | — |
 | T6 | Implement Zone CRUD, individual Bin CRUD, and read-only topology query use cases | app | Nazarii Lesniak | M | T2, T3, T5 | todo | — |
 | T7 | Implement BinOccupancyPort, Bulk Bin Generator, Bin lifecycle, and Soft Freeze use cases | app | Nazarii Lesniak | M | T2, T3, T5 | todo | — |

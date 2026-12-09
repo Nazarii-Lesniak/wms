@@ -17,8 +17,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T4 — Build 4 new shared UI primitives, register in design system, and add uk/en microcopy
