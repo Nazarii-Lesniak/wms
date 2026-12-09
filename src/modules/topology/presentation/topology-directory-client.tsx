@@ -4,7 +4,8 @@ import { Boxes, Eye, Lock, LockOpen, Pencil, Plus, Power, RotateCcw, Trash2 } fr
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { isValidUuid } from "@/shared/ids";
 import {
   Button,
   DataTable,
@@ -47,6 +48,8 @@ export function parseTopologyDirectorySearchParams(
   readonly invalidQuery: boolean;
   readonly filters: TopologyDirectoryFilters;
   readonly normalizedQueryString: string;
+  readonly deletedBinToast: boolean;
+  readonly readinessWarningZoneType: ZoneType | null;
 } {
   const firstValue = (key: string): string | undefined => {
     const raw = rawParams[key];
@@ -55,12 +58,34 @@ export function parseTopologyDirectorySearchParams(
 
   let invalidQuery = false;
   const search = firstValue("search")?.trim() || undefined;
-  const zoneId = firstValue("zone_id")?.trim() || undefined;
+  const rawZoneId = firstValue("zone_id")?.trim();
   const rawZoneType = firstValue("zone_type")?.trim();
   const rawStorageMode = firstValue("storage_mode")?.trim();
   const rawIsActive = firstValue("is_active")?.trim();
   const rawIsFrozen = firstValue("is_frozen")?.trim();
-  const after = firstValue("after")?.trim() || undefined;
+  const rawAfter = firstValue("after")?.trim();
+  const deletedBinToast = firstValue("deleted")?.trim() === "1";
+  const rawReadinessWarning = firstValue("readiness_warning")?.trim();
+  const readinessWarningZoneType =
+    rawReadinessWarning && isZoneType(rawReadinessWarning) ? rawReadinessWarning : null;
+
+  let zoneId: string | undefined;
+  if (rawZoneId) {
+    if (isValidUuid(rawZoneId)) {
+      zoneId = rawZoneId;
+    } else {
+      invalidQuery = true;
+    }
+  }
+
+  let after: string | undefined;
+  if (rawAfter) {
+    if (isValidUuid(rawAfter)) {
+      after = rawAfter;
+    } else {
+      invalidQuery = true;
+    }
+  }
 
   let zoneType: ZoneType | undefined;
   if (rawZoneType) {
@@ -118,17 +143,25 @@ export function parseTopologyDirectorySearchParams(
       after,
     },
     normalizedQueryString: queryParams.toString(),
+    deletedBinToast,
+    readinessWarningZoneType,
   };
 }
 
-function formatLimitsSummary(bin: BinSummaryDto, unlimitedLabel: string): string {
+function formatLimitsSummary(
+  bin: BinSummaryDto,
+  unlimitedLabel: string,
+  units: { readonly kg: string; readonly cm: string },
+): string {
   const parts: string[] = [];
   if (bin.maxWeightKg !== null) {
-    parts.push(`${bin.maxWeightKg} kg`);
+    parts.push(`${bin.maxWeightKg} ${units.kg}`);
   }
   const hasAnyDim = bin.maxLengthCm !== null || bin.maxWidthCm !== null || bin.maxHeightCm !== null;
   if (hasAnyDim) {
-    parts.push(`${bin.maxLengthCm ?? "—"}×${bin.maxWidthCm ?? "—"}×${bin.maxHeightCm ?? "—"} cm`);
+    parts.push(
+      `${bin.maxLengthCm ?? "—"}×${bin.maxWidthCm ?? "—"}×${bin.maxHeightCm ?? "—"} ${units.cm}`,
+    );
   }
   return parts.length > 0 ? parts.join(" · ") : unlimitedLabel;
 }
@@ -145,6 +178,8 @@ export interface TopologyDirectoryClientProps {
   readonly hasNext: boolean;
   readonly nextCursor: string | null;
   readonly invalidQuery: boolean;
+  readonly initialDeletedToast?: boolean;
+  readonly initialReadinessWarningZoneType?: ZoneType | null;
 }
 
 export function TopologyDirectoryClient({
@@ -159,6 +194,8 @@ export function TopologyDirectoryClient({
   hasNext,
   nextCursor,
   invalidQuery,
+  initialDeletedToast = false,
+  initialReadinessWarningZoneType = null,
 }: TopologyDirectoryClientProps) {
   const t = useTranslations();
   const router = useRouter();
@@ -171,25 +208,49 @@ export function TopologyDirectoryClient({
   const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState<TopologyConfirmTarget | null>(null);
   const [freezeTarget, setFreezeTarget] = useState<SoftFreezeTarget | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [readinessWarningZoneType, setReadinessWarningZoneType] = useState<ZoneType | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(
+    initialDeletedToast ? t("topology.toasts.binDeleted") : null,
+  );
+  const [readinessWarningZoneType, setReadinessWarningZoneType] = useState<ZoneType | null>(
+    initialReadinessWarningZoneType,
+  );
 
   useEffect(() => {
     setSearchInput(activeFilters.search ?? "");
   }, [activeFilters.search]);
 
-  function pushUpdatedFilters(next: TopologyDirectoryFilters) {
-    const params = new URLSearchParams();
-    if (next.search?.trim()) params.set("search", next.search.trim());
-    if (next.zoneId) params.set("zone_id", next.zoneId);
-    if (next.zoneType) params.set("zone_type", next.zoneType);
-    if (next.storageMode) params.set("storage_mode", next.storageMode);
-    if (next.isActive !== undefined) params.set("is_active", String(next.isActive));
-    if (next.isFrozen !== undefined) params.set("is_frozen", String(next.isFrozen));
-    if (next.after) params.set("after", next.after);
-    const qs = params.toString();
-    router.replace(`/${locale}/w/${warehouseId}/topology${qs ? `?${qs}` : ""}`);
-  }
+  useEffect(() => {
+    if (!initialDeletedToast && !initialReadinessWarningZoneType) {
+      return;
+    }
+    const baseHref = `/${locale}/w/${warehouseId}/topology${
+      currentQueryString ? `?${currentQueryString}` : ""
+    }`;
+    router.replace(baseHref);
+  }, [
+    currentQueryString,
+    initialDeletedToast,
+    initialReadinessWarningZoneType,
+    locale,
+    router,
+    warehouseId,
+  ]);
+
+  const pushUpdatedFilters = useCallback(
+    (next: TopologyDirectoryFilters) => {
+      const params = new URLSearchParams();
+      if (next.search?.trim()) params.set("search", next.search.trim());
+      if (next.zoneId) params.set("zone_id", next.zoneId);
+      if (next.zoneType) params.set("zone_type", next.zoneType);
+      if (next.storageMode) params.set("storage_mode", next.storageMode);
+      if (next.isActive !== undefined) params.set("is_active", String(next.isActive));
+      if (next.isFrozen !== undefined) params.set("is_frozen", String(next.isFrozen));
+      if (next.after) params.set("after", next.after);
+      const qs = params.toString();
+      router.replace(`/${locale}/w/${warehouseId}/topology${qs ? `?${qs}` : ""}`);
+    },
+    [locale, router, warehouseId],
+  );
 
   // Debounce barcode search ~250ms before updating URL search params.
   useEffect(() => {
@@ -200,7 +261,7 @@ export function TopologyDirectoryClient({
       pushUpdatedFilters({ ...activeFilters, search: searchInput, after: undefined });
     }, 250);
     return () => clearTimeout(timer);
-  });
+  }, [activeFilters, pushUpdatedFilters, searchInput]);
 
   const activeFilterCount =
     (activeFilters.zoneId ? 1 : 0) +
@@ -349,7 +410,10 @@ export function TopologyDirectoryClient({
       header: t("topology.fields.maxWeightKg"),
       renderCell: (row) => (
         <span className="tabular-nums text-xs text-[var(--color-ink-muted)]">
-          {formatLimitsSummary(row, t("topology.fields.unlimited"))}
+          {formatLimitsSummary(row, t("topology.fields.unlimited"), {
+            kg: t("topology.units.kg"),
+            cm: t("topology.units.cm"),
+          })}
         </span>
       ),
     },
@@ -686,7 +750,7 @@ export function TopologyDirectoryClient({
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <Link
                   href={buildDetailHref(row.id)}
-                  className="font-mono text-base font-semibold text-[var(--color-accent)] hover:underline"
+                  className="inline-flex min-h-11 items-center font-mono text-base font-semibold text-[var(--color-accent)] hover:underline"
                 >
                   {row.canonicalAddress}
                 </Link>
@@ -711,7 +775,10 @@ export function TopologyDirectoryClient({
                 </span>
               </p>
               <p className="text-xs tabular-nums text-[var(--color-ink-muted)]">
-                {formatLimitsSummary(row, t("topology.fields.unlimited"))}
+                {formatLimitsSummary(row, t("topology.fields.unlimited"), {
+                  kg: t("topology.units.kg"),
+                  cm: t("topology.units.cm"),
+                })}
               </p>
               {renderBinActionButtons(row)}
             </div>
@@ -726,7 +793,7 @@ export function TopologyDirectoryClient({
             variant="secondary"
             onClick={() => pushUpdatedFilters({ ...activeFilters, after: nextCursor })}
           >
-            {t("common.confirm")}
+            {t("topology.nextPage")}
           </Button>
         </div>
       ) : null}

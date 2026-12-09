@@ -237,7 +237,7 @@
       "topology_zone_code_duplicate": "A Zone with this code already exists in this warehouse.",
       "topology_zone_populated_immutable": "A Zone containing active or inactive Bins cannot change its code or operational type.",
       "topology_zone_populated_delete_blocked": "A Zone must contain zero active and zero inactive Bins before it can be deleted.",
-      "topology_bin_address_duplicate": "This canonical barcode address already exists in this warehouse (active or inactive Bins).",
+      "topology_bin_address_duplicate": "Canonical barcode address {address} already exists in this warehouse (active or inactive Bins).",
       "topology_bin_frozen_blocked": "A Warehouse Manager / Supervisor must lift the Soft Freeze before this Bin can be modified, deactivated, or deleted.",
       "topology_bin_inactive_edit_blocked": "An inactive Bin must be reactivated before its attributes can be edited.",
       "topology_bin_already_inactive": "This Bin is already inactive.",
@@ -248,8 +248,8 @@
       "topology_bin_inactive_freeze_blocked": "Only active Bins can have Soft Freeze placed or lifted.",
       "topology_bin_already_frozen": "This Bin is already on Soft Freeze.",
       "topology_bin_already_unfrozen": "This Bin is not currently on Soft Freeze.",
-      "topology_custom_bin_quota_exceeded": "Free-tier Custom Warehouse active-Bin quota (100) has been reached.",
-      "topology_sandbox_bin_quota_exceeded": "Sandbox Warehouse active-Bin ceiling (200) reached. Deactivate Bins or reset the Sandbox.",
+      "topology_custom_bin_quota_exceeded": "Free-tier Custom Warehouse active-Bin quota (100) exceeded. Remaining slots: {remaining}.",
+      "topology_sandbox_bin_quota_exceeded": "Sandbox Warehouse active-Bin ceiling (200) reached. Remaining slots: {remaining}. Deactivate Bins or reset the Sandbox.",
       "topology_bulk_rate_limit_exceeded": "Bulk Bin Generator rate limit reached. Wait a moment before retrying."
     }
   },
@@ -288,6 +288,7 @@
     "reactivateCta": "Reactivate",
     "deleteBinCta": "Delete permanently",
     "detailsCta": "Details",
+    "nextPage": "Next page",
     "backToDirectory": "Back to Topology",
     "emptyTitle": "No Zones or Bins created yet",
     "emptyDescription": "Create an operational Zone (such as Receiving or Storage) to start addressing 5-level Bins.",
@@ -435,6 +436,13 @@
       "reasonRequired": "Select a Reason Code.",
       "otherNoteRequired": "An explanation is required when selecting Reason Code 'Other'.",
       "noteMaxLength": "Note must not exceed 500 characters."
+    },
+    "placeholders": {
+      "zoneDisplayName": "Main Storage"
+    },
+    "units": {
+      "kg": "kg",
+      "cm": "cm"
     }
   }
 }

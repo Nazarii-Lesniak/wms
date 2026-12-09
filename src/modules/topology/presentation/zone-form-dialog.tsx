@@ -18,6 +18,7 @@ export interface ZoneFormDialogProps {
   readonly warehouseId: string;
   readonly zone: ZoneSummaryDto | null;
   readonly onSuccess: (toastMessage: string) => void;
+  readonly initialActionResult?: TopologyActionResult<unknown>;
 }
 
 export function ZoneFormDialog({
@@ -27,6 +28,7 @@ export function ZoneFormDialog({
   warehouseId,
   zone,
   onSuccess,
+  initialActionResult,
 }: ZoneFormDialogProps) {
   const t = useTranslations();
   const isEdit = zone !== null;
@@ -35,7 +37,9 @@ export function ZoneFormDialog({
   const [code, setCode] = useState(zone?.code ?? "");
   const [displayName, setDisplayName] = useState(zone?.displayName ?? "");
   const [zoneType, setZoneType] = useState<string>(zone?.zoneType ?? "storage");
-  const [actionResult, setActionResult] = useState<TopologyActionResult<unknown>>({ ok: true });
+  const [actionResult, setActionResult] = useState<TopologyActionResult<unknown>>(
+    initialActionResult ?? { ok: true },
+  );
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -82,7 +86,9 @@ export function ZoneFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={t(isEdit ? "topology.editZoneTitle" : "topology.createZoneTitle")}
-      errorMessage={actionResult.errorKey ? t(actionResult.errorKey) : null}
+      errorMessage={
+        actionResult.errorKey ? t(actionResult.errorKey, actionResult.errorParams) : null
+      }
       cancelLabel={t("common.cancel")}
       submitLabel={t("common.save")}
       pendingLabel={t("common.saving")}
@@ -127,7 +133,7 @@ export function ZoneFormDialog({
         onChange={(event) => setDisplayName(event.target.value)}
         disabled={isPending}
         maxLength={80}
-        placeholder="Main Storage"
+        placeholder={t("topology.placeholders.zoneDisplayName")}
         error={
           actionResult.fieldErrors?.displayName?.[0]
             ? t(actionResult.fieldErrors.displayName[0])

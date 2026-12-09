@@ -104,6 +104,7 @@ export interface BulkBinGeneratorDialogProps {
   readonly zones: readonly ZoneSummaryDto[];
   readonly quotaSummary: ActiveBinQuotaSummary;
   readonly onSuccess: (toastMessage: string) => void;
+  readonly initialActionResult?: TopologyActionResult<unknown>;
 }
 
 export function BulkBinGeneratorDialog({
@@ -114,6 +115,7 @@ export function BulkBinGeneratorDialog({
   zones,
   quotaSummary,
   onSuccess,
+  initialActionResult,
 }: BulkBinGeneratorDialogProps) {
   const t = useTranslations();
 
@@ -132,7 +134,9 @@ export function BulkBinGeneratorDialog({
   const [maxLengthCm, setMaxLengthCm] = useState("");
   const [maxWidthCm, setMaxWidthCm] = useState("");
   const [maxHeightCm, setMaxHeightCm] = useState("");
-  const [actionResult, setActionResult] = useState<TopologyActionResult<unknown>>({ ok: true });
+  const [actionResult, setActionResult] = useState<TopologyActionResult<unknown>>(
+    initialActionResult ?? { ok: true },
+  );
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -363,6 +367,7 @@ export function BulkBinGeneratorDialog({
           value={maxWeightKg}
           onChange={(event) => setMaxWeightKg(event.target.value)}
           disabled={isPending}
+          error={resolveFieldError("maxWeightKg")}
         />
         <TextField
           label={t("topology.fields.maxLengthCm")}
@@ -372,6 +377,7 @@ export function BulkBinGeneratorDialog({
           value={maxLengthCm}
           onChange={(event) => setMaxLengthCm(event.target.value)}
           disabled={isPending}
+          error={resolveFieldError("maxLengthCm")}
         />
         <TextField
           label={t("topology.fields.maxWidthCm")}
@@ -381,6 +387,7 @@ export function BulkBinGeneratorDialog({
           value={maxWidthCm}
           onChange={(event) => setMaxWidthCm(event.target.value)}
           disabled={isPending}
+          error={resolveFieldError("maxWidthCm")}
         />
         <TextField
           label={t("topology.fields.maxHeightCm")}
@@ -390,6 +397,7 @@ export function BulkBinGeneratorDialog({
           value={maxHeightCm}
           onChange={(event) => setMaxHeightCm(event.target.value)}
           disabled={isPending}
+          error={resolveFieldError("maxHeightCm")}
         />
       </div>
 

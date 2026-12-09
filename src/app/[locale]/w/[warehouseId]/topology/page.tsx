@@ -59,6 +59,8 @@ export default async function WarehouseTopologyPage({
         hasNext={binsResult.value.hasNext}
         nextCursor={binsResult.value.nextCursor}
         invalidQuery={parsed.invalidQuery}
+        initialDeletedToast={parsed.deletedBinToast}
+        initialReadinessWarningZoneType={parsed.readinessWarningZoneType}
       />
     </>
   );

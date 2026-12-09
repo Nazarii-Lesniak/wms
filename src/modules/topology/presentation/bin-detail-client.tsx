@@ -20,18 +20,37 @@ import { BinFormDialog } from "./bin-form-dialog";
 import { SoftFreezeDialog, type SoftFreezeTarget } from "./soft-freeze-dialog";
 import { TopologyConfirmDialog, type TopologyConfirmTarget } from "./topology-confirm-dialog";
 
-function formatLimitsSummary(bin: BinSummaryDto, unlimitedLabel: string): string {
+function formatLimitsSummary(
+  bin: BinSummaryDto,
+  unlimitedLabel: string,
+  units: { readonly kg: string; readonly cm: string },
+): string {
   const parts: string[] = [];
   if (bin.maxWeightKg !== null) {
-    parts.push(`${bin.maxWeightKg} kg`);
+    parts.push(`${bin.maxWeightKg} ${units.kg}`);
   }
   const dims = [bin.maxLengthCm, bin.maxWidthCm, bin.maxHeightCm].filter(
     (value): value is number => value !== null,
   );
   if (dims.length > 0) {
-    parts.push(`${bin.maxLengthCm ?? "—"}×${bin.maxWidthCm ?? "—"}×${bin.maxHeightCm ?? "—"} cm`);
+    parts.push(
+      `${bin.maxLengthCm ?? "—"}×${bin.maxWidthCm ?? "—"}×${bin.maxHeightCm ?? "—"} ${units.cm}`,
+    );
   }
   return parts.length > 0 ? parts.join(" · ") : unlimitedLabel;
+}
+
+export function buildDeletedBinRedirectHref(
+  directoryHref: string,
+  readinessWarningZoneType?: ZoneType,
+): string {
+  const [basePath, existingQuery = ""] = directoryHref.split("?");
+  const params = new URLSearchParams(existingQuery);
+  params.set("deleted", "1");
+  if (readinessWarningZoneType) {
+    params.set("readiness_warning", readinessWarningZoneType);
+  }
+  return `${basePath}?${params.toString()}`;
 }
 
 export interface BinDetailClientProps {
@@ -298,7 +317,10 @@ export function BinDetailClient({
               {t("topology.fields.maxWeightKg")}
             </dt>
             <dd className="mt-1 text-base font-semibold tabular-nums text-[var(--color-ink)]">
-              {formatLimitsSummary(bin, t("topology.fields.unlimited"))}
+              {formatLimitsSummary(bin, t("topology.fields.unlimited"), {
+                kg: t("topology.units.kg"),
+                cm: t("topology.units.cm"),
+              })}
             </dd>
           </div>
         </dl>
@@ -369,12 +391,12 @@ export function BinDetailClient({
         locale={locale}
         warehouseId={warehouseId}
         onSuccess={({ toastMessage: message, readinessWarningZoneType: warningType }) => {
-          setToastMessage(message);
-          setReadinessWarningZoneType(warningType ?? null);
           if (confirmTarget?.kind === "deleteBin") {
-            router.push(directoryHref);
+            router.push(buildDeletedBinRedirectHref(directoryHref, warningType));
             return;
           }
+          setToastMessage(message);
+          setReadinessWarningZoneType(warningType ?? null);
           router.refresh();
         }}
       />

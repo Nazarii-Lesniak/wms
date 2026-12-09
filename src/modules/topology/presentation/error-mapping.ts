@@ -48,14 +48,28 @@ export function resolveTopologyError(error: AppError): ResolvedTopologyError {
       : `errors.${error.code}`;
 
   const errorParams: Record<string, string | number> = {};
-  if (typeof details?.retryAfterSeconds === "number") {
-    errorParams.seconds = details.retryAfterSeconds;
+  const retryAfter =
+    typeof details?.retry_after_seconds === "number"
+      ? details.retry_after_seconds
+      : typeof details?.retryAfterSeconds === "number"
+        ? details.retryAfterSeconds
+        : undefined;
+  if (retryAfter !== undefined) {
+    errorParams.seconds = retryAfter;
   }
   if (typeof details?.remaining_active_bins === "number") {
     errorParams.remaining = details.remaining_active_bins;
   }
-  if (typeof details?.conflictingAddress === "string") {
-    errorParams.address = details.conflictingAddress;
+  const conflictingAddress =
+    typeof details?.conflictingAddress === "string"
+      ? details.conflictingAddress
+      : typeof details?.conflicting_address === "string"
+        ? details.conflicting_address
+        : typeof details?.canonical_address === "string"
+          ? details.canonical_address
+          : undefined;
+  if (conflictingAddress !== undefined) {
+    errorParams.address = conflictingAddress;
   }
   if (typeof details?.total_bin_count === "number") {
     errorParams.count = details.total_bin_count;
