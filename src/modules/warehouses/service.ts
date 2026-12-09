@@ -3,7 +3,7 @@ import {
   findAccountByEmailOrUsername,
   updateLastVisitedWarehouse,
 } from "@/modules/auth";
-import { withTransaction } from "@/shared/db/transaction";
+import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
 import type { AppError, Result } from "@/shared/errors";
 import {
   type CreatedInvitationResult,
@@ -220,6 +220,23 @@ export function buildDefaultWarehousesPorts(): WarehousesPorts {
       updateLastVisitedWarehouse,
     },
     activeWorkProvider,
+  };
+}
+
+export async function lockWarehouseForUpdate(
+  transaction: DatabaseTransaction,
+  warehouseId: string,
+): Promise<{ readonly id: string; readonly isSandbox: boolean } | null> {
+  const warehouse = await new WarehouseRepository().lockWarehouseRowForUpdate(
+    transaction,
+    warehouseId,
+  );
+  if (!warehouse) {
+    return null;
+  }
+  return {
+    id: warehouse.id,
+    isSandbox: warehouse.isSandbox,
   };
 }
 

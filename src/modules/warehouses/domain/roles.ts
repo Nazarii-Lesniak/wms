@@ -95,8 +95,8 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "topology",
         segment: "topology",
         messageKey: "shell.nav.items.topology",
-        availableInStep2: false,
-        allowedRoles: ["system_administrator", "warehouse_manager"],
+        availableInStep2: true,
+        allowedRoles: ALL_ROLES,
       },
       {
         key: "catalog",
