@@ -13,8 +13,8 @@
 | T3 | Extend warehouses facade with lockWarehouseForUpdate and 9-role topology nav | wiring | Nazarii Lesniak | S | — | done | COMMIT |
 | T4 | Build 4 new shared UI primitives, register in design system, and add uk/en microcopy | ui | Nazarii Lesniak | M | — | done | COMMIT |
 | T5 | Implement Drizzle topology repositories and sliding-window bulk rate-limit repository | infra | Nazarii Lesniak | M | T1, T2 | done | COMMIT |
-| T6 | Implement Zone CRUD, individual Bin CRUD, and read-only topology query use cases | app | Nazarii Lesniak | M | T2, T3, T5 | in_progress | RED |
-| T7 | Implement BinOccupancyPort, Bulk Bin Generator, Bin lifecycle, and Soft Freeze use cases | app | Nazarii Lesniak | M | T2, T3, T5 | todo | — |
+| T6 | Implement Zone CRUD, individual Bin CRUD, and read-only topology query use cases | app | Nazarii Lesniak | M | T2, T3, T5 | done | COMMIT |
+| T7 | Implement BinOccupancyPort, Bulk Bin Generator, Bin lifecycle, and Soft Freeze use cases | app | Nazarii Lesniak | M | T2, T3, T5 | in_progress | RED |
 | T8 | Wire topology service, public facade, Zod schemas, Server Actions, and error mapping | ports | Nazarii Lesniak | M | T6, T7 | todo | — |
 | T9 | Build SCR-02 (Zone Form), SCR-04 (Bin Form), and SCR-05 (Bulk Bin Generator) dialogs | ui | Nazarii Lesniak | M | T4, T8 | todo | — |
 | T10 | Build SCR-06 (Lifecycle & Zone Delete Confirm) and SCR-07 (Soft Freeze / Unblock) dialogs | ui | Nazarii Lesniak | M | T4, T8 | todo | — |
