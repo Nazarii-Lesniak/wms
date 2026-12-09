@@ -13,8 +13,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T11 — Build SCR-01 (Topology Directory) and SCR-03 (Bin Detail & Freeze History) pages

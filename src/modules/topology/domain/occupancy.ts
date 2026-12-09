@@ -1,10 +1,21 @@
-import { OPERATIONAL_ROLES, type OperationalRole } from "@/modules/warehouses";
+import type { OperationalRole } from "@/modules/warehouses";
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
 import { TOPOLOGY_ERROR_REASONS } from "./errors";
 
 export const TOPOLOGY_WRITE_ROLES: readonly OperationalRole[] = ["system_administrator"];
 export const TOPOLOGY_FREEZE_ROLES: readonly OperationalRole[] = ["warehouse_manager"];
-export const TOPOLOGY_READ_ROLES: readonly OperationalRole[] = OPERATIONAL_ROLES;
+// Listed locally so Client Components importing topology/domain never pull server warehouses/service into browser bundles.
+export const TOPOLOGY_READ_ROLES: readonly OperationalRole[] = [
+  "system_administrator",
+  "warehouse_manager",
+  "wms_operator",
+  "receiver",
+  "picker",
+  "checker",
+  "packer",
+  "loader",
+  "inventory_auditor",
+];
 
 export interface TopologyCapabilities {
   readonly canConfigureTopology: boolean;
