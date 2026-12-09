@@ -34,7 +34,7 @@
         "src/modules/topology/domain/"
       ],
       "file": "docs/features/warehouse-topology/tasks/t02-topology-domain-invariants-and-snake-route.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T3",

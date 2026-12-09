@@ -9,7 +9,7 @@
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
 | T1 | Promote topology SQL migrations (01–04) and add Drizzle schema | migration | Nazarii Lesniak | S | — | done | COMMIT |
-| T2 | Implement topology domain invariants, snake-route generator, and freeze unions | domain | Nazarii Lesniak | M | — | todo | — |
+| T2 | Implement topology domain invariants, snake-route generator, and freeze unions | domain | Nazarii Lesniak | M | — | done | COMMIT |
 | T3 | Extend warehouses facade with lockWarehouseForUpdate and 9-role topology nav | wiring | Nazarii Lesniak | S | — | todo | — |
 | T4 | Build 4 new shared UI primitives, register in design system, and add uk/en microcopy | ui | Nazarii Lesniak | M | — | todo | — |
 | T5 | Implement Drizzle topology repositories and sliding-window bulk rate-limit repository | infra | Nazarii Lesniak | M | T1, T2 | todo | — |
