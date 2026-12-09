@@ -19,6 +19,6 @@
 | T9 | Build SCR-02 (Zone Form), SCR-04 (Bin Form), and SCR-05 (Bulk Bin Generator) dialogs | ui | Nazarii Lesniak | M | T4, T8 | done | COMMIT |
 | T10 | Build SCR-06 (Lifecycle & Zone Delete Confirm) and SCR-07 (Soft Freeze / Unblock) dialogs | ui | Nazarii Lesniak | M | T4, T8 | done | COMMIT |
 | T11 | Build SCR-01 (Topology Directory) and SCR-03 (Bin Detail & Freeze History) pages | ui | Nazarii Lesniak | M | T3, T4, T8, T9, T10 | done | COMMIT |
-| T12 | Add PostgreSQL 18 concurrency/security integration tests and desktop + mobile Playwright E2E suite | tests | Nazarii Lesniak | M | T1, T11 | in_progress | RED |
+| T12 | Add PostgreSQL 18 concurrency/security integration tests and desktop + mobile Playwright E2E suite | tests | Nazarii Lesniak | M | T1, T11 | done | COMMIT |
 
 **Total:** 12 tasks, ~6–7 person-days (4 parallel waves).

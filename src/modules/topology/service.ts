@@ -49,6 +49,8 @@ import {
 
 let occupancyProvider: BinOccupancyPort = noopBinOccupancyProvider;
 
+export { noopBinOccupancyProvider };
+
 export function setBinOccupancyProvider(provider: BinOccupancyPort): void {
   occupancyProvider = provider;
 }

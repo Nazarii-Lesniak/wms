@@ -11,8 +11,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T12 — Add PostgreSQL 18 concurrency/security integration tests and desktop + mobile Playwright E2E suite

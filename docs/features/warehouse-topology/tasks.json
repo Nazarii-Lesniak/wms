@@ -191,7 +191,7 @@
         "tests/e2e/warehouse-topology.spec.ts"
       ],
       "file": "docs/features/warehouse-topology/tasks/t12-concurrency-integration-and-mobile-desktop-e2e.md",
-      "status": "in_progress"
+      "status": "done"
     }
   ]
 }
