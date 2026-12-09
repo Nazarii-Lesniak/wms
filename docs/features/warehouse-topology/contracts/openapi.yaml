@@ -1,0 +1,1789 @@
+openapi: 3.1.0
+
+info:
+  title: Warehouse Topology API
+  version: 0.1.0
+  description: |
+    Bilingual (uk default, en), tenant-isolated physical warehouse topology interface contract for
+    warehouse-topology (Wave 3): typed Zones (Receiving, Storage, Quarantine, Packing, Expedition),
+    5-level canonically addressed Bins (Zone -> Aisle -> Rack -> Tier -> Slot) with snake-route
+    Pick Sequence and optional metric capacity limits, atomic active-Bin quotas (100 on Free Custom
+    Warehouse, 200 on Sandbox Warehouse), durable bulk-generation rate limiting, and Supervisor-only
+    Soft Freeze controls backed by an append-only audit trail. Backed by Next.js 16 App Router
+    force-dynamic Server Components and Zod-validated Server Actions (ADR-0001), derived directly
+    from data-model.md, sad.md §6, and spec.md §4-§5.
+
+servers:
+  - url: https://wms.example.test
+    description: Production (Vercel Free)
+  - url: http://localhost:3000
+    description: Local development
+
+security:
+  - BearerAuth: []
+
+paths:
+  /api/v1/warehouses/{warehouse_id}/topology/zones:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+    get:
+      summary: List typed Zones in the active warehouse
+      description: |
+        Returns warehouse-scoped Zones for SCR-01 Topology Directory and Zone selectors (US-06, AC-13).
+        Requires active warehouse membership across any of the 9 operational roles; non-members receive
+        a hide-existence 404 denial (AC-14).
+      operationId: listZones
+      parameters:
+        - in: query
+          name: zone_type
+          description: Optional operational Zone type filter
+          schema: { $ref: "#/components/schemas/ZoneType" }
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+      responses:
+        "200":
+          description: Paginated list of warehouse Zones
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ZonePage" }
+              example:
+                items:
+                  - id: "0194f0b0-0000-7000-8000-000000000001"
+                    warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                    code: "STG"
+                    display_name: "Main Storage"
+                    zone_type: "storage"
+                    total_bin_count: 12
+                    active_bin_count: 11
+                    created_at: "2026-12-09T09:00:00Z"
+                    updated_at: "2026-12-09T09:00:00Z"
+                has_next: false
+                has_prev: false
+                next_cursor: null
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+
+    post:
+      summary: Create a typed Zone in the active warehouse
+      description: |
+        Creates a new typed Zone after normalizing code to trimmed uppercase 2-8 ASCII alphanumeric
+        characters (US-01, AC-01, AC-01b). Restricted to active role System Administrator (AC-12).
+      operationId: createZone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ZoneCreateRequest" }
+            example:
+              code: "STG"
+              display_name: "Main Storage"
+              zone_type: "storage"
+      responses:
+        "201":
+          description: Zone created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Zone" }
+              example:
+                id: "0194f0b0-0000-7000-8000-000000000001"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                code: "STG"
+                display_name: "Main Storage"
+                zone_type: "storage"
+                created_at: "2026-12-09T09:00:00Z"
+                updated_at: "2026-12-09T09:00:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/SystemAdminForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Duplicate Zone code within the same warehouse (AC-01b)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "A Zone with code STG already exists in this warehouse."
+                details:
+                  reason: "topology.zone_code_duplicate"
+                  field: "code"
+
+  /api/v1/warehouses/{warehouse_id}/topology/zones/{zone_id}:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/ZoneId"
+    patch:
+      summary: Update a Zone (full edit while empty; display name only once populated)
+      description: |
+        Updates a Zone's code, operational type, and display name while it contains zero active and
+        zero inactive Bins, or display name only once populated (US-01, AC-01, AC-01b, AC-02).
+        Restricted to active role System Administrator (AC-12).
+      operationId: updateZone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ZoneUpdateRequest" }
+            example:
+              code: "STG"
+              display_name: "Main Storage North"
+              zone_type: "storage"
+      responses:
+        "200":
+          description: Zone updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Zone" }
+              example:
+                id: "0194f0b0-0000-7000-8000-000000000001"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                code: "STG"
+                display_name: "Main Storage North"
+                zone_type: "storage"
+                created_at: "2026-12-09T09:00:00Z"
+                updated_at: "2026-12-09T09:05:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/SystemAdminForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Duplicate Zone code (AC-01b) or populated Zone code/type immutability block (AC-02)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                populatedImmutable:
+                  summary: Populated Zone code or type cannot change
+                  value:
+                    code: "CONFLICT"
+                    message: "A Zone containing active or inactive Bins cannot change its code or operational type."
+                    details:
+                      reason: "topology.zone_populated_immutable"
+                duplicateCode:
+                  summary: Duplicate Zone code in warehouse
+                  value:
+                    code: "CONFLICT"
+                    message: "A Zone with code RCV already exists in this warehouse."
+                    details:
+                      reason: "topology.zone_code_duplicate"
+                      field: "code"
+
+    delete:
+      summary: Permanently delete an empty Zone
+      description: |
+        Atomically deletes a Zone containing zero active and zero inactive Bins (US-01, AC-01, AC-02).
+        Restricted to active role System Administrator (AC-12).
+      operationId: deleteZone
+      responses:
+        "200":
+          description: Empty Zone permanently deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeleteZoneResponse" }
+              example:
+                deleted_zone_id: "0194f0b0-0000-7000-8000-000000000001"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/SystemAdminForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Zone contains one or more active or inactive Bins (AC-02)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "A Zone must contain zero active and zero inactive Bins before it can be deleted."
+                details:
+                  reason: "topology.zone_populated_delete_blocked"
+                  total_bin_count: 4
+
+  /api/v1/warehouses/{warehouse_id}/topology/bins:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+    get:
+      summary: Browse, filter, and search Bins in the active warehouse
+      description: |
+        Returns warehouse-scoped Bins ordered deterministically by Pick Sequence ascending (nulls last)
+        then canonical barcode address ascending, along with active-Bin quota summary and role-filtered
+        UI capabilities (US-06, AC-13). Non-members receive a hide-existence 404 denial (AC-14).
+      operationId: listBins
+      parameters:
+        - in: query
+          name: zone_id
+          description: Filter by Zone UUID
+          schema: { type: string, format: uuid }
+        - in: query
+          name: zone_type
+          description: Filter by Zone operational type
+          schema: { $ref: "#/components/schemas/ZoneType" }
+        - in: query
+          name: search
+          description: Case-insensitive canonical barcode address substring/prefix search
+          schema: { type: string, maxLength: 32 }
+        - in: query
+          name: storage_mode
+          description: Filter by storage mode (static or dynamic)
+          schema: { $ref: "#/components/schemas/StorageMode" }
+        - in: query
+          name: is_active
+          description: Filter by active/inactive status
+          schema: { type: boolean }
+        - in: query
+          name: is_frozen
+          description: Filter by Soft Freeze status
+          schema: { type: boolean }
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+      responses:
+        "200":
+          description: Filtered Bin directory page with active-Bin quota summary and role capabilities
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BinDirectoryPage" }
+              example:
+                items:
+                  - id: "0194f0b0-0000-7000-8000-000000000101"
+                    warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                    zone_id: "0194f0b0-0000-7000-8000-000000000001"
+                    zone_code: "STG"
+                    zone_display_name: "Main Storage"
+                    zone_type: "storage"
+                    aisle: "01"
+                    rack: "02"
+                    tier: 1
+                    slot: "A"
+                    canonical_address: "STG-01-02-1-A"
+                    tier_level: 1
+                    storage_mode: "dynamic"
+                    pick_sequence: 10
+                    max_weight_kg: 500
+                    max_length_cm: 120
+                    max_width_cm: 80
+                    max_height_cm: 150
+                    is_active: true
+                    is_frozen: false
+                    current_freeze_reason_code: null
+                    created_at: "2026-12-09T09:10:00Z"
+                    updated_at: "2026-12-09T09:10:00Z"
+                has_next: false
+                has_prev: false
+                next_cursor: null
+                quota_summary:
+                  active_bin_count: 1
+                  active_bin_cap: 100
+                  remaining_active_bins: 99
+                  is_sandbox: false
+                capabilities:
+                  can_configure_topology: false
+                  can_manage_soft_freeze: false
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+
+    post:
+      summary: Create an individual 5-level Bin
+      description: |
+        Creates an active 5-level Bin under a warehouse row lock FOR UPDATE (ADR-0003), normalizing
+        segments, deriving immutable Tier Level from Tier, auto-assigning max(pick_sequence)+10 when
+        omitted in Storage Zones, and enforcing the active-Bin quota (100 Custom / 200 Sandbox) and
+        active+inactive canonical address uniqueness (US-02, AC-03, AC-04, AC-08, AC-09). Restricted to
+        active role System Administrator (AC-12).
+      operationId: createBin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BinCreateRequest" }
+            example:
+              zone_id: "0194f0b0-0000-7000-8000-000000000001"
+              aisle: "1"
+              rack: "2"
+              tier: 1
+              slot: "a"
+              storage_mode: "dynamic"
+              pick_sequence: null
+              max_weight_kg: 500
+              max_length_cm: 120
+              max_width_cm: 80
+              max_height_cm: 150
+      responses:
+        "201":
+          description: Active 5-level Bin created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Bin" }
+              example:
+                id: "0194f0b0-0000-7000-8000-000000000101"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                zone_id: "0194f0b0-0000-7000-8000-000000000001"
+                aisle: "01"
+                rack: "02"
+                tier: 1
+                slot: "A"
+                canonical_address: "STG-01-02-1-A"
+                tier_level: 1
+                storage_mode: "dynamic"
+                pick_sequence: 10
+                max_weight_kg: 500
+                max_length_cm: 120
+                max_width_cm: 80
+                max_height_cm: 150
+                is_active: true
+                is_frozen: false
+                created_at: "2026-12-09T09:10:00Z"
+                updated_at: "2026-12-09T09:10:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/SystemAdminForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Canonical barcode address duplicates an existing active or inactive Bin (AC-04)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Canonical barcode address STG-01-02-1-A already exists in this warehouse."
+                details:
+                  reason: "topology.bin_address_duplicate"
+                  canonical_address: "STG-01-02-1-A"
+        "422":
+          $ref: "#/components/responses/BinQuotaExceededError"
+
+  /api/v1/warehouses/{warehouse_id}/topology/bins/bulk:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+    post:
+      summary: Atomically bulk-generate Bins in snake-route Pick Sequence order
+      description: |
+        Records a pre-flight rate-limit attempt in topology_bulk_rate_limit_events (max 10 attempts per
+        Account Holder in a trailing 60-second window across Custom and Sandbox combined, ADR-0005),
+        validates inclusive ranges producing 1..100 Bins, acquires warehouse row lock FOR UPDATE
+        (ADR-0003), verifies active-Bin quota and zero address collisions across active + inactive Bins,
+        and atomically inserts all Bins with snake-route step-10 Pick Sequences (US-03, AC-05, AC-06,
+        AC-06b, AC-09). Restricted to active role System Administrator (AC-12).
+      operationId: bulkGenerateBins
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BulkGenerateBinsRequest" }
+            example:
+              zone_id: "0194f0b0-0000-7000-8000-000000000001"
+              aisle_from: 1
+              aisle_to: 2
+              rack_from: 1
+              rack_to: 3
+              tier_from: 1
+              tier_to: 2
+              slot_type: "alpha"
+              slot_from: "A"
+              slot_to: "B"
+              storage_mode: "dynamic"
+              max_weight_kg: 500
+              max_length_cm: null
+              max_width_cm: null
+              max_height_cm: null
+      responses:
+        "201":
+          description: Entire batch atomically created with snake-route Pick Sequences
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BulkGenerateBinsResponse" }
+              example:
+                created_count: 24
+                first_canonical_address: "STG-01-01-1-A"
+                last_canonical_address: "STG-02-01-2-B"
+                first_pick_sequence: 10
+                last_pick_sequence: 240
+                quota_summary:
+                  active_bin_count: 24
+                  active_bin_cap: 100
+                  remaining_active_bins: 76
+                  is_sandbox: false
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/SystemAdminForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Atomic batch rejection due to canonical barcode collision with an existing active or inactive Bin (AC-06)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Batch rejected: canonical address STG-01-02-1-A already exists in this warehouse."
+                details:
+                  reason: "topology.bin_address_duplicate"
+                  conflicting_address: "STG-01-02-1-A"
+        "422":
+          $ref: "#/components/responses/BinQuotaExceededError"
+        "429":
+          description: Bulk Bin Generator trailing 60-second rate limit exceeded (AC-06b, ADR-0005)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "RATE_LIMITED"
+                message: "Bulk Bin Generator rate limit reached. Wait 42 seconds before retrying."
+                details:
+                  reason: "topology.bulk_rate_limit_exceeded"
+                  retry_after_seconds: 42
+
+  /api/v1/warehouses/{warehouse_id}/topology/bins/{bin_id}:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/BinId"
+    get:
+      summary: Inspect Bin metadata and newest-first Soft Freeze history
+      description: |
+        Returns full Bin metadata and its read-only, append-only Soft Freeze history sorted newest-first
+        with joined actor display names (US-06, AC-13). Non-members and cross-tenant Bin IDs receive a
+        hide-existence 404 response (AC-14).
+      operationId: getBinDetail
+      responses:
+        "200":
+          description: Bin metadata, newest-first freeze timeline, and role capabilities
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BinDetailResponse" }
+              example:
+                bin:
+                  id: "0194f0b0-0000-7000-8000-000000000101"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  zone_id: "0194f0b0-0000-7000-8000-000000000001"
+                  zone_code: "STG"
+                  zone_display_name: "Main Storage"
+                  zone_type: "storage"
+                  aisle: "01"
+                  rack: "02"
+                  tier: 1
+                  slot: "A"
+                  canonical_address: "STG-01-02-1-A"
+                  tier_level: 1
+                  storage_mode: "dynamic"
+                  pick_sequence: 10
+                  max_weight_kg: 500
+                  max_length_cm: 120
+                  max_width_cm: 80
+                  max_height_cm: 150
+                  is_active: true
+                  is_frozen: true
+                  current_freeze_reason_code: "damaged_rack_safety_hazard"
+                  created_at: "2026-12-09T09:10:00Z"
+                  updated_at: "2026-12-09T09:20:00Z"
+                freeze_history:
+                  - id: "0194f0b0-0000-7000-8000-000000000201"
+                    warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                    bin_id: "0194f0b0-0000-7000-8000-000000000101"
+                    actor_user_id: "0194f0a0-0000-7000-8000-000000000002"
+                    actor_display_name: "Test Supervisor"
+                    action: "freeze"
+                    reason_code: "damaged_rack_safety_hazard"
+                    note: "Bent upright beam awaiting inspection."
+                    created_at: "2026-12-09T09:20:00Z"
+                capabilities:
+                  can_configure_topology: false
+                  can_manage_soft_freeze: true
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+
+    patch:
+      summary: Edit mutable attributes of an active, unfrozen Bin
+      description: |
+        Updates storage_mode, pick_sequence, and optional metric capacity limits while keeping
+        canonical_address and tier_level immutable (US-02, AC-03, AC-04). Blocked if the Bin is
+        currently Soft Frozen or inactive (AC-08). Restricted to active role System Administrator (AC-12).
+      operationId: updateBin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BinUpdateRequest" }
+            example:
+              storage_mode: "static"
+              pick_sequence: 25
+              max_weight_kg: 450.5
+              max_length_cm: 120
+              max_width_cm: 80
+              max_height_cm: 150
+      responses:
+        "200":
+          description: Bin mutable attributes updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Bin" }
+              example:
+                id: "0194f0b0-0000-7000-8000-000000000101"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                zone_id: "0194f0b0-0000-7000-8000-000000000001"
+                aisle: "01"
+                rack: "02"
+                tier: 1
+                slot: "A"
+                canonical_address: "STG-01-02-1-A"
+                tier_level: 1
+                storage_mode: "static"
+                pick_sequence: 25
+                max_weight_kg: 450.5
+                max_length_cm: 120
+                max_width_cm: 80
+                max_height_cm: 150
+                is_active: true
+                is_frozen: false
+                created_at: "2026-12-09T09:10:00Z"
+                updated_at: "2026-12-09T09:30:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/SystemAdminForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Inactive Bin must be reactivated before editing (AC-08)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "An inactive Bin must be reactivated before its attributes can be edited."
+                details:
+                  reason: "topology.bin_inactive_edit_blocked"
+        "423":
+          $ref: "#/components/responses/LocationFrozenError"
+
+    delete:
+      summary: Permanently hard-delete an unused empty Bin
+      description: |
+        Permanently removes an unfrozen Bin with zero current or historical inventory movements, zero
+        open or completed warehouse tasks (via BinOccupancyPort, ADR-0004), and zero Soft Freeze history
+        records (US-04, AC-07, AC-08, AC-09). Returns a non-blocking readiness warning flag when zero
+        active unfrozen Bins remain warehouse-wide for that Zone operational type. Restricted to active
+        role System Administrator (AC-12).
+      operationId: deleteBin
+      responses:
+        "200":
+          description: Unused Bin permanently deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeleteBinResponse" }
+              example:
+                deleted_bin_id: "0194f0b0-0000-7000-8000-000000000101"
+                zone_type_readiness_warning: false
+                remaining_active_unfrozen_in_zone_type: 11
+                quota_summary:
+                  active_bin_count: 11
+                  active_bin_cap: 100
+                  remaining_active_bins: 89
+                  is_sandbox: false
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/SystemAdminForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Bin has historical movements, tasks, or Soft Freeze history; softly deactivate instead (AC-09)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "This Bin has operational or Soft Freeze history. Softly deactivate it instead to preserve audit history."
+                details:
+                  reason: "topology.bin_has_history_use_deactivate"
+        "423":
+          $ref: "#/components/responses/LocationFrozenError"
+
+  /api/v1/warehouses/{warehouse_id}/topology/bins/{bin_id}/deactivate:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/BinId"
+    post:
+      summary: Softly deactivate an active, unfrozen, unoccupied Bin
+      description: |
+        Marks an active, unfrozen Bin inactive after verifying zero current stock balance and zero open
+        warehouse tasks via BinOccupancyPort (ADR-0004), freeing one active-Bin quota slot and returning
+        a non-blocking readiness warning flag if zero active unfrozen Bins remain warehouse-wide for
+        that Zone operational type (US-04, AC-07, AC-08, AC-09). Restricted to active role System
+        Administrator (AC-12).
+      operationId: deactivateBin
+      responses:
+        "200":
+          description: Bin softly deactivated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BinDeactivateResponse" }
+              example:
+                bin:
+                  id: "0194f0b0-0000-7000-8000-000000000101"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  zone_id: "0194f0b0-0000-7000-8000-000000000001"
+                  aisle: "01"
+                  rack: "02"
+                  tier: 1
+                  slot: "A"
+                  canonical_address: "STG-01-02-1-A"
+                  tier_level: 1
+                  storage_mode: "dynamic"
+                  pick_sequence: 10
+                  max_weight_kg: 500
+                  max_length_cm: 120
+                  max_width_cm: 80
+                  max_height_cm: 150
+                  is_active: false
+                  is_frozen: false
+                  created_at: "2026-12-09T09:10:00Z"
+                  updated_at: "2026-12-09T09:40:00Z"
+                zone_type_readiness_warning: true
+                remaining_active_unfrozen_in_zone_type: 0
+                quota_summary:
+                  active_bin_count: 10
+                  active_bin_cap: 100
+                  remaining_active_bins: 90
+                  is_sandbox: false
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/SystemAdminForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Bin is already inactive, holds current stock, or is referenced by an open task (AC-09)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                activeStock:
+                  summary: Bin holds current stock balance
+                  value:
+                    code: "CONFLICT"
+                    message: "Cannot deactivate Bin while it holds on-hand, allocated, or expected stock."
+                    details:
+                      reason: "topology.bin_has_active_stock"
+                openTask:
+                  summary: Bin is referenced by an open warehouse task
+                  value:
+                    code: "CONFLICT"
+                    message: "Cannot deactivate Bin while it is referenced by an open warehouse task."
+                    details:
+                      reason: "topology.bin_has_open_tasks"
+                alreadyInactive:
+                  summary: Bin is already inactive
+                  value:
+                    code: "CONFLICT"
+                    message: "This Bin is already inactive."
+                    details:
+                      reason: "topology.bin_already_inactive"
+        "423":
+          $ref: "#/components/responses/LocationFrozenError"
+
+  /api/v1/warehouses/{warehouse_id}/topology/bins/{bin_id}/reactivate:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/BinId"
+    post:
+      summary: Reactivate an inactive Bin within active-Bin quota
+      description: |
+        Restores an inactive Bin to active status under a warehouse row lock FOR UPDATE (ADR-0003),
+        atomically enforcing the 100-active-Bin Custom Warehouse quota or 200-active-Bin Sandbox
+        Warehouse ceiling (US-04, AC-07, AC-08, AC-09). Restricted to active role System Administrator
+        (AC-12).
+      operationId: reactivateBin
+      responses:
+        "200":
+          description: Inactive Bin restored to active status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BinReactivateResponse" }
+              example:
+                bin:
+                  id: "0194f0b0-0000-7000-8000-000000000101"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  zone_id: "0194f0b0-0000-7000-8000-000000000001"
+                  aisle: "01"
+                  rack: "02"
+                  tier: 1
+                  slot: "A"
+                  canonical_address: "STG-01-02-1-A"
+                  tier_level: 1
+                  storage_mode: "dynamic"
+                  pick_sequence: 10
+                  max_weight_kg: 500
+                  max_length_cm: 120
+                  max_width_cm: 80
+                  max_height_cm: 150
+                  is_active: true
+                  is_frozen: false
+                  created_at: "2026-12-09T09:10:00Z"
+                  updated_at: "2026-12-09T09:45:00Z"
+                quota_summary:
+                  active_bin_count: 11
+                  active_bin_cap: 100
+                  remaining_active_bins: 89
+                  is_sandbox: false
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/SystemAdminForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Bin is already active (US-04 Reactivate flow)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "This Bin is already active."
+                details:
+                  reason: "topology.bin_already_active"
+        "422":
+          $ref: "#/components/responses/BinQuotaExceededError"
+
+  /api/v1/warehouses/{warehouse_id}/topology/bins/{bin_id}/freeze:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/BinId"
+    post:
+      summary: Place a manual Soft Freeze on an active Bin
+      description: |
+        Places a reversible Soft Freeze on an active, unfrozen Bin and appends an immutable
+        bin_freeze_events audit record (US-05, AC-10, AC-11). Accepts only the 5 manual freeze Reason
+        Codes (excluding short_pick_discrepancy per ADR-0006), requires a non-blank note when
+        reason_code is other, and returns a non-blocking readiness warning flag when zero active
+        unfrozen Bins remain warehouse-wide for that Zone operational type. Restricted to active role
+        Warehouse Manager / Supervisor (AC-12).
+      operationId: softFreezeBin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ManualSoftFreezeRequest" }
+            example:
+              reason_code: "damaged_rack_safety_hazard"
+              note: "Bent upright beam awaiting inspection."
+      responses:
+        "200":
+          description: Soft Freeze placed and append-only audit event recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BinFreezeMutationResponse" }
+              example:
+                bin:
+                  id: "0194f0b0-0000-7000-8000-000000000101"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  zone_id: "0194f0b0-0000-7000-8000-000000000001"
+                  aisle: "01"
+                  rack: "02"
+                  tier: 1
+                  slot: "A"
+                  canonical_address: "STG-01-02-1-A"
+                  tier_level: 1
+                  storage_mode: "dynamic"
+                  pick_sequence: 10
+                  max_weight_kg: 500
+                  max_length_cm: 120
+                  max_width_cm: 80
+                  max_height_cm: 150
+                  is_active: true
+                  is_frozen: true
+                  created_at: "2026-12-09T09:10:00Z"
+                  updated_at: "2026-12-09T09:50:00Z"
+                freeze_event:
+                  id: "0194f0b0-0000-7000-8000-000000000201"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  bin_id: "0194f0b0-0000-7000-8000-000000000101"
+                  actor_user_id: "0194f0a0-0000-7000-8000-000000000002"
+                  actor_display_name: "Test Supervisor"
+                  action: "freeze"
+                  reason_code: "damaged_rack_safety_hazard"
+                  note: "Bent upright beam awaiting inspection."
+                  created_at: "2026-12-09T09:50:00Z"
+                zone_type_readiness_warning: false
+                remaining_active_unfrozen_in_zone_type: 10
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/SupervisorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Bin is inactive or already Soft Frozen (AC-11)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                inactive:
+                  summary: Only active Bins can be frozen
+                  value:
+                    code: "CONFLICT"
+                    message: "Only active Bins can be placed on Soft Freeze."
+                    details:
+                      reason: "topology.bin_inactive_freeze_blocked"
+                alreadyFrozen:
+                  summary: Bin is already frozen
+                  value:
+                    code: "CONFLICT"
+                    message: "This Bin is already on Soft Freeze."
+                    details:
+                      reason: "topology.bin_already_frozen"
+
+  /api/v1/warehouses/{warehouse_id}/topology/bins/{bin_id}/unblock:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/BinId"
+    post:
+      summary: Lift an active Soft Freeze (unblock Bin)
+      description: |
+        Clears is_frozen on an active, currently frozen Bin and appends an immutable unblock record to
+        bin_freeze_events (US-05, AC-10, AC-11). Requires a valid unblock Reason Code and a non-blank
+        note when reason_code is other. Restricted to active role Warehouse Manager / Supervisor (AC-12).
+      operationId: unblockBin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UnblockBinRequest" }
+            example:
+              reason_code: "issue_resolved_repaired"
+              note: "Rack beam replaced and verified safe."
+      responses:
+        "200":
+          description: Soft Freeze lifted and append-only unblock event recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BinUnblockMutationResponse" }
+              example:
+                bin:
+                  id: "0194f0b0-0000-7000-8000-000000000101"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  zone_id: "0194f0b0-0000-7000-8000-000000000001"
+                  aisle: "01"
+                  rack: "02"
+                  tier: 1
+                  slot: "A"
+                  canonical_address: "STG-01-02-1-A"
+                  tier_level: 1
+                  storage_mode: "dynamic"
+                  pick_sequence: 10
+                  max_weight_kg: 500
+                  max_length_cm: 120
+                  max_width_cm: 80
+                  max_height_cm: 150
+                  is_active: true
+                  is_frozen: false
+                  created_at: "2026-12-09T09:10:00Z"
+                  updated_at: "2026-12-09T10:00:00Z"
+                freeze_event:
+                  id: "0194f0b0-0000-7000-8000-000000000202"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  bin_id: "0194f0b0-0000-7000-8000-000000000101"
+                  actor_user_id: "0194f0a0-0000-7000-8000-000000000002"
+                  actor_display_name: "Test Supervisor"
+                  action: "unblock"
+                  reason_code: "issue_resolved_repaired"
+                  note: "Rack beam replaced and verified safe."
+                  created_at: "2026-12-09T10:00:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/SupervisorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Bin is inactive or already unfrozen (AC-11)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                inactive:
+                  summary: Only active Bins can be unblocked
+                  value:
+                    code: "CONFLICT"
+                    message: "Only active Bins can have Soft Freeze placed or lifted."
+                    details:
+                      reason: "topology.bin_inactive_freeze_blocked"
+                alreadyUnfrozen:
+                  summary: Bin is already unfrozen
+                  value:
+                    code: "CONFLICT"
+                    message: "This Bin is not currently on Soft Freeze."
+                    details:
+                      reason: "topology.bin_already_unfrozen"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    WarehouseId:
+      in: path
+      name: warehouse_id
+      required: true
+      description: Active warehouse UUIDv7 tenant boundary
+      schema: { type: string, format: uuid }
+    ZoneId:
+      in: path
+      name: zone_id
+      required: true
+      description: Zone UUIDv7 identifier
+      schema: { type: string, format: uuid }
+    BinId:
+      in: path
+      name: bin_id
+      required: true
+      description: Bin UUIDv7 identifier
+      schema: { type: string, format: uuid }
+    CursorAfter:
+      in: query
+      name: after
+      description: Cursor — UUIDv7 of the last item seen; the page starts after it
+      schema: { type: string, format: uuid }
+    CursorBefore:
+      in: query
+      name: before
+      description: Cursor — UUIDv7 of the first item seen; the page ends before it
+      schema: { type: string, format: uuid }
+    CursorLimit:
+      in: query
+      name: limit
+      description: Maximum number of items to return per page
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  responses:
+    ValidationError:
+      description: Input failed domain or schema validation
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "VALIDATION_ERROR"
+            message: "One or more fields failed validation."
+            details:
+              reason: "topology.validation_failed"
+              fieldErrors:
+                code: "Zone code must be 2-8 ASCII alphanumeric characters."
+
+    UnauthorizedError:
+      description: Missing, expired, or invalid authenticated session
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "UNAUTHORIZED"
+            message: "Authentication is required."
+            details:
+              reason: "auth.session_required"
+
+    SystemAdminForbiddenError:
+      description: Caller's active role in the target warehouse is not System Administrator (AC-12)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "FORBIDDEN"
+            message: "Active role System Administrator is required to configure warehouse topology."
+            details:
+              reason: "topology.system_admin_required"
+
+    SupervisorForbiddenError:
+      description: Caller's active role in the target warehouse is not Warehouse Manager / Supervisor (AC-12)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "FORBIDDEN"
+            message: "Active role Warehouse Manager / Supervisor is required to freeze or unblock Bins."
+            details:
+              reason: "topology.supervisor_required"
+
+    HideExistenceNotFoundError:
+      description: Resource not found or caller lacks active membership in target warehouse (hide-existence, AC-14)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "NOT_FOUND"
+            message: "The requested warehouse topology resource was not found."
+            details:
+              reason: "topology.resource_not_found"
+
+    LocationFrozenError:
+      description: Target Bin currently has an active Soft Freeze; Supervisor must lift it first (AC-08)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "LOCATION_FROZEN"
+            message: "A Warehouse Manager / Supervisor must lift the Soft Freeze before this Bin can be modified, deactivated, or deleted."
+            details:
+              reason: "topology.bin_frozen_blocked"
+
+    BinQuotaExceededError:
+      description: Active-Bin quota reached (100 on Free Custom Warehouse or 200 on Sandbox Warehouse; AC-06, AC-08, AC-09)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          examples:
+            customQuota:
+              summary: Free Custom Warehouse 100-active-Bin cap reached
+              value:
+                code: "QUOTA_EXCEEDED"
+                message: "Free-tier Custom Warehouse active-Bin quota (100) would be exceeded."
+                details:
+                  reason: "topology.custom_bin_quota_exceeded"
+                  active_bin_count: 100
+                  active_bin_cap: 100
+                  remaining_active_bins: 0
+            sandboxQuota:
+              summary: Sandbox Warehouse 200-active-Bin ceiling reached
+              value:
+                code: "QUOTA_EXCEEDED"
+                message: "Sandbox Warehouse active-Bin ceiling (200) reached. Deactivate Bins or reset the Sandbox."
+                details:
+                  reason: "topology.sandbox_bin_quota_exceeded"
+                  active_bin_count: 200
+                  active_bin_cap: 200
+                  remaining_active_bins: 0
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          description: Canonical APP_ERROR_CODES constant from src/shared/errors/index.ts
+          enum:
+            - VALIDATION_ERROR
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - NOT_FOUND
+            - CONFLICT
+            - QUOTA_EXCEEDED
+            - LOCATION_FROZEN
+            - RATE_LIMITED
+            - INTERNAL_ERROR
+        message:
+          type: string
+        details:
+          type: object
+          description: Optional structured context (always carries neutral snake_case `reason` plus field/quota metadata)
+          properties:
+            reason:
+              type: string
+              pattern: "^[a-z_]+\\.[a-z_]+$"
+          additionalProperties: true
+
+    ZoneType:
+      type: string
+      enum:
+        - receiving
+        - storage
+        - quarantine
+        - packing
+        - expedition
+
+    StorageMode:
+      type: string
+      enum:
+        - static
+        - dynamic
+
+    FreezeAction:
+      type: string
+      enum:
+        - freeze
+        - unblock
+
+    ManualFreezeReasonCode:
+      type: string
+      description: Manual Supervisor Soft Freeze Reason Codes (short_pick_discrepancy excluded by ADR-0006)
+      enum:
+        - damaged_rack_safety_hazard
+        - quality_contamination_hold
+        - inventory_discrepancy_cycle_count
+        - blocked_access_maintenance
+        - other
+
+    FreezeReasonCode:
+      type: string
+      description: All persisted freeze Reason Codes including system-reserved short_pick_discrepancy
+      enum:
+        - damaged_rack_safety_hazard
+        - quality_contamination_hold
+        - inventory_discrepancy_cycle_count
+        - blocked_access_maintenance
+        - short_pick_discrepancy
+        - other
+
+    UnblockReasonCode:
+      type: string
+      description: Manual Supervisor unblock Reason Codes
+      enum:
+        - issue_resolved_repaired
+        - count_audit_verified
+        - freeze_placed_in_error
+        - other
+
+    BinFreezeEventReasonCode:
+      type: string
+      description: Action-scoped persisted Reason Code on bin_freeze_events
+      enum:
+        - damaged_rack_safety_hazard
+        - quality_contamination_hold
+        - inventory_discrepancy_cycle_count
+        - blocked_access_maintenance
+        - short_pick_discrepancy
+        - issue_resolved_repaired
+        - count_audit_verified
+        - freeze_placed_in_error
+        - other
+
+    Zone:
+      type: object
+      required:
+        - id
+        - warehouse_id
+        - code
+        - display_name
+        - zone_type
+        - created_at
+        - updated_at
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        code:
+          type: string
+          minLength: 2
+          maxLength: 8
+          pattern: "^[A-Z0-9]{2,8}$"
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        zone_type: { $ref: "#/components/schemas/ZoneType" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    ZoneSummary:
+      type: object
+      required:
+        - id
+        - warehouse_id
+        - code
+        - display_name
+        - zone_type
+        - total_bin_count
+        - active_bin_count
+        - created_at
+        - updated_at
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        code:
+          type: string
+          minLength: 2
+          maxLength: 8
+          pattern: "^[A-Z0-9]{2,8}$"
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        zone_type: { $ref: "#/components/schemas/ZoneType" }
+        total_bin_count: { type: integer, minimum: 0 }
+        active_bin_count: { type: integer, minimum: 0 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    ZoneCreateRequest:
+      type: object
+      required: [code, display_name, zone_type]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 2
+          maxLength: 8
+          pattern: "^[A-Za-z0-9]{2,8}$"
+          description: Trimmed and normalized to uppercase by the server
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        zone_type: { $ref: "#/components/schemas/ZoneType" }
+
+    ZoneUpdateRequest:
+      type: object
+      required: [display_name]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 2
+          maxLength: 8
+          pattern: "^[A-Za-z0-9]{2,8}$"
+          description: Allowed only while Zone contains zero active and zero inactive Bins (AC-02)
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        zone_type:
+          $ref: "#/components/schemas/ZoneType"
+
+    DeleteZoneResponse:
+      type: object
+      required: [deleted_zone_id]
+      additionalProperties: false
+      properties:
+        deleted_zone_id: { type: string, format: uuid }
+
+    ZonePage:
+      type: object
+      required: [items, has_next, has_prev]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ZoneSummary" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+
+    Bin:
+      type: object
+      required:
+        - id
+        - warehouse_id
+        - zone_id
+        - aisle
+        - rack
+        - tier
+        - slot
+        - canonical_address
+        - tier_level
+        - storage_mode
+        - pick_sequence
+        - max_weight_kg
+        - max_length_cm
+        - max_width_cm
+        - max_height_cm
+        - is_active
+        - is_frozen
+        - created_at
+        - updated_at
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        zone_id: { type: string, format: uuid }
+        aisle:
+          type: string
+          minLength: 1
+          maxLength: 4
+          pattern: "^[A-Z0-9]{1,4}$"
+        rack:
+          type: string
+          minLength: 1
+          maxLength: 4
+          pattern: "^[A-Z0-9]{1,4}$"
+        tier:
+          type: integer
+          minimum: 1
+          maximum: 99
+        slot:
+          type: string
+          minLength: 1
+          maxLength: 4
+          pattern: "^[A-Z0-9]{1,4}$"
+        canonical_address:
+          type: string
+          maxLength: 32
+          pattern: "^[A-Z0-9]{2,8}-[A-Z0-9]{1,4}-[A-Z0-9]{1,4}-[1-9][0-9]?-[A-Z0-9]{1,4}$"
+        tier_level:
+          type: integer
+          minimum: 1
+          maximum: 99
+          description: Immutable putaway preference hint equal to tier (1 = lowest floor level)
+        storage_mode: { $ref: "#/components/schemas/StorageMode" }
+        pick_sequence:
+          type: [integer, "null"]
+          minimum: 1
+        max_weight_kg:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 99999999.99
+          multipleOf: 0.01
+        max_length_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        max_width_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        max_height_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        is_active: { type: boolean }
+        is_frozen: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    BinSummary:
+      type: object
+      required:
+        - id
+        - warehouse_id
+        - zone_id
+        - zone_code
+        - zone_display_name
+        - zone_type
+        - aisle
+        - rack
+        - tier
+        - slot
+        - canonical_address
+        - tier_level
+        - storage_mode
+        - pick_sequence
+        - max_weight_kg
+        - max_length_cm
+        - max_width_cm
+        - max_height_cm
+        - is_active
+        - is_frozen
+        - current_freeze_reason_code
+        - created_at
+        - updated_at
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        zone_id: { type: string, format: uuid }
+        zone_code:
+          type: string
+          minLength: 2
+          maxLength: 8
+          pattern: "^[A-Z0-9]{2,8}$"
+        zone_display_name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        zone_type: { $ref: "#/components/schemas/ZoneType" }
+        aisle:
+          type: string
+          minLength: 1
+          maxLength: 4
+          pattern: "^[A-Z0-9]{1,4}$"
+        rack:
+          type: string
+          minLength: 1
+          maxLength: 4
+          pattern: "^[A-Z0-9]{1,4}$"
+        tier: { type: integer, minimum: 1, maximum: 99 }
+        slot:
+          type: string
+          minLength: 1
+          maxLength: 4
+          pattern: "^[A-Z0-9]{1,4}$"
+        canonical_address:
+          type: string
+          maxLength: 32
+          pattern: "^[A-Z0-9]{2,8}-[A-Z0-9]{1,4}-[A-Z0-9]{1,4}-[1-9][0-9]?-[A-Z0-9]{1,4}$"
+        tier_level: { type: integer, minimum: 1, maximum: 99 }
+        storage_mode: { $ref: "#/components/schemas/StorageMode" }
+        pick_sequence: { type: [integer, "null"], minimum: 1 }
+        max_weight_kg:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 99999999.99
+          multipleOf: 0.01
+        max_length_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        max_width_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        max_height_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        is_active: { type: boolean }
+        is_frozen: { type: boolean }
+        current_freeze_reason_code:
+          oneOf:
+            - { $ref: "#/components/schemas/FreezeReasonCode" }
+            - { type: "null" }
+          description: Latest freeze Reason Code when is_frozen is true; null otherwise (AC-13)
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    BinCreateRequest:
+      type: object
+      required: [zone_id, aisle, rack, tier, slot, storage_mode]
+      additionalProperties: false
+      properties:
+        zone_id: { type: string, format: uuid }
+        aisle:
+          type: string
+          minLength: 1
+          maxLength: 4
+          pattern: "^[A-Za-z0-9]{1,4}$"
+          description: Single-digit integers zero-padded to 2 digits on normalization
+        rack:
+          type: string
+          minLength: 1
+          maxLength: 4
+          pattern: "^[A-Za-z0-9]{1,4}$"
+          description: Single-digit integers zero-padded to 2 digits on normalization
+        tier: { type: integer, minimum: 1, maximum: 99 }
+        slot:
+          type: string
+          minLength: 1
+          maxLength: 4
+          pattern: "^[A-Za-z0-9]{1,4}$"
+          description: Trimmed and uppercased on normalization
+        storage_mode: { $ref: "#/components/schemas/StorageMode" }
+        pick_sequence:
+          type: [integer, "null"]
+          minimum: 1
+          description: Optional; auto-assigned max(pick_sequence)+10 in Storage Zones when omitted
+        max_weight_kg:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 99999999.99
+          multipleOf: 0.01
+        max_length_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        max_width_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        max_height_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+
+    BinUpdateRequest:
+      type: object
+      required: [storage_mode]
+      additionalProperties: false
+      properties:
+        storage_mode: { $ref: "#/components/schemas/StorageMode" }
+        pick_sequence:
+          type: [integer, "null"]
+          minimum: 1
+        max_weight_kg:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 99999999.99
+          multipleOf: 0.01
+        max_length_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        max_width_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        max_height_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+
+    BulkGenerateBinsRequest:
+      type: object
+      required:
+        - zone_id
+        - aisle_from
+        - aisle_to
+        - rack_from
+        - rack_to
+        - tier_from
+        - tier_to
+        - slot_type
+        - slot_from
+        - slot_to
+      additionalProperties: false
+      properties:
+        zone_id: { type: string, format: uuid }
+        aisle_from: { type: integer, minimum: 1, maximum: 9999 }
+        aisle_to: { type: integer, minimum: 1, maximum: 9999 }
+        rack_from: { type: integer, minimum: 1, maximum: 9999 }
+        rack_to: { type: integer, minimum: 1, maximum: 9999 }
+        tier_from: { type: integer, minimum: 1, maximum: 99 }
+        tier_to: { type: integer, minimum: 1, maximum: 99 }
+        slot_type:
+          type: string
+          enum: [numeric, alpha]
+        slot_from:
+          type: string
+          pattern: "^([A-Za-z]|[1-9][0-9]{0,3})$"
+        slot_to:
+          type: string
+          pattern: "^([A-Za-z]|[1-9][0-9]{0,3})$"
+        storage_mode:
+          $ref: "#/components/schemas/StorageMode"
+          default: dynamic
+        max_weight_kg:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 99999999.99
+          multipleOf: 0.01
+        max_length_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        max_width_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        max_height_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+
+    BulkGenerateBinsResponse:
+      type: object
+      required:
+        - created_count
+        - first_canonical_address
+        - last_canonical_address
+        - first_pick_sequence
+        - last_pick_sequence
+        - quota_summary
+      additionalProperties: false
+      properties:
+        created_count: { type: integer, minimum: 1, maximum: 100 }
+        first_canonical_address:
+          type: string
+          maxLength: 32
+          pattern: "^[A-Z0-9]{2,8}-[A-Z0-9]{1,4}-[A-Z0-9]{1,4}-[1-9][0-9]?-[A-Z0-9]{1,4}$"
+        last_canonical_address:
+          type: string
+          maxLength: 32
+          pattern: "^[A-Z0-9]{2,8}-[A-Z0-9]{1,4}-[A-Z0-9]{1,4}-[1-9][0-9]?-[A-Z0-9]{1,4}$"
+        first_pick_sequence: { type: integer, minimum: 1 }
+        last_pick_sequence: { type: integer, minimum: 1 }
+        quota_summary: { $ref: "#/components/schemas/ActiveBinQuotaSummary" }
+
+    BinFreezeEvent:
+      type: object
+      required:
+        - id
+        - warehouse_id
+        - bin_id
+        - actor_user_id
+        - actor_display_name
+        - action
+        - reason_code
+        - note
+        - created_at
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        bin_id: { type: string, format: uuid }
+        actor_user_id: { type: [string, "null"], format: uuid }
+        actor_display_name:
+          type: [string, "null"]
+          maxLength: 80
+          description: Live-joined users.display_name; null if Account Holder was deleted
+        action: { $ref: "#/components/schemas/FreezeAction" }
+        reason_code: { $ref: "#/components/schemas/BinFreezeEventReasonCode" }
+        note:
+          type: [string, "null"]
+          maxLength: 500
+        created_at: { type: string, format: date-time }
+
+    ManualSoftFreezeRequest:
+      type: object
+      required: [reason_code]
+      additionalProperties: false
+      properties:
+        reason_code: { $ref: "#/components/schemas/ManualFreezeReasonCode" }
+        note:
+          type: [string, "null"]
+          maxLength: 500
+          description: Mandatory non-blank explanation (1-500 chars) when reason_code is other
+
+    UnblockBinRequest:
+      type: object
+      required: [reason_code]
+      additionalProperties: false
+      properties:
+        reason_code: { $ref: "#/components/schemas/UnblockReasonCode" }
+        note:
+          type: [string, "null"]
+          maxLength: 500
+          description: Mandatory non-blank explanation (1-500 chars) when reason_code is other
+
+    BinFreezeMutationResponse:
+      type: object
+      required:
+        - bin
+        - freeze_event
+        - zone_type_readiness_warning
+        - remaining_active_unfrozen_in_zone_type
+      additionalProperties: false
+      properties:
+        bin: { $ref: "#/components/schemas/Bin" }
+        freeze_event: { $ref: "#/components/schemas/BinFreezeEvent" }
+        zone_type_readiness_warning: { type: boolean }
+        remaining_active_unfrozen_in_zone_type: { type: integer, minimum: 0 }
+
+    BinUnblockMutationResponse:
+      type: object
+      required: [bin, freeze_event]
+      additionalProperties: false
+      properties:
+        bin: { $ref: "#/components/schemas/Bin" }
+        freeze_event: { $ref: "#/components/schemas/BinFreezeEvent" }
+
+    BinDeactivateResponse:
+      type: object
+      required:
+        - bin
+        - zone_type_readiness_warning
+        - remaining_active_unfrozen_in_zone_type
+        - quota_summary
+      additionalProperties: false
+      properties:
+        bin: { $ref: "#/components/schemas/Bin" }
+        zone_type_readiness_warning: { type: boolean }
+        remaining_active_unfrozen_in_zone_type: { type: integer, minimum: 0 }
+        quota_summary: { $ref: "#/components/schemas/ActiveBinQuotaSummary" }
+
+    BinReactivateResponse:
+      type: object
+      required: [bin, quota_summary]
+      additionalProperties: false
+      properties:
+        bin: { $ref: "#/components/schemas/Bin" }
+        quota_summary: { $ref: "#/components/schemas/ActiveBinQuotaSummary" }
+
+    DeleteBinResponse:
+      type: object
+      required:
+        - deleted_bin_id
+        - zone_type_readiness_warning
+        - remaining_active_unfrozen_in_zone_type
+        - quota_summary
+      additionalProperties: false
+      properties:
+        deleted_bin_id: { type: string, format: uuid }
+        zone_type_readiness_warning: { type: boolean }
+        remaining_active_unfrozen_in_zone_type: { type: integer, minimum: 0 }
+        quota_summary: { $ref: "#/components/schemas/ActiveBinQuotaSummary" }
+
+    ActiveBinQuotaSummary:
+      type: object
+      required: [active_bin_count, active_bin_cap, remaining_active_bins, is_sandbox]
+      additionalProperties: false
+      properties:
+        active_bin_count: { type: integer, minimum: 0 }
+        active_bin_cap: { type: integer, enum: [100, 200] }
+        remaining_active_bins: { type: integer, minimum: 0 }
+        is_sandbox: { type: boolean }
+
+    TopologyCapabilities:
+      type: object
+      required: [can_configure_topology, can_manage_soft_freeze]
+      additionalProperties: false
+      properties:
+        can_configure_topology:
+          type: boolean
+          description: True iff caller's active role in this warehouse is System Administrator
+        can_manage_soft_freeze:
+          type: boolean
+          description: True iff caller's active role in this warehouse is Warehouse Manager / Supervisor
+
+    BinDirectoryPage:
+      type: object
+      required: [items, has_next, has_prev, quota_summary, capabilities]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/BinSummary" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+        quota_summary: { $ref: "#/components/schemas/ActiveBinQuotaSummary" }
+        capabilities: { $ref: "#/components/schemas/TopologyCapabilities" }
+
+    BinDetailResponse:
+      type: object
+      required: [bin, freeze_history, capabilities]
+      additionalProperties: false
+      properties:
+        bin: { $ref: "#/components/schemas/BinSummary" }
+        freeze_history:
+          type: array
+          description: Append-only Soft Freeze history sorted newest-first (created_at DESC, id DESC)
+          items: { $ref: "#/components/schemas/BinFreezeEvent" }
+        capabilities: { $ref: "#/components/schemas/TopologyCapabilities" }
