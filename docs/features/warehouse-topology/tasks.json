@@ -115,7 +115,7 @@
         "src/modules/topology/application/soft-freeze-use-cases.ts"
       ],
       "file": "docs/features/warehouse-topology/tasks/t07-bulk-lifecycle-occupancy-and-freeze-use-cases.md",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": "T8",
@@ -132,7 +132,7 @@
         "src/modules/topology/presentation/actions.ts"
       ],
       "file": "docs/features/warehouse-topology/tasks/t08-topology-facade-zod-actions-and-error-mapping.md",
-      "status": "todo"
+      "status": "in_progress"
     },
     {
       "id": "T9",
