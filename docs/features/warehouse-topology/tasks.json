@@ -1,0 +1,197 @@
+{
+  "slug": "warehouse-topology",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Promote topology SQL migrations (01–04) and add Drizzle schema",
+      "layer": "migration",
+      "deps": [],
+      "acs": ["AC-01", "AC-03", "AC-06b", "AC-10"],
+      "dod": "Staged migrations 01-04 are promoted to live migrations/ (0009-0012), apply/rollback/re-apply cleanly against PostgreSQL 18, and match src/shared/db/schema/topology.ts.",
+      "files_hint": [
+        "docs/features/warehouse-topology/migrations/01_create_zones.up.sql",
+        "docs/features/warehouse-topology/migrations/01_create_zones.down.sql",
+        "docs/features/warehouse-topology/migrations/02_create_bins.up.sql",
+        "docs/features/warehouse-topology/migrations/02_create_bins.down.sql",
+        "docs/features/warehouse-topology/migrations/03_create_bin_freeze_events.up.sql",
+        "docs/features/warehouse-topology/migrations/03_create_bin_freeze_events.down.sql",
+        "docs/features/warehouse-topology/migrations/04_create_topology_bulk_rate_limit_events.up.sql",
+        "docs/features/warehouse-topology/migrations/04_create_topology_bulk_rate_limit_events.down.sql",
+        "src/shared/db/schema/topology.ts",
+        "src/shared/db/schema/index.ts"
+      ],
+      "file": "docs/features/warehouse-topology/tasks/t01-promote-topology-migrations-and-schema.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Implement topology domain invariants, snake-route generator, and freeze unions",
+      "layer": "domain",
+      "deps": [],
+      "acs": ["AC-01b", "AC-03", "AC-04", "AC-05", "AC-06", "AC-10", "AC-11"],
+      "dod": "Unit tests in src/modules/topology/domain/*.test.ts pass for zone/bin normalization, canonical barcode formatting, Tier Level derivation, step-10 snake-route generator, manual vs automatic freeze unions, and BinOccupancySnapshot.",
+      "files_hint": [
+        "src/modules/topology/domain/"
+      ],
+      "file": "docs/features/warehouse-topology/tasks/t02-topology-domain-invariants-and-snake-route.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Extend warehouses facade with lockWarehouseForUpdate and 9-role topology nav",
+      "layer": "wiring",
+      "deps": [],
+      "acs": ["AC-08", "AC-09", "AC-13"],
+      "dod": "lockWarehouseForUpdate(tx, warehouseId) is exported on src/modules/warehouses/index.ts, topology navigation is enabled for all 9 active roles, and warehouses regression tests pass.",
+      "files_hint": [
+        "src/modules/warehouses/domain/roles.ts",
+        "src/modules/warehouses/presentation/module-access.ts",
+        "src/modules/warehouses/service.ts",
+        "src/modules/warehouses/index.ts",
+        "src/modules/warehouses/domain/roles.test.ts"
+      ],
+      "file": "docs/features/warehouse-topology/tasks/t03-warehouses-lock-helper-and-nine-role-nav.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Build 4 new shared UI primitives, register in design system, and add uk/en microcopy",
+      "layer": "ui",
+      "deps": [],
+      "acs": ["AC-01b", "AC-10", "AC-13"],
+      "dod": "FilterBar, FormDialog, SelectField, and TextAreaField are built in src/shared/ui/, pass component unit tests, are registered with file:line anchors in docs/design-system.md, and uk/en topology microcopy passes key-parity tests.",
+      "files_hint": [
+        "src/shared/ui/filter-bar.tsx",
+        "src/shared/ui/form-dialog.tsx",
+        "src/shared/ui/select-field.tsx",
+        "src/shared/ui/text-area-field.tsx",
+        "src/shared/ui/index.ts",
+        "docs/design-system.md",
+        "messages/uk.json",
+        "messages/en.json"
+      ],
+      "file": "docs/features/warehouse-topology/tasks/t04-shared-ui-primitives-and-bilingual-microcopy.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Implement Drizzle topology repositories and sliding-window bulk rate-limit repository",
+      "layer": "infra",
+      "deps": ["T1", "T2"],
+      "acs": ["AC-02", "AC-06b", "AC-09", "AC-13", "AC-14"],
+      "dod": "Drizzle repositories for zones, bins, append-only bin_freeze_events, and advisory-locked sliding-window topology_bulk_rate_limit_events pass tests with strict warehouse_id scoping.",
+      "files_hint": [
+        "src/modules/topology/infrastructure/"
+      ],
+      "file": "docs/features/warehouse-topology/tasks/t05-topology-drizzle-and-rate-limit-repositories.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Implement Zone CRUD, individual Bin CRUD, and read-only topology query use cases",
+      "layer": "app",
+      "deps": ["T2", "T3", "T5"],
+      "acs": ["AC-01", "AC-01b", "AC-02", "AC-03", "AC-04", "AC-08", "AC-12", "AC-13", "AC-14"],
+      "dod": "Unit tests in src/modules/topology/application/zones-bins-queries.test.ts pass for Zone CRUD, populated-Zone immutability, single-Bin CRUD under row-locked quotas, hide-existence reads, and role-split checks.",
+      "files_hint": [
+        "src/modules/topology/application/zones-use-cases.ts",
+        "src/modules/topology/application/bins-use-cases.ts",
+        "src/modules/topology/application/queries.ts"
+      ],
+      "file": "docs/features/warehouse-topology/tasks/t06-zones-bins-and-directory-use-cases.md",
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Implement BinOccupancyPort, Bulk Bin Generator, Bin lifecycle, and Soft Freeze use cases",
+      "layer": "app",
+      "deps": ["T2", "T3", "T5"],
+      "acs": ["AC-05", "AC-06", "AC-06b", "AC-07", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12"],
+      "dod": "Unit tests in src/modules/topology/application/bulk-lifecycle-freeze.test.ts pass for BinOccupancyPort doubles, atomic bulk generation + rate limit, lifecycle + readiness warnings, manual freeze/unblock, and applyAutomaticShortPickFreeze.",
+      "files_hint": [
+        "src/modules/topology/application/ports.ts",
+        "src/modules/topology/application/bulk-generate-use-case.ts",
+        "src/modules/topology/application/bin-lifecycle-use-cases.ts",
+        "src/modules/topology/application/soft-freeze-use-cases.ts"
+      ],
+      "file": "docs/features/warehouse-topology/tasks/t07-bulk-lifecycle-occupancy-and-freeze-use-cases.md",
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "Wire topology service, public facade, Zod schemas, Server Actions, and error mapping",
+      "layer": "ports",
+      "deps": ["T6", "T7"],
+      "acs": ["AC-01b", "AC-04", "AC-06b", "AC-11", "AC-12", "AC-14"],
+      "dod": "Unit tests in src/modules/topology/presentation/schemas-and-error-mapping.test.ts pass for Zod schemas, manual-only freeze code rejection, Server Action RBAC, and all TOPOLOGY_ERROR_REASONS mappings.",
+      "files_hint": [
+        "src/modules/topology/service.ts",
+        "src/modules/topology/index.ts",
+        "src/modules/topology/presentation/schemas.ts",
+        "src/modules/topology/presentation/error-mapping.ts",
+        "src/modules/topology/presentation/actions.ts"
+      ],
+      "file": "docs/features/warehouse-topology/tasks/t08-topology-facade-zod-actions-and-error-mapping.md",
+      "status": "todo"
+    },
+    {
+      "id": "T9",
+      "title": "Build SCR-02 (Zone Form), SCR-04 (Bin Form), and SCR-05 (Bulk Bin Generator) dialogs",
+      "layer": "ui",
+      "deps": ["T4", "T8"],
+      "acs": ["AC-01", "AC-01b", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-06b"],
+      "dod": "SCR-02, SCR-04, and SCR-05 Client Islands implement all screens.md states (live barcode/tier preview, bulk quota delta, 429 cooldown, inline validation) and pass component unit tests.",
+      "files_hint": [
+        "src/modules/topology/presentation/zone-form-dialog.tsx",
+        "src/modules/topology/presentation/bin-form-dialog.tsx",
+        "src/modules/topology/presentation/bulk-bin-generator-dialog.tsx"
+      ],
+      "file": "docs/features/warehouse-topology/tasks/t09-zone-bin-and-bulk-generator-dialogs.md",
+      "status": "todo"
+    },
+    {
+      "id": "T10",
+      "title": "Build SCR-06 (Lifecycle & Zone Delete Confirm) and SCR-07 (Soft Freeze / Unblock) dialogs",
+      "layer": "ui",
+      "deps": ["T4", "T8"],
+      "acs": ["AC-02", "AC-07", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12"],
+      "dod": "SCR-06 and SCR-07 Client Islands implement all screens.md states (4 confirm modes, 5 manual freeze codes excluding short_pick_discrepancy, 4 unblock codes, mandatory Other note) and pass component unit tests.",
+      "files_hint": [
+        "src/modules/topology/presentation/topology-confirm-dialog.tsx",
+        "src/modules/topology/presentation/soft-freeze-dialog.tsx"
+      ],
+      "file": "docs/features/warehouse-topology/tasks/t10-lifecycle-confirm-and-soft-freeze-dialogs.md",
+      "status": "todo"
+    },
+    {
+      "id": "T11",
+      "title": "Build SCR-01 (Topology Directory) and SCR-03 (Bin Detail & Freeze History) pages",
+      "layer": "ui",
+      "deps": ["T3", "T4", "T8", "T9", "T10"],
+      "acs": ["AC-07", "AC-10", "AC-13", "AC-14"],
+      "dod": "force-dynamic RSC SCR-01, loading.tsx, and SCR-03 implement all screens.md states (zero use cache, URL-synced FilterBar, role-filtered controls, readiness warnings) and pass unit tests and build.",
+      "files_hint": [
+        "src/modules/topology/presentation/topology-directory-client.tsx",
+        "src/modules/topology/presentation/bin-detail-client.tsx",
+        "src/modules/topology/index.ts",
+        "src/app/[locale]/w/[warehouseId]/topology/"
+      ],
+      "file": "docs/features/warehouse-topology/tasks/t11-topology-directory-and-bin-detail-pages.md",
+      "status": "todo"
+    },
+    {
+      "id": "T12",
+      "title": "Add PostgreSQL 18 concurrency/security integration tests and desktop + mobile Playwright E2E suite",
+      "layer": "tests",
+      "deps": ["T1", "T11"],
+      "acs": ["AC-01", "AC-02", "AC-05", "AC-06", "AC-06b", "AC-08", "AC-09", "AC-10", "AC-12", "AC-13", "AC-14"],
+      "dod": "PostgreSQL 18 concurrency/security integration tests and desktop + mobile Pixel 7 Playwright E2E tests (uk & en, CLS <= 0.1, >= 44px targets) pass alongside typecheck, lint, unit tests, and build.",
+      "files_hint": [
+        "src/modules/topology/topology.integration.test.ts",
+        "tests/e2e/warehouse-topology.spec.ts"
+      ],
+      "file": "docs/features/warehouse-topology/tasks/t12-concurrency-integration-and-mobile-desktop-e2e.md",
+      "status": "todo"
+    }
+  ]
+}
