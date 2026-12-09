@@ -168,6 +168,171 @@ C4Container
 
 The two critical runtime flows below seed the main concurrency, rate-limiting, role-split, and append-only audit invariants (`ADR-0003`, `ADR-0005`, `ADR-0006`); the downstream `/sdd:sequences` stage expands §6 to cover all 16 acceptance criteria (`AC-01`–`AC-14`).
 
+### US-01 — Create, Edit, and Delete Typed Zones
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: active System Administrator on SCR-01 opens SCR-02 (create/edit) or SCR-06 (delete)
+    U->>UI: Submit Zone create, edit, or delete request
+    UI->>S: Request Zone mutation in active warehouse
+    S->>D: Verify active session, warehouse membership, and System Administrator role
+    alt Unauthorized or stale active role
+        D-->>S: Permission denied
+        S-->>UI: Plain-language role permission denial
+        UI-->>U: Show role denial on SCR-02 or SCR-06 (no Zone changed)
+    else Active role is System Administrator
+        D-->>S: Authorized warehouse context
+        alt Create or Edit Zone
+            S->>S: Trim and normalize zone code to uppercase and validate syntax (2-8 ASCII), display name, and operational type
+            alt Invalid syntax, blank display name, or unrecognized operational type
+                S-->>UI: Field validation error
+                UI-->>U: Show inline field error on SCR-02 (no Zone changed)
+            else Valid Zone input
+                S->>D: Begin transaction, check warehouse zone-code uniqueness and populated-Zone Bin count
+                alt Duplicate zone code in warehouse
+                    D-->>S: Duplicate zone code conflict
+                    S-->>UI: Plain-language duplicate zone code error
+                    UI-->>U: Show inline code error on SCR-02 (no Zone changed)
+                else Populated Zone code or operational type change attempted
+                    D-->>S: Zone contains at least one active or inactive Bin
+                    S-->>UI: Plain-language populated-Zone immutability block
+                    UI-->>U: Show immutability block on SCR-02 (no Zone changed)
+                else Allowed create or update (full edit if empty, display name only if populated)
+                    S->>D: Write Zone record and commit transaction
+                    Note over S,D: persists zones (unique warehouse_id + code, Bin count lookup by warehouse_id + zone_id)
+                    D-->>S: Zone persisted
+                    S-->>UI: Confirmed saved Zone
+                    UI-->>U: Confirm save and return to SCR-01
+                end
+            end
+        else Delete Zone
+            S->>D: Begin transaction, lock warehouse context, and count active plus inactive Bins in target Zone
+            alt Zone contains any active or inactive Bin
+                D-->>S: Populated Zone count greater than zero
+                S-->>UI: Plain-language block stating Zone must contain zero active and zero inactive Bins
+                UI-->>U: Show deletion block on SCR-06 (Zone unchanged)
+            else Zone contains zero active and zero inactive Bins
+                S->>D: Permanently delete empty Zone record and commit transaction
+                Note over S,D: persists zones deletion (lookup bins by warehouse_id + zone_id before delete)
+                D-->>S: Empty Zone deleted
+                S-->>UI: Confirmed Zone deletion
+                UI-->>U: Confirm deletion and return to SCR-01
+            end
+        end
+    end
+    Note over U,UI: Postcondition: Zone state reflects only valid, role-authorized, and immutability-safe changes
+```
+
+### US-02 — Create Individual 5-Level Bin
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: active System Administrator opens SCR-04 from SCR-01 and selects an existing Zone
+    U->>UI: Submit 5-level Bin segments, storage mode, optional Pick Sequence, and optional metric limits
+    UI->>S: Request individual Bin creation in active warehouse
+    S->>D: Verify active session, warehouse membership, and System Administrator role
+    alt Unauthorized or stale active role
+        D-->>S: Permission denied
+        S-->>UI: Plain-language role permission denial
+        UI-->>U: Show role denial on SCR-04 (zero Bins created)
+    else Active role is System Administrator
+        D-->>S: Authorized warehouse context
+        S->>S: Normalize segments (zero-pad single-digit Aisle/Rack, uppercase Slot), validate syntax, Pick Sequence, and metric limits, and derive Tier Level (1..99)
+        alt Invalid segment syntax, Pick Sequence, or metric capacity limits
+            S-->>UI: Field validation error
+            UI-->>U: Show inline field error on SCR-04 (zero Bins created)
+        else Valid Bin input
+            S->>D: Begin transaction and acquire warehouse row lock FOR UPDATE
+            D-->>S: Locked warehouse record (Custom cap 100 or Sandbox ceiling 200)
+            S->>D: Read target Zone, active Bin count, max Pick Sequence across active plus inactive Bins, and check canonical address uniqueness
+            alt Free Custom Warehouse already at 100 active Bins
+                D-->>S: Active Bin quota reached (100)
+                S->>D: Rollback transaction
+                S-->>UI: Plain-language Free-tier 100-active-Bin quota full block
+                UI-->>U: Show quota block on SCR-04 (zero Bins created)
+            else Sandbox Warehouse already at 200 active Bins
+                D-->>S: Sandbox active Bin ceiling reached (200)
+                S->>D: Rollback transaction
+                S-->>UI: Plain-language 200-active-Bin Sandbox ceiling block with deactivate or reset guidance
+                UI-->>U: Show Sandbox ceiling block on SCR-04 (zero Bins created)
+            else Canonical barcode address duplicates an existing active or inactive Bin
+                D-->>S: Canonical address uniqueness conflict
+                S->>D: Rollback transaction
+                S-->>UI: Inline duplicate canonical barcode address error
+                UI-->>U: Show address conflict error on SCR-04 (zero Bins created)
+            else Quota fits and canonical address is unique
+                S->>S: Auto-assign max Pick Sequence plus 10 if omitted in a Storage Zone (leave unset in non-Storage Zones)
+                S->>D: Insert active Bin record and commit transaction
+                Note over S,D: persists bins (unique warehouse_id + canonical_address, active count by warehouse_id + is_active, max pick_sequence by warehouse_id)
+                D-->>S: Bin persisted
+                S-->>UI: Confirmed created Bin with canonical barcode address
+                UI-->>U: Confirm creation and return to SCR-01
+            end
+        end
+    end
+    Note over U,UI: Postcondition: active Bin exists with immutable canonical barcode address and derived Tier Level within warehouse quota
+```
+
+### US-02 — Edit Individual Bin Mutable Attributes
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: active System Administrator opens SCR-04 for an existing Bin from SCR-01 or SCR-03 (canonical address and Tier Level locked)
+    U->>UI: Submit updated storage mode, Pick Sequence, or metric capacity limits
+    UI->>S: Request Bin attribute update in active warehouse
+    S->>D: Verify active session, warehouse membership, and System Administrator role
+    alt Unauthorized or stale active role
+        D-->>S: Permission denied
+        S-->>UI: Plain-language role permission denial
+        UI-->>U: Show role denial on SCR-04 (no Bin changed)
+    else Active role is System Administrator
+        D-->>S: Authorized warehouse context
+        S->>S: Validate storage mode, Pick Sequence (integer >= 1 or blank), and metric limits (> 0 up to 2 decimals or blank)
+        alt Invalid Pick Sequence or metric capacity limits
+            S-->>UI: Field validation error
+            UI-->>U: Show inline field error on SCR-04 (no Bin changed)
+        else Valid mutable attribute input
+            S->>D: Begin transaction and lock target Bin row FOR UPDATE scoped by warehouse
+            alt Target Bin is currently Soft Frozen
+                D-->>S: Bin has active Soft Freeze
+                S->>D: Rollback transaction
+                S-->>UI: Plain-language block stating Supervisor must lift Soft Freeze before topology edits
+                UI-->>U: Show Soft Freeze block on SCR-04 (no Bin changed)
+            else Target Bin is inactive
+                D-->>S: Bin is inactive
+                S->>D: Rollback transaction
+                S-->>UI: Plain-language block stating inactive Bin must be reactivated before editing
+                UI-->>U: Show inactive block on SCR-04 (no Bin changed)
+            else Target Bin is active and unfrozen
+                S->>D: Update storage mode, Pick Sequence, and metric limits (keeping canonical address and Tier Level unchanged) and commit
+                Note over S,D: persists bins update (row lock by warehouse_id + id)
+                D-->>S: Bin updated
+                S-->>UI: Confirmed updated Bin
+                UI-->>U: Confirm save and return to SCR-01 or SCR-03
+            end
+        end
+    end
+    Note over U,UI: Postcondition: mutable Bin attributes updated while canonical barcode address and derived Tier Level remain immutable
+```
+
 **Critical flow 1: Atomic Bulk Bin Generation (Rate-Limit, Quota & Collision Guards)**
 
 ```mermaid
@@ -225,6 +390,117 @@ sequenceDiagram
     end
 ```
 
+### US-04 — Softly Deactivate or Hard-Delete Bin
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: active System Administrator opens SCR-06 confirmation dialog from SCR-01 or SCR-03 to deactivate or hard-delete a Bin
+    U->>UI: Confirm Bin deactivation or hard-deletion on SCR-06
+    UI->>S: Request Bin deactivation or hard-deletion in active warehouse
+    S->>D: Verify active session, warehouse membership, and System Administrator role
+    alt Unauthorized or stale active role
+        D-->>S: Permission denied
+        S-->>UI: Plain-language role permission denial
+        UI-->>U: Show role denial on SCR-06 (Bin unchanged)
+    else Active role is System Administrator
+        D-->>S: Authorized warehouse context
+        S->>D: Begin transaction and lock target Bin row FOR UPDATE scoped by warehouse
+        alt Target Bin currently has an active Soft Freeze
+            D-->>S: Bin is Soft Frozen
+            S->>D: Rollback transaction
+            S-->>UI: Plain-language block stating Supervisor must lift Soft Freeze before deactivation or deletion
+            UI-->>U: Show Soft Freeze block on SCR-06 (Bin unchanged)
+        else Target Bin is unfrozen
+            S->>D: Evaluate cross-module occupancy boundary in tx (stock balance, movements, open and completed tasks) and live Soft Freeze history count
+            alt Softly Deactivate active Bin
+                alt Bin holds current stock balance or is referenced by an open warehouse task
+                    D-->>S: Active stock or open-task occupancy detected
+                    S->>D: Rollback transaction
+                    S-->>UI: Plain-language occupancy block naming active stock or open-task invariant
+                    UI-->>U: Show occupancy block on SCR-06 (Bin remains active)
+                else Zero current stock and zero open tasks
+                    S->>D: Mark Bin inactive (frees one active-Bin quota slot) and count remaining active unfrozen Bins warehouse-wide for Zone operational type
+                    Note over S,D: persists bins status update (readiness count by warehouse_id + zone_type + is_active + is_frozen)
+                    S->>D: Commit transaction
+                    D-->>S: Deactivation committed with remaining readiness count
+                    S-->>UI: Confirmed deactivation (plus non-blocking readiness warning flag if remaining count is 0)
+                    UI-->>U: Return to SCR-01 or SCR-03 with confirmation and optional readiness warning
+                end
+            else Hard-Delete unused Bin (active or inactive)
+                alt Bin has any current or historical movement, open or completed task, or Soft Freeze history record
+                    D-->>S: Historical movement, task, or Soft Freeze history exists
+                    S->>D: Rollback transaction
+                    S-->>UI: Plain-language block instructing admin to softly deactivate instead to preserve audit history
+                    UI-->>U: Show audit-preservation block on SCR-06 (Bin unchanged)
+                else Completely unused empty Bin with zero Soft Freeze history
+                    S->>D: Permanently delete Bin and (if previously active) count remaining active unfrozen Bins warehouse-wide for Zone operational type
+                    Note over S,D: persists bins deletion (checks bin_freeze_events by warehouse_id + bin_id before delete)
+                    S->>D: Commit transaction
+                    D-->>S: Deletion committed with remaining readiness count
+                    S-->>UI: Confirmed hard-deletion (plus non-blocking readiness warning flag if remaining count is 0)
+                    UI-->>U: Return to SCR-01 with confirmation and optional readiness warning
+                end
+            end
+        end
+    end
+    Note over U,UI: Postcondition: occupied or historically used Bins are protected and unused or cleared Bins transition safely with readiness feedback
+```
+
+### US-04 — Reactivate Inactive Bin
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: active System Administrator opens SCR-06 from SCR-01 or SCR-03 to reactivate an inactive Bin
+    U->>UI: Confirm Bin reactivation on SCR-06
+    UI->>S: Request Bin reactivation in active warehouse
+    S->>D: Verify active session, warehouse membership, and System Administrator role
+    alt Unauthorized or stale active role
+        D-->>S: Permission denied
+        S-->>UI: Plain-language role permission denial
+        UI-->>U: Show role denial on SCR-06 (Bin remains inactive)
+    else Active role is System Administrator
+        D-->>S: Authorized warehouse context
+        S->>D: Begin transaction and acquire warehouse row lock FOR UPDATE
+        D-->>S: Locked warehouse record (Custom cap 100 or Sandbox ceiling 200)
+        S->>D: Lock target Bin row FOR UPDATE and count active Bins in warehouse
+        alt Free Custom Warehouse already at 100 active Bins
+            D-->>S: Active Bin quota reached (100)
+            S->>D: Rollback transaction
+            S-->>UI: Plain-language Free-tier 100-active-Bin quota full block
+            UI-->>U: Show quota block on SCR-06 (Bin remains inactive)
+        else Sandbox Warehouse already at 200 active Bins
+            D-->>S: Sandbox active Bin ceiling reached (200)
+            S->>D: Rollback transaction
+            S-->>UI: Plain-language 200-active-Bin Sandbox ceiling block with deactivate or reset guidance
+            UI-->>U: Show Sandbox ceiling block on SCR-06 (Bin remains inactive)
+        else Bin is already active or not found in warehouse
+            D-->>S: Bin not inactive in target warehouse
+            S->>D: Rollback transaction
+            S-->>UI: Plain-language state block
+            UI-->>U: Show state error on SCR-06 (no state changed)
+        else Quota available and Bin is inactive
+            S->>D: Restore Bin status to active and commit transaction
+            Note over S,D: persists bins reactivation (active count by warehouse_id + is_active under warehouse row lock)
+            D-->>S: Bin reactivated
+            S-->>UI: Confirmed active Bin
+            UI-->>U: Confirm reactivation and return to SCR-01 or SCR-03
+        end
+    end
+    Note over U,UI: Postcondition: Bin is active within warehouse active-Bin quota without exceeding concurrent caps
+```
+
 **Critical flow 2: Supervisor Soft Freeze with Append-Only History & Readiness Check**
 
 ```mermaid
@@ -269,6 +545,142 @@ sequenceDiagram
         end
     end
 ```
+
+### US-05 — Supervisor Lift Soft Freeze (Unblock Bin)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: active Warehouse Manager / Supervisor opens SCR-07 from SCR-01 or SCR-03 for an active frozen Bin
+    U->>UI: Submit unblock Reason Code and explanation or optional note on SCR-07
+    UI->>S: Request Soft Freeze unblock in active warehouse
+    S->>D: Verify active session, warehouse membership, and Warehouse Manager / Supervisor role
+    alt Unauthorized or stale active role
+        D-->>S: Permission denied
+        S-->>UI: Plain-language role permission denial
+        UI-->>U: Show role denial on SCR-07 (no state or history changed)
+    else Active role is Warehouse Manager / Supervisor
+        D-->>S: Authorized supervisor context
+        S->>S: Validate unblock Reason Code union and mandatory non-blank explanation when Other is selected
+        alt Missing or invalid unblock Reason Code or blank Other explanation
+            S-->>UI: Inline Reason Code validation error
+            UI-->>U: Show inline validation error on SCR-07 (no history appended)
+        else Valid unblock input
+            S->>D: Begin transaction and lock target Bin row FOR UPDATE scoped by warehouse
+            alt Target Bin is inactive
+                D-->>S: Bin is inactive
+                S->>D: Rollback transaction
+                S-->>UI: Plain-language block stating only active Bins can be frozen or unblocked
+                UI-->>U: Show inactive block on SCR-07 (no history appended)
+            else Target Bin is already unfrozen
+                D-->>S: Bin is already unfrozen
+                S->>D: Rollback transaction
+                S-->>UI: Plain-language state block stating Bin is already unfrozen
+                UI-->>U: Show state error on SCR-07 (zero duplicate history row)
+            else Target Bin is active and frozen
+                S->>D: Clear Soft Freeze flag and append immutable unblock history record (actor, timestamp, action, Reason Code, note)
+                Note over S,D: persists bins is_frozen update and appends bin_freeze_events (indexed by warehouse_id + bin_id + created_at desc)
+                S->>D: Commit transaction
+                D-->>S: Unblock committed
+                S-->>UI: Confirmed unblocked Bin with updated history
+                UI-->>U: Refresh SCR-01 or SCR-03 and confirm Soft Freeze lifted
+            end
+        end
+    end
+    Note over U,UI: Postcondition: active Bin is unfrozen and append-only freeze history records the accountable unblock event
+```
+
+### US-06 — Browse, Filter, Search Topology and Inspect Bin Freeze History
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: authenticated Account Holder opens SCR-01 Topology Directory or direct SCR-03 Bin Detail link on mobile or desktop
+    U->>UI: Navigate to warehouse topology or apply Zone, type, barcode search, mode, active, or Soft Freeze filters
+    UI->>S: Request filtered topology directory or specific Bin details for target warehouse
+    S->>D: Verify active session and active membership in target warehouse
+    alt Caller has no active membership in target warehouse
+        D-->>S: Non-member access denied
+        S-->>UI: Hide-existence access denial (zero cross-tenant disclosure)
+        UI-->>U: Redirect or deny without revealing whether warehouse, Zone, or Bin exists
+    else Caller holds active membership (any of the 9 active roles)
+        D-->>S: Active membership and current selected role
+        alt Browse, filter, or search Topology Directory (SCR-01)
+            S->>D: Query warehouse-scoped Zones, filtered Bins, current freeze Reason Code, and active-Bin quota count
+            Note over S,D: reads zones, bins, and latest freeze reason (informs composite warehouse_id filter and canonical_address search indexes)
+            alt Zero matching Zones or Bins
+                D-->>S: Empty result set
+                S-->>UI: Empty directory state with role-filtered capabilities
+                UI-->>U: Render SCR-01 empty or no-match state with filter reset action (mutation controls hidden for unpermitted roles)
+            else Matching Zones and Bins found
+                D-->>S: Matching Zones and Bins ordered by Pick Sequence and canonical barcode address
+                S-->>UI: Directory payload with role-filtered capabilities
+                UI-->>U: Render SCR-01 list on mobile or desktop hiding Zone/Bin config and Soft Freeze actions from unpermitted roles
+            end
+        else Open Bin Detail and Soft Freeze History (SCR-03)
+            S->>D: Query warehouse-scoped Bin metadata and append-only Soft Freeze history sorted newest-first with actor display names
+            Note over S,D: reads bins and bin_freeze_events (informs warehouse_id + bin_id + created_at desc index)
+            alt Bin does not exist in target warehouse
+                D-->>S: Bin not found in warehouse
+                S-->>UI: Hide-existence not-found response
+                UI-->>U: Show not-found state without disclosing cross-tenant records
+            else Bin found in target warehouse
+                D-->>S: Bin metadata and newest-first append-only Soft Freeze history
+                S-->>UI: Bin detail payload with role-filtered capabilities
+                UI-->>U: Render SCR-03 full metadata and read-only newest-first freeze timeline preserving SCR-01 filter return link
+            end
+        end
+    end
+    Note over U,UI: Postcondition: active members inspect permitted topology read-only while non-members receive zero cross-tenant disclosure
+```
+
+### Runtime View Coverage (User Stories & Acceptance Criteria)
+
+**User story coverage (§4):**
+
+| User Story | Runtime flow(s) in §6 |
+|---|---|
+| `US-01` | `US-01 — Create, Edit, and Delete Typed Zones` |
+| `US-02` | `US-02 — Create Individual 5-Level Bin`, `US-02 — Edit Individual Bin Mutable Attributes` |
+| `US-03` | `Critical flow 1: Atomic Bulk Bin Generation (Rate-Limit, Quota & Collision Guards)` |
+| `US-04` | `US-04 — Softly Deactivate or Hard-Delete Bin`, `US-04 — Reactivate Inactive Bin` |
+| `US-05` | `Critical flow 2: Supervisor Soft Freeze with Append-Only History & Readiness Check`, `US-05 — Supervisor Lift Soft Freeze (Unblock Bin)` |
+| `US-06` | `US-06 — Browse, Filter, Search Topology and Inspect Bin Freeze History` |
+
+**Acceptance criteria coverage (§5):**
+
+| AC | Shown by | Coverage type |
+|---|---|---|
+| `AC-01` | `US-01 — Create, Edit, and Delete Typed Zones` (happy paths: create, full/name-only edit, delete empty) | Dedicated flow |
+| `AC-01b` | `US-01 — Create, Edit, and Delete Typed Zones` (`alt` invalid syntax / blank name / bad type / duplicate code) | `alt`/`else` branch |
+| `AC-02` | `US-01 — Create, Edit, and Delete Typed Zones` (`alt` populated-Zone code/type immutability and delete block) | `alt`/`else` branch |
+| `AC-03` | `US-02 — Create Individual 5-Level Bin` & `US-02 — Edit Individual Bin Mutable Attributes` | Dedicated flows |
+| `AC-04` | `US-02 — Create Individual 5-Level Bin` & `US-02 — Edit Individual Bin Mutable Attributes` (`alt` validation & duplicate canonical address) | `alt`/`else` branch |
+| `AC-05` | `Critical flow 1: Atomic Bulk Bin Generation` (snake-route batch insert & Pick Sequence `max + 10`) | Dedicated flow |
+| `AC-06` | `Critical flow 1: Atomic Bulk Bin Generation` (`alt` invalid range / `> 100` / quota overflow / address collision) | `alt`/`else` branch |
+| `AC-06b` | `Critical flow 1: Atomic Bulk Bin Generation` (`alt` 10 or more attempts in trailing 60s pre-flight tx) | `alt`/`else` branch |
+| `AC-07` | `US-04 — Softly Deactivate or Hard-Delete Bin` & `US-04 — Reactivate Inactive Bin` (including readiness warning) | Dedicated flows |
+| `AC-08` | `US-02` (Custom 100 cap, frozen/inactive edit block) & `US-04` (frozen deactivate/delete block, Custom 100 cap on reactivate) | `alt`/`else` branch |
+| `AC-09` | `US-02`, `Critical flow 1`, `US-04` (`alt` occupancy/history guards & independent Sandbox 200-Bin ceiling) | `alt`/`else` branch |
+| `AC-10` | `Critical flow 2: Supervisor Soft Freeze` & `US-05 — Supervisor Lift Soft Freeze (Unblock Bin)` | Dedicated flows |
+| `AC-11` | `Critical flow 2: Supervisor Soft Freeze` & `US-05 — Supervisor Lift Soft Freeze` (`alt` inactive / already-in-state / missing Reason Code or `Other` explanation) | `alt`/`else` branch |
+| `AC-12` | All mutating flows (`US-01`, `US-02`, `Critical flow 1`, `US-04`, `Critical flow 2`, `US-05`) (`alt` unauthorized or stale active role) | `alt`/`else` branch |
+| `AC-13` | `US-06 — Browse, Filter, Search Topology and Inspect Bin Freeze History` (`SCR-01` & `SCR-03`, role-filtered controls) | Dedicated flow |
+| `AC-14` | `US-06 — Browse, Filter, Search Topology and Inspect Bin Freeze History` (`alt` non-member hide-existence denial) | `alt`/`else` branch |
+
+**Notes for downstream stages:**
+- **No undeclared participants and no new unrecorded ADRs:** all runtime flows map cleanly onto §5 containers and Accepted `ADR-0001`–`ADR-0006` (the internal transactional `applyAutomaticShortPickFreeze(tx, ...)` facade entrypoint for Steps 7–8 is already locked in `ADR-0006` and has no Step 3 UI flow).
+- **Index hints for `/sdd:data-model`:** unique `zones(warehouse_id, code)`, unique `bins(warehouse_id, canonical_address)`, lookup `bins(warehouse_id, zone_id)`, active-quota & readiness `bins(warehouse_id, is_active, is_frozen)`, `MAX(pick_sequence)` / ordering `bins(warehouse_id, pick_sequence, canonical_address)`, newest-first history `bin_freeze_events(warehouse_id, bin_id, created_at desc)`, and trailing-window rate limit `topology_bulk_rate_limit_events(user_id, attempted_at)`.
 
 ## 7. Deployment view
 
