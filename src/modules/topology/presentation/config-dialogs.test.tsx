@@ -40,6 +40,7 @@ vi.mock("@radix-ui/react-dialog", () => ({
 
 import { BinFormDialog, computeBinAddressPreview } from "./bin-form-dialog";
 import { BulkBinGeneratorDialog, computeBulkGeneratorPreview } from "./bulk-bin-generator-dialog";
+import { bulkGenerateBinsSchema } from "./schemas";
 import { isPopulatedZoneLocked, ZoneFormDialog } from "./zone-form-dialog";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
@@ -315,5 +316,60 @@ describe("T9: SCR-02 ZoneFormDialog, SCR-04 BinFormDialog, SCR-05 BulkBinGenerat
     );
     expect(metricErrorHtml).toContain("Wait 42s before retrying.");
     expect(metricErrorHtml.match(/Capacity limit must be greater than zero/g)?.length).toBe(4);
+
+    // F-16: real Zod issues from empty/out-of-range integer bounds render localized inline errors without crashing next-intl
+    const parsedOutOfBounds = bulkGenerateBinsSchema.safeParse({
+      zoneId: sampleEmptyZone.id,
+      aisleFrom: 0,
+      aisleTo: 10000,
+      rackFrom: 1,
+      rackTo: 2,
+      tierFrom: 0,
+      tierTo: 100,
+      slotType: "alpha",
+      slotFrom: "A",
+      slotTo: "B",
+      storageMode: "dynamic",
+      maxWeightKg: null,
+      maxLengthCm: null,
+      maxWidthCm: null,
+      maxHeightCm: null,
+    });
+    expect(parsedOutOfBounds.success).toBe(false);
+    const zodFieldErrors: Record<string, string[]> = {};
+    if (!parsedOutOfBounds.success) {
+      for (const issue of parsedOutOfBounds.error.issues) {
+        const field = String(issue.path[0] ?? "_form");
+        const list = zodFieldErrors[field] ?? [];
+        list.push(issue.message);
+        zodFieldErrors[field] = list;
+      }
+    }
+
+    const boundErrorHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="Europe/Kyiv">
+        <BulkBinGeneratorDialog
+          open={true}
+          onOpenChange={() => undefined}
+          locale="en"
+          warehouseId="wh-1"
+          zones={[sampleEmptyZone]}
+          quotaSummary={{
+            activeBinCount: 0,
+            activeBinCap: 100,
+            remainingActiveBins: 100,
+            isSandbox: false,
+          }}
+          onSuccess={() => undefined}
+          initialActionResult={{
+            ok: false,
+            errorKey: "errors.reasons.topology_validation_failed",
+            fieldErrors: zodFieldErrors,
+          }}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(boundErrorHtml).toContain("Range bound must be a whole number between 1 and 9999.");
+    expect(boundErrorHtml).toContain("Tier must be a whole number between 1 and 99.");
   });
 });

@@ -12,6 +12,7 @@ import {
 } from "../domain";
 import type { BinSummaryDto, ZoneSummaryDto } from "../service";
 import { createBinAction, type TopologyActionResult, updateBinAction } from "./actions";
+import { translateTopologyFieldError } from "./error-mapping";
 
 export function computeBinAddressPreview(input: {
   readonly zoneCode: string;
@@ -144,8 +145,7 @@ export function BinFormDialog({
   });
 
   function resolveFieldError(field: string): string | undefined {
-    const key = actionResult.fieldErrors?.[field]?.[0];
-    return key ? t(key) : undefined;
+    return translateTopologyFieldError(t, actionResult.fieldErrors?.[field]?.[0]);
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {

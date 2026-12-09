@@ -432,7 +432,10 @@
       "pickSequencePositive": "Pick Sequence must be a positive integer (>= 1) or blank.",
       "metricPositive": "Capacity limit must be greater than zero (up to 2 decimal places).",
       "bulkInvertedRange": "Start bound must be less than or equal to end bound.",
+      "bulkRangeBound": "Range bound must be a whole number between 1 and 9999.",
       "bulkBatchCap": "Bulk Bin Generator supports between 1 and 100 Bins per request.",
+      "targetZoneInvalid": "Select a valid target Zone.",
+      "storageModeInvalid": "Select a valid storage mode.",
       "reasonRequired": "Select a Reason Code.",
       "otherNoteRequired": "An explanation is required when selecting Reason Code 'Other'.",
       "noteMaxLength": "Note must not exceed 500 characters."

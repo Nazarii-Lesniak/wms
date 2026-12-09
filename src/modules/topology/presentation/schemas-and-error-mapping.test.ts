@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createAppError } from "@/shared/errors";
 import { TOPOLOGY_ERROR_REASONS } from "../domain";
 import * as topologyFacade from "../index";
-import { resolveTopologyError } from "./error-mapping";
+import { resolveTopologyError, translateTopologyFieldError } from "./error-mapping";
 import {
   binCreateSchema,
   binUpdateSchema,
@@ -122,6 +122,65 @@ describe("T8: topology service facade, Zod 4 schemas, and error mapping", () => 
         note: "Verified safe",
       }).success,
     ).toBe(true);
+
+    // F-16: all bulkGenerateBinsSchema & binCreateSchema validation failures emit valid topology.validation.* i18n keys
+    const repoRoot = path.resolve(import.meta.dirname, "../../../..");
+    const enMessages = JSON.parse(
+      readFileSync(path.join(repoRoot, "messages/en.json"), "utf8"),
+    ) as { topology: { validation: Record<string, string> } };
+    const ukMessages = JSON.parse(
+      readFileSync(path.join(repoRoot, "messages/uk.json"), "utf8"),
+    ) as { topology: { validation: Record<string, string> } };
+
+    const invalidBulk = bulkGenerateBinsSchema.safeParse({
+      zoneId: "not-a-uuid",
+      aisleFrom: 0,
+      aisleTo: 10000,
+      rackFrom: 1.5,
+      rackTo: Number.NaN,
+      tierFrom: 0,
+      tierTo: 100,
+      slotType: "alpha",
+      slotFrom: "A",
+      slotTo: "B",
+      storageMode: "invalid",
+      maxWeightKg: Number.NaN,
+      maxLengthCm: null,
+      maxWidthCm: null,
+      maxHeightCm: null,
+    });
+    expect(invalidBulk.success).toBe(false);
+    if (!invalidBulk.success) {
+      for (const issue of invalidBulk.error.issues) {
+        expect(issue.message).toMatch(/^topology\.validation\./);
+        const key = issue.message.replace("topology.validation.", "");
+        expect(enMessages.topology.validation[key]).toBeTruthy();
+        expect(ukMessages.topology.validation[key]).toBeTruthy();
+      }
+    }
+
+    const invalidBin = binCreateSchema.safeParse({
+      zoneId: "not-a-uuid",
+      aisle: "1",
+      rack: "1",
+      tier: Number.NaN,
+      slot: "A",
+      storageMode: "invalid",
+      pickSequence: Number.NaN,
+      maxWeightKg: Number.NaN,
+      maxLengthCm: null,
+      maxWidthCm: null,
+      maxHeightCm: null,
+    });
+    expect(invalidBin.success).toBe(false);
+    if (!invalidBin.success) {
+      for (const issue of invalidBin.error.issues) {
+        expect(issue.message).toMatch(/^topology\.validation\./);
+        const key = issue.message.replace("topology.validation.", "");
+        expect(enMessages.topology.validation[key]).toBeTruthy();
+        expect(ukMessages.topology.validation[key]).toBeTruthy();
+      }
+    }
   });
 
   it("maps every TOPOLOGY_ERROR_REASONS token and rate-limit cooldown metadata (AC-06b)", () => {
@@ -138,6 +197,14 @@ describe("T8: topology service facade, Zod 4 schemas, and error mapping", () => 
     );
     expect(rateLimited.errorKey).toBe("errors.reasons.topology_bulk_rate_limit_exceeded");
     expect(rateLimited.errorParams).toEqual({ seconds: 42 });
+
+    expect(translateTopologyFieldError((key) => key, "topology.validation.bulkRangeBound")).toBe(
+      "topology.validation.bulkRangeBound",
+    );
+    expect(translateTopologyFieldError((key) => key, "Unexpected raw message")).toBe(
+      "errors.reasons.topology_validation_failed",
+    );
+    expect(translateTopologyFieldError((key) => key, undefined)).toBeUndefined();
 
     // F-04: canonical_address, conflictingAddress, and remaining_active_bins interpolate cleanly
     const dupSingle = resolveTopologyError(

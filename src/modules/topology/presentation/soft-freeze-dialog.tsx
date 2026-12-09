@@ -11,6 +11,7 @@ import {
   type ZoneType,
 } from "../domain";
 import { softFreezeBinAction, type TopologyActionResult, unblockBinAction } from "./actions";
+import { translateTopologyFieldError } from "./error-mapping";
 
 export function getAvailableFreezeReasonCodes(): readonly ManualFreezeReasonCode[] {
   return MANUAL_FREEZE_REASON_CODES;
@@ -157,9 +158,7 @@ export function SoftFreezeDialog({
   const serverNoteError = actionResult.fieldErrors?.note?.[0];
   const resolvedNoteError = noteValidationKey
     ? t(noteValidationKey)
-    : serverNoteError
-      ? t(serverNoteError)
-      : undefined;
+    : translateTopologyFieldError(t, serverNoteError);
 
   return (
     <FormDialog
@@ -187,11 +186,7 @@ export function SoftFreezeDialog({
         }}
         disabled={isPending}
         options={options}
-        error={
-          actionResult.fieldErrors?.reasonCode?.[0]
-            ? t(actionResult.fieldErrors.reasonCode[0])
-            : undefined
-        }
+        error={translateTopologyFieldError(t, actionResult.fieldErrors?.reasonCode?.[0])}
       />
 
       <TextAreaField

@@ -6,6 +6,7 @@ import { ErrorAlert, FormDialog, SelectField, TextField } from "@/shared/ui";
 import { ZONE_TYPES } from "../domain";
 import type { ZoneSummaryDto } from "../service";
 import { createZoneAction, type TopologyActionResult, updateZoneAction } from "./actions";
+import { translateTopologyFieldError } from "./error-mapping";
 
 export function isPopulatedZoneLocked(zone: ZoneSummaryDto | null): boolean {
   return zone !== null && zone.totalBinCount > 0;
@@ -106,9 +107,7 @@ export function ZoneFormDialog({
         disabled={populatedLocked || isPending}
         maxLength={8}
         placeholder="STG"
-        error={
-          actionResult.fieldErrors?.code?.[0] ? t(actionResult.fieldErrors.code[0]) : undefined
-        }
+        error={translateTopologyFieldError(t, actionResult.fieldErrors?.code?.[0])}
       />
 
       <SelectField
@@ -120,11 +119,7 @@ export function ZoneFormDialog({
           value: typeValue,
           label: t(`topology.zoneTypes.${typeValue}`),
         }))}
-        error={
-          actionResult.fieldErrors?.zoneType?.[0]
-            ? t(actionResult.fieldErrors.zoneType[0])
-            : undefined
-        }
+        error={translateTopologyFieldError(t, actionResult.fieldErrors?.zoneType?.[0])}
       />
 
       <TextField
@@ -134,11 +129,7 @@ export function ZoneFormDialog({
         disabled={isPending}
         maxLength={80}
         placeholder={t("topology.placeholders.zoneDisplayName")}
-        error={
-          actionResult.fieldErrors?.displayName?.[0]
-            ? t(actionResult.fieldErrors.displayName[0])
-            : undefined
-        }
+        error={translateTopologyFieldError(t, actionResult.fieldErrors?.displayName?.[0])}
       />
     </FormDialog>
   );

@@ -6,6 +6,7 @@ import { FormDialog, SelectField, StatusBadge, TextField } from "@/shared/ui";
 import { STORAGE_MODES, TOPOLOGY_FREE_TIER_QUOTAS } from "../domain";
 import type { ActiveBinQuotaSummary, ZoneSummaryDto } from "../service";
 import { bulkGenerateBinsAction, type TopologyActionResult } from "./actions";
+import { translateTopologyFieldError } from "./error-mapping";
 
 export interface BulkGeneratorPreview {
   readonly valid: boolean;
@@ -161,8 +162,7 @@ export function BulkBinGeneratorDialog({
   });
 
   function resolveFieldError(field: string): string | undefined {
-    const key = actionResult.fieldErrors?.[field]?.[0];
-    return key ? t(key) : undefined;
+    return translateTopologyFieldError(t, actionResult.fieldErrors?.[field]?.[0]);
   }
 
   function handleSlotTypeChange(nextType: "numeric" | "alpha") {

@@ -95,3 +95,14 @@ export function resolveTopologyError(error: AppError): ResolvedTopologyError {
     fieldErrors,
   };
 }
+
+export function translateTopologyFieldError(
+  translate: (key: string) => string,
+  rawKey: string | undefined,
+): string | undefined {
+  if (!rawKey) return undefined;
+  if (rawKey.startsWith("topology.validation.") || rawKey.startsWith("errors.")) {
+    return translate(rawKey);
+  }
+  return translate("errors.reasons.topology_validation_failed");
+}

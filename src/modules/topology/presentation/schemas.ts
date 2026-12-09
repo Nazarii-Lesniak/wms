@@ -13,8 +13,8 @@ const BULK_SLOT_REGEX = /^([A-Za-z]|[1-9][0-9]{0,3})$/;
 
 function optionalMetricSchema(maximum: number) {
   return z
-    .number()
-    .finite()
+    .number({ error: "topology.validation.metricPositive" })
+    .finite("topology.validation.metricPositive")
     .gt(0, "topology.validation.metricPositive")
     .max(maximum, "topology.validation.metricPositive")
     .refine(
@@ -30,16 +30,18 @@ export const zoneTypeSchema = z.enum(ZONE_TYPES, {
   error: "topology.validation.zoneTypeInvalid",
 });
 
-export const storageModeSchema = z.enum(STORAGE_MODES);
+export const storageModeSchema = z.enum(STORAGE_MODES, {
+  error: "topology.validation.storageModeInvalid",
+});
 
 export const zoneCreateSchema = z.object({
   code: z
-    .string()
+    .string({ error: "topology.validation.zoneCodeInvalid" })
     .trim()
     .regex(ZONE_CODE_REGEX, "topology.validation.zoneCodeInvalid")
     .transform((value) => value.toUpperCase()),
   displayName: z
-    .string()
+    .string({ error: "topology.validation.zoneDisplayNameInvalid" })
     .trim()
     .min(1, "topology.validation.zoneDisplayNameInvalid")
     .max(80, "topology.validation.zoneDisplayNameInvalid"),
@@ -48,13 +50,13 @@ export const zoneCreateSchema = z.object({
 
 export const zoneUpdateSchema = z.object({
   code: z
-    .string()
+    .string({ error: "topology.validation.zoneCodeInvalid" })
     .trim()
     .regex(ZONE_CODE_REGEX, "topology.validation.zoneCodeInvalid")
     .transform((value) => value.toUpperCase())
     .optional(),
   displayName: z
-    .string()
+    .string({ error: "topology.validation.zoneDisplayNameInvalid" })
     .trim()
     .min(1, "topology.validation.zoneDisplayNameInvalid")
     .max(80, "topology.validation.zoneDisplayNameInvalid"),
@@ -62,18 +64,29 @@ export const zoneUpdateSchema = z.object({
 });
 
 export const binCreateSchema = z.object({
-  zoneId: z.string().uuid(),
-  aisle: z.string().trim().regex(BIN_SEGMENT_REGEX, "topology.validation.segmentInvalid"),
-  rack: z.string().trim().regex(BIN_SEGMENT_REGEX, "topology.validation.segmentInvalid"),
+  zoneId: z
+    .string({ error: "topology.validation.targetZoneInvalid" })
+    .uuid("topology.validation.targetZoneInvalid"),
+  aisle: z
+    .string({ error: "topology.validation.segmentInvalid" })
+    .trim()
+    .regex(BIN_SEGMENT_REGEX, "topology.validation.segmentInvalid"),
+  rack: z
+    .string({ error: "topology.validation.segmentInvalid" })
+    .trim()
+    .regex(BIN_SEGMENT_REGEX, "topology.validation.segmentInvalid"),
   tier: z
-    .number()
+    .number({ error: "topology.validation.tierRange" })
     .int("topology.validation.tierRange")
     .min(1, "topology.validation.tierRange")
     .max(99, "topology.validation.tierRange"),
-  slot: z.string().trim().regex(BIN_SEGMENT_REGEX, "topology.validation.segmentInvalid"),
+  slot: z
+    .string({ error: "topology.validation.segmentInvalid" })
+    .trim()
+    .regex(BIN_SEGMENT_REGEX, "topology.validation.segmentInvalid"),
   storageMode: storageModeSchema,
   pickSequence: z
-    .number()
+    .number({ error: "topology.validation.pickSequencePositive" })
     .int("topology.validation.pickSequencePositive")
     .min(1, "topology.validation.pickSequencePositive")
     .nullable()
@@ -88,7 +101,7 @@ export const binCreateSchema = z.object({
 export const binUpdateSchema = z.object({
   storageMode: storageModeSchema,
   pickSequence: z
-    .number()
+    .number({ error: "topology.validation.pickSequencePositive" })
     .int("topology.validation.pickSequencePositive")
     .min(1, "topology.validation.pickSequencePositive")
     .nullable()
@@ -100,18 +113,30 @@ export const binUpdateSchema = z.object({
   maxHeightCm: optionalMetricSchema(999_999.99),
 });
 
+function bulkIntegerBoundSchema(max: number, messageKey: string) {
+  return z.number({ error: messageKey }).int(messageKey).min(1, messageKey).max(max, messageKey);
+}
+
 export const bulkGenerateBinsSchema = z
   .object({
-    zoneId: z.string().uuid(),
-    aisleFrom: z.number().int().min(1).max(9999),
-    aisleTo: z.number().int().min(1).max(9999),
-    rackFrom: z.number().int().min(1).max(9999),
-    rackTo: z.number().int().min(1).max(9999),
-    tierFrom: z.number().int().min(1).max(99),
-    tierTo: z.number().int().min(1).max(99),
-    slotType: z.enum(["numeric", "alpha"]),
-    slotFrom: z.string().trim().regex(BULK_SLOT_REGEX, "topology.validation.segmentInvalid"),
-    slotTo: z.string().trim().regex(BULK_SLOT_REGEX, "topology.validation.segmentInvalid"),
+    zoneId: z
+      .string({ error: "topology.validation.targetZoneInvalid" })
+      .uuid("topology.validation.targetZoneInvalid"),
+    aisleFrom: bulkIntegerBoundSchema(9999, "topology.validation.bulkRangeBound"),
+    aisleTo: bulkIntegerBoundSchema(9999, "topology.validation.bulkRangeBound"),
+    rackFrom: bulkIntegerBoundSchema(9999, "topology.validation.bulkRangeBound"),
+    rackTo: bulkIntegerBoundSchema(9999, "topology.validation.bulkRangeBound"),
+    tierFrom: bulkIntegerBoundSchema(99, "topology.validation.tierRange"),
+    tierTo: bulkIntegerBoundSchema(99, "topology.validation.tierRange"),
+    slotType: z.enum(["numeric", "alpha"], { error: "topology.validation.segmentInvalid" }),
+    slotFrom: z
+      .string({ error: "topology.validation.segmentInvalid" })
+      .trim()
+      .regex(BULK_SLOT_REGEX, "topology.validation.segmentInvalid"),
+    slotTo: z
+      .string({ error: "topology.validation.segmentInvalid" })
+      .trim()
+      .regex(BULK_SLOT_REGEX, "topology.validation.segmentInvalid"),
     storageMode: storageModeSchema.default("dynamic"),
     maxWeightKg: optionalMetricSchema(99_999_999.99),
     maxLengthCm: optionalMetricSchema(999_999.99),
@@ -196,7 +221,7 @@ export const bulkGenerateBinsSchema = z
   });
 
 const noteSchema = z
-  .string()
+  .string({ error: "topology.validation.noteMaxLength" })
   .trim()
   .max(500, "topology.validation.noteMaxLength")
   .nullable()
