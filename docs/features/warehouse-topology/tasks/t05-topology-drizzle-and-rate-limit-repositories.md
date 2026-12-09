@@ -10,8 +10,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T5 — Implement Drizzle topology repositories and sliding-window bulk rate-limit repository

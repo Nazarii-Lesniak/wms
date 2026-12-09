@@ -84,7 +84,7 @@
         "src/modules/topology/infrastructure/"
       ],
       "file": "docs/features/warehouse-topology/tasks/t05-topology-drizzle-and-rate-limit-repositories.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T6",
@@ -99,7 +99,7 @@
         "src/modules/topology/application/queries.ts"
       ],
       "file": "docs/features/warehouse-topology/tasks/t06-zones-bins-and-directory-use-cases.md",
-      "status": "todo"
+      "status": "in_progress"
     },
     {
       "id": "T7",
