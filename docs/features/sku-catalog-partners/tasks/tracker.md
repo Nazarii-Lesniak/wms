@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|---|---|
 | T1 | Promote catalog SQL migrations (01–08) and add Drizzle schema | migration | Nazarii Lesniak | S | — | done | COMMIT |
 | T2 | Implement catalog domain normalization, capabilities, invariants, and error helpers | domain | Nazarii Lesniak | M | — | done | COMMIT |
-| T3 | Expose topology Bin canonical address lookup, 9-role catalog/partners nav, and Action upload limit | wiring | Nazarii Lesniak | S | — | todo | — |
+| T3 | Expose topology Bin canonical address lookup, 9-role catalog/partners nav, and Action upload limit | wiring | Nazarii Lesniak | S | — | done | COMMIT |
 | T4 | Materialize shared StoragePort, raster header-byte validator, and UploadThing adapter | infra | Nazarii Lesniak | M | — | todo | — |
 | T5 | Build 3 new shared UI primitives, register in design system, and add uk/en microcopy | ui | Nazarii Lesniak | M | — | todo | — |
 | T6 | Implement Drizzle category, SKU, barcode registry, and packaging repositories | infra | Nazarii Lesniak | M | T1, T2 | todo | — |

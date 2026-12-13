@@ -18,8 +18,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T3 — Expose topology Bin canonical address lookup, 9-role catalog/partners nav, and Action upload limit

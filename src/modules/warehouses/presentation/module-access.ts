@@ -1,7 +1,6 @@
 import { type OperationalRole, WORKSPACE_NAVIGATION_GROUPS } from "../domain";
 
 export const UPCOMING_MODULE_SEGMENTS = [
-  "catalog",
   "inventory",
   "inbound",
   "outbound",
