@@ -228,7 +228,7 @@
         "src/modules/catalog/presentation/catalog-dialogs.test.tsx"
       ],
       "file": "docs/features/sku-catalog-partners/tasks/t13-sku-form-and-categories-manager-dialogs.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T14",
@@ -244,7 +244,7 @@
         "src/modules/catalog/presentation/sku-subresource-dialogs.test.tsx"
       ],
       "file": "docs/features/sku-catalog-partners/tasks/t14-packaging-batch-and-batch-hold-dialogs.md",
-      "status": "todo"
+      "status": "in_progress"
     },
     {
       "id": "T15",

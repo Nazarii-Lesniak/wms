@@ -20,8 +20,8 @@
 | T10 | Implement Batch registration and Supervisor Batch Hold use cases | app | Nazarii Lesniak | M | T2, T7, T8 | done | COMMIT |
 | T11 | Implement unified Partners and read-only catalog query use cases | app | Nazarii Lesniak | M | T2, T6, T7, T8 | done | COMMIT |
 | T12 | Wire catalog service root, public facade, Zod schemas, Server Actions, and error mapping | ports | Nazarii Lesniak | M | T3, T4, T8, T9, T10, T11 | done | COMMIT |
-| T13 | Build SCR-03 (SKU Create/Edit Form) and SCR-04 (SKU Categories Manager) dialogs | ui | Nazarii Lesniak | M | T5, T12 | todo | — |
-| T14 | Build SCR-05 (Packaging Form), SCR-06 (Batch Form), and SCR-07 (Batch Hold Dialog) dialogs | ui | Nazarii Lesniak | M | T5, T12 | todo | — |
+| T13 | Build SCR-03 (SKU Create/Edit Form) and SCR-04 (SKU Categories Manager) dialogs | ui | Nazarii Lesniak | M | T5, T12 | done | COMMIT |
+| T14 | Build SCR-05 (Packaging Form), SCR-06 (Batch Form), and SCR-07 (Batch Hold Dialog) dialogs | ui | Nazarii Lesniak | M | T5, T12 | in_progress | RED |
 | T15 | Build SCR-08 (Partners Directory) page and SCR-09 (Partner Form) dialog | ui | Nazarii Lesniak | M | T3, T5, T12 | todo | — |
 | T16 | Build SCR-01 (Catalog & SKU List) and SCR-02 (SKU Detail & Sub-resources) pages | ui | Nazarii Lesniak | M | T3, T5, T12, T13, T14, T15 | todo | — |
 | T17 | Add PostgreSQL 18 concurrency/security integration tests and desktop + mobile Playwright E2E suite | tests | Nazarii Lesniak | M | T1, T15, T16 | todo | — |
