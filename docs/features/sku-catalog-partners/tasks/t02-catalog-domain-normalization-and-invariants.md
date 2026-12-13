@@ -10,8 +10,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T2 — Implement catalog domain normalization, capabilities, invariants, and error helpers

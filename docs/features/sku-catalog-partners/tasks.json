@@ -43,7 +43,7 @@
         "src/modules/catalog/domain/"
       ],
       "file": "docs/features/sku-catalog-partners/tasks/t02-catalog-domain-normalization-and-invariants.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T3",
