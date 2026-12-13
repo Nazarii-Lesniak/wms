@@ -135,7 +135,7 @@
         "src/modules/catalog/infrastructure/batch-partner-ratelimit-repos.test.ts"
       ],
       "file": "docs/features/sku-catalog-partners/tasks/t07-batch-hold-partner-and-rate-limit-repositories.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T8",
