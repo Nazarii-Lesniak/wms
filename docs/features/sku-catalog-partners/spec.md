@@ -23,7 +23,7 @@ Traceability: preserves owner-accepted constraints from `docs/idea-brief.md` (`�
 
 ## 2. Goals
 
-- Enable a `WMS Operator / Dispatcher` to maintain a clean, bilingual product catalog (SKUs, SKU Categories, integer `SKU Packaging` conversions, pre-registered Batches, optional raster thumbnails, and Partners) across mobile and desktop without barcode ambiguity or conversion drift.
+- Enable a `WMS Operator / Dispatcher` to maintain a clean product catalog (SKUs, SKU Categories, integer `SKU Packaging` conversions, pre-registered Batches, optional raster thumbnails, and Partners) through a bilingual (`uk` default, `en`) interface and bilingual system-enum labels (`Base UoM`, `Reason Code`, Partner role types) while storing operator-entered names and descriptions as single-language strings across mobile and desktop without barcode ambiguity or conversion drift.
 - Protect downstream inventory integrity and product safety by enforcing immutable post-use conversion math and tracking flags, atomic Free-tier and Sandbox active-SKU quotas, and `Warehouse Manager / Supervisor`-controlled Batch Holds with an append-only Reason Code audit trail.
 - Expose consistent read-only catalog, batch hold, and partner lookup across all active warehouse roles while strictly isolating tenant data and external media keys per warehouse.
 
@@ -56,10 +56,10 @@ Traceability: preserves owner-accepted constraints from `docs/idea-brief.md` (`�
 **I want** to add, update metadata for, softly deactivate, or hard-delete unused SKU Packaging tiers with integer Base UoM multipliers (≥ 2), optional metric dimensions/weight, and unique warehouse barcodes
 **So that** receiving and picking scanners accurately convert cases or boxes into integer Base UoM units.
 
-### US-05: Register and track Batches
+### US-05: Register and manage unused Batches
 **As a** WMS Operator / Dispatcher
-**I want** to pre-register and inspect normalized Batches for batch-tracked SKUs with optional manufacturing dates and SKU-enforced expiry dates
-**So that** lot traceability and FEFO expiry data are ready before inbound receiving and outbound allocation.
+**I want** to pre-register and inspect normalized Batches for batch-tracked SKUs with optional manufacturing dates and SKU-enforced expiry dates, and correct dates or hard-delete a Batch only before it has any stock, document, or Batch Hold history
+**So that** lot traceability and FEFO expiry data are ready before inbound receiving and outbound allocation without allowing post-use history tampering.
 
 ### US-06: Place and lift Batch Holds
 **As a** Warehouse Manager / Supervisor
@@ -80,22 +80,22 @@ Traceability: preserves owner-accepted constraints from `docs/idea-brief.md` (`�
 
 ### AC-01 (US-01) — happy
 **Given** an authorized WMS Operator / Dispatcher is working in an active warehouse
-**When** the WMS Operator / Dispatcher creates a SKU Category with a unique non-empty name in that warehouse, renames an existing SKU Category, softly deactivates or reactivates a SKU Category, or hard-deletes an empty SKU Category referenced by zero active and zero inactive SKUs
+**When** the WMS Operator / Dispatcher creates a SKU Category with a non-empty single-string name (trimmed, preserving display case, unique case-insensitively across active and inactive SKU Categories in that warehouse), renames an existing SKU Category, softly deactivates or reactivates a SKU Category, or hard-deletes an empty SKU Category referenced by zero active and zero inactive SKUs
 **Then** the system records the SKU Category in that warehouse, confirms the change, preserves historical SKU links on deactivation, and permanently removes an empty SKU Category upon deletion.
 
 ### AC-02 (US-01) — domain invariant
-**Given** a SKU Category in the active warehouse is referenced by at least one active or inactive SKU, or a SKU Category is inactive
-**When** the WMS Operator / Dispatcher attempts to delete that SKU Category, or attempts to assign a new or reactivated SKU to an inactive SKU Category
-**Then** the system blocks the action and explains in plain language that a SKU Category referenced by any active or inactive SKU cannot be deleted until SKUs are reassigned and that inactive SKU Categories cannot accept new or reactivated SKUs.
+**Given** a SKU Category name is blank or matches an existing active or inactive SKU Category (trimmed, case-insensitively) in the active warehouse, a SKU Category is referenced by at least one active or inactive SKU, or a SKU Category is inactive
+**When** the WMS Operator / Dispatcher attempts to create or rename a SKU Category to a blank or colliding name, attempts to delete a SKU Category referenced by any SKU, or attempts to assign a new, reactivated, or edited SKU to an inactive SKU Category (other than keeping an existing SKU's already-assigned inactive category unchanged while editing other fields)
+**Then** the system blocks the action and explains in plain language that SKU Category names must be non-empty and unique (case-insensitively across active and inactive categories), referenced categories cannot be deleted until SKUs are reassigned, and inactive SKU Categories cannot accept new assignments or reactivations (while allowing edits to other fields or reassignment to an active category on already-assigned SKUs).
 
 ### AC-03 (US-02) — happy
 **Given** an authorized WMS Operator / Dispatcher is working in an active warehouse with remaining active-SKU quota
-**When** the WMS Operator / Dispatcher creates a SKU with a unique normalized code (trimmed uppercase ASCII alphanumeric/hyphen/underscore, 1–40 characters), a non-empty display name, an integer Base UoM (such as `piece`, `gram`, or `milliliter`), an optional unique warehouse barcode, an optional active SKU Category, optional positive metric weight (`kg`) and dimensions (`length`, `width`, `height` in `cm`, up to 2 decimal places), and `track_batches` / `requires_expiry` flags, or later edits mutable metadata (display name, SKU Category, description, metric weight/dimensions, or optional barcode while unreferenced by stock or operational documents), softly deactivates/reactivates a SKU, or hard-deletes a strictly unused SKU
+**When** the WMS Operator / Dispatcher creates a SKU with a unique normalized code (trimmed uppercase ASCII alphanumeric/hyphen/underscore, 1–40 characters), a non-empty single-string display name, an integer Base UoM from the closed bilingual set (`piece`, `gram`, `kilogram`, `milliliter`, `liter`, `centimeter`, `meter`, `pair`, `set`), an optional unique warehouse barcode (trimmed uppercase printable ASCII with no internal whitespace, 1–64 characters preserving leading zeros; blank input treated as absent), an optional active SKU Category, optional positive metric weight (`kg`) and dimensions (`length`, `width`, `height` in `cm`, up to 2 decimal places), and `track_batches` / `requires_expiry` flags, or later edits mutable metadata (single-string display name, SKU Category, description, metric weight/dimensions, or optional barcode while unreferenced by stock or operational documents), softly deactivates/reactivates a SKU, or hard-deletes a strictly unused SKU (referenced by zero SKU Packaging tiers, zero Batches, zero stock/ledger entries, and zero operational documents)
 **Then** the system normalizes the SKU code and optional barcode, stores the SKU as active in that warehouse, confirms creation, persists mutable metadata updates, frees one active-SKU quota slot upon soft deactivation, and permanently removes a strictly unused SKU upon hard-deletion.
 
 ### AC-04 (US-02) — error
 **Given** an authorized WMS Operator / Dispatcher is creating or editing a SKU in the active warehouse
-**When** the WMS Operator / Dispatcher submits a blank or malformed SKU code, a SKU code colliding with any existing active or inactive SKU in that warehouse, a barcode colliding with any active or inactive SKU or SKU Packaging barcode or matching any existing active or inactive Bin canonical address or 5-segment Bin address syntax in that warehouse, `requires_expiry` enabled while `track_batches` is disabled, or a non-positive or over-precision (> 2 decimal places) weight or dimension value
+**When** the WMS Operator / Dispatcher submits a blank or malformed SKU code, an unsupported Base UoM value outside the closed catalog set, a SKU code colliding with any existing active or inactive SKU in that warehouse, a malformed barcode (non-ASCII, containing internal whitespace, or exceeding 64 characters), a barcode colliding with any active or inactive SKU or SKU Packaging barcode or matching any existing active or inactive Bin canonical address or 5-segment Bin address syntax in that warehouse, `requires_expiry` enabled while `track_batches` is disabled, or a non-positive or over-precision (> 2 decimal places) weight or dimension value
 **Then** the system blocks the save without mutating catalog records and identifies clearly which validation rule failed.
 
 ### AC-05 (US-02) — domain invariant
@@ -104,37 +104,37 @@ Traceability: preserves owner-accepted constraints from `docs/idea-brief.md` (`�
 **Then** the system serializes quota checks per warehouse to guarantee zero active-SKU cap breaches (keeping Sandbox SKUs independent of Custom Warehouse Free-tier caps), blocks deactivation of stock- or document-bound SKUs, and blocks changing `Base UoM` (once any SKU Packaging, Batch, stock, or document reference exists) or `track_batches` / `requires_expiry` (once any Batch, stock, or document reference exists), instructing the operator to create a replacement SKU and deactivate the old one.
 
 ### AC-06 (US-03) — happy
-**Given** an authorized WMS Operator / Dispatcher creates or edits a SKU in the active warehouse
-**When** the WMS Operator / Dispatcher uploads an optional single raster image (`JPEG`, `PNG`, or `WebP`, `≤ 2 MB`, verified via file header inspection) through the external media boundary outside transactional stock locks, replaces an existing thumbnail, or removes a thumbnail
-**Then** the system associates the validated warehouse-scoped thumbnail key with the SKU, displays the thumbnail on desktop and mobile views, and triggers cleanup of the superseded or removed external media object (and cleans up newly uploaded media if the SKU save subsequently fails).
+**Given** an authorized WMS Operator / Dispatcher submits a SKU create or edit form in the active warehouse
+**When** the WMS Operator / Dispatcher attaches an optional single raster image (`JPEG`, `PNG`, or `WebP`, `≤ 2 MB`, verified via file header inspection) executed as part of the save submission prior to catalog persistence (outside transactional stock locks, with no pre-save upload before form submission), replaces an existing thumbnail, or removes a thumbnail
+**Then** the system associates the validated warehouse-scoped thumbnail key with the SKU, displays the thumbnail on desktop and mobile views, and triggers compensating cleanup of any superseded or removed external media object (as well as the newly uploaded media if the SKU save subsequently fails), leaving zero orphaned media when a user cancels or abandons an unsubmitted form.
 
 ### AC-06b (US-03) — error
 **Given** an authorized WMS Operator / Dispatcher attempts to upload a SKU thumbnail
 **When** the file exceeds `2 MB`, uses a disallowed or spoofed format (including `SVG` or mismatched file header bytes), exceeds the upload rate limit (`15` uploads per trailing 60-second window per Account Holder), or an external media read transiently fails during catalog viewing
-**Then** the system blocks invalid or throttled uploads with a clear plain-language explanation (including wait seconds when rate-limited) without mutating the SKU, and renders a non-blocking fallback placeholder when an external thumbnail is temporarily unreachable.
+**Then** the system blocks invalid or throttled uploads on save with a clear plain-language explanation (including wait seconds when rate-limited) without uploading to external storage or mutating the SKU, and renders a non-blocking fallback placeholder when an external thumbnail is temporarily unreachable.
 
 ### AC-07 (US-04) — happy
-**Given** an authorized WMS Operator / Dispatcher selects an active SKU in the active warehouse
-**When** the WMS Operator / Dispatcher adds a SKU Packaging tier with a unique tier name for that SKU, an integer Base UoM conversion multiplier (`≥ 2`), an optional unique warehouse barcode, and optional positive metric weight and dimensions (up to 2 decimal places), updates mutable packaging metadata (tier name, weight, dimensions, or barcode while unused), softly deactivates or reactivates a tier, or hard-deletes an unused SKU Packaging tier
+**Given** an authorized WMS Operator / Dispatcher manages SKU Packaging for a SKU in the active warehouse (the parent SKU must be active to add a new tier, while existing tiers may also be maintained, softly deactivated, or hard-deleted on an inactive SKU)
+**When** the WMS Operator / Dispatcher adds a SKU Packaging tier with a non-empty single-string tier name (trimmed, preserving display case, unique case-insensitively across active and inactive tiers for that SKU), an integer Base UoM conversion multiplier (`≥ 2`), an optional unique warehouse barcode (following the same trimmed uppercase printable ASCII 1–64 character rule preserving leading zeros; blank input treated as absent), and optional positive metric weight and dimensions (up to 2 decimal places), updates mutable packaging metadata (tier name, weight, dimensions, or barcode while unused), softly deactivates or reactivates a tier, or hard-deletes an unused SKU Packaging tier
 **Then** the system normalizes the packaging barcode, saves the SKU Packaging tier bound to that SKU, confirms creation, and persists allowed metadata edits or clean removals.
 
 ### AC-08 (US-04) — domain invariant
 **Given** an authorized WMS Operator / Dispatcher manages SKU Packaging for a SKU
-**When** the WMS Operator / Dispatcher submits a non-integer or `< 2` conversion multiplier, a duplicate packaging tier name on the same SKU, a barcode colliding with any active or inactive SKU or SKU Packaging barcode or matching any active or inactive Bin canonical address or 5-segment Bin address syntax in the warehouse, or attempts to change the conversion multiplier or hard-delete a SKU Packaging tier already referenced by stock or operational documents (evaluated via the cross-module usage boundary)
-**Then** the system blocks the action and explains plainly that packaging multipliers must be integers `≥ 2`, warehouse barcodes must be unique, and conversion multipliers on referenced tiers are immutable (instructing the operator to deactivate the tier and add a new packaging tier instead).
+**When** the WMS Operator / Dispatcher attempts to add a new SKU Packaging tier to an inactive SKU, submits a non-integer or `< 2` conversion multiplier, submits a blank or case-insensitively colliding packaging tier name (across active or inactive tiers on the same SKU), submits a malformed barcode (non-ASCII, internal whitespace, or exceeding 64 characters), submits a barcode colliding with any active or inactive SKU or SKU Packaging barcode or matching any active or inactive Bin canonical address or 5-segment Bin address syntax in the warehouse, or attempts to change the conversion multiplier or hard-delete a SKU Packaging tier already referenced by stock or operational documents (evaluated via the cross-module usage boundary)
+**Then** the system blocks the action and explains plainly that new tiers require an active SKU, packaging multipliers must be integers `≥ 2`, warehouse barcodes must be unique, and conversion multipliers on referenced tiers are immutable (instructing the operator to deactivate the tier and add a new packaging tier instead).
 
 ### AC-09 (US-05) — happy
-**Given** an authorized WMS Operator / Dispatcher selects an active SKU with `track_batches` enabled
-**When** the WMS Operator / Dispatcher registers a Batch with a non-empty normalized batch number (trimmed uppercase ASCII, unique per `(warehouse, SKU, batch_number)`), an optional manufacturing date, and an expiry date (mandatory when `requires_expiry` is enabled on the SKU, optional otherwise)
-**Then** the system records the Batch in that warehouse with unheld status and displays its lot and expiry metadata alongside the SKU.
+**Given** an authorized WMS Operator / Dispatcher manages a Batch in the active warehouse (the target SKU must be active and have `track_batches` enabled to register a new Batch; existing strictly unused Batches may still be hard-deleted even if the parent SKU is later deactivated)
+**When** the WMS Operator / Dispatcher registers a Batch with a non-empty normalized batch number (trimmed uppercase ASCII alphanumeric or hyphen/underscore/dot/slash with no internal whitespace, 1–64 characters, unique per `(warehouse, SKU, batch_number)`), an optional manufacturing date, and an expiry date (mandatory when `requires_expiry` is enabled on the SKU, optional otherwise), or updates manufacturing/expiry dates or hard-deletes a strictly unused Batch that has zero stock, zero document references, and zero Batch Hold history records
+**Then** the system records the Batch in that warehouse with unheld status, displays its lot and expiry metadata alongside the SKU, persists allowed pre-use date corrections (enforcing `requires_expiry` and date order), and permanently removes strictly unused Batches upon deletion.
 
 ### AC-09b (US-05) — error
-**Given** an authorized WMS Operator / Dispatcher attempts to register a Batch
-**When** the target SKU has `track_batches` disabled, the SKU has `requires_expiry` enabled and `expiry_date` is omitted, `expiry_date` is earlier than the provided manufacturing date, or the normalized batch number matches any existing Batch (including case or whitespace variants) for that SKU in the warehouse
-**Then** the system blocks Batch creation without silently overwriting the existing Batch's expiry date and explains the exact validation or duplicate-lot conflict in plain language.
+**Given** an authorized WMS Operator / Dispatcher attempts to register, edit, or delete a Batch
+**When** the target SKU is inactive during new Batch creation or has `track_batches` disabled, the SKU has `requires_expiry` enabled and `expiry_date` is omitted, `expiry_date` is earlier than the provided manufacturing date, the batch number is blank or violates the 1–64 character uppercase ASCII lot format (no internal whitespace or unsupported characters), the normalized batch number matches any existing Batch (including case or outer whitespace variants) for that SKU in the warehouse, or the operator attempts to modify the batch number, edit dates, or hard-delete a Batch that already has stock, document references, or any Batch Hold history
+**Then** the system blocks the action without mutating or silently overwriting existing Batch data and explains the exact validation, duplicate-lot conflict, or post-use immutability invariant in plain language.
 
 ### AC-10 (US-06) — happy
-**Given** an authorized Warehouse Manager / Supervisor inspects a Batch in the active warehouse
+**Given** an authorized Warehouse Manager / Supervisor inspects an existing Batch in the active warehouse (regardless of whether the parent SKU is currently active or inactive)
 **When** the Warehouse Manager / Supervisor places a Batch Hold on an unheld Batch using a hold Reason Code (`Quality / Contamination Hold`, `Supplier Recall`, `Damaged / Compromised Lot`, `Expired / Near-Expiry Hold`, or `Other`) or lifts an existing Batch Hold using a release Reason Code (`Issue Resolved / Cleared`, `Re-inspection Passed`, `Hold Placed in Error`, or `Other`), with a mandatory explanation when `Other` is selected
 **Then** the system updates the Batch Hold state, appends an immutable hold-history record containing actor, timestamp, action, Reason Code, and explanation/note, blocks new outbound allocations for that Batch while keeping stock visible, and surfaces any active allocations or open picking counts reported by the cross-module usage boundary.
 
@@ -145,17 +145,22 @@ Traceability: preserves owner-accepted constraints from `docs/idea-brief.md` (`�
 
 ### AC-11 (US-07) — happy
 **Given** an authorized WMS Operator / Dispatcher is working in an active warehouse
-**When** the WMS Operator / Dispatcher creates a Partner in the unified directory with a unique normalized partner code, non-empty name, role type (`supplier`, `customer`, or `both`), and optional contact details, updates Partner fields, softly deactivates or reactivates a Partner, or hard-deletes a strictly unused Partner
-**Then** the system stores the Partner in that warehouse, confirms the update, keeps deactivated Partners visible on historical records while excluding them from new document selection, and permanently removes strictly unused Partners upon deletion.
+**When** the WMS Operator / Dispatcher creates a Partner in the unified directory with a unique normalized partner code (trimmed uppercase ASCII alphanumeric/hyphen/underscore, 1–40 characters, unique across active and inactive Partners in that warehouse), non-empty single-string name, role type (`supplier`, `customer`, or `both`), and optional structured contact fields (contact name, work email, and business phone), updates Partner fields, softly deactivates or reactivates a Partner, or hard-deletes a strictly unused Partner
+**Then** the system stores the Partner in that warehouse, confirms the update, allows soft deactivation even when open ASNs or outbound orders exist (keeping deactivated Partners visible on historical and existing open documents while excluding them from new document selection), and permanently removes strictly unused Partners upon deletion.
 
 ### AC-11b (US-07) — cross-context
-**Given** a SKU, SKU Packaging tier, or Partner is referenced by inventory balances, ledger entries, inbound ASNs, or outbound orders reported by the pluggable cross-module usage boundary (verified in Wave 3 via controlled test doubles until Steps 5–7 wire live inventory and document sources)
-**When** a WMS Operator / Dispatcher attempts to hard-delete that Partner or SKU, or attempts to narrow a Partner's role type (removing `supplier` when referenced by inbound ASNs or removing `customer` when referenced by outbound orders)
-**Then** the system blocks the hard-deletion or incompatible role narrowing, names the cross-module reference invariant, and instructs the operator to softly deactivate the record instead while preserving historical traceability.
+**Given** a SKU has child `SKU Packaging` tiers or `Batch` records, or a SKU, SKU Packaging tier, or Partner is referenced by inventory balances, ledger entries, inbound ASNs, or outbound orders reported by the pluggable cross-module usage boundary (verified in Wave 3 via controlled test doubles until Steps 5–7 wire live inventory and document sources)
+**When** a WMS Operator / Dispatcher attempts to hard-delete that Partner or SKU, softly deactivate a referenced Partner (including one with open documents), or attempts to narrow a Partner's role type (removing `supplier` when referenced by inbound ASNs or removing `customer` when referenced by outbound orders)
+**Then** the system permits soft deactivation of the Partner while keeping existing open and historical documents traceable, blocks hard-deletion or incompatible role narrowing, names the blocking child or cross-module reference invariant (instructing the operator to remove unused `SKU Packaging` / `Batch` records first if no stock or documents exist, or to softly deactivate once referenced by stock or documents), and preserves historical traceability.
+
+### AC-11c (US-07) — error
+**Given** an authorized WMS Operator / Dispatcher is creating or editing a Partner in the active warehouse
+**When** the WMS Operator / Dispatcher submits a blank or malformed partner code, a duplicate partner code colliding with any active or inactive Partner in that warehouse, a blank Partner name, or a malformed non-blank work email address
+**Then** the system blocks the save without mutating Partner records and explains clearly in plain language which validation or uniqueness rule failed.
 
 ### AC-12 (US-08) — happy
 **Given** any active warehouse member (`System Administrator`, `Warehouse Manager / Supervisor`, `WMS Operator / Dispatcher`, `Receiver`, `Picker / Storekeeper`, `Checker`, `Packer`, `Loader / Shipper`, or `Inventory Auditor`) opens the catalog or partners directory on desktop or mobile
-**When** the member browses, filters by SKU Category, active status, batch-tracking, Batch Hold status, or Partner role type, or searches by SKU code, name, normalized SKU/packaging barcode, batch number, or Partner code/name
+**When** the member browses, filters by SKU Category, active status, batch-tracking, Batch Hold status, or Partner role type, or searches by SKU code, name, normalized SKU/packaging barcode (normalized with the same trim-and-uppercase rule), batch number, or Partner code/name
 **Then** the system displays matching records with SKU details, thumbnail preview, `Base UoM`, `SKU Packaging` multipliers and barcodes, Batches, active Batch Hold Reason Code, and newest-first Batch Hold history while hiding create, edit, delete, and Batch Hold controls from roles without permission.
 
 ### AC-13 (US-01, US-02, US-03, US-04, US-05, US-06, US-07, US-08) — authorization
