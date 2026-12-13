@@ -8,7 +8,7 @@
 
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
-| T1 | Promote catalog SQL migrations (01–08) and add Drizzle schema | migration | Nazarii Lesniak | S | — | todo | — |
+| T1 | Promote catalog SQL migrations (01–08) and add Drizzle schema | migration | Nazarii Lesniak | S | — | done | COMMIT |
 | T2 | Implement catalog domain normalization, capabilities, invariants, and error helpers | domain | Nazarii Lesniak | M | — | todo | — |
 | T3 | Expose topology Bin canonical address lookup, 9-role catalog/partners nav, and Action upload limit | wiring | Nazarii Lesniak | S | — | todo | — |
 | T4 | Materialize shared StoragePort, raster header-byte validator, and UploadThing adapter | infra | Nazarii Lesniak | M | — | todo | — |

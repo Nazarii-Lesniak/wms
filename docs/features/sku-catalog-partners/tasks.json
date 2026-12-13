@@ -30,7 +30,7 @@
         "src/shared/db/schema/index.ts"
       ],
       "file": "docs/features/sku-catalog-partners/tasks/t01-promote-catalog-migrations-and-schema.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T2",
