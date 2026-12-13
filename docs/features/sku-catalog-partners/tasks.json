@@ -118,7 +118,7 @@
         "src/modules/catalog/infrastructure/catalog-repos.test.ts"
       ],
       "file": "docs/features/sku-catalog-partners/tasks/t06-category-sku-barcode-and-packaging-repositories.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T7",

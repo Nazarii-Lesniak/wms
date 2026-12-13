@@ -13,7 +13,7 @@
 | T3 | Expose topology Bin canonical address lookup, 9-role catalog/partners nav, and Action upload limit | wiring | Nazarii Lesniak | S | — | done | COMMIT |
 | T4 | Materialize shared StoragePort, raster header-byte validator, and UploadThing adapter | infra | Nazarii Lesniak | M | — | done | COMMIT |
 | T5 | Build 3 new shared UI primitives, register in design system, and add uk/en microcopy | ui | Nazarii Lesniak | M | — | done | COMMIT |
-| T6 | Implement Drizzle category, SKU, barcode registry, and packaging repositories | infra | Nazarii Lesniak | M | T1, T2 | todo | — |
+| T6 | Implement Drizzle category, SKU, barcode registry, and packaging repositories | infra | Nazarii Lesniak | M | T1, T2 | done | COMMIT |
 | T7 | Implement Drizzle batch, append-only hold event, partner, and upload rate-limit repositories | infra | Nazarii Lesniak | M | T1, T2 | todo | — |
 | T8 | Define CatalogUsagePort and implement SKU Category, SKU lifecycle, quota, and thumbnail use cases | app | Nazarii Lesniak | M | T2, T4, T6 | todo | — |
 | T9 | Implement SKU Packaging conversion use cases and barcode registry checks | app | Nazarii Lesniak | M | T2, T6, T8 | todo | — |
