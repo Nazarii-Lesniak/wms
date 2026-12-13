@@ -195,7 +195,7 @@
         "src/modules/catalog/application/partners-and-queries.test.ts"
       ],
       "file": "docs/features/sku-catalog-partners/tasks/t11-partner-and-catalog-query-use-cases.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T12",
