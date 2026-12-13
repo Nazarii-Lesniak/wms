@@ -180,7 +180,7 @@
         "src/modules/catalog/application/batches-and-holds.test.ts"
       ],
       "file": "docs/features/sku-catalog-partners/tasks/t10-batch-and-batch-hold-use-cases.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T11",
