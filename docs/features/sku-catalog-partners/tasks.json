@@ -151,7 +151,7 @@
         "src/modules/catalog/application/categories-skus.test.ts"
       ],
       "file": "docs/features/sku-catalog-partners/tasks/t08-catalog-usage-port-category-sku-and-thumbnail-use-cases.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T9",

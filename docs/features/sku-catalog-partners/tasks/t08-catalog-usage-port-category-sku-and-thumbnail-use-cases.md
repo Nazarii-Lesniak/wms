@@ -13,8 +13,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T8 — Define CatalogUsagePort and implement SKU Category, SKU lifecycle, quota, and thumbnail use cases
