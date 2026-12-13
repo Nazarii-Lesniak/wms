@@ -1,0 +1,2535 @@
+openapi: 3.1.0
+
+info:
+  title: SKU Catalog & Partners API
+  version: 0.1.0
+  description: |
+    Bilingual (uk default, en), tenant-isolated product master-data and trading-partner interface
+    contract for sku-catalog-partners (Wave 3): SKU Categories, SKUs with integer Base UoM and
+    optional raster thumbnails (JPEG/PNG/WebP <= 2 MB), SKU Packaging conversion tiers (>= 2),
+    a warehouse-wide unique normalized barcode registry, Batches with expiry tracking and
+    Supervisor-exclusive Batch Holds backed by an append-only audit trail, atomic active-SKU quotas
+    (200 on Free Custom Warehouse, 500 on Sandbox Warehouse), durable 15/min upload rate limiting,
+    and a unified Partners directory (supplier, customer, both). Backed by Next.js 16 App Router
+    force-dynamic Server Components and Zod-validated Server Actions (ADR-0001), derived directly
+    from data-model.md, sad.md §6, and spec.md §4-§5.
+
+servers:
+  - url: https://wms.example.test
+    description: Production (Vercel Free)
+  - url: http://localhost:3000
+    description: Local development
+
+security:
+  - BearerAuth: []
+
+paths:
+  /api/v1/warehouses/{warehouse_id}/catalog/categories:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+    get:
+      summary: List SKU Categories in the active warehouse
+      description: |
+        Returns warehouse-scoped SKU Categories for SCR-01 filters and SCR-04 Categories Manager
+        (US-01, US-08, AC-12). Requires active warehouse membership across any of the 9 operational
+        roles; non-members receive a hide-existence 404 denial (AC-13).
+      operationId: listSkuCategories
+      parameters:
+        - in: query
+          name: is_active
+          description: Optional active status filter
+          schema: { type: boolean }
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+      responses:
+        "200":
+          description: Paginated list of warehouse SKU Categories
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkuCategoryPage" }
+              example:
+                items:
+                  - id: "0194f0c0-0000-7000-8000-000000000001"
+                    warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                    name: "Dry Goods"
+                    is_active: true
+                    sku_count: 14
+                    created_at: "2026-12-13T09:00:00Z"
+                    updated_at: "2026-12-13T09:00:00Z"
+                has_next: false
+                has_prev: false
+                next_cursor: null
+                capabilities:
+                  can_manage_catalog: true
+                  can_manage_batch_holds: false
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+
+    post:
+      summary: Create a SKU Category in the active warehouse
+      description: |
+        Creates a trimmed single-string SKU Category unique case-insensitively across active and
+        inactive categories in the warehouse (US-01, AC-01, AC-02). Restricted to active role
+        WMS Operator / Dispatcher (AC-13).
+      operationId: createSkuCategory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkuCategoryWriteRequest" }
+            example:
+              name: "Dry Goods"
+      responses:
+        "201":
+          description: SKU Category created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkuCategory" }
+              example:
+                id: "0194f0c0-0000-7000-8000-000000000001"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                name: "Dry Goods"
+                is_active: true
+                created_at: "2026-12-13T09:00:00Z"
+                updated_at: "2026-12-13T09:00:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Case-insensitive duplicate SKU Category name in the active warehouse (AC-02)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "A SKU Category with this name already exists in this warehouse."
+                details:
+                  reason: "catalog.category_name_duplicate"
+                  field: "name"
+
+  /api/v1/warehouses/{warehouse_id}/catalog/categories/{category_id}:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/CategoryId"
+    patch:
+      summary: Rename an existing SKU Category
+      description: |
+        Updates a SKU Category display name while preserving case-insensitive uniqueness across
+        active and inactive categories in the warehouse (US-01, AC-01, AC-02). Restricted to
+        WMS Operator / Dispatcher (AC-13).
+      operationId: updateSkuCategory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkuCategoryWriteRequest" }
+            example:
+              name: "Ambient Dry Goods"
+      responses:
+        "200":
+          description: SKU Category renamed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkuCategory" }
+              example:
+                id: "0194f0c0-0000-7000-8000-000000000001"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                name: "Ambient Dry Goods"
+                is_active: true
+                created_at: "2026-12-13T09:00:00Z"
+                updated_at: "2026-12-13T09:05:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Case-insensitive duplicate SKU Category name in the active warehouse (AC-02)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "A SKU Category with this name already exists in this warehouse."
+                details:
+                  reason: "catalog.category_name_duplicate"
+                  field: "name"
+
+    delete:
+      summary: Hard-delete an empty SKU Category
+      description: |
+        Permanently removes a SKU Category only when referenced by zero active and zero inactive
+        SKUs in the warehouse (US-01, AC-01, AC-02). Restricted to WMS Operator / Dispatcher (AC-13).
+      operationId: deleteSkuCategory
+      responses:
+        "200":
+          description: SKU Category deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeleteSkuCategoryResponse" }
+              example:
+                deleted_category_id: "0194f0c0-0000-7000-8000-000000000001"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: SKU Category is still referenced by one or more active or inactive SKUs (AC-02)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Reassign all active and inactive SKUs before deleting this SKU Category."
+                details:
+                  reason: "catalog.category_referenced_by_skus"
+                  referencing_sku_count: 3
+
+  /api/v1/warehouses/{warehouse_id}/catalog/categories/{category_id}/deactivate:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/CategoryId"
+    post:
+      summary: Softly deactivate a SKU Category
+      description: |
+        Marks a SKU Category inactive while preserving existing SKU links (US-01, AC-01, AC-02).
+        Restricted to WMS Operator / Dispatcher (AC-13).
+      operationId: deactivateSkuCategory
+      responses:
+        "200":
+          description: SKU Category deactivated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkuCategory" }
+              example:
+                id: "0194f0c0-0000-7000-8000-000000000001"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                name: "Dry Goods"
+                is_active: false
+                created_at: "2026-12-13T09:00:00Z"
+                updated_at: "2026-12-13T09:10:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: SKU Category is already inactive
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "SKU Category is already inactive."
+                details:
+                  reason: "catalog.category_already_inactive"
+
+  /api/v1/warehouses/{warehouse_id}/catalog/categories/{category_id}/reactivate:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/CategoryId"
+    post:
+      summary: Reactivate a softly deactivated SKU Category
+      description: |
+        Restores a SKU Category to active status so SKUs can be assigned to it again (US-01, AC-01).
+        Restricted to WMS Operator / Dispatcher (AC-13).
+      operationId: reactivateSkuCategory
+      responses:
+        "200":
+          description: SKU Category reactivated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkuCategory" }
+              example:
+                id: "0194f0c0-0000-7000-8000-000000000001"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                name: "Dry Goods"
+                is_active: true
+                created_at: "2026-12-13T09:00:00Z"
+                updated_at: "2026-12-13T09:15:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: SKU Category is already active
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "SKU Category is already active."
+                details:
+                  reason: "catalog.category_already_active"
+
+  /api/v1/warehouses/{warehouse_id}/catalog/skus:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+    get:
+      summary: Browse, filter, and search SKUs in the active warehouse
+      description: |
+        Returns cursor-paginated SKUs for SCR-01 Catalog List with category, active status,
+        batch-tracking, Batch Hold status, and normalized SKU code / name / SKU or packaging
+        barcode / batch number search (US-08, AC-12). Requires active warehouse membership across
+        any of the 9 roles; non-members receive a hide-existence 404 denial (AC-13).
+      operationId: listSkus
+      parameters:
+        - in: query
+          name: category_id
+          description: Optional SKU Category UUID filter
+          schema: { type: string, format: uuid }
+        - in: query
+          name: is_active
+          description: Optional active status filter
+          schema: { type: boolean }
+        - in: query
+          name: track_batches
+          description: Optional batch-tracking flag filter
+          schema: { type: boolean }
+        - in: query
+          name: is_held
+          description: Optional Batch Hold filter (matches SKUs with at least one held Batch when true)
+          schema: { type: boolean }
+        - in: query
+          name: search
+          description: Search term across SKU code, name, normalized SKU/packaging barcode, or batch number
+          schema: { type: string, maxLength: 120 }
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+      responses:
+        "200":
+          description: Paginated list of SKUs with active quota summary and caller capabilities
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkuListPage" }
+              example:
+                items:
+                  - id: "0194f0c1-0000-7000-8000-000000000001"
+                    warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                    category_id: "0194f0c0-0000-7000-8000-000000000001"
+                    category_name: "Dry Goods"
+                    sku_code: "SKU-001"
+                    name: "Test Widget"
+                    base_uom: "piece"
+                    barcode: "4820000000017"
+                    track_batches: true
+                    requires_expiry: true
+                    thumbnail_key: "wh/0194f0a0/sku-001.webp"
+                    is_active: true
+                    packaging_count: 1
+                    held_batch_count: 0
+                    created_at: "2026-12-13T09:00:00Z"
+                    updated_at: "2026-12-13T09:00:00Z"
+                has_next: false
+                has_prev: false
+                next_cursor: null
+                quota_summary:
+                  active_sku_count: 1
+                  active_sku_cap: 200
+                  remaining_active_skus: 199
+                  is_sandbox: false
+                capabilities:
+                  can_manage_catalog: true
+                  can_manage_batch_holds: false
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+
+    post:
+      summary: Create a SKU with optional submit-time raster thumbnail
+      description: |
+        Creates an active SKU after normalizing sku_code and optional barcode, enforcing 5-segment
+        Bin syntax and live topology Bin collision checks, validating optional raster thumbnail
+        bytes (JPEG/PNG/WebP <= 2 MB) under a durable 15/min upload rate limit outside DB locks,
+        and serializing the warehouse active-SKU quota (200 Custom / 500 Sandbox) under
+        warehouses.lockWarehouseForUpdate (US-02, US-03, AC-03, AC-04, AC-05, AC-06, AC-06b).
+        Restricted to WMS Operator / Dispatcher (AC-13).
+      operationId: createSku
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/SkuCreateMultipart" }
+          application/json:
+            schema: { $ref: "#/components/schemas/SkuCreateRequest" }
+            example:
+              category_id: "0194f0c0-0000-7000-8000-000000000001"
+              sku_code: "SKU-001"
+              name: "Test Widget"
+              description: "Standard manual-rack catalog item"
+              base_uom: "piece"
+              barcode: "4820000000017"
+              weight_kg: 1.25
+              length_cm: 20.0
+              width_cm: 15.0
+              height_cm: 10.0
+              track_batches: true
+              requires_expiry: true
+      responses:
+        "201":
+          description: SKU created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkuMutationResponse" }
+              example:
+                sku:
+                  id: "0194f0c1-0000-7000-8000-000000000001"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  category_id: "0194f0c0-0000-7000-8000-000000000001"
+                  sku_code: "SKU-001"
+                  name: "Test Widget"
+                  description: "Standard manual-rack catalog item"
+                  base_uom: "piece"
+                  barcode: "4820000000017"
+                  weight_kg: 1.25
+                  length_cm: 20.0
+                  width_cm: 15.0
+                  height_cm: 10.0
+                  track_batches: true
+                  requires_expiry: true
+                  thumbnail_key: null
+                  is_active: true
+                  created_at: "2026-12-13T09:00:00Z"
+                  updated_at: "2026-12-13T09:00:00Z"
+                quota_summary:
+                  active_sku_count: 1
+                  active_sku_cap: 200
+                  remaining_active_skus: 199
+                  is_sandbox: false
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Duplicate SKU code, barcode/Bin collision, or inactive SKU Category (AC-02, AC-04)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Barcode 4820000000017 is already assigned in this warehouse."
+                details:
+                  reason: "catalog.barcode_duplicate"
+                  field: "barcode"
+        "422":
+          $ref: "#/components/responses/SkuQuotaExceededError"
+        "429":
+          $ref: "#/components/responses/UploadRateLimitedError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/warehouses/{warehouse_id}/catalog/skus/{sku_id}:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/SkuId"
+    get:
+      summary: Get full SKU detail with packaging tiers, batches, and Batch Hold history
+      description: |
+        Returns full SKU metadata, packaging tiers, registered Batches with newest-first
+        Batch Hold history, quota summary, and caller capabilities for SCR-02 (US-08, AC-12).
+        Requires active warehouse membership; non-members receive 404 (AC-13).
+      operationId: getSkuDetail
+      responses:
+        "200":
+          description: Full SKU detail view
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkuDetailResponse" }
+              example:
+                sku:
+                  id: "0194f0c1-0000-7000-8000-000000000001"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  category_id: "0194f0c0-0000-7000-8000-000000000001"
+                  sku_code: "SKU-001"
+                  name: "Test Widget"
+                  description: "Standard manual-rack catalog item"
+                  base_uom: "piece"
+                  barcode: "4820000000017"
+                  weight_kg: 1.25
+                  length_cm: 20.0
+                  width_cm: 15.0
+                  height_cm: 10.0
+                  track_batches: true
+                  requires_expiry: true
+                  thumbnail_key: null
+                  is_active: true
+                  created_at: "2026-12-13T09:00:00Z"
+                  updated_at: "2026-12-13T09:00:00Z"
+                category_name: "Dry Goods"
+                packaging_tiers: []
+                batches: []
+                quota_summary:
+                  active_sku_count: 1
+                  active_sku_cap: 200
+                  remaining_active_skus: 199
+                  is_sandbox: false
+                capabilities:
+                  can_manage_catalog: true
+                  can_manage_batch_holds: false
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+
+    patch:
+      summary: Update SKU metadata, post-use guarded fields, or thumbnail
+      description: |
+        Updates SKU metadata and optionally replaces or removes its raster thumbnail (US-02, US-03,
+        AC-03, AC-04, AC-05, AC-06, AC-06b). Blocks Base UoM changes once packaging, batches, stock,
+        or documents exist, blocks track_batches/requires_expiry changes once batches, stock, or
+        documents exist, and blocks barcode changes once referenced by stock or documents. Restricted
+        to WMS Operator / Dispatcher (AC-13).
+      operationId: updateSku
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/SkuUpdateMultipart" }
+          application/json:
+            schema: { $ref: "#/components/schemas/SkuUpdateRequest" }
+            example:
+              category_id: "0194f0c0-0000-7000-8000-000000000001"
+              name: "Test Widget Pro"
+              description: "Updated catalog metadata"
+              base_uom: "piece"
+              barcode: "4820000000017"
+              weight_kg: 1.3
+              length_cm: 20.0
+              width_cm: 15.0
+              height_cm: 10.0
+              track_batches: true
+              requires_expiry: true
+              remove_thumbnail: false
+      responses:
+        "200":
+          description: SKU updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkuMutationResponse" }
+              example:
+                sku:
+                  id: "0194f0c1-0000-7000-8000-000000000001"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  category_id: "0194f0c0-0000-7000-8000-000000000001"
+                  sku_code: "SKU-001"
+                  name: "Test Widget Pro"
+                  description: "Updated catalog metadata"
+                  base_uom: "piece"
+                  barcode: "4820000000017"
+                  weight_kg: 1.3
+                  length_cm: 20.0
+                  width_cm: 15.0
+                  height_cm: 10.0
+                  track_batches: true
+                  requires_expiry: true
+                  thumbnail_key: null
+                  is_active: true
+                  created_at: "2026-12-13T09:00:00Z"
+                  updated_at: "2026-12-13T09:05:00Z"
+                quota_summary:
+                  active_sku_count: 1
+                  active_sku_cap: 200
+                  remaining_active_skus: 199
+                  is_sandbox: false
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Post-use immutability violation, inactive category assignment, or barcode/Bin collision (AC-02, AC-04, AC-05)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Base UoM cannot be changed after packaging tiers, batches, stock, or documents reference this SKU. Create a replacement SKU instead."
+                details:
+                  reason: "catalog.sku_base_uom_immutable"
+                  field: "base_uom"
+        "429":
+          $ref: "#/components/responses/UploadRateLimitedError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+    delete:
+      summary: Hard-delete a strictly unused SKU
+      description: |
+        Permanently deletes a SKU only when referenced by zero SKU Packaging tiers, zero Batches,
+        zero stock/ledger entries, and zero operational documents, and triggers compensating deletion
+        of any associated thumbnail object (US-02, US-03, AC-03, AC-06, AC-11b). Restricted to
+        WMS Operator / Dispatcher (AC-13).
+      operationId: deleteSku
+      responses:
+        "200":
+          description: Unused SKU permanently deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeleteSkuResponse" }
+              example:
+                deleted_sku_id: "0194f0c1-0000-7000-8000-000000000001"
+                quota_summary:
+                  active_sku_count: 0
+                  active_sku_cap: 200
+                  remaining_active_skus: 200
+                  is_sandbox: false
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: SKU has child packaging/batches or stock/document references (AC-05, AC-11b)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Remove unused SKU Packaging tiers and Batches first, or softly deactivate the SKU if stock or documents exist."
+                details:
+                  reason: "catalog.sku_referenced"
+
+  /api/v1/warehouses/{warehouse_id}/catalog/skus/{sku_id}/deactivate:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/SkuId"
+    post:
+      summary: Softly deactivate a SKU and free one active-SKU quota slot
+      description: |
+        Marks a SKU inactive when zero active stock and zero open document references exist,
+        freeing one active-SKU quota slot while preserving barcodes in catalog_barcodes
+        (US-02, AC-03, AC-05). Restricted to WMS Operator / Dispatcher (AC-13).
+      operationId: deactivateSku
+      responses:
+        "200":
+          description: SKU deactivated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkuMutationResponse" }
+              example:
+                sku:
+                  id: "0194f0c1-0000-7000-8000-000000000001"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  category_id: "0194f0c0-0000-7000-8000-000000000001"
+                  sku_code: "SKU-001"
+                  name: "Test Widget"
+                  description: null
+                  base_uom: "piece"
+                  barcode: "4820000000017"
+                  weight_kg: null
+                  length_cm: null
+                  width_cm: null
+                  height_cm: null
+                  track_batches: false
+                  requires_expiry: false
+                  thumbnail_key: null
+                  is_active: false
+                  created_at: "2026-12-13T09:00:00Z"
+                  updated_at: "2026-12-13T09:15:00Z"
+                quota_summary:
+                  active_sku_count: 0
+                  active_sku_cap: 200
+                  remaining_active_skus: 200
+                  is_sandbox: false
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: SKU is already inactive or holds active stock / open document references (AC-05)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Cannot deactivate a SKU with active stock or open operational documents."
+                details:
+                  reason: "catalog.sku_has_stock_or_documents"
+
+  /api/v1/warehouses/{warehouse_id}/catalog/skus/{sku_id}/reactivate:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/SkuId"
+    post:
+      summary: Reactivate a softly deactivated SKU within active-SKU quota
+      description: |
+        Restores a SKU to active status after verifying its assigned category (if any) is active
+        and acquiring warehouses.lockWarehouseForUpdate against the 200/500 active-SKU cap
+        (US-02, AC-02, AC-03, AC-05). Restricted to WMS Operator / Dispatcher (AC-13).
+      operationId: reactivateSku
+      responses:
+        "200":
+          description: SKU reactivated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkuMutationResponse" }
+              example:
+                sku:
+                  id: "0194f0c1-0000-7000-8000-000000000001"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  category_id: "0194f0c0-0000-7000-8000-000000000001"
+                  sku_code: "SKU-001"
+                  name: "Test Widget"
+                  description: null
+                  base_uom: "piece"
+                  barcode: "4820000000017"
+                  weight_kg: null
+                  length_cm: null
+                  width_cm: null
+                  height_cm: null
+                  track_batches: false
+                  requires_expiry: false
+                  thumbnail_key: null
+                  is_active: true
+                  created_at: "2026-12-13T09:00:00Z"
+                  updated_at: "2026-12-13T09:20:00Z"
+                quota_summary:
+                  active_sku_count: 1
+                  active_sku_cap: 200
+                  remaining_active_skus: 199
+                  is_sandbox: false
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: SKU is already active or its assigned SKU Category is inactive (AC-02)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Cannot reactivate a SKU assigned to an inactive SKU Category."
+                details:
+                  reason: "catalog.category_inactive"
+        "422":
+          $ref: "#/components/responses/SkuQuotaExceededError"
+
+  /api/v1/warehouses/{warehouse_id}/catalog/skus/{sku_id}/packaging:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/SkuId"
+    post:
+      summary: Add a SKU Packaging conversion tier to an active SKU
+      description: |
+        Creates a SKU Packaging tier with integer Base UoM multiplier >= 2, unique case-insensitive
+        tier_name per SKU, and optional unique warehouse barcode synchronized into catalog_barcodes
+        (US-04, AC-07, AC-08). Requires an active parent SKU and WMS Operator / Dispatcher role (AC-13).
+      operationId: createSkuPackaging
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkuPackagingCreateRequest" }
+            example:
+              tier_name: "Box"
+              base_uom_multiplier: 12
+              barcode: "4820000000123"
+              weight_kg: 15.0
+              length_cm: 40.0
+              width_cm: 30.0
+              height_cm: 25.0
+      responses:
+        "201":
+          description: SKU Packaging tier created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkuPackaging" }
+              example:
+                id: "0194f0c2-0000-7000-8000-000000000001"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                sku_id: "0194f0c1-0000-7000-8000-000000000001"
+                tier_name: "Box"
+                base_uom_multiplier: 12
+                barcode: "4820000000123"
+                weight_kg: 15.0
+                length_cm: 40.0
+                width_cm: 30.0
+                height_cm: 25.0
+                is_active: true
+                created_at: "2026-12-13T09:00:00Z"
+                updated_at: "2026-12-13T09:00:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Inactive parent SKU, duplicate tier name, or barcode/Bin collision (AC-08)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "New SKU Packaging tiers require an active parent SKU."
+                details:
+                  reason: "catalog.parent_sku_inactive"
+
+  /api/v1/warehouses/{warehouse_id}/catalog/skus/{sku_id}/packaging/{packaging_id}:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/SkuId"
+      - $ref: "#/components/parameters/PackagingId"
+    patch:
+      summary: Update a SKU Packaging tier (metadata or pre-use multiplier)
+      description: |
+        Updates packaging metadata (tier_name, dimensions, weight, or barcode while unused) and
+        blocks base_uom_multiplier edits once referenced by stock or operational documents
+        (US-04, AC-07, AC-08). Restricted to WMS Operator / Dispatcher (AC-13).
+      operationId: updateSkuPackaging
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkuPackagingUpdateRequest" }
+            example:
+              tier_name: "Master Box"
+              base_uom_multiplier: 12
+              barcode: "4820000000123"
+              weight_kg: 15.2
+              length_cm: 40.0
+              width_cm: 30.0
+              height_cm: 25.0
+      responses:
+        "200":
+          description: SKU Packaging tier updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkuPackaging" }
+              example:
+                id: "0194f0c2-0000-7000-8000-000000000001"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                sku_id: "0194f0c1-0000-7000-8000-000000000001"
+                tier_name: "Master Box"
+                base_uom_multiplier: 12
+                barcode: "4820000000123"
+                weight_kg: 15.2
+                length_cm: 40.0
+                width_cm: 30.0
+                height_cm: 25.0
+                is_active: true
+                created_at: "2026-12-13T09:00:00Z"
+                updated_at: "2026-12-13T09:05:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Duplicate tier name, barcode/Bin collision, or post-use multiplier immutability violation (AC-08)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Conversion multiplier cannot change after stock or documents reference this packaging tier. Deactivate this tier and add a new one instead."
+                details:
+                  reason: "catalog.packaging_multiplier_immutable"
+                  field: "base_uom_multiplier"
+
+    delete:
+      summary: Hard-delete an unused SKU Packaging tier
+      description: |
+        Permanently removes a SKU Packaging tier only when zero stock and zero operational document
+        references exist (US-04, AC-07, AC-08, AC-11b). Restricted to WMS Operator / Dispatcher (AC-13).
+      operationId: deleteSkuPackaging
+      responses:
+        "200":
+          description: Unused SKU Packaging tier deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeleteSkuPackagingResponse" }
+              example:
+                deleted_packaging_id: "0194f0c2-0000-7000-8000-000000000001"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Packaging tier is referenced by stock or operational documents (AC-08, AC-11b)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Deactivate this SKU Packaging tier instead because it is referenced by stock or operational documents."
+                details:
+                  reason: "catalog.packaging_referenced"
+
+  /api/v1/warehouses/{warehouse_id}/catalog/skus/{sku_id}/packaging/{packaging_id}/deactivate:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/SkuId"
+      - $ref: "#/components/parameters/PackagingId"
+    post:
+      summary: Softly deactivate a SKU Packaging tier
+      description: |
+        Deactivates a SKU Packaging tier while keeping its barcode reserved in catalog_barcodes
+        (US-04, AC-07). Restricted to WMS Operator / Dispatcher (AC-13).
+      operationId: deactivateSkuPackaging
+      responses:
+        "200":
+          description: SKU Packaging tier deactivated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkuPackaging" }
+              example:
+                id: "0194f0c2-0000-7000-8000-000000000001"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                sku_id: "0194f0c1-0000-7000-8000-000000000001"
+                tier_name: "Box"
+                base_uom_multiplier: 12
+                barcode: "4820000000123"
+                weight_kg: 15.0
+                length_cm: 40.0
+                width_cm: 30.0
+                height_cm: 25.0
+                is_active: false
+                created_at: "2026-12-13T09:00:00Z"
+                updated_at: "2026-12-13T09:10:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: SKU Packaging tier is already inactive
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "SKU Packaging tier is already inactive."
+                details:
+                  reason: "catalog.packaging_already_inactive"
+
+  /api/v1/warehouses/{warehouse_id}/catalog/skus/{sku_id}/packaging/{packaging_id}/reactivate:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/SkuId"
+      - $ref: "#/components/parameters/PackagingId"
+    post:
+      summary: Reactivate a softly deactivated SKU Packaging tier
+      description: |
+        Restores a softly deactivated SKU Packaging tier to active status (US-04, AC-07).
+        Restricted to WMS Operator / Dispatcher (AC-13).
+      operationId: reactivateSkuPackaging
+      responses:
+        "200":
+          description: SKU Packaging tier reactivated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkuPackaging" }
+              example:
+                id: "0194f0c2-0000-7000-8000-000000000001"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                sku_id: "0194f0c1-0000-7000-8000-000000000001"
+                tier_name: "Box"
+                base_uom_multiplier: 12
+                barcode: "4820000000123"
+                weight_kg: 15.0
+                length_cm: 40.0
+                width_cm: 30.0
+                height_cm: 25.0
+                is_active: true
+                created_at: "2026-12-13T09:00:00Z"
+                updated_at: "2026-12-13T09:15:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: SKU Packaging tier is already active
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "SKU Packaging tier is already active."
+                details:
+                  reason: "catalog.packaging_already_active"
+
+  /api/v1/warehouses/{warehouse_id}/catalog/skus/{sku_id}/batches:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/SkuId"
+    post:
+      summary: Pre-register a Batch for an active batch-tracked SKU
+      description: |
+        Registers a normalized Batch (1-64 uppercase ASCII lot identifier, unique per warehouse
+        and SKU) for an active SKU with track_batches enabled, enforcing requires_expiry and
+        expiry_date >= manufactured_date (US-05, AC-09, AC-09b). Restricted to
+        WMS Operator / Dispatcher (AC-13).
+      operationId: createBatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BatchCreateRequest" }
+            example:
+              batch_number: "LOT-2026-01"
+              manufactured_date: "2026-12-01"
+              expiry_date: "2027-12-01"
+      responses:
+        "201":
+          description: Batch registered in unheld state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Batch" }
+              example:
+                id: "0194f0c3-0000-7000-8000-000000000001"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                sku_id: "0194f0c1-0000-7000-8000-000000000001"
+                batch_number: "LOT-2026-01"
+                manufactured_date: "2026-12-01"
+                expiry_date: "2027-12-01"
+                is_held: false
+                current_hold_reason_code: null
+                created_at: "2026-12-13T09:00:00Z"
+                updated_at: "2026-12-13T09:00:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Ineligible SKU (inactive or track_batches disabled) or duplicate batch_number (AC-09b)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Batch number LOT-2026-01 already exists for this SKU in the warehouse."
+                details:
+                  reason: "catalog.batch_number_duplicate"
+                  field: "batch_number"
+
+  /api/v1/warehouses/{warehouse_id}/catalog/skus/{sku_id}/batches/{batch_id}:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/SkuId"
+      - $ref: "#/components/parameters/BatchId"
+    patch:
+      summary: Correct dates on a strictly unused Batch
+      description: |
+        Updates manufactured_date and expiry_date on a Batch that has zero stock, zero document
+        references, and zero Batch Hold history records; batch_number is always immutable
+        (US-05, AC-09, AC-09b). Restricted to WMS Operator / Dispatcher (AC-13).
+      operationId: updateBatchDates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BatchDatesUpdateRequest" }
+            example:
+              manufactured_date: "2026-12-02"
+              expiry_date: "2027-12-02"
+      responses:
+        "200":
+          description: Batch dates updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Batch" }
+              example:
+                id: "0194f0c3-0000-7000-8000-000000000001"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                sku_id: "0194f0c1-0000-7000-8000-000000000001"
+                batch_number: "LOT-2026-01"
+                manufactured_date: "2026-12-02"
+                expiry_date: "2027-12-02"
+                is_held: false
+                current_hold_reason_code: null
+                created_at: "2026-12-13T09:00:00Z"
+                updated_at: "2026-12-13T09:05:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Batch already has stock, document references, or Batch Hold history (AC-09b)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Batch dates cannot be modified after stock, documents, or Batch Hold history exist."
+                details:
+                  reason: "catalog.batch_post_use_immutable"
+
+    delete:
+      summary: Hard-delete a strictly unused Batch
+      description: |
+        Permanently removes a Batch only when it has zero stock, zero document references, and zero
+        Batch Hold history records, even if the parent SKU was later deactivated (US-05, AC-09,
+        AC-09b). Restricted to WMS Operator / Dispatcher (AC-13).
+      operationId: deleteBatch
+      responses:
+        "200":
+          description: Strictly unused Batch permanently deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeleteBatchResponse" }
+              example:
+                deleted_batch_id: "0194f0c3-0000-7000-8000-000000000001"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Batch already has stock, document references, or Batch Hold history (AC-09b)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Batches with stock, operational documents, or Batch Hold history cannot be deleted."
+                details:
+                  reason: "catalog.batch_post_use_immutable"
+
+  /api/v1/warehouses/{warehouse_id}/catalog/batches/{batch_id}/hold:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/BatchId"
+    post:
+      summary: Place a Batch Hold on an unheld Batch with mandatory Reason Code
+      description: |
+        Atomically locks the Batch row FOR UPDATE, verifies it is unheld, sets is_held = true and
+        current_hold_reason_code, appends an immutable batch_hold_events record, and queries
+        CatalogUsagePort for affected active allocations (US-06, AC-10, AC-10b, ADR-0006).
+        Restricted to Warehouse Manager / Supervisor (AC-13).
+      operationId: placeBatchHold
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BatchHoldRequest" }
+            example:
+              reason_code: "quality_contamination_hold"
+              note: "Moisture detected on outer carton inspection."
+      responses:
+        "200":
+          description: Batch Hold placed and audit event appended
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BatchHoldMutationResponse" }
+              example:
+                batch:
+                  id: "0194f0c3-0000-7000-8000-000000000001"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  sku_id: "0194f0c1-0000-7000-8000-000000000001"
+                  batch_number: "LOT-2026-01"
+                  manufactured_date: "2026-12-01"
+                  expiry_date: "2027-12-01"
+                  is_held: true
+                  current_hold_reason_code: "quality_contamination_hold"
+                  created_at: "2026-12-13T09:00:00Z"
+                  updated_at: "2026-12-13T09:30:00Z"
+                hold_event:
+                  id: "0194f0c4-0000-7000-8000-000000000001"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  batch_id: "0194f0c3-0000-7000-8000-000000000001"
+                  actor_user_id: "0194f090-0000-7000-8000-000000000002"
+                  actor_display_name: "Test Supervisor"
+                  action: "hold"
+                  reason_code: "quality_contamination_hold"
+                  note: "Moisture detected on outer carton inspection."
+                  created_at: "2026-12-13T09:30:00Z"
+                affected_active_allocations_count: 0
+                open_picking_tasks_count: 0
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/SupervisorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Batch is already held (AC-10b)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "This Batch already has an active Batch Hold."
+                details:
+                  reason: "catalog.batch_already_held"
+
+  /api/v1/warehouses/{warehouse_id}/catalog/batches/{batch_id}/release:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/BatchId"
+    post:
+      summary: Lift an active Batch Hold with mandatory release Reason Code
+      description: |
+        Atomically locks the Batch row FOR UPDATE, verifies it is currently held, clears is_held
+        and current_hold_reason_code, and appends an immutable release row to batch_hold_events
+        (US-06, AC-10, AC-10b, ADR-0006). Restricted to Warehouse Manager / Supervisor (AC-13).
+      operationId: releaseBatchHold
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BatchReleaseRequest" }
+            example:
+              reason_code: "reinspection_passed"
+              note: "QA verified inner units undamaged."
+      responses:
+        "200":
+          description: Batch Hold lifted and release event appended
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BatchReleaseMutationResponse" }
+              example:
+                batch:
+                  id: "0194f0c3-0000-7000-8000-000000000001"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  sku_id: "0194f0c1-0000-7000-8000-000000000001"
+                  batch_number: "LOT-2026-01"
+                  manufactured_date: "2026-12-01"
+                  expiry_date: "2027-12-01"
+                  is_held: false
+                  current_hold_reason_code: null
+                  created_at: "2026-12-13T09:00:00Z"
+                  updated_at: "2026-12-13T09:45:00Z"
+                hold_event:
+                  id: "0194f0c4-0000-7000-8000-000000000002"
+                  warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  batch_id: "0194f0c3-0000-7000-8000-000000000001"
+                  actor_user_id: "0194f090-0000-7000-8000-000000000002"
+                  actor_display_name: "Test Supervisor"
+                  action: "release"
+                  reason_code: "reinspection_passed"
+                  note: "QA verified inner units undamaged."
+                  created_at: "2026-12-13T09:45:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/SupervisorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Batch is currently unheld (AC-10b)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "This Batch does not have an active Batch Hold."
+                details:
+                  reason: "catalog.batch_not_held"
+
+  /api/v1/warehouses/{warehouse_id}/partners:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+    get:
+      summary: Browse, filter, and search the unified Partners directory
+      description: |
+        Returns cursor-paginated Partners for SCR-08 filtered by role_type, active status, and
+        partner_code / name search (US-07, US-08, AC-12). Requires active warehouse membership across
+        any of the 9 roles; non-members receive 404 (AC-13).
+      operationId: listPartners
+      parameters:
+        - in: query
+          name: role_type
+          description: Optional Partner role type filter
+          schema: { $ref: "#/components/schemas/PartnerRoleType" }
+        - in: query
+          name: is_active
+          description: Optional active status filter
+          schema: { type: boolean }
+        - in: query
+          name: search
+          description: Search term across partner_code and name
+          schema: { type: string, maxLength: 120 }
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+      responses:
+        "200":
+          description: Paginated Partners directory
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PartnerPage" }
+              example:
+                items:
+                  - id: "0194f0c5-0000-7000-8000-000000000001"
+                    warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                    partner_code: "SUP-001"
+                    name: "Test Supplier LLC"
+                    role_type: "supplier"
+                    contact_name: "Test Contact"
+                    work_email: "partner@example.test"
+                    business_phone: "+380000000000"
+                    is_active: true
+                    created_at: "2026-12-13T09:00:00Z"
+                    updated_at: "2026-12-13T09:00:00Z"
+                has_next: false
+                has_prev: false
+                next_cursor: null
+                capabilities:
+                  can_manage_catalog: true
+                  can_manage_batch_holds: false
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+
+    post:
+      summary: Create a Partner in the unified directory
+      description: |
+        Creates an active Partner after normalizing partner_code to trimmed uppercase ASCII
+        alphanumeric/hyphen/underscore (1-40 chars) and validating optional business contact fields
+        (US-07, AC-11, AC-11c). Restricted to WMS Operator / Dispatcher (AC-13).
+      operationId: createPartner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PartnerCreateRequest" }
+            example:
+              partner_code: "SUP-001"
+              name: "Test Supplier LLC"
+              role_type: "supplier"
+              contact_name: "Test Contact"
+              work_email: "partner@example.test"
+              business_phone: "+380000000000"
+      responses:
+        "201":
+          description: Partner created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Partner" }
+              example:
+                id: "0194f0c5-0000-7000-8000-000000000001"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                partner_code: "SUP-001"
+                name: "Test Supplier LLC"
+                role_type: "supplier"
+                contact_name: "Test Contact"
+                work_email: "partner@example.test"
+                business_phone: "+380000000000"
+                is_active: true
+                created_at: "2026-12-13T09:00:00Z"
+                updated_at: "2026-12-13T09:00:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Duplicate partner_code within the same warehouse (AC-11c)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "A Partner with code SUP-001 already exists in this warehouse."
+                details:
+                  reason: "catalog.partner_code_duplicate"
+                  field: "partner_code"
+
+  /api/v1/warehouses/{warehouse_id}/partners/{partner_id}:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/PartnerId"
+    patch:
+      summary: Update a Partner's details or role type
+      description: |
+        Updates Partner metadata and role_type while blocking incompatible role narrowing (removing
+        supplier when referenced by inbound ASNs or customer when referenced by outbound orders)
+        via CatalogUsagePort (US-07, AC-11, AC-11b, AC-11c). Restricted to
+        WMS Operator / Dispatcher (AC-13).
+      operationId: updatePartner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PartnerUpdateRequest" }
+            example:
+              partner_code: "SUP-001"
+              name: "Test Supplier & Distributor LLC"
+              role_type: "both"
+              contact_name: "Test Contact"
+              work_email: "partner@example.test"
+              business_phone: "+380000000000"
+      responses:
+        "200":
+          description: Partner updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Partner" }
+              example:
+                id: "0194f0c5-0000-7000-8000-000000000001"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                partner_code: "SUP-001"
+                name: "Test Supplier & Distributor LLC"
+                role_type: "both"
+                contact_name: "Test Contact"
+                work_email: "partner@example.test"
+                business_phone: "+380000000000"
+                is_active: true
+                created_at: "2026-12-13T09:00:00Z"
+                updated_at: "2026-12-13T09:10:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Duplicate partner_code or incompatible role narrowing against existing ASNs/orders (AC-11b, AC-11c)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Cannot remove supplier role because inbound ASNs reference this Partner."
+                details:
+                  reason: "catalog.partner_role_narrowing_blocked"
+                  field: "role_type"
+
+    delete:
+      summary: Hard-delete a strictly unused Partner
+      description: |
+        Permanently deletes a Partner only when referenced by zero inbound ASNs and zero outbound
+        orders reported by CatalogUsagePort (US-07, AC-11, AC-11b). Restricted to
+        WMS Operator / Dispatcher (AC-13).
+      operationId: deletePartner
+      responses:
+        "200":
+          description: Strictly unused Partner deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeletePartnerResponse" }
+              example:
+                deleted_partner_id: "0194f0c5-0000-7000-8000-000000000001"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Partner is referenced by inbound ASNs or outbound orders; softly deactivate instead (AC-11b)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Softly deactivate this Partner instead because inbound or outbound documents reference it."
+                details:
+                  reason: "catalog.partner_referenced_by_documents"
+
+  /api/v1/warehouses/{warehouse_id}/partners/{partner_id}/deactivate:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/PartnerId"
+    post:
+      summary: Softly deactivate a Partner
+      description: |
+        Deactivates a Partner even when open ASNs or outbound orders exist, keeping it visible on
+        existing documents while excluding it from new document selection (US-07, AC-11, AC-11b).
+        Restricted to WMS Operator / Dispatcher (AC-13).
+      operationId: deactivatePartner
+      responses:
+        "200":
+          description: Partner deactivated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Partner" }
+              example:
+                id: "0194f0c5-0000-7000-8000-000000000001"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                partner_code: "SUP-001"
+                name: "Test Supplier LLC"
+                role_type: "supplier"
+                contact_name: "Test Contact"
+                work_email: "partner@example.test"
+                business_phone: "+380000000000"
+                is_active: false
+                created_at: "2026-12-13T09:00:00Z"
+                updated_at: "2026-12-13T09:15:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Partner is already inactive
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Partner is already inactive."
+                details:
+                  reason: "catalog.partner_already_inactive"
+
+  /api/v1/warehouses/{warehouse_id}/partners/{partner_id}/reactivate:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/PartnerId"
+    post:
+      summary: Reactivate a softly deactivated Partner
+      description: |
+        Restores a Partner to active status so it can be selected on new inbound ASNs and outbound
+        orders (US-07, AC-11). Restricted to WMS Operator / Dispatcher (AC-13).
+      operationId: reactivatePartner
+      responses:
+        "200":
+          description: Partner reactivated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Partner" }
+              example:
+                id: "0194f0c5-0000-7000-8000-000000000001"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                partner_code: "SUP-001"
+                name: "Test Supplier LLC"
+                role_type: "supplier"
+                contact_name: "Test Contact"
+                work_email: "partner@example.test"
+                business_phone: "+380000000000"
+                is_active: true
+                created_at: "2026-12-13T09:00:00Z"
+                updated_at: "2026-12-13T09:20:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/OperatorForbiddenError"
+        "404":
+          $ref: "#/components/responses/HideExistenceNotFoundError"
+        "409":
+          description: Partner is already active
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "Partner is already active."
+                details:
+                  reason: "catalog.partner_already_active"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    WarehouseId:
+      in: path
+      name: warehouse_id
+      required: true
+      description: Tenant Warehouse UUIDv7 identifier
+      schema: { type: string, format: uuid }
+    CategoryId:
+      in: path
+      name: category_id
+      required: true
+      description: SKU Category UUIDv7 identifier
+      schema: { type: string, format: uuid }
+    SkuId:
+      in: path
+      name: sku_id
+      required: true
+      description: SKU UUIDv7 identifier
+      schema: { type: string, format: uuid }
+    PackagingId:
+      in: path
+      name: packaging_id
+      required: true
+      description: SKU Packaging tier UUIDv7 identifier
+      schema: { type: string, format: uuid }
+    BatchId:
+      in: path
+      name: batch_id
+      required: true
+      description: Batch UUIDv7 identifier
+      schema: { type: string, format: uuid }
+    PartnerId:
+      in: path
+      name: partner_id
+      required: true
+      description: Partner UUIDv7 identifier
+      schema: { type: string, format: uuid }
+    CursorAfter:
+      in: query
+      name: after
+      description: Cursor — UUIDv7 of the last item seen; the page starts after it
+      schema: { type: string, format: uuid }
+    CursorBefore:
+      in: query
+      name: before
+      description: Cursor — UUIDv7 of the first item seen; the page ends before it
+      schema: { type: string, format: uuid }
+    CursorLimit:
+      in: query
+      name: limit
+      description: Maximum number of items to return per page
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  responses:
+    ValidationError:
+      description: Input failed domain, format, or file-header validation
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "VALIDATION_ERROR"
+            message: "One or more fields failed validation."
+            details:
+              reason: "catalog.validation_failed"
+              fieldErrors:
+                sku_code: "SKU code must be 1-40 ASCII alphanumeric, hyphen, or underscore characters."
+
+    UnauthorizedError:
+      description: Missing, expired, or invalid authenticated session
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "UNAUTHORIZED"
+            message: "Authentication is required."
+            details:
+              reason: "auth.session_required"
+
+    OperatorForbiddenError:
+      description: Caller's active role in the target warehouse is not WMS Operator / Dispatcher (AC-13)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "FORBIDDEN"
+            message: "Active role WMS Operator / Dispatcher is required to manage catalog records and partners."
+            details:
+              reason: "catalog.operator_required"
+
+    SupervisorForbiddenError:
+      description: Caller's active role in the target warehouse is not Warehouse Manager / Supervisor (AC-13)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "FORBIDDEN"
+            message: "Active role Warehouse Manager / Supervisor is required to place or lift Batch Holds."
+            details:
+              reason: "catalog.supervisor_required"
+
+    HideExistenceNotFoundError:
+      description: Resource not found or caller lacks active membership in target warehouse (hide-existence, AC-13)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "NOT_FOUND"
+            message: "The requested catalog resource was not found."
+            details:
+              reason: "catalog.resource_not_found"
+
+    SkuQuotaExceededError:
+      description: Active-SKU quota reached (200 on Free Custom Warehouse or 500 on Sandbox Warehouse; AC-05)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          examples:
+            customQuota:
+              summary: Free Custom Warehouse 200-active-SKU cap reached
+              value:
+                code: "QUOTA_EXCEEDED"
+                message: "Free-tier Custom Warehouse active-SKU quota (200) would be exceeded."
+                details:
+                  reason: "catalog.custom_sku_quota_exceeded"
+                  active_sku_count: 200
+                  active_sku_cap: 200
+                  remaining_active_skus: 0
+            sandboxQuota:
+              summary: Sandbox Warehouse 500-active-SKU ceiling reached
+              value:
+                code: "QUOTA_EXCEEDED"
+                message: "Sandbox Warehouse active-SKU ceiling (500) reached. Deactivate SKUs or reset the Sandbox."
+                details:
+                  reason: "catalog.sandbox_sku_quota_exceeded"
+                  active_sku_count: 500
+                  active_sku_cap: 500
+                  remaining_active_skus: 0
+
+    UploadRateLimitedError:
+      description: Per-Account-Holder thumbnail upload rate limit exceeded (15 attempts per trailing 60s; AC-06b)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "RATE_LIMITED"
+            message: "Too many thumbnail uploads. Try again in 24 seconds."
+            details:
+              reason: "catalog.upload_rate_limited"
+              retry_after_seconds: 24
+
+    InternalError:
+      description: Unexpected persistence or external media storage failure (compensating cleanup completed)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "INTERNAL_ERROR"
+            message: "An unexpected catalog persistence or media storage error occurred."
+            details:
+              reason: "catalog.internal_error"
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          description: Canonical APP_ERROR_CODES constant from src/shared/errors/index.ts
+          enum:
+            - VALIDATION_ERROR
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - NOT_FOUND
+            - CONFLICT
+            - QUOTA_EXCEEDED
+            - RATE_LIMITED
+            - INTERNAL_ERROR
+        message:
+          type: string
+        details:
+          type: object
+          description: Optional structured context (always carries neutral snake_case reason plus field/quota metadata)
+          properties:
+            reason:
+              type: string
+              pattern: "^[a-z_]+\\.[a-z_]+$"
+          additionalProperties: true
+
+    BaseUom:
+      type: string
+      enum:
+        - piece
+        - gram
+        - kilogram
+        - milliliter
+        - liter
+        - centimeter
+        - meter
+        - pair
+        - set
+
+    BatchHoldAction:
+      type: string
+      enum:
+        - hold
+        - release
+
+    BatchHoldPlaceReasonCode:
+      type: string
+      enum:
+        - quality_contamination_hold
+        - supplier_recall
+        - damaged_compromised_lot
+        - expired_near_expiry_hold
+        - other
+
+    BatchHoldReleaseReasonCode:
+      type: string
+      enum:
+        - issue_resolved_cleared
+        - reinspection_passed
+        - hold_placed_in_error
+        - other
+
+    BatchHoldEventReasonCode:
+      type: string
+      enum:
+        - quality_contamination_hold
+        - supplier_recall
+        - damaged_compromised_lot
+        - expired_near_expiry_hold
+        - issue_resolved_cleared
+        - reinspection_passed
+        - hold_placed_in_error
+        - other
+
+    PartnerRoleType:
+      type: string
+      enum:
+        - supplier
+        - customer
+        - both
+
+    CatalogCapabilities:
+      type: object
+      required: [can_manage_catalog, can_manage_batch_holds]
+      additionalProperties: false
+      properties:
+        can_manage_catalog:
+          type: boolean
+          description: True iff caller's active role in this warehouse is WMS Operator / Dispatcher
+        can_manage_batch_holds:
+          type: boolean
+          description: True iff caller's active role in this warehouse is Warehouse Manager / Supervisor
+
+    ActiveSkuQuotaSummary:
+      type: object
+      required: [active_sku_count, active_sku_cap, remaining_active_skus, is_sandbox]
+      additionalProperties: false
+      properties:
+        active_sku_count: { type: integer, minimum: 0 }
+        active_sku_cap: { type: integer, enum: [200, 500] }
+        remaining_active_skus: { type: integer, minimum: 0 }
+        is_sandbox: { type: boolean }
+
+    SkuCategory:
+      type: object
+      required: [id, warehouse_id, name, is_active, created_at, updated_at]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    SkuCategorySummary:
+      type: object
+      required: [id, warehouse_id, name, is_active, sku_count, created_at, updated_at]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        is_active: { type: boolean }
+        sku_count: { type: integer, minimum: 0 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    SkuCategoryWriteRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Trimmed by server while preserving display case
+
+    DeleteSkuCategoryResponse:
+      type: object
+      required: [deleted_category_id]
+      additionalProperties: false
+      properties:
+        deleted_category_id: { type: string, format: uuid }
+
+    SkuCategoryPage:
+      type: object
+      required: [items, has_next, has_prev, capabilities]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SkuCategorySummary" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+        capabilities: { $ref: "#/components/schemas/CatalogCapabilities" }
+
+    Sku:
+      type: object
+      required:
+        - id
+        - warehouse_id
+        - category_id
+        - sku_code
+        - name
+        - description
+        - base_uom
+        - barcode
+        - weight_kg
+        - length_cm
+        - width_cm
+        - height_cm
+        - track_batches
+        - requires_expiry
+        - thumbnail_key
+        - is_active
+        - created_at
+        - updated_at
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        category_id: { type: [string, "null"], format: uuid }
+        sku_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: "^[A-Z0-9_-]{1,40}$"
+        name: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: [string, "null"], maxLength: 1000 }
+        base_uom: { $ref: "#/components/schemas/BaseUom" }
+        barcode:
+          type: [string, "null"]
+          maxLength: 64
+          pattern: "^[!-~]{1,64}$"
+        weight_kg:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 99999999.99
+          multipleOf: 0.01
+        length_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        width_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        height_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        track_batches: { type: boolean }
+        requires_expiry: { type: boolean }
+        thumbnail_key: { type: [string, "null"], maxLength: 255 }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    SkuSummary:
+      type: object
+      required:
+        - id
+        - warehouse_id
+        - category_id
+        - category_name
+        - sku_code
+        - name
+        - base_uom
+        - barcode
+        - track_batches
+        - requires_expiry
+        - thumbnail_key
+        - is_active
+        - packaging_count
+        - held_batch_count
+        - created_at
+        - updated_at
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        category_id: { type: [string, "null"], format: uuid }
+        category_name: { type: [string, "null"], maxLength: 80 }
+        sku_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: "^[A-Z0-9_-]{1,40}$"
+        name: { type: string, minLength: 1, maxLength: 120 }
+        base_uom: { $ref: "#/components/schemas/BaseUom" }
+        barcode: { type: [string, "null"], maxLength: 64, pattern: "^[!-~]{1,64}$" }
+        track_batches: { type: boolean }
+        requires_expiry: { type: boolean }
+        thumbnail_key: { type: [string, "null"], maxLength: 255 }
+        is_active: { type: boolean }
+        packaging_count: { type: integer, minimum: 0 }
+        held_batch_count: { type: integer, minimum: 0 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    SkuCreateRequest:
+      type: object
+      required: [sku_code, name, base_uom, track_batches, requires_expiry]
+      additionalProperties: false
+      properties:
+        category_id: { type: [string, "null"], format: uuid }
+        sku_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: "^[A-Za-z0-9_-]{1,40}$"
+          description: Trimmed and normalized to uppercase by the server
+        name: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: [string, "null"], maxLength: 1000 }
+        base_uom: { $ref: "#/components/schemas/BaseUom" }
+        barcode:
+          type: [string, "null"]
+          maxLength: 64
+          pattern: "^[!-~]{1,64}$"
+          description: Optional trimmed uppercase printable ASCII without internal whitespace; blank treated as null
+        weight_kg:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 99999999.99
+          multipleOf: 0.01
+        length_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        width_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        height_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        track_batches: { type: boolean }
+        requires_expiry:
+          type: boolean
+          description: May be true only when track_batches is true (AC-04)
+
+    SkuCreateMultipart:
+      allOf:
+        - $ref: "#/components/schemas/SkuCreateRequest"
+        - type: object
+          properties:
+            thumbnail_file:
+              type: string
+              format: binary
+              description: Optional raster image (JPEG, PNG, WebP <= 2 MB verified by file header bytes)
+
+    SkuUpdateRequest:
+      type: object
+      required: [name, base_uom, track_batches, requires_expiry]
+      additionalProperties: false
+      properties:
+        category_id: { type: [string, "null"], format: uuid }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: [string, "null"], maxLength: 1000 }
+        base_uom: { $ref: "#/components/schemas/BaseUom" }
+        barcode:
+          type: [string, "null"]
+          maxLength: 64
+          pattern: "^[!-~]{1,64}$"
+        weight_kg:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 99999999.99
+          multipleOf: 0.01
+        length_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        width_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        height_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        track_batches: { type: boolean }
+        requires_expiry: { type: boolean }
+        remove_thumbnail:
+          type: boolean
+          default: false
+          description: When true, removes the existing thumbnail_key and triggers compensating cleanup
+
+    SkuUpdateMultipart:
+      allOf:
+        - $ref: "#/components/schemas/SkuUpdateRequest"
+        - type: object
+          properties:
+            thumbnail_file:
+              type: string
+              format: binary
+              description: Optional replacement raster image (JPEG, PNG, WebP <= 2 MB)
+
+    SkuMutationResponse:
+      type: object
+      required: [sku, quota_summary]
+      additionalProperties: false
+      properties:
+        sku: { $ref: "#/components/schemas/Sku" }
+        quota_summary: { $ref: "#/components/schemas/ActiveSkuQuotaSummary" }
+
+    DeleteSkuResponse:
+      type: object
+      required: [deleted_sku_id, quota_summary]
+      additionalProperties: false
+      properties:
+        deleted_sku_id: { type: string, format: uuid }
+        quota_summary: { $ref: "#/components/schemas/ActiveSkuQuotaSummary" }
+
+    SkuListPage:
+      type: object
+      required: [items, has_next, has_prev, quota_summary, capabilities]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SkuSummary" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+        quota_summary: { $ref: "#/components/schemas/ActiveSkuQuotaSummary" }
+        capabilities: { $ref: "#/components/schemas/CatalogCapabilities" }
+
+    SkuPackaging:
+      type: object
+      required:
+        - id
+        - warehouse_id
+        - sku_id
+        - tier_name
+        - base_uom_multiplier
+        - barcode
+        - weight_kg
+        - length_cm
+        - width_cm
+        - height_cm
+        - is_active
+        - created_at
+        - updated_at
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        sku_id: { type: string, format: uuid }
+        tier_name: { type: string, minLength: 1, maxLength: 80 }
+        base_uom_multiplier: { type: integer, minimum: 2 }
+        barcode: { type: [string, "null"], maxLength: 64, pattern: "^[!-~]{1,64}$" }
+        weight_kg:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 99999999.99
+          multipleOf: 0.01
+        length_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        width_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        height_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    SkuPackagingCreateRequest:
+      type: object
+      required: [tier_name, base_uom_multiplier]
+      additionalProperties: false
+      properties:
+        tier_name: { type: string, minLength: 1, maxLength: 80 }
+        base_uom_multiplier: { type: integer, minimum: 2 }
+        barcode: { type: [string, "null"], maxLength: 64, pattern: "^[!-~]{1,64}$" }
+        weight_kg:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 99999999.99
+          multipleOf: 0.01
+        length_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        width_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        height_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+
+    SkuPackagingUpdateRequest:
+      type: object
+      required: [tier_name, base_uom_multiplier]
+      additionalProperties: false
+      properties:
+        tier_name: { type: string, minLength: 1, maxLength: 80 }
+        base_uom_multiplier:
+          type: integer
+          minimum: 2
+          description: Immutable once referenced by stock or operational documents (AC-08)
+        barcode: { type: [string, "null"], maxLength: 64, pattern: "^[!-~]{1,64}$" }
+        weight_kg:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 99999999.99
+          multipleOf: 0.01
+        length_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        width_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+        height_cm:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+          maximum: 999999.99
+          multipleOf: 0.01
+
+    DeleteSkuPackagingResponse:
+      type: object
+      required: [deleted_packaging_id]
+      additionalProperties: false
+      properties:
+        deleted_packaging_id: { type: string, format: uuid }
+
+    Batch:
+      type: object
+      required:
+        - id
+        - warehouse_id
+        - sku_id
+        - batch_number
+        - manufactured_date
+        - expiry_date
+        - is_held
+        - current_hold_reason_code
+        - created_at
+        - updated_at
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        sku_id: { type: string, format: uuid }
+        batch_number:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: "^[A-Z0-9._/-]{1,64}$"
+        manufactured_date: { type: [string, "null"], format: date }
+        expiry_date: { type: [string, "null"], format: date }
+        is_held: { type: boolean }
+        current_hold_reason_code:
+          oneOf:
+            - { $ref: "#/components/schemas/BatchHoldPlaceReasonCode" }
+            - { type: "null" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    BatchCreateRequest:
+      type: object
+      required: [batch_number]
+      additionalProperties: false
+      properties:
+        batch_number:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: "^[A-Za-z0-9._/-]{1,64}$"
+          description: Trimmed and normalized to uppercase by the server
+        manufactured_date: { type: [string, "null"], format: date }
+        expiry_date:
+          type: [string, "null"]
+          format: date
+          description: Mandatory when parent SKU has requires_expiry=true; must be >= manufactured_date
+
+    BatchDatesUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        manufactured_date: { type: [string, "null"], format: date }
+        expiry_date: { type: [string, "null"], format: date }
+
+    DeleteBatchResponse:
+      type: object
+      required: [deleted_batch_id]
+      additionalProperties: false
+      properties:
+        deleted_batch_id: { type: string, format: uuid }
+
+    BatchHoldEvent:
+      type: object
+      required:
+        - id
+        - warehouse_id
+        - batch_id
+        - actor_user_id
+        - actor_display_name
+        - action
+        - reason_code
+        - note
+        - created_at
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        batch_id: { type: string, format: uuid }
+        actor_user_id: { type: [string, "null"], format: uuid }
+        actor_display_name:
+          type: [string, "null"]
+          maxLength: 80
+          description: Live-joined users.display_name; null if Account Holder was deleted
+        action: { $ref: "#/components/schemas/BatchHoldAction" }
+        reason_code: { $ref: "#/components/schemas/BatchHoldEventReasonCode" }
+        note: { type: [string, "null"], maxLength: 500 }
+        created_at: { type: string, format: date-time }
+
+    BatchWithHoldHistory:
+      type: object
+      required: [batch, hold_history]
+      additionalProperties: false
+      properties:
+        batch: { $ref: "#/components/schemas/Batch" }
+        hold_history:
+          type: array
+          description: Append-only Batch Hold events sorted newest-first (created_at DESC, id DESC)
+          items: { $ref: "#/components/schemas/BatchHoldEvent" }
+
+    BatchHoldRequest:
+      type: object
+      required: [reason_code]
+      additionalProperties: false
+      properties:
+        reason_code: { $ref: "#/components/schemas/BatchHoldPlaceReasonCode" }
+        note:
+          type: [string, "null"]
+          maxLength: 500
+          description: Mandatory non-blank explanation (1-500 chars) when reason_code is other
+
+    BatchReleaseRequest:
+      type: object
+      required: [reason_code]
+      additionalProperties: false
+      properties:
+        reason_code: { $ref: "#/components/schemas/BatchHoldReleaseReasonCode" }
+        note:
+          type: [string, "null"]
+          maxLength: 500
+          description: Mandatory non-blank explanation (1-500 chars) when reason_code is other
+
+    BatchHoldMutationResponse:
+      type: object
+      required: [batch, hold_event, affected_active_allocations_count, open_picking_tasks_count]
+      additionalProperties: false
+      properties:
+        batch: { $ref: "#/components/schemas/Batch" }
+        hold_event: { $ref: "#/components/schemas/BatchHoldEvent" }
+        affected_active_allocations_count: { type: integer, minimum: 0 }
+        open_picking_tasks_count: { type: integer, minimum: 0 }
+
+    BatchReleaseMutationResponse:
+      type: object
+      required: [batch, hold_event]
+      additionalProperties: false
+      properties:
+        batch: { $ref: "#/components/schemas/Batch" }
+        hold_event: { $ref: "#/components/schemas/BatchHoldEvent" }
+
+    SkuDetailResponse:
+      type: object
+      required: [sku, category_name, packaging_tiers, batches, quota_summary, capabilities]
+      additionalProperties: false
+      properties:
+        sku: { $ref: "#/components/schemas/Sku" }
+        category_name: { type: [string, "null"], maxLength: 80 }
+        packaging_tiers:
+          type: array
+          items: { $ref: "#/components/schemas/SkuPackaging" }
+        batches:
+          type: array
+          items: { $ref: "#/components/schemas/BatchWithHoldHistory" }
+        quota_summary: { $ref: "#/components/schemas/ActiveSkuQuotaSummary" }
+        capabilities: { $ref: "#/components/schemas/CatalogCapabilities" }
+
+    Partner:
+      type: object
+      required:
+        - id
+        - warehouse_id
+        - partner_code
+        - name
+        - role_type
+        - contact_name
+        - work_email
+        - business_phone
+        - is_active
+        - created_at
+        - updated_at
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        partner_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: "^[A-Z0-9_-]{1,40}$"
+        name: { type: string, minLength: 1, maxLength: 120 }
+        role_type: { $ref: "#/components/schemas/PartnerRoleType" }
+        contact_name: { type: [string, "null"], maxLength: 120 }
+        work_email: { type: [string, "null"], format: email, maxLength: 255 }
+        business_phone: { type: [string, "null"], maxLength: 40 }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    PartnerCreateRequest:
+      type: object
+      required: [partner_code, name, role_type]
+      additionalProperties: false
+      properties:
+        partner_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: "^[A-Za-z0-9_-]{1,40}$"
+          description: Trimmed and normalized to uppercase by the server
+        name: { type: string, minLength: 1, maxLength: 120 }
+        role_type: { $ref: "#/components/schemas/PartnerRoleType" }
+        contact_name: { type: [string, "null"], maxLength: 120 }
+        work_email: { type: [string, "null"], format: email, maxLength: 255 }
+        business_phone: { type: [string, "null"], maxLength: 40 }
+
+    PartnerUpdateRequest:
+      type: object
+      required: [partner_code, name, role_type]
+      additionalProperties: false
+      properties:
+        partner_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: "^[A-Za-z0-9_-]{1,40}$"
+        name: { type: string, minLength: 1, maxLength: 120 }
+        role_type: { $ref: "#/components/schemas/PartnerRoleType" }
+        contact_name: { type: [string, "null"], maxLength: 120 }
+        work_email: { type: [string, "null"], format: email, maxLength: 255 }
+        business_phone: { type: [string, "null"], maxLength: 40 }
+
+    DeletePartnerResponse:
+      type: object
+      required: [deleted_partner_id]
+      additionalProperties: false
+      properties:
+        deleted_partner_id: { type: string, format: uuid }
+
+    PartnerPage:
+      type: object
+      required: [items, has_next, has_prev, capabilities]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Partner" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+        capabilities: { $ref: "#/components/schemas/CatalogCapabilities" }
