@@ -13,8 +13,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T14 — Build SCR-05 (Packaging Form), SCR-06 (Batch Form), and SCR-07 (Batch Hold Dialog) dialogs
