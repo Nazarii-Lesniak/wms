@@ -1,1 +1,3 @@
-export const CATALOG_MODULE_NAME = "catalog" as const;
+export * from "./domain";
+export { type ResolvedCatalogError, resolveCatalogError } from "./presentation/error-mapping";
+export * from "./service";

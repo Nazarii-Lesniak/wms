@@ -15,8 +15,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T12 — Wire catalog service root, public facade, Zod schemas, Server Actions, and error mapping

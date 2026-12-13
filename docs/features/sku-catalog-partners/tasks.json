@@ -213,7 +213,7 @@
         "src/modules/catalog/presentation/schemas-actions-error-mapping.test.ts"
       ],
       "file": "docs/features/sku-catalog-partners/tasks/t12-catalog-facade-zod-actions-and-error-mapping.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T13",
