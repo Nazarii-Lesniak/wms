@@ -278,7 +278,7 @@
         "src/app/[locale]/w/[warehouseId]/catalog/"
       ],
       "file": "docs/features/sku-catalog-partners/tasks/t16-catalog-list-and-sku-detail-pages.md",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": "T17",
@@ -292,7 +292,7 @@
         "tests/e2e/sku-catalog-partners.spec.ts"
       ],
       "file": "docs/features/sku-catalog-partners/tasks/t17-pg-concurrency-integration-and-e2e-suite.md",
-      "status": "todo"
+      "status": "in_progress"
     }
   ]
 }
