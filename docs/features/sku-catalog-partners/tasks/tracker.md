@@ -16,7 +16,7 @@
 | T6 | Implement Drizzle category, SKU, barcode registry, and packaging repositories | infra | Nazarii Lesniak | M | T1, T2 | done | COMMIT |
 | T7 | Implement Drizzle batch, append-only hold event, partner, and upload rate-limit repositories | infra | Nazarii Lesniak | M | T1, T2 | done | COMMIT |
 | T8 | Define CatalogUsagePort and implement SKU Category, SKU lifecycle, quota, and thumbnail use cases | app | Nazarii Lesniak | M | T2, T4, T6 | done | COMMIT |
-| T9 | Implement SKU Packaging conversion use cases and barcode registry checks | app | Nazarii Lesniak | M | T2, T6, T8 | todo | — |
+| T9 | Implement SKU Packaging conversion use cases and barcode registry checks | app | Nazarii Lesniak | M | T2, T6, T8 | done | COMMIT |
 | T10 | Implement Batch registration and Supervisor Batch Hold use cases | app | Nazarii Lesniak | M | T2, T7, T8 | todo | — |
 | T11 | Implement unified Partners and read-only catalog query use cases | app | Nazarii Lesniak | M | T2, T6, T7, T8 | todo | — |
 | T12 | Wire catalog service root, public facade, Zod schemas, Server Actions, and error mapping | ports | Nazarii Lesniak | M | T3, T4, T8, T9, T10, T11 | todo | — |

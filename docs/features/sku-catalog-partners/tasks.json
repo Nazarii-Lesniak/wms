@@ -165,7 +165,7 @@
         "src/modules/catalog/application/packaging-use-cases.test.ts"
       ],
       "file": "docs/features/sku-catalog-partners/tasks/t09-sku-packaging-conversion-use-cases.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T10",
