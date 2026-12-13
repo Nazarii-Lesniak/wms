@@ -81,7 +81,7 @@
         "package.json"
       ],
       "file": "docs/features/sku-catalog-partners/tasks/t04-shared-storage-port-validator-and-uploadthing.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T5",
