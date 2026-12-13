@@ -814,3 +814,4 @@ export type {
   UpdatePartnerInput,
   UpdateSkuInput,
 };
+export { noopCatalogUsageProvider };
