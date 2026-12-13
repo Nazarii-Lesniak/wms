@@ -251,6 +251,281 @@ sequenceDiagram
     end
 ```
 
+### US-01: Manage SKU Categories (SCR-04)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over User,S: Precondition: Active WMS Operator / Dispatcher in active warehouse opens SCR-04 Categories Manager
+    User->>UI: Submits category create, rename, deactivate/reactivate, or delete
+    UI->>S: Dispatches category mutation with warehouse context and trimmed name
+    S->>D: Re-verifies warehouse membership, active Operator role, and existing categories
+    D-->>S: Returns membership, role, and matching category or SKU reference count
+    alt Valid create or rename (non-empty, case-insensitively unique across active and inactive)
+        S->>D: Inserts or updates SKU Category row
+        Note over S,D: persists sku_categories (informs warehouse_id + lower(name) unique index)
+        D-->>S: Acknowledged
+        S-->>UI: Returns saved SKU Category
+        UI-->>User: Confirms category saved
+    else Deactivate or reactivate category
+        S->>D: Updates category active status while preserving existing SKU links
+        Note over S,D: persists sku_categories status
+        D-->>S: Acknowledged
+        S-->>UI: Returns updated status
+        UI-->>User: Confirms status change
+    else Hard-delete empty category (zero active and zero inactive SKUs)
+        S->>D: Deletes SKU Category row
+        Note over S,D: deletes sku_categories row (informs skus.category_id index)
+        D-->>S: Acknowledged
+        S-->>UI: Returns deletion confirmation
+        UI-->>User: Confirms category permanently deleted
+    else Blank or case-insensitively colliding name
+        S-->>UI: Returns validation or conflict error
+        UI-->>User: Explains category names must be non-empty and unique
+    else Delete blocked by referencing SKUs
+        S-->>UI: Returns reference conflict error
+        UI-->>User: Explains SKUs must be reassigned before deleting category
+    end
+    Note over User,S: Postcondition: Category state updated or left unchanged with plain-language explanation
+```
+
+### US-02 / US-03: Edit, Deactivate/Reactivate, Hard-Delete SKU & Replace/Remove Thumbnail (SCR-02, SCR-03)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant X as <external-system>
+    participant D as <data-store>
+
+    Note over User,S: Precondition: Active WMS Operator / Dispatcher edits, deactivates/reactivates, or hard-deletes a SKU from SCR-02/SCR-03
+    User->>UI: Submits SKU edit, thumbnail replace/remove, status toggle, or hard-delete
+    UI->>S: Dispatches SKU lifecycle action (with optional new image file on submit)
+    S->>S: Validates normalized code/barcode, metric bounds, tracking flags, and 5-segment Bin syntax guard
+    opt New thumbnail attached on submit
+        S->>S: Inspects header bytes (JPEG/PNG/WebP <= 2 MB)
+        S->>D: Consumes trailing-60s upload rate limit (15/min advisory lock)
+        Note over S,D: persists upload_rate_limit_events (informs account_holder_id + created_at index)
+        D-->>S: Allowed (or rate-limited with wait seconds)
+        S->>X: Uploads validated thumbnail outside DB transaction
+        X-->>S: Returns new opaque media key
+    end
+    S->>D: Locks warehouse row (on reactivation) and target SKU row, reads child counts, Bin address collision, and CatalogUsagePort
+    D-->>S: Returns SKU state, active SKU count, child/usage flags, and Bin collision result
+    alt Valid edit, reactivation within quota, deactivation with zero stock/docs, or hard-delete with zero children/usage
+        S->>D: Updates skus + catalog_barcodes (or deletes unused SKU)
+        Note over S,D: persists skus and catalog_barcodes (informs warehouse_id + is_active, sku_code, normalized_barcode indexes)
+        D-->>S: Committed
+        opt Superseded or removed thumbnail key exists
+            S->>X: Compensating delete of previous media key
+            X-->>S: Deleted (or logged on transient failure)
+        end
+        S-->>UI: Returns updated or deleted SKU confirmation
+        UI-->>User: Updates SCR-02 or returns to SCR-01
+    else Validation, barcode/Bin collision, inactive category, quota cap, or post-use immutability violation
+        opt New thumbnail was uploaded before failure
+            S->>X: Compensating delete of newly uploaded media key
+            X-->>S: Deleted
+        end
+        S-->>UI: Returns specific validation, quota, or invariant error
+        UI-->>User: Blocks mutation and explains exact rule or wait time
+    end
+    Note over User,S: Postcondition: SKU state and media keys remain consistent with zero orphaned thumbnails
+```
+
+### US-04: Configure SKU Packaging Conversions (SCR-02, SCR-05)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over User,S: Precondition: Active WMS Operator / Dispatcher manages SKU Packaging from SCR-02 / SCR-05
+    User->>UI: Submits packaging add, metadata/multiplier edit, deactivate/reactivate, or hard-delete
+    UI->>S: Dispatches packaging action with tier name, integer multiplier, optional barcode, and metric bounds
+    S->>S: Validates tier name, integer multiplier >= 2, metric precision, and 5-segment Bin syntax guard
+    S->>D: Reads parent SKU status, existing tiers for SKU, Bin canonical address check, and CatalogUsagePort
+    D-->>S: Returns parent SKU active flag, tier uniqueness, Bin collision, and stock/document usage
+    alt Valid add (active parent SKU) or metadata edit / status toggle / unused hard-delete
+        S->>D: Inserts, updates, or deletes sku_packaging and syncs catalog_barcodes
+        Note over S,D: persists sku_packaging and catalog_barcodes (informs sku_id + lower(tier_name) and normalized_barcode indexes)
+        D-->>S: Committed
+        S-->>UI: Returns saved or removed packaging tier
+        UI-->>User: Updates packaging list on SCR-02
+    else Inactive parent SKU on new tier, multiplier < 2, or duplicate tier name
+        S-->>UI: Returns validation or state error
+        UI-->>User: Explains active SKU, integer >= 2, or unique tier name requirement
+    else Barcode collides with SKU, Packaging, or Bin canonical address
+        S-->>UI: Returns barcode conflict error
+        UI-->>User: Explains warehouse-wide barcode uniqueness rule
+    else Multiplier change or hard-delete blocked by stock or document references
+        S-->>UI: Returns post-use immutability error
+        UI-->>User: Instructs operator to deactivate tier and add a new tier instead
+    end
+    Note over User,S: Postcondition: Packaging conversion math and barcode registry remain consistent
+```
+
+### US-05: Register & Manage Unused Batches (SCR-02, SCR-06)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over User,S: Precondition: Active WMS Operator / Dispatcher manages a Batch from SCR-02 / SCR-06
+    User->>UI: Submits batch registration, pre-use date edit, or hard-delete
+    UI->>S: Dispatches batch action with normalized batch_number and optional/required dates
+    S->>S: Validates normalized batch_number (1-64 uppercase ASCII) and date ordering (expiry >= manufacturing)
+    S->>D: Reads parent SKU flags, existing Batch row, batch_hold_events count, and CatalogUsagePort
+    D-->>S: Returns SKU active/tracking flags, lot uniqueness, hold history count, and stock/document usage
+    alt Valid register (active SKU with track_batches=true) or pre-use date edit / hard-delete (zero stock, docs, and hold history)
+        S->>D: Inserts, updates dates on, or deletes Batch row (unheld by default)
+        Note over S,D: persists batches (informs warehouse_id + sku_id + batch_number unique index and expiry_date index)
+        D-->>S: Committed
+        S-->>UI: Returns saved or removed Batch
+        UI-->>User: Updates Batches list on SCR-02
+    else Ineligible SKU, missing required expiry, invalid date order, or malformed/duplicate lot
+        S-->>UI: Returns validation or duplicate-lot error
+        UI-->>User: Blocks save and explains exact lot or expiry rule
+    else Batch number edit or post-use date edit / hard-delete (has stock, docs, or Batch Hold history)
+        S-->>UI: Returns post-use immutability error
+        UI-->>User: Blocks mutation without altering existing Batch history
+    end
+    Note over User,S: Postcondition: Batch lot uniqueness and post-use immutability preserved
+```
+
+### US-06: Lift Batch Hold (Release) (SCR-02, SCR-07)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over User,S: Precondition: Active Warehouse Manager / Supervisor opens SCR-07 Batch Hold Dialog on a held Batch
+    User->>UI: Selects release Reason Code (plus mandatory note if Other) and submits Lift Hold
+    UI->>S: Dispatches lift Batch Hold action
+    S->>S: Re-verifies warehouse membership, Supervisor role, and release Reason Code + note
+    S->>D: Begins transaction and locks target Batch row (FOR UPDATE)
+    D-->>S: Returns current Batch hold state
+    alt Batch is currently held and Reason Code valid
+        S->>D: Clears hold state on batches and appends release row to batch_hold_events
+        Note over S,D: persists batches and batch_hold_events (informs batch_id + created_at DESC index)
+        D-->>S: Committed
+        S-->>UI: Returns unheld Batch and updated newest-first hold history
+        UI-->>User: Confirms Batch Hold lifted on SCR-02
+    else Batch is already unheld or Reason Code / Other explanation missing
+        D-->>S: Rolls back transaction (zero audit row appended)
+        S-->>UI: Returns validation or conflict error
+        UI-->>User: Explains same-state block or required Reason Code explanation
+    end
+    Note over User,S: Postcondition: Batch Hold state and append-only audit trail remain consistent
+```
+
+### US-07: Maintain Unified Partners Directory (SCR-08, SCR-09)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over User,S: Precondition: Active WMS Operator / Dispatcher opens SCR-08 / SCR-09 Partners Directory
+    User->>UI: Submits partner create, edit, deactivate/reactivate, or hard-delete
+    UI->>S: Dispatches partner action with normalized partner_code, name, role_type, and optional contact fields
+    S->>S: Validates partner_code (1-40 uppercase ASCII), non-empty name, role_type, and optional work email format
+    S->>D: Reads existing partner codes in warehouse and queries CatalogUsagePort (inbound ASNs / outbound orders)
+    D-->>S: Returns code uniqueness and inbound/outbound document reference flags
+    alt Valid create/edit, role change without blocking docs, soft deactivate/reactivate (even with open docs), or unused hard-delete
+        S->>D: Inserts, updates, or deletes Partner row
+        Note over S,D: persists partners (informs warehouse_id + partner_code unique index and role_type / is_active indexes)
+        D-->>S: Committed
+        S-->>UI: Returns saved or removed Partner
+        UI-->>User: Updates SCR-08 Partners Directory
+    else Blank, malformed, or duplicate partner_code, blank name, or malformed work email
+        S-->>UI: Returns validation or conflict error
+        UI-->>User: Blocks save and explains which validation or uniqueness rule failed
+    else Incompatible role narrowing or hard-delete blocked by inbound ASNs or outbound orders
+        S-->>UI: Returns cross-context reference invariant error
+        UI-->>User: Instructs operator to softly deactivate Partner instead of deleting or narrowing used role
+    end
+    Note over User,S: Postcondition: Partner traceability on historical and open documents preserved
+```
+
+### US-08: Browse, Filter & Search Catalog & Partners Read-Only (SCR-01, SCR-02, SCR-08)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+    participant X as <external-system>
+
+    Note over User,S: Precondition: Any of the 9 active warehouse roles opens SCR-01, SCR-02, or SCR-08 on desktop or mobile
+    User->>UI: Applies filters (category, status, batch-tracking, hold status, partner role) or enters search query
+    UI->>S: Dispatches read query with normalized search string (trimmed uppercase for barcode lookup)
+    S->>D: Re-verifies active warehouse membership and queries skus, sku_categories, catalog_barcodes, sku_packaging, batches, batch_hold_events, or partners
+    D-->>S: Returns matching warehouse-scoped records and newest-first Batch Hold history
+    S-->>UI: Returns read model + role capability flags
+    UI->>X: Requests thumbnail image if SKU has thumbnail_key
+    alt External media reachable
+        X-->>UI: Streams raster thumbnail
+    else External media transiently unreachable
+        UI-->>UI: Renders non-blocking fallback placeholder
+    end
+    UI-->>User: Displays filtered results and hides create/edit/delete/hold controls for non-permitted roles
+    Note over User,S: Postcondition: Zero catalog or media state mutated; read-only roles see zero mutation controls
+```
+
+### Cross-cutting: Tenant Membership & Role Re-verification Guard
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over User,S: Precondition: Account Holder submits any read, search, or mutation request targeting a warehouse
+    User->>UI: Triggers catalog, batch, hold, thumbnail, or partner action
+    UI->>S: Invokes action with session context and target warehouse_id
+    S->>D: Re-verifies active warehouse membership and current selected role grant
+    D-->>S: Returns membership status and active role (or none)
+    alt Account Holder lacks active membership in target warehouse
+        S-->>UI: Returns hide-existence denial (zero tenant data leaked)
+        UI-->>User: Redirects or displays non-disclosing access denial
+    else Active role lacks privilege (e.g., Picker editing SKU, or Operator placing Batch Hold)
+        S-->>UI: Returns plain-language forbidden error
+        UI-->>User: Denies action without mutating catalog, Batch Hold, or external media
+    end
+    Note over User,S: Postcondition: Zero cross-tenant disclosure and zero unauthorized state or media mutation
+```
+
+**Runtime coverage summary (§4 User Stories & §5 ACs):**
+- **Use-case pass:** `US-01` → Flow `US-01`; `US-02` & `US-03` → `Critical flow 1` + Flow `US-02 / US-03`; `US-04` → Flow `US-04`; `US-05` → Flow `US-05`; `US-06` → `Critical flow 2` + Flow `US-06`; `US-07` → Flow `US-07`; `US-08` → Flow `US-08`.
+- **AC pass:** `AC-01`, `AC-02` → Flow `US-01`; `AC-03`, `AC-04`, `AC-05`, `AC-06`, `AC-06b` → `Critical flow 1` + Flow `US-02 / US-03` (+ fallback placeholder in Flow `US-08`); `AC-07`, `AC-08` → Flow `US-04`; `AC-09`, `AC-09b` → Flow `US-05`; `AC-10`, `AC-10b` → `Critical flow 2` + Flow `US-06`; `AC-11`, `AC-11c` → Flow `US-07`; `AC-11b` → Flow `US-02 / US-03`, Flow `US-04`, Flow `US-07`; `AC-12` → Flow `US-08`; `AC-13` → `Cross-cutting: Tenant Membership & Role Re-verification Guard`.
+- **Flagged for `data-model`:** Persist notes identify required indexes on `sku_categories(warehouse_id, lower(name))`, `skus(warehouse_id, is_active)` & `(warehouse_id, sku_code)`, `catalog_barcodes(warehouse_id, normalized_barcode)`, `sku_packaging(sku_id, lower(tier_name))`, `batches(warehouse_id, sku_id, batch_number)` & `(expiry_date)`, `batch_hold_events(batch_id, created_at DESC)`, `partners(warehouse_id, partner_code)` & `(role_type, is_active)`, and `upload_rate_limit_events(account_holder_id, created_at)`.
+
 ## 7. Deployment view
 
 `sku-catalog-partners` deploys inside the existing single Next.js 16 serverless/edge deployment unit on **Vercel Free** (`$0/mo`), connected to **Neon Free PostgreSQL 18** (`1 GB` storage, `100 CU-hrs/mo`, 5-minute scale-to-zero) via pooled WebSocket (`@neondatabase/serverless` + `ws`) and **UploadThing Free** (`2 GB` storage cap) for optional SKU thumbnails. No dedicated background worker or extra container is introduced; `next.config.ts` must configure `experimental.serverActions.bodySizeLimit: "3mb"` to accept `≤ 2 MB` thumbnail uploads with multipart overhead.
