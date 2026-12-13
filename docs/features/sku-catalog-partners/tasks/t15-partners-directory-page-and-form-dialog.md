@@ -14,8 +14,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T15 — Build SCR-08 (Partners Directory) page and SCR-09 (Partner Form) dialog

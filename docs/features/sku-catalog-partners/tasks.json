@@ -261,7 +261,7 @@
         "src/app/[locale]/w/[warehouseId]/partners/"
       ],
       "file": "docs/features/sku-catalog-partners/tasks/t15-partners-directory-page-and-form-dialog.md",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": "T16",
@@ -278,7 +278,7 @@
         "src/app/[locale]/w/[warehouseId]/catalog/"
       ],
       "file": "docs/features/sku-catalog-partners/tasks/t16-catalog-list-and-sku-detail-pages.md",
-      "status": "todo"
+      "status": "in_progress"
     },
     {
       "id": "T17",
