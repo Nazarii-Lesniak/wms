@@ -17,8 +17,8 @@ files_hint:
 owner: "Backend Lead"
 estimate: "L"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T2 — Implement inventory domain invariants, capacity math, putaway cascade, and FEFO/FIFO selector
