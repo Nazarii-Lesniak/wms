@@ -211,7 +211,7 @@
         "src/modules/inventory/presentation/inventory-pages.test.tsx"
       ],
       "file": "docs/features/inventory-ledger/tasks/t12-build-stock-and-ledger-pages.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T13",

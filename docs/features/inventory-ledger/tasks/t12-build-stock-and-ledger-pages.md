@@ -16,8 +16,8 @@ files_hint:
 owner: "Frontend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T12 — Build Inventory Stock & Reconciliation page (SCR-01) and Stock Ledger History page (SCR-02)

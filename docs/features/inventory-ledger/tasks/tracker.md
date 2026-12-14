@@ -19,7 +19,7 @@
 | T9 | Implement Inventory cross-context IoC adapters and wire dual-tier facade + instrumentation | wiring | Tech Lead | M | T5, T6, T7, T8 | done | COMMIT |
 | T10 | Wire sibling hooks in warehouses roles, topology occupancy/freeze redirect, and catalog usage checks | ports | Tech Lead | M | T9 | done | COMMIT |
 | T11 | Implement Inventory Zod schemas, error mapping, Server Actions, and uk/en i18n catalog | ports | Fullstack Lead | M | T9 | done | COMMIT |
-| T12 | Build Inventory Stock & Reconciliation page (SCR-01) and Stock Ledger History page (SCR-02) | ui | Frontend Lead | M | T10, T11 | todo | — |
+| T12 | Build Inventory Stock & Reconciliation page (SCR-01) and Stock Ledger History page (SCR-02) | ui | Frontend Lead | M | T10, T11 | done | COMMIT |
 | T13 | Build Manual Move (SCR-03), Lost & Found Adjustment (SCR-04), and FEFO Preview (SCR-08) dialogs | ui | Frontend Lead | M | T11 | done | COMMIT |
 | T14 | Build Putaway Rules Directory (SCR-05) and Rule Create/Edit/Lifecycle dialogs (SCR-06, SCR-07) | ui | Frontend Lead | M | T11 | done | COMMIT |
 | T15 | Add PostgreSQL 18 integration, concurrency, and cross-context lock test suite | tests | QA / Backend Lead | L | T10 | todo | — |
