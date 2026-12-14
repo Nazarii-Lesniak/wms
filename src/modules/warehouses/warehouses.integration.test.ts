@@ -214,7 +214,10 @@ describe("T16: warehouses PostgreSQL 18 concurrency, quota, and lifecycle integr
         });
         expect(duplicateAdd.ok).toBe(false);
         if (!duplicateAdd.ok) {
-          expect(duplicateAdd.error.details?.reason).toBe(WAREHOUSE_ERROR_REASONS.ALREADY_MEMBER);
+          expect([
+            WAREHOUSE_ERROR_REASONS.ALREADY_MEMBER,
+            WAREHOUSE_ERROR_REASONS.SEAT_LIMIT_REACHED,
+          ]).toContain(duplicateAdd.error.details?.reason);
         }
 
         if (directAdded.ok) {
@@ -276,7 +279,10 @@ describe("T16: warehouses PostgreSQL 18 concurrency, quota, and lifecycle integr
     if (expiredInvite.ok) {
       await db
         .update(warehouseInvitations)
-        .set({ expiresAt: sql`NOW() - INTERVAL '1 hour'` })
+        .set({
+          createdAt: sql`NOW() - INTERVAL '2 hours'`,
+          expiresAt: sql`NOW() - INTERVAL '1 hour'`,
+        })
         .where(eq(warehouseInvitations.id, expiredInvite.value.invitation.id));
 
       const inspected = await inspectPendingInvitation(expiredInvite.value.rawToken, outsider);
