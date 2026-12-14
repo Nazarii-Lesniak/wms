@@ -1,0 +1,1205 @@
+openapi: 3.1.0
+
+info:
+  title: Inventory Ledger API
+  version: 0.1.0
+  description: |
+    Multi-tenant warehouse inventory engine and UI-consumed contract for live Stock Quant balances,
+    immutable zero-sum Stock Ledger history, Putaway Rules, Reason-Coded lost_and_found adjustments,
+    manual bin-to-bin moves with FIFO lineage, warehouse-local FEFO/FIFO allocation, four-tier
+    capacity-aware putaway with expected commitments, and Step 6-7 virtual-location posting primitives.
+
+servers:
+  - url: https://api.example.com
+    description: Production
+  - url: http://localhost:3000
+    description: Local
+
+security:
+  - BearerAuth: []
+
+paths:
+  /api/v1/warehouses/{warehouseId}/putaway-rules:
+    get:
+      summary: List Putaway Rules in the active warehouse
+      operationId: listPutawayRules
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+        - in: query
+          name: ruleKind
+          schema:
+            type: string
+            enum: [static_bin, dynamic]
+        - in: query
+          name: isActive
+          schema:
+            type: boolean
+        - in: query
+          name: skuId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: skuCategoryId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: staticBinId
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Paginated Putaway Rules for the active warehouse
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutawayRulePage"
+              example:
+                items:
+                  - id: "01940000-0000-7000-8000-000000000101"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    ruleKind: "static_bin"
+                    staticBinId: "01940000-0000-7000-8000-000000000201"
+                    skuId: "01940000-0000-7000-8000-000000000301"
+                    skuCategoryId: null
+                    targetZoneId: null
+                    minTierLevel: null
+                    maxTierLevel: null
+                    allowMixedSku: false
+                    allowMixedBatch: true
+                    priorityRank: 1
+                    isActive: true
+                    createdAt: "2026-12-14T10:00:00Z"
+                    updatedAt: "2026-12-14T10:00:00Z"
+                has_next: false
+                has_prev: false
+                next_cursor: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    post:
+      summary: Create a Putaway Rule (System Administrator)
+      operationId: createPutawayRule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutawayRuleCreate"
+            example:
+              ruleKind: "dynamic"
+              skuId: null
+              skuCategoryId: "01940000-0000-7000-8000-000000000401"
+              targetZoneId: "01940000-0000-7000-8000-000000000501"
+              minTierLevel: 1
+              maxTierLevel: 3
+              allowMixedSku: true
+              allowMixedBatch: false
+              priorityRank: 10
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      responses:
+        "201":
+          description: Putaway Rule created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutawayRule"
+              example:
+                id: "01940000-0000-7000-8000-000000000102"
+                warehouseId: "01940000-0000-7000-8000-000000000001"
+                ruleKind: "dynamic"
+                staticBinId: null
+                skuId: null
+                skuCategoryId: "01940000-0000-7000-8000-000000000401"
+                targetZoneId: "01940000-0000-7000-8000-000000000501"
+                minTierLevel: 1
+                maxTierLevel: 3
+                allowMixedSku: true
+                allowMixedBatch: false
+                priorityRank: 10
+                isActive: true
+                createdAt: "2026-12-14T10:05:00Z"
+                updatedAt: "2026-12-14T10:05:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/putaway-rules/{ruleId}:
+    patch:
+      summary: Update Putaway Rule preferences, priority, or active status (System Administrator)
+      operationId: updatePutawayRule
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/RuleId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutawayRuleUpdate"
+            example:
+              priorityRank: 5
+              isActive: false
+      responses:
+        "200":
+          description: Putaway Rule updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutawayRule"
+              example:
+                id: "01940000-0000-7000-8000-000000000102"
+                warehouseId: "01940000-0000-7000-8000-000000000001"
+                ruleKind: "dynamic"
+                staticBinId: null
+                skuId: null
+                skuCategoryId: "01940000-0000-7000-8000-000000000401"
+                targetZoneId: "01940000-0000-7000-8000-000000000501"
+                minTierLevel: 1
+                maxTierLevel: 3
+                allowMixedSku: true
+                allowMixedBatch: false
+                priorityRank: 5
+                isActive: false
+                createdAt: "2026-12-14T10:05:00Z"
+                updatedAt: "2026-12-14T10:10:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+    delete:
+      summary: Hard-delete an unreferenced Putaway Rule (System Administrator)
+      operationId: deletePutawayRule
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/RuleId"
+      responses:
+        "204":
+          description: Putaway Rule deleted permanently
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/inventory/adjustments:
+    post:
+      summary: Post a compensating lost_and_found adjustment (Warehouse Manager / Supervisor)
+      operationId: createLostAndFoundAdjustment
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LostAndFoundAdjustmentRequest"
+            example:
+              binId: "01940000-0000-7000-8000-000000000201"
+              skuId: "01940000-0000-7000-8000-000000000301"
+              batchId: null
+              qualityStatus: "good"
+              quantityDelta: 12
+              reasonCode: "opening_balance"
+              reasonExplanation: null
+      responses:
+        "201":
+          description: Adjustment posted atomically with zero-sum Stock Ledger entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockMutationResult"
+              example:
+                updatedQuants:
+                  - id: "01940000-0000-7000-8000-000000000601"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    locationType: "bin"
+                    locationId: "01940000-0000-7000-8000-000000000201"
+                    skuId: "01940000-0000-7000-8000-000000000301"
+                    batchId: null
+                    qualityStatus: "good"
+                    quantityOnHand: 12
+                    quantityAllocated: 0
+                    quantityAvailable: 12
+                    quantityExpected: 0
+                    earliestReceiptAt: "2026-12-14T10:15:00Z"
+                ledgerEntryId: "01940000-0000-7000-8000-000000000701"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "423":
+          $ref: "#/components/responses/LocationFrozen"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/inventory/moves:
+    post:
+      summary: Execute a manual physical bin-to-bin stock move (Picker / Storekeeper)
+      operationId: createManualStockMove
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManualStockMoveRequest"
+            example:
+              sourceBinId: "01940000-0000-7000-8000-000000000201"
+              destinationBinId: "01940000-0000-7000-8000-000000000202"
+              skuId: "01940000-0000-7000-8000-000000000301"
+              batchId: null
+              qualityStatus: "good"
+              quantity: 5
+              packagingId: null
+      responses:
+        "201":
+          description: Stock moved atomically with FIFO lineage and optional reservation relocation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockMutationResult"
+              example:
+                updatedQuants:
+                  - id: "01940000-0000-7000-8000-000000000601"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    locationType: "bin"
+                    locationId: "01940000-0000-7000-8000-000000000201"
+                    skuId: "01940000-0000-7000-8000-000000000301"
+                    batchId: null
+                    qualityStatus: "good"
+                    quantityOnHand: 7
+                    quantityAllocated: 0
+                    quantityAvailable: 7
+                    quantityExpected: 0
+                    earliestReceiptAt: "2026-12-14T10:15:00Z"
+                ledgerEntryId: "01940000-0000-7000-8000-000000000702"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/InsufficientStock"
+        "423":
+          $ref: "#/components/responses/LocationFrozen"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/inventory/allocations/preview:
+    post:
+      summary: Preview warehouse-local FEFO / FIFO allocation order (read-only)
+      operationId: previewFefoFifoAllocation
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FefoFifoAllocationRequest"
+            example:
+              skuId: "01940000-0000-7000-8000-000000000301"
+              quantity: 5
+              mode: "partial"
+      responses:
+        "200":
+          description: Simulated FEFO/FIFO slices and excluded-lot reasons (zero mutations)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FefoFifoAllocationResponse"
+              example:
+                slices:
+                  - binId: "01940000-0000-7000-8000-000000000201"
+                    skuId: "01940000-0000-7000-8000-000000000301"
+                    batchId: null
+                    qualityStatus: "good"
+                    quantity: 5
+                shortfall: 0
+                excludedReasons: []
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/InsufficientStock"
+
+  /api/v1/warehouses/{warehouseId}/inventory/allocations:
+    post:
+      summary: Execute warehouse-local FEFO / FIFO allocation (WMS Operator / Dispatcher)
+      operationId: allocateStockFefoFifo
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FefoFifoAllocationRequest"
+            example:
+              skuId: "01940000-0000-7000-8000-000000000301"
+              quantity: 5
+              mode: "all_or_nothing"
+      responses:
+        "200":
+          description: Allocated slices and remaining shortfall (0 in all-or-nothing)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FefoFifoAllocationResponse"
+              example:
+                slices:
+                  - binId: "01940000-0000-7000-8000-000000000201"
+                    skuId: "01940000-0000-7000-8000-000000000301"
+                    batchId: null
+                    qualityStatus: "good"
+                    quantity: 5
+                shortfall: 0
+                excludedReasons: []
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/InsufficientStock"
+
+  /api/v1/warehouses/{warehouseId}/inventory/allocations/release:
+    post:
+      summary: Release caller-specified allocated slices back to Available Stock
+      operationId: releaseStockAllocation
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReleaseAllocationRequest"
+            example:
+              slices:
+                - binId: "01940000-0000-7000-8000-000000000201"
+                  skuId: "01940000-0000-7000-8000-000000000301"
+                  batchId: null
+                  qualityStatus: "good"
+                  quantity: 2
+      responses:
+        "200":
+          description: Released slices confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [releasedCount]
+                properties:
+                  releasedCount:
+                    type: integer
+                    minimum: 1
+              example:
+                releasedCount: 2
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/InsufficientStock"
+
+  /api/v1/warehouses/{warehouseId}/inventory/putaway-suggestions:
+    post:
+      summary: Suggest a capacity-safe target Bin and optionally commit expected stock
+      operationId: suggestAndCommitPutaway
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutawaySuggestionRequest"
+            example:
+              skuId: "01940000-0000-7000-8000-000000000301"
+              batchId: null
+              qualityStatus: "good"
+              quantity: 10
+              commitExpected: true
+              sourceReference: "ASN-2026-0001"
+      responses:
+        "200":
+          description: Ranked target Bin selected across the four-tier Putaway cascade
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutawaySuggestionResponse"
+              example:
+                targetBinId: "01940000-0000-7000-8000-000000000201"
+                tierMatched: 2
+                putawayRuleId: "01940000-0000-7000-8000-000000000101"
+                expectedCommitmentId: "01940000-0000-7000-8000-000000000801"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/warehouses/{warehouseId}/inventory/expected-commitments/{commitmentId}/release:
+    post:
+      summary: Release an active expected commitment
+      operationId: releaseExpectedCommitment
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - in: path
+          name: commitmentId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Expected commitment released and Bin expected counter decremented
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpectedCommitment"
+              example:
+                id: "01940000-0000-7000-8000-000000000801"
+                warehouseId: "01940000-0000-7000-8000-000000000001"
+                binId: "01940000-0000-7000-8000-000000000201"
+                skuId: "01940000-0000-7000-8000-000000000301"
+                batchId: null
+                qualityStatus: "good"
+                quantity: 10
+                putawayRuleId: "01940000-0000-7000-8000-000000000101"
+                sourceReference: "ASN-2026-0001"
+                status: "released"
+                isUnplaced: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/warehouses/{warehouseId}/inventory/virtual-transfers:
+    post:
+      summary: Post a Step 6-7 virtual-location transfer (receipt, cart pick/putback, or dispatch)
+      operationId: postVirtualLocationTransfer
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VirtualTransferRequest"
+            example:
+              movementKind: "receipt"
+              skuId: "01940000-0000-7000-8000-000000000301"
+              batchId: null
+              qualityStatus: "good"
+              quantity: 10
+              fromLocationType: "external_supplier"
+              fromLocationId: null
+              toLocationType: "bin"
+              toLocationId: "01940000-0000-7000-8000-000000000201"
+              expectedCommitmentId: "01940000-0000-7000-8000-000000000801"
+              operationReference: "ASN-2026-0001"
+      responses:
+        "201":
+          description: Virtual-location transfer posted atomically with zero-sum Stock Ledger entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockMutationResult"
+              example:
+                updatedQuants:
+                  - id: "01940000-0000-7000-8000-000000000601"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    locationType: "bin"
+                    locationId: "01940000-0000-7000-8000-000000000201"
+                    skuId: "01940000-0000-7000-8000-000000000301"
+                    batchId: null
+                    qualityStatus: "good"
+                    quantityOnHand: 10
+                    quantityAllocated: 0
+                    quantityAvailable: 10
+                    quantityExpected: 0
+                    earliestReceiptAt: "2026-12-14T10:30:00Z"
+                ledgerEntryId: "01940000-0000-7000-8000-000000000703"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/InsufficientStock"
+        "423":
+          $ref: "#/components/responses/LocationFrozen"
+
+  /api/v1/warehouses/{warehouseId}/inventory/stock-quants:
+    get:
+      summary: Browse live Stock Quant balances and zero-sum reconciliation summary
+      operationId: listStockQuants
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+        - in: query
+          name: skuId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: batchId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: zoneId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: binId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: qualityStatus
+          schema:
+            $ref: "#/components/schemas/QualityStatus"
+        - in: query
+          name: unplacedOnly
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Cursor-paginated Stock Quants with zero-sum reconciliation totals
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockQuantPage"
+              example:
+                items:
+                  - id: "01940000-0000-7000-8000-000000000601"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    locationType: "bin"
+                    locationId: "01940000-0000-7000-8000-000000000201"
+                    skuId: "01940000-0000-7000-8000-000000000301"
+                    batchId: null
+                    qualityStatus: "good"
+                    quantityOnHand: 10
+                    quantityAllocated: 0
+                    quantityAvailable: 10
+                    quantityExpected: 0
+                    earliestReceiptAt: "2026-12-14T10:30:00Z"
+                has_next: false
+                has_prev: false
+                next_cursor: null
+                reconciliation:
+                  physicalAndCartOnHandTotal: 10
+                  netBoundaryLedgerDelta: 10
+                  discrepancy: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/warehouses/{warehouseId}/inventory/stock-ledger:
+    get:
+      summary: Browse immutable double-entry Stock Ledger history
+      operationId: listStockLedgerEntries
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+        - in: query
+          name: skuId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: batchId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: locationType
+          schema:
+            $ref: "#/components/schemas/LedgerLocationType"
+        - in: query
+          name: locationId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: movementKind
+          schema:
+            $ref: "#/components/schemas/MovementKind"
+        - in: query
+          name: reasonCode
+          schema:
+            $ref: "#/components/schemas/ReasonCode"
+      responses:
+        "200":
+          description: Cursor-paginated immutable Stock Ledger entries and signed boundary totals
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockLedgerPage"
+              example:
+                items:
+                  - id: "01940000-0000-7000-8000-000000000701"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    skuId: "01940000-0000-7000-8000-000000000301"
+                    batchId: null
+                    qualityStatus: "good"
+                    quantity: 12
+                    fromLocationType: "lost_and_found"
+                    fromLocationId: null
+                    toLocationType: "bin"
+                    toLocationId: "01940000-0000-7000-8000-000000000201"
+                    movementKind: "adjustment"
+                    reasonCode: "opening_balance"
+                    reasonExplanation: null
+                    putawayRuleId: null
+                    operationReference: "ADJ-001"
+                    actorUserId: "01940000-0000-7000-8000-000000000901"
+                    createdAt: "2026-12-14T10:15:00Z"
+                has_next: false
+                has_prev: false
+                next_cursor: null
+                boundaryTotals:
+                  externalSupplierNet: 0
+                  shippedNet: 0
+                  lostAndFoundNet: -12
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    WarehouseId:
+      in: path
+      name: warehouseId
+      required: true
+      schema:
+        type: string
+        format: uuid
+    RuleId:
+      in: path
+      name: ruleId
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CursorAfter:
+      in: query
+      name: after
+      description: Cursor id of the last item seen
+      schema:
+        type: string
+        format: uuid
+    CursorBefore:
+      in: query
+      name: before
+      schema:
+        type: string
+        format: uuid
+    CursorLimit:
+      in: query
+      name: limit
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+
+  responses:
+    ValidationError:
+      description: Input or domain validation error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "VALIDATION_ERROR"
+            message: "Explanation is required when reasonCode is other"
+    Unauthorized:
+      description: Missing or invalid authentication session
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "UNAUTHORIZED"
+            message: "Authentication required"
+    Forbidden:
+      description: Active warehouse role lacks mutation authority
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "FORBIDDEN"
+            message: "Active role lacks authority for this inventory operation"
+    NotFound:
+      description: Resource not found or caller lacks warehouse membership
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "NOT_FOUND"
+            message: "Resource not found"
+    Conflict:
+      description: State, uniqueness, capacity, or reference-lock conflict
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "CONFLICT"
+            message: "Static bin already has an active primary SKU binding"
+    InsufficientStock:
+      description: Available or allocated balance insufficient for operation
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "INSUFFICIENT_STOCK"
+            message: "Eligible stock is less than requested quantity"
+    LocationFrozen:
+      description: Target or source Bin is under Soft Freeze
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "LOCATION_FROZEN"
+            message: "Bin is under Soft Freeze"
+    RateLimited:
+      description: Write rate limit of 60 req/min per (Account Holder, warehouse) exceeded
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "RATE_LIMITED"
+            message: "Write rate limit exceeded; retry after cooldown"
+
+  schemas:
+    QualityStatus:
+      type: string
+      enum: [good, defect, quarantine]
+
+    QuantLocationType:
+      type: string
+      enum: [bin, cart_user]
+
+    LedgerLocationType:
+      type: string
+      enum: [bin, cart_user, external_supplier, shipped, lost_and_found]
+
+    MovementKind:
+      type: string
+      enum: [manual_move, adjustment, receipt, pick, putback, dispatch]
+
+    ReasonCode:
+      type: string
+      enum:
+        - opening_balance
+        - found_stock
+        - damage_write_off
+        - missing_write_off
+        - cycle_count_variance
+        - other
+
+    PutawayRule:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - ruleKind
+        - allowMixedSku
+        - allowMixedBatch
+        - priorityRank
+        - isActive
+        - createdAt
+        - updatedAt
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        ruleKind: { type: string, enum: [static_bin, dynamic] }
+        staticBinId: { type: ["string", "null"], format: uuid }
+        skuId: { type: ["string", "null"], format: uuid }
+        skuCategoryId: { type: ["string", "null"], format: uuid }
+        targetZoneId: { type: ["string", "null"], format: uuid }
+        minTierLevel: { type: ["integer", "null"], minimum: 1, maximum: 99 }
+        maxTierLevel: { type: ["integer", "null"], minimum: 1, maximum: 99 }
+        allowMixedSku: { type: boolean }
+        allowMixedBatch: { type: boolean }
+        priorityRank: { type: integer, minimum: 1 }
+        isActive: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    PutawayRuleCreate:
+      type: object
+      required: [ruleKind, priorityRank]
+      properties:
+        ruleKind: { type: string, enum: [static_bin, dynamic] }
+        staticBinId: { type: ["string", "null"], format: uuid }
+        skuId: { type: ["string", "null"], format: uuid }
+        skuCategoryId: { type: ["string", "null"], format: uuid }
+        targetZoneId: { type: ["string", "null"], format: uuid }
+        minTierLevel: { type: ["integer", "null"], minimum: 1, maximum: 99 }
+        maxTierLevel: { type: ["integer", "null"], minimum: 1, maximum: 99 }
+        allowMixedSku: { type: boolean, default: true }
+        allowMixedBatch: { type: boolean, default: true }
+        priorityRank: { type: integer, minimum: 1 }
+
+    PutawayRuleUpdate:
+      type: object
+      properties:
+        targetZoneId: { type: ["string", "null"], format: uuid }
+        minTierLevel: { type: ["integer", "null"], minimum: 1, maximum: 99 }
+        maxTierLevel: { type: ["integer", "null"], minimum: 1, maximum: 99 }
+        allowMixedSku: { type: boolean }
+        allowMixedBatch: { type: boolean }
+        priorityRank: { type: integer, minimum: 1 }
+        isActive: { type: boolean }
+
+    PutawayRulePage:
+      type: object
+      required: [items, has_next, has_prev, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/PutawayRule" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: ["string", "null"], format: uuid }
+
+    LostAndFoundAdjustmentRequest:
+      type: object
+      required: [binId, skuId, qualityStatus, quantityDelta, reasonCode]
+      properties:
+        binId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        batchId: { type: ["string", "null"], format: uuid }
+        qualityStatus: { $ref: "#/components/schemas/QualityStatus" }
+        quantityDelta: { type: integer }
+        reasonCode: { $ref: "#/components/schemas/ReasonCode" }
+        reasonExplanation: { type: ["string", "null"], maxLength: 1000 }
+
+    ManualStockMoveRequest:
+      type: object
+      required: [sourceBinId, destinationBinId, skuId, qualityStatus, quantity]
+      properties:
+        sourceBinId: { type: string, format: uuid }
+        destinationBinId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        batchId: { type: ["string", "null"], format: uuid }
+        qualityStatus: { $ref: "#/components/schemas/QualityStatus" }
+        quantity: { type: integer, minimum: 1 }
+        packagingId: { type: ["string", "null"], format: uuid }
+
+    StockQuant:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - locationType
+        - locationId
+        - skuId
+        - qualityStatus
+        - quantityOnHand
+        - quantityAllocated
+        - quantityAvailable
+        - quantityExpected
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        locationType: { $ref: "#/components/schemas/QuantLocationType" }
+        locationId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        batchId: { type: ["string", "null"], format: uuid }
+        qualityStatus: { $ref: "#/components/schemas/QualityStatus" }
+        quantityOnHand: { type: integer, minimum: 0 }
+        quantityAllocated: { type: integer, minimum: 0 }
+        quantityAvailable: { type: integer, minimum: 0 }
+        quantityExpected: { type: integer, minimum: 0 }
+        earliestReceiptAt: { type: ["string", "null"], format: date-time }
+
+    StockQuantPage:
+      type: object
+      required: [items, has_next, has_prev, next_cursor, reconciliation]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/StockQuant" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: ["string", "null"], format: uuid }
+        reconciliation:
+          type: object
+          required: [physicalAndCartOnHandTotal, netBoundaryLedgerDelta, discrepancy]
+          properties:
+            physicalAndCartOnHandTotal: { type: integer }
+            netBoundaryLedgerDelta: { type: integer }
+            discrepancy: { type: integer }
+
+    StockLedgerEntry:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - skuId
+        - qualityStatus
+        - quantity
+        - fromLocationType
+        - toLocationType
+        - movementKind
+        - actorUserId
+        - createdAt
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        batchId: { type: ["string", "null"], format: uuid }
+        qualityStatus: { $ref: "#/components/schemas/QualityStatus" }
+        quantity: { type: integer, minimum: 1 }
+        fromLocationType: { $ref: "#/components/schemas/LedgerLocationType" }
+        fromLocationId: { type: ["string", "null"], format: uuid }
+        toLocationType: { $ref: "#/components/schemas/LedgerLocationType" }
+        toLocationId: { type: ["string", "null"], format: uuid }
+        movementKind: { $ref: "#/components/schemas/MovementKind" }
+        reasonCode: { type: ["string", "null"] }
+        reasonExplanation: { type: ["string", "null"] }
+        putawayRuleId: { type: ["string", "null"], format: uuid }
+        operationReference: { type: ["string", "null"], maxLength: 120 }
+        actorUserId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+
+    StockLedgerPage:
+      type: object
+      required: [items, has_next, has_prev, next_cursor, boundaryTotals]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/StockLedgerEntry" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: ["string", "null"], format: uuid }
+        boundaryTotals:
+          type: object
+          required: [externalSupplierNet, shippedNet, lostAndFoundNet]
+          properties:
+            externalSupplierNet: { type: integer }
+            shippedNet: { type: integer }
+            lostAndFoundNet: { type: integer }
+
+    StockMutationResult:
+      type: object
+      required: [updatedQuants, ledgerEntryId]
+      properties:
+        updatedQuants:
+          type: array
+          items: { $ref: "#/components/schemas/StockQuant" }
+        ledgerEntryId: { type: string, format: uuid }
+
+    FefoFifoAllocationRequest:
+      type: object
+      required: [skuId, quantity, mode]
+      properties:
+        skuId: { type: string, format: uuid }
+        quantity: { type: integer, minimum: 1 }
+        mode: { type: string, enum: [all_or_nothing, partial] }
+
+    AllocationSlice:
+      type: object
+      required: [binId, skuId, qualityStatus, quantity]
+      properties:
+        binId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        batchId: { type: ["string", "null"], format: uuid }
+        qualityStatus: { $ref: "#/components/schemas/QualityStatus" }
+        quantity: { type: integer, minimum: 1 }
+
+    FefoFifoAllocationResponse:
+      type: object
+      required: [slices, shortfall, excludedReasons]
+      properties:
+        slices:
+          type: array
+          items: { $ref: "#/components/schemas/AllocationSlice" }
+        shortfall: { type: integer, minimum: 0 }
+        excludedReasons:
+          type: array
+          items:
+            type: object
+            required: [binId, reason]
+            properties:
+              binId: { type: string, format: uuid }
+              batchId: { type: ["string", "null"], format: uuid }
+              reason: { type: string, enum: [expired, batch_hold, location_frozen, non_good_quality] }
+
+    ReleaseAllocationRequest:
+      type: object
+      required: [slices]
+      properties:
+        slices:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/AllocationSlice" }
+
+    PutawaySuggestionRequest:
+      type: object
+      required: [skuId, qualityStatus, quantity, commitExpected]
+      properties:
+        skuId: { type: string, format: uuid }
+        batchId: { type: ["string", "null"], format: uuid }
+        qualityStatus: { $ref: "#/components/schemas/QualityStatus" }
+        quantity: { type: integer, minimum: 1 }
+        commitExpected: { type: boolean }
+        sourceReference: { type: ["string", "null"], maxLength: 120 }
+
+    PutawaySuggestionResponse:
+      type: object
+      required: [targetBinId, tierMatched]
+      properties:
+        targetBinId: { type: string, format: uuid }
+        tierMatched: { type: integer, minimum: 1, maximum: 4 }
+        putawayRuleId: { type: ["string", "null"], format: uuid }
+        expectedCommitmentId: { type: ["string", "null"], format: uuid }
+
+    ExpectedCommitment:
+      type: object
+      required: [id, warehouseId, binId, skuId, qualityStatus, quantity, sourceReference, status, isUnplaced]
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        binId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        batchId: { type: ["string", "null"], format: uuid }
+        qualityStatus: { $ref: "#/components/schemas/QualityStatus" }
+        quantity: { type: integer, minimum: 1 }
+        putawayRuleId: { type: ["string", "null"], format: uuid }
+        sourceReference: { type: string, maxLength: 120 }
+        status: { type: string, enum: [active, consumed, released] }
+        isUnplaced: { type: boolean }
+
+    VirtualTransferRequest:
+      type: object
+      required: [movementKind, skuId, qualityStatus, quantity, fromLocationType, toLocationType]
+      properties:
+        movementKind: { type: string, enum: [receipt, pick, putback, dispatch] }
+        skuId: { type: string, format: uuid }
+        batchId: { type: ["string", "null"], format: uuid }
+        qualityStatus: { $ref: "#/components/schemas/QualityStatus" }
+        quantity: { type: integer, minimum: 1 }
+        fromLocationType: { $ref: "#/components/schemas/LedgerLocationType" }
+        fromLocationId: { type: ["string", "null"], format: uuid }
+        toLocationType: { $ref: "#/components/schemas/LedgerLocationType" }
+        toLocationId: { type: ["string", "null"], format: uuid }
+        expectedCommitmentId: { type: ["string", "null"], format: uuid }
+        operationReference: { type: ["string", "null"], maxLength: 120 }
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum:
+            - INSUFFICIENT_STOCK
+            - LOCATION_FROZEN
+            - TASK_ALREADY_CLAIMED
+            - QUOTA_EXCEEDED
+            - VALIDATION_ERROR
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - NOT_FOUND
+            - CONFLICT
+            - RATE_LIMITED
+            - INTERNAL_ERROR
+        message:
+          type: string
+        details:
+          type: ["object", "null"]
+          additionalProperties: true
