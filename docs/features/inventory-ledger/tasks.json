@@ -23,7 +23,7 @@
         "src/shared/db/schema/index.ts"
       ],
       "file": "docs/features/inventory-ledger/tasks/t1-promote-migrations-and-schema.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T2",

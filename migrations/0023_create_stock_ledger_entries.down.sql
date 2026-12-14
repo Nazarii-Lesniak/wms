@@ -1,0 +1,8 @@
+DROP INDEX IF EXISTS idx_stock_ledger_entries_actor_user;
+DROP INDEX IF EXISTS idx_stock_ledger_entries_warehouse_batch;
+DROP INDEX IF EXISTS idx_stock_ledger_entries_warehouse_putaway_rule;
+DROP INDEX IF EXISTS idx_stock_ledger_entries_warehouse_to_loc;
+DROP INDEX IF EXISTS idx_stock_ledger_entries_warehouse_from_loc;
+DROP INDEX IF EXISTS idx_stock_ledger_entries_warehouse_sku_created;
+DROP INDEX IF EXISTS idx_stock_ledger_entries_warehouse_created_id;
+DROP TABLE IF EXISTS stock_ledger_entries;

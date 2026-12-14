@@ -8,7 +8,7 @@
 
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
-| T1 | Promote inventory-ledger SQL migrations and Drizzle schema | migration | Backend Lead | M | — | todo | — |
+| T1 | Promote inventory-ledger SQL migrations and Drizzle schema | migration | Backend Lead | M | — | done | COMMIT |
 | T2 | Implement inventory domain invariants, capacity math, putaway cascade, and FEFO/FIFO selector | domain | Backend Lead | L | — | todo | — |
 | T3 | Build Stock Quant, Ledger, Putaway Rule, and Expected Commitment Drizzle repositories | infra | Backend Lead | L | T1, T2 | todo | — |
 | T4 | Implement PostgreSQL sliding-window write rate limiter and read/query repositories | infra | Backend Lead | M | T1, T2 | todo | — |
