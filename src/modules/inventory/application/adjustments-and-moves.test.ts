@@ -24,6 +24,7 @@ function makeMoveAndAdjustPorts(overrides?: {
   batchHeld?: boolean;
   skuWeightKg?: number | null;
   destMaxWeightKg?: number | null;
+  packagingMultiplier?: number;
 }) {
   const quants = new Map<string, StockQuantRecord>();
   const ledger: StockLedgerRecord[] = [];
@@ -179,7 +180,7 @@ function makeMoveAndAdjustPorts(overrides?: {
               warehouseId: "wh-1",
               skuId: "sku-1",
               tierName: "Box",
-              baseUomMultiplier: 4,
+              baseUomMultiplier: overrides?.packagingMultiplier ?? 4,
               isActive: true,
             }
           : null,
@@ -397,6 +398,29 @@ describe("T6: lost_and_found adjustments and manual bin-to-bin moves", () => {
       expect(staticRes.error.details?.reason).toBe(
         INVENTORY_ERROR_REASONS.STATIC_BIN_RULE_MISMATCH,
       );
+    }
+  });
+
+  it("rejects manual moves whose packaging-multiplied base quantity exceeds PostgreSQL INT4 bounds (AC-06)", async () => {
+    const overflowMove = makeMoveAndAdjustPorts({
+      activeRole: "picker",
+      sourceOnHand: 100,
+      packagingMultiplier: 1_000_000,
+    });
+    const res = await createManualStockMoveUseCase(overflowMove.ports, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      sourceBinId: "bin-src",
+      destinationBinId: "bin-dst",
+      skuId: "sku-1",
+      batchId: "batch-1",
+      qualityStatus: "good",
+      quantity: 3_000,
+      packagingId: "pkg-box",
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error.code).toBe("VALIDATION_ERROR");
     }
   });
 });

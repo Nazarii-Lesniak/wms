@@ -170,12 +170,17 @@ export function createInventoryRateLimitError(retryAfterSeconds: number): AppErr
   );
 }
 
+export const MAX_POSTGRES_INT4 = 2_147_483_647;
+
 export function validatePositiveIntegerQuantity(
   quantity: number,
   fieldName = "quantity",
 ): Result<number, AppError> {
-  if (!Number.isInteger(quantity) || quantity <= 0) {
-    return validationFieldError(fieldName, `${fieldName} must be a positive integer.`);
+  if (!Number.isInteger(quantity) || quantity <= 0 || quantity > MAX_POSTGRES_INT4) {
+    return validationFieldError(
+      fieldName,
+      `${fieldName} must be a positive integer within PostgreSQL 32-bit bounds.`,
+    );
   }
   return ok(quantity);
 }
@@ -215,8 +220,15 @@ export function validateAdjustmentReason(
 export function validatePutawayRuleInput(
   input: PutawayRuleValidationInput,
 ): Result<PutawayRuleValidationInput, AppError> {
-  if (!Number.isInteger(input.priorityRank) || input.priorityRank <= 0) {
-    return validationFieldError("priorityRank", "Priority rank must be a positive integer.");
+  if (
+    !Number.isInteger(input.priorityRank) ||
+    input.priorityRank <= 0 ||
+    input.priorityRank > MAX_POSTGRES_INT4
+  ) {
+    return validationFieldError(
+      "priorityRank",
+      "Priority rank must be a positive integer within PostgreSQL 32-bit bounds.",
+    );
   }
   if (
     input.minTierLevel !== null &&

@@ -69,12 +69,12 @@ function compareEligibleFefoFifo(
     if (leftExpiry !== rightExpiry) {
       return leftExpiry < rightExpiry ? -1 : 1;
     }
-  }
-
-  const leftReceipt = left.earliestReceiptAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
-  const rightReceipt = right.earliestReceiptAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
-  if (leftReceipt !== rightReceipt) {
-    return leftReceipt - rightReceipt;
+  } else {
+    const leftReceipt = left.earliestReceiptAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+    const rightReceipt = right.earliestReceiptAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+    if (leftReceipt !== rightReceipt) {
+      return leftReceipt - rightReceipt;
+    }
   }
 
   const leftSeq = left.pickSequence ?? Number.MAX_SAFE_INTEGER;

@@ -11,6 +11,7 @@ import {
   splitManualMoveQuantities,
   suggestPutawayBin,
   validateAdjustmentReason,
+  validatePositiveIntegerQuantity,
   validatePutawayRuleInput,
 } from "./index";
 
@@ -502,5 +503,72 @@ describe("T2: inventory domain invariants, capacity, putaway, FEFO/FIFO", () => 
       tierMatched: 4,
       putawayRuleId: null,
     });
+  });
+
+  it("breaks FEFO equal-expiry ties by pickSequence then canonicalAddress rather than earliestReceiptAt (AC-07)", () => {
+    const result = selectFefoFifoSlices({
+      skuId: "sku-exp",
+      requestedQuantity: 5,
+      mode: "partial",
+      skuRequiresExpiry: true,
+      warehouseLocalToday: "2026-12-14",
+      candidates: [
+        {
+          binId: "bin-older-receipt-seq20",
+          canonicalAddress: "A-01-01-1-A",
+          pickSequence: 20,
+          zoneType: "storage",
+          isBinActive: true,
+          isBinFrozen: false,
+          skuId: "sku-exp",
+          batchId: "batch-b",
+          qualityStatus: "good",
+          quantityOnHand: 5,
+          quantityAllocated: 0,
+          earliestReceiptAt: new Date("2026-12-01T00:00:00Z"),
+          batchExpiryDate: "2026-12-31",
+          isBatchHeld: false,
+        },
+        {
+          binId: "bin-newer-receipt-seq10",
+          canonicalAddress: "A-02-01-1-A",
+          pickSequence: 10,
+          zoneType: "storage",
+          isBinActive: true,
+          isBinFrozen: false,
+          skuId: "sku-exp",
+          batchId: "batch-a",
+          qualityStatus: "good",
+          quantityOnHand: 5,
+          quantityAllocated: 0,
+          earliestReceiptAt: new Date("2026-12-10T00:00:00Z"),
+          batchExpiryDate: "2026-12-31",
+          isBatchHeld: false,
+        },
+      ],
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.slices[0]?.binId).toBe("bin-newer-receipt-seq10");
+    }
+  });
+
+  it("rejects quantities and priority ranks exceeding PostgreSQL INT4 upper bound (AC-02, AC-08)", () => {
+    const overInt4 = validatePositiveIntegerQuantity(2_147_483_648, "quantity");
+    expect(overInt4.ok).toBe(false);
+
+    const ruleOverInt4 = validatePutawayRuleInput({
+      ruleKind: "dynamic",
+      staticBinId: null,
+      skuId: "sku-1",
+      skuCategoryId: null,
+      targetZoneId: "zone-1",
+      minTierLevel: null,
+      maxTierLevel: null,
+      allowMixedSku: true,
+      allowMixedBatch: true,
+      priorityRank: 2_147_483_648,
+    });
+    expect(ruleOverInt4.ok).toBe(false);
   });
 });

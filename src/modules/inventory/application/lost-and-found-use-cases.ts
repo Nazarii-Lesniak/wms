@@ -7,6 +7,7 @@ import {
   createInventoryInsufficientStockError,
   createInventoryNotFoundError,
   INVENTORY_ERROR_REASONS,
+  MAX_POSTGRES_INT4,
   type QualityStatus,
   type QuantLocationType,
   type ReasonCode,
@@ -45,10 +46,14 @@ export async function createLostAndFoundAdjustmentUseCase(
       INVENTORY_ERROR_REASONS.VIRTUAL_LOCATION_REJECTED,
     );
   }
-  if (!Number.isInteger(input.quantityDelta) || input.quantityDelta === 0) {
+  if (
+    !Number.isInteger(input.quantityDelta) ||
+    input.quantityDelta === 0 ||
+    Math.abs(input.quantityDelta) > MAX_POSTGRES_INT4
+  ) {
     return validationFieldError(
       "quantityDelta",
-      "Quantity delta must be a non-zero integer in Base UoM.",
+      "Quantity delta must be a non-zero integer within PostgreSQL 32-bit bounds.",
     );
   }
 

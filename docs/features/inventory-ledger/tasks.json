@@ -272,6 +272,115 @@
       ],
       "file": "docs/features/inventory-ledger/tasks/t16-add-playwright-e2e-tests.md",
       "status": "done"
+    },
+    {
+      "id": "T17",
+      "title": "Fix FEFO equal-expiry tie-break and enforce PostgreSQL INT4 bounds in domain",
+      "layer": "domain",
+      "deps": [],
+      "acs": ["AC-02", "AC-04", "AC-06", "AC-07", "AC-08"],
+      "dod": "Unit tests verify FEFO equal-expiry ties break by pickSequence then canonicalAddress (FIFO earliestReceiptAt only when !skuRequiresExpiry), INT4 upper bounds in validatePositiveIntegerQuantity, and post-multiplier INT4 overflow guard in manual moves.",
+      "files_hint": [
+        "src/modules/inventory/domain/fefo-fifo-selector.ts",
+        "src/modules/inventory/domain/errors.ts",
+        "src/modules/inventory/domain/inventory-domain.test.ts",
+        "src/modules/inventory/application/manual-move-use-cases.ts",
+        "src/modules/inventory/application/adjustments-and-moves.test.ts"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T18",
+      "title": "Fix putaway FOR UPDATE locking, Soft Freeze batch locks, receipt commitment validation, and category reactivation",
+      "layer": "app",
+      "deps": ["T17"],
+      "acs": ["AC-09", "AC-12", "AC-13"],
+      "dod": "Unit tests verify bin FOR UPDATE locking + post-lock capacity/freeze re-validation and retry in suggestAndCommitPutawayInTx, ascending bin locks + single canonical stock_quants lock pass in redirectExpectedOnSoftFreezeInTx, strict commitment matching/decrement in receipt transfers, and unblocked reactivateSkuCategory.",
+      "files_hint": [
+        "src/modules/inventory/application/putaway-expected-use-cases.ts",
+        "src/modules/inventory/application/virtual-posting-use-cases.ts",
+        "src/modules/inventory/application/putaway-and-virtual.test.ts",
+        "src/modules/catalog/application/categories-use-cases.ts",
+        "src/modules/catalog/application/categories-skus.test.ts"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T19",
+      "title": "Fix query cursors, UUID param validation, OpenAPI DTO alignment, and non-abbreviated names",
+      "layer": "infra",
+      "deps": ["T18"],
+      "acs": ["AC-01", "AC-03", "AC-07", "AC-09", "AC-10"],
+      "dod": "Query repo and service implement composite putaway rule keyset cursor, before backward pagination, unplacedOnly/locationType/reasonCode/search filters, isValidUuid() filter/cursor guards, OpenAPI-aligned DTO shapes, and full descriptive TS identifiers.",
+      "files_hint": [
+        "src/modules/inventory/infrastructure/types.ts",
+        "src/modules/inventory/infrastructure/inventory-query-repository.ts",
+        "src/modules/inventory/infrastructure/rate-limit-and-queries.test.ts",
+        "src/modules/inventory/service.ts",
+        "src/modules/inventory/service.test.ts",
+        "src/modules/inventory/application/fefo-fifo-use-cases.ts",
+        "src/modules/inventory/application/lost-and-found-use-cases.ts",
+        "src/modules/inventory/application/putaway-expected-use-cases.ts",
+        "src/modules/inventory/application/virtual-posting-use-cases.ts",
+        "docs/features/inventory-ledger/contracts/openapi.yaml"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T20",
+      "title": "Enforce INT4 Zod bounds, align Server Actions/search parsers, and localize all uk/en inventory microcopy",
+      "layer": "ports",
+      "deps": ["T19"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-09", "AC-10", "AC-11"],
+      "dod": "Zod schemas enforce INT4 bounds, search-param parsers handle UUID/before/unplacedOnly/locationType/reasonCode/search safely, and messages/uk.json + messages/en.json define keys for all hardcoded UI labels and exclusion reasons.",
+      "files_hint": [
+        "src/modules/inventory/presentation/schemas.ts",
+        "src/modules/inventory/presentation/actions.ts",
+        "src/modules/inventory/presentation/error-mapping.ts",
+        "src/modules/inventory/presentation/schemas-actions-error-mapping.test.ts",
+        "messages/uk.json",
+        "messages/en.json"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T21",
+      "title": "Bring SCR-01..SCR-08 UI to full manifest parity, 3-way barcode scan, and component state test coverage",
+      "layer": "ui",
+      "deps": ["T20"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-09", "AC-10", "AC-11"],
+      "dod": "SCR-01..SCR-08 render all declared filters, columns, before/after cursors, EmptyState CTAs, mobile parity actions, 3-way BarcodeScanInput + row pre-fill, Number() quantity parsing, fieldErrors + Expiry/Quality in SCR-08, and full component state tests.",
+      "files_hint": [
+        "src/shared/ui/barcode-scan-input.tsx",
+        "src/shared/ui/index.ts",
+        "docs/design-system.md",
+        "src/app/[locale]/w/[warehouseId]/inventory/page.tsx",
+        "src/app/[locale]/w/[warehouseId]/inventory/ledger/page.tsx",
+        "src/app/[locale]/w/[warehouseId]/inventory/putaway-rules/page.tsx",
+        "src/modules/inventory/presentation/stock-list-client.tsx",
+        "src/modules/inventory/presentation/ledger-list-client.tsx",
+        "src/modules/inventory/presentation/putaway-rules-client.tsx",
+        "src/modules/inventory/presentation/manual-move-dialog.tsx",
+        "src/modules/inventory/presentation/lost-and-found-dialog.tsx",
+        "src/modules/inventory/presentation/fefo-preview-drawer.tsx",
+        "src/modules/inventory/presentation/inventory-pages.test.tsx",
+        "src/modules/inventory/presentation/inventory-dialogs.test.tsx",
+        "src/modules/inventory/presentation/putaway-rules-ui.test.tsx"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T22",
+      "title": "Fix integration and Playwright E2E role switches, assertions, and AC-02 coverage",
+      "layer": "tests",
+      "deps": ["T18", "T21"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12", "AC-13"],
+      "dod": "Integration and E2E suites use exact authorized roles, test AC-02 and non-member redirect cleanly, and pass typecheck/lint/unit (plus PG 18 integration/E2E when DB is available).",
+      "files_hint": [
+        "src/modules/inventory/inventory.integration.test.ts",
+        "tests/e2e/inventory-ledger.spec.ts"
+      ],
+      "status": "todo"
     }
   ]
 }

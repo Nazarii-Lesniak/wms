@@ -156,6 +156,13 @@ export async function createManualStockMoveUseCase(
         );
       }
       effectiveBaseQuantity = input.quantity * packaging.baseUomMultiplier;
+      const effectiveQuantityCheck = validatePositiveIntegerQuantity(
+        effectiveBaseQuantity,
+        "quantity",
+      );
+      if (!effectiveQuantityCheck.ok) {
+        return effectiveQuantityCheck;
+      }
     }
 
     if (destinationBin.storageMode === "static") {

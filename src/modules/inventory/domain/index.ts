@@ -22,6 +22,7 @@ export {
   type InventoryErrorReason,
   LEDGER_LOCATION_TYPES,
   type LedgerLocationType,
+  MAX_POSTGRES_INT4,
   MOVEMENT_KINDS,
   type MovementKind,
   PUTAWAY_RULE_KINDS,
