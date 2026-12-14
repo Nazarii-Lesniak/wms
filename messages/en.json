@@ -708,7 +708,51 @@
       "priorityRank": "Priority Rank",
       "status": "Status",
       "allocationMode": "Allocation Mode",
-      "search": "Search by SKU, Bin, or Batch"
+      "search": "Search by SKU, Bin, or Batch",
+      "searchRules": "Search rules by SKU, Category, Bin, or Zone",
+      "locationType": "Location Type",
+      "unplacedOnly": "Unplaced Only",
+      "mixing": "Mixing (SKU / Batch)",
+      "expiry": "Expiry",
+      "flag": "Flag",
+      "baseUomOption": "1× Base UoM",
+      "baseUomHint": "All quantities are posted in integer Base UoM ({quantity} Base UoM).",
+      "tierLabel": "Tier {min}–{max}",
+      "storageScope": "Storage"
+    },
+    "flags": {
+      "softFreeze": "Soft Freeze",
+      "unplaced": "Unplaced",
+      "batchHold": "Batch Hold"
+    },
+    "mixingLabels": {
+      "skuYes": "SKU: Yes",
+      "skuNo": "SKU: No",
+      "batchYes": "Batch: Yes",
+      "batchNo": "Batch: No"
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next"
+    },
+    "scan": {
+      "button": "Scan",
+      "placeholder": "Scan or enter bin address...",
+      "camera": "Camera Scan",
+      "simulate": "Simulate Scan",
+      "matched": "Matched bin: {address}",
+      "notFound": "No active bin matches scanned code."
+    },
+    "preview": {
+      "shortfallLabel": "Shortfall: {shortfall}",
+      "allocatedSlicesTitle": "Simulated Slices",
+      "excludedLotsTitle": "Excluded Lots"
+    },
+    "exclusionReasons": {
+      "expired": "Expired",
+      "batch_hold": "Batch Hold",
+      "location_frozen": "Soft Freeze",
+      "non_good_quality": "Non-good Quality"
     },
     "qualityStatuses": {
       "good": "Good",

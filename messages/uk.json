@@ -708,7 +708,51 @@
       "priorityRank": "Пріоритет",
       "status": "Статус",
       "allocationMode": "Режим розподілу",
-      "search": "Пошук за SKU, коміркою або партією"
+      "search": "Пошук за SKU, коміркою або партією",
+      "searchRules": "Пошук правил за SKU, категорією, коміркою або зоною",
+      "locationType": "Тип локації",
+      "unplacedOnly": "Лише нерозміщені",
+      "mixing": "Змішування (SKU / партія)",
+      "expiry": "Термін придатності",
+      "flag": "Позначка",
+      "baseUomOption": "1× базова од. обліку",
+      "baseUomHint": "Усі кількості фіксуються в цілих базових одиницях обліку ({quantity} од.).",
+      "tierLabel": "Ярус {min}–{max}",
+      "storageScope": "Зберігання"
+    },
+    "flags": {
+      "softFreeze": "М'яке заморожування",
+      "unplaced": "Нерозміщено",
+      "batchHold": "Утримання партії"
+    },
+    "mixingLabels": {
+      "skuYes": "SKU: Так",
+      "skuNo": "SKU: Ні",
+      "batchYes": "Партія: Так",
+      "batchNo": "Партія: Ні"
+    },
+    "pagination": {
+      "previous": "Назад",
+      "next": "Далі"
+    },
+    "scan": {
+      "button": "Сканувати",
+      "placeholder": "Скануйте або введіть адресу комірки...",
+      "camera": "Сканер камери",
+      "simulate": "Імітувати скан",
+      "matched": "Знайдено комірку: {address}",
+      "notFound": "Активну комірку за цим кодом не знайдено."
+    },
+    "preview": {
+      "shortfallLabel": "Нестача: {shortfall}",
+      "allocatedSlicesTitle": "Симульовані партії відбору",
+      "excludedLotsTitle": "Виключені партії"
+    },
+    "exclusionReasons": {
+      "expired": "Протерміновано",
+      "batch_hold": "Утримання партії",
+      "location_frozen": "М'яке заморожування",
+      "non_good_quality": "Непридатна якість"
     },
     "qualityStatuses": {
       "good": "Придатний",

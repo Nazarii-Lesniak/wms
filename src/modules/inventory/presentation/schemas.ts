@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { ALLOCATION_MODES, PUTAWAY_RULE_KINDS, QUALITY_STATUSES, REASON_CODES } from "../domain";
+import {
+  ALLOCATION_MODES,
+  MAX_POSTGRES_INT4,
+  PUTAWAY_RULE_KINDS,
+  QUALITY_STATUSES,
+  REASON_CODES,
+} from "../domain";
 
 const uuidSchema = z.string().uuid();
 const nullableUuidSchema = uuidSchema.nullable().optional().default(null);
@@ -15,7 +21,7 @@ export const putawayRuleCreateSchema = z
     maxTierLevel: z.number().int().min(1).max(99).nullable().optional().default(null),
     allowMixedSku: z.boolean().optional().default(true),
     allowMixedBatch: z.boolean().optional().default(true),
-    priorityRank: z.number().int().min(1),
+    priorityRank: z.number().int().min(1).max(MAX_POSTGRES_INT4),
   })
   .superRefine((value, context) => {
     if (
@@ -75,7 +81,7 @@ export const putawayRuleUpdateSchema = z
     maxTierLevel: z.number().int().min(1).max(99).nullable().optional(),
     allowMixedSku: z.boolean().optional(),
     allowMixedBatch: z.boolean().optional(),
-    priorityRank: z.number().int().min(1).optional(),
+    priorityRank: z.number().int().min(1).max(MAX_POSTGRES_INT4).optional(),
     isActive: z.boolean().optional(),
   })
   .superRefine((value, context) => {
@@ -103,6 +109,8 @@ export const lostAndFoundAdjustmentSchema = z
     quantityDelta: z
       .number()
       .int()
+      .min(-MAX_POSTGRES_INT4)
+      .max(MAX_POSTGRES_INT4)
       .refine((n) => n !== 0, "Quantity delta must be non-zero."),
     reasonCode: z.enum(REASON_CODES),
     reasonExplanation: z.string().max(1000).nullable().optional().default(null),
@@ -127,7 +135,7 @@ export const manualStockMoveSchema = z
     skuId: uuidSchema,
     batchId: nullableUuidSchema,
     qualityStatus: z.enum(QUALITY_STATUSES),
-    quantity: z.number().int().min(1),
+    quantity: z.number().int().min(1).max(MAX_POSTGRES_INT4),
     packagingId: nullableUuidSchema,
   })
   .superRefine((value, context) => {
@@ -142,6 +150,6 @@ export const manualStockMoveSchema = z
 
 export const fefoPreviewSchema = z.object({
   skuId: uuidSchema,
-  quantity: z.number().int().min(1),
+  quantity: z.number().int().min(1).max(MAX_POSTGRES_INT4),
   mode: z.enum(ALLOCATION_MODES).default("all_or_nothing"),
 });

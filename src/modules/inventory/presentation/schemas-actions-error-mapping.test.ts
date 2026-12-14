@@ -72,6 +72,41 @@ describe("T11: inventory Zod schemas, error mapping, Server Actions, and uk/en i
       mode: "all_or_nothing",
     });
     expect(validPreview.success).toBe(true);
+
+    // Reject PostgreSQL INT4 overflow values across all schemas.
+    expect(
+      putawayRuleCreateSchema.safeParse({
+        ruleKind: "static_bin",
+        staticBinId: "01940000-0000-7000-8000-000000000101",
+        skuId: "01940000-0000-7000-8000-000000000201",
+        priorityRank: 2_147_483_648,
+      }).success,
+    ).toBe(false);
+    expect(
+      lostAndFoundAdjustmentSchema.safeParse({
+        binId: "01940000-0000-7000-8000-000000000101",
+        skuId: "01940000-0000-7000-8000-000000000201",
+        qualityStatus: "good",
+        quantityDelta: -2_147_483_648,
+        reasonCode: "damage_write_off",
+      }).success,
+    ).toBe(false);
+    expect(
+      manualStockMoveSchema.safeParse({
+        sourceBinId: "01940000-0000-7000-8000-000000000101",
+        destinationBinId: "01940000-0000-7000-8000-000000000102",
+        skuId: "01940000-0000-7000-8000-000000000201",
+        qualityStatus: "good",
+        quantity: 2_147_483_648,
+      }).success,
+    ).toBe(false);
+    expect(
+      fefoPreviewSchema.safeParse({
+        skuId: "01940000-0000-7000-8000-000000000201",
+        quantity: 2_147_483_648,
+        mode: "partial",
+      }).success,
+    ).toBe(false);
   });
 
   it("maps INVENTORY_ERROR_REASONS and retryAfterSeconds to localized i18n keys", () => {
@@ -104,12 +139,18 @@ describe("T11: inventory Zod schemas, error mapping, Server Actions, and uk/en i
     expect(typeof previewFefoFifoAllocationAction).toBe("function");
 
     const uk = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/uk.json"), "utf8")) as {
-      inventory?: Record<string, unknown>;
+      inventory?: Record<string, Record<string, unknown>>;
     };
     const en = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8")) as {
-      inventory?: Record<string, unknown>;
+      inventory?: Record<string, Record<string, unknown>>;
     };
     expect(uk.inventory).toBeDefined();
     expect(en.inventory).toBeDefined();
+    expect(uk.inventory?.exclusionReasons?.location_frozen).toBeDefined();
+    expect(en.inventory?.exclusionReasons?.location_frozen).toBeDefined();
+    expect(uk.inventory?.scan?.simulate).toBeDefined();
+    expect(en.inventory?.scan?.simulate).toBeDefined();
+    expect(uk.inventory?.flags?.softFreeze).toBeDefined();
+    expect(en.inventory?.flags?.softFreeze).toBeDefined();
   });
 });
