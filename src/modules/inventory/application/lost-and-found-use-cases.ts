@@ -32,6 +32,7 @@ export interface LostAndFoundAdjustmentInput {
 
 export interface StockMutationOutcome {
   readonly updatedQuants: readonly StockQuantRecord[];
+  readonly ledgerEntryId: string;
   readonly ledgerEntry: StockLedgerRecord;
 }
 
@@ -216,6 +217,7 @@ export async function createLostAndFoundAdjustmentUseCase(
 
     return ok({
       updatedQuants: [updatedQuant],
+      ledgerEntryId: ledgerEntry.id,
       ledgerEntry,
     });
   });

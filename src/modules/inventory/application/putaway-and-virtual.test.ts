@@ -161,6 +161,7 @@ function makePutawayAndVirtualPorts(overrides?: { activeRole?: string; hasFallba
             qualityStatus: key.qualityStatus,
             quantityOnHand: 0,
             quantityAllocated: 0,
+            quantityAvailable: 0,
             quantityExpected: 0,
             earliestReceiptAt: null,
             createdAt: new Date("2026-12-14T12:00:00Z"),
@@ -174,7 +175,13 @@ function makePutawayAndVirtualPorts(overrides?: { activeRole?: string; hasFallba
       updateQuantBalancesInTx: async (_tx, _wh, quantId, patch) => {
         for (const [k, v] of quants.entries()) {
           if (v.id === quantId) {
-            const updated: StockQuantRecord = { ...v, ...patch };
+            const nextOnHand = patch.quantityOnHand ?? v.quantityOnHand;
+            const nextAllocated = patch.quantityAllocated ?? v.quantityAllocated;
+            const updated: StockQuantRecord = {
+              ...v,
+              ...patch,
+              quantityAvailable: Math.max(0, nextOnHand - nextAllocated),
+            };
             quants.set(k, updated);
             return updated;
           }
@@ -381,6 +388,7 @@ describe("T8: putaway commitment, soft freeze redirect, and virtual postings", (
       qualityStatus: "good",
       quantityOnHand: 8,
       quantityAllocated: 0,
+      quantityAvailable: 8,
       quantityExpected: 0,
       earliestReceiptAt: new Date("2026-12-01T00:00:00Z"),
       createdAt: new Date("2026-12-01T00:00:00Z"),
@@ -578,6 +586,7 @@ describe("T8: putaway commitment, soft freeze redirect, and virtual postings", (
       qualityStatus: "good",
       quantityOnHand: 0,
       quantityAllocated: 0,
+      quantityAvailable: 0,
       quantityExpected: 5,
       earliestReceiptAt: null,
       createdAt: new Date("2026-12-14T12:00:00Z"),

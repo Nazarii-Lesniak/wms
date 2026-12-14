@@ -43,6 +43,7 @@ function makeMoveAndAdjustPorts(overrides?: {
     qualityStatus: "good",
     quantityOnHand: overrides?.sourceOnHand ?? 10,
     quantityAllocated: overrides?.sourceAllocated ?? 4,
+    quantityAvailable: Math.max(0, (overrides?.sourceOnHand ?? 10) - (overrides?.sourceAllocated ?? 4)),
     quantityExpected: 0,
     earliestReceiptAt: new Date("2026-12-01T00:00:00Z"),
     createdAt: new Date("2026-12-01T00:00:00Z"),
@@ -78,6 +79,7 @@ function makeMoveAndAdjustPorts(overrides?: {
         qualityStatus: "good",
         quantityOnHand: overrides.destOnHand,
         quantityAllocated: 0,
+        quantityAvailable: overrides.destOnHand,
         quantityExpected: 0,
         earliestReceiptAt: new Date("2026-12-05T00:00:00Z"),
         createdAt: new Date("2026-12-05T00:00:00Z"),
@@ -223,6 +225,7 @@ function makeMoveAndAdjustPorts(overrides?: {
             qualityStatus: key.qualityStatus,
             quantityOnHand: 0,
             quantityAllocated: 0,
+            quantityAvailable: 0,
             quantityExpected: 0,
             earliestReceiptAt: null,
             createdAt: new Date("2026-12-14T12:00:00Z"),
@@ -235,9 +238,12 @@ function makeMoveAndAdjustPorts(overrides?: {
       updateQuantBalancesInTx: async (_tx, _wh, quantId, patch) => {
         for (const [k, v] of quants.entries()) {
           if (v.id === quantId) {
+            const nextOnHand = patch.quantityOnHand ?? v.quantityOnHand;
+            const nextAllocated = patch.quantityAllocated ?? v.quantityAllocated;
             const updated: StockQuantRecord = {
               ...v,
               ...patch,
+              quantityAvailable: Math.max(0, nextOnHand - nextAllocated),
               updatedAt: new Date("2026-12-14T12:00:00Z"),
             };
             quants.set(k, updated);

@@ -115,6 +115,7 @@ export interface StockQuantRecord {
   readonly qualityStatus: QualityStatus;
   readonly quantityOnHand: number;
   readonly quantityAllocated: number;
+  readonly quantityAvailable: number;
   readonly quantityExpected: number;
   readonly earliestReceiptAt: Date | null;
   readonly createdAt: Date;

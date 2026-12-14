@@ -18,6 +18,7 @@ export interface DirectoryCursorPage<TItem> {
   readonly hasNext: boolean;
   readonly hasPrev: boolean;
   readonly nextCursor: string | null;
+  readonly prevCursor: string | null;
 }
 
 export interface PutawayRuleEntity {
@@ -48,6 +49,7 @@ export interface StockQuantEntity {
   readonly qualityStatus: QualityStatus;
   readonly quantityOnHand: number;
   readonly quantityAllocated: number;
+  readonly quantityAvailable: number;
   readonly quantityExpected: number;
   readonly earliestReceiptAt: Date | null;
   readonly createdAt: Date;
@@ -99,8 +101,8 @@ export interface BoundaryTotalsSummary {
 }
 
 export interface ReconciliationSummary {
-  readonly totalPhysicalAndCartOnHand: number;
-  readonly netBoundaryOffset: number;
+  readonly physicalAndCartOnHandTotal: number;
+  readonly netBoundaryLedgerDelta: number;
   readonly discrepancy: number;
 }
 
@@ -111,8 +113,10 @@ export interface StockQuantListFilters {
   readonly binId?: string;
   readonly locationType?: QuantLocationType;
   readonly qualityStatus?: QualityStatus;
+  readonly unplacedOnly?: boolean;
   readonly search?: string;
   readonly after?: string;
+  readonly before?: string;
   readonly limit: number;
 }
 
@@ -128,6 +132,7 @@ export interface StockQuantDirectoryItem extends StockQuantEntity {
   readonly zoneCode: string | null;
   readonly zoneType: string | null;
   readonly isBinFrozen: boolean;
+  readonly hasUnplacedCommitment: boolean;
 }
 
 export interface StockLedgerListFilters {
@@ -137,8 +142,10 @@ export interface StockLedgerListFilters {
   readonly locationType?: LedgerLocationType;
   readonly movementKind?: MovementKind;
   readonly qualityStatus?: QualityStatus;
+  readonly reasonCode?: ReasonCode;
   readonly search?: string;
   readonly after?: string;
+  readonly before?: string;
   readonly limit: number;
 }
 
@@ -158,7 +165,9 @@ export interface PutawayRuleListFilters {
   readonly skuId?: string;
   readonly skuCategoryId?: string;
   readonly staticBinId?: string;
+  readonly search?: string;
   readonly after?: string;
+  readonly before?: string;
   readonly limit: number;
 }
 

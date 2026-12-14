@@ -324,7 +324,7 @@
         "src/modules/inventory/application/virtual-posting-use-cases.ts",
         "docs/features/inventory-ledger/contracts/openapi.yaml"
       ],
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T20",

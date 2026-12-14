@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, ilike, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, lt, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDatabase } from "@/shared/db/client";
 import {
@@ -13,6 +13,7 @@ import {
   users,
   zones,
 } from "@/shared/db/schema";
+import { isValidUuid } from "@/shared/ids";
 import {
   INVENTORY_CURSOR_DEFAULT_LIMIT,
   INVENTORY_CURSOR_MAX_LIMIT,
@@ -45,20 +46,26 @@ export function clampInventoryCursorLimit(limit?: number): number {
 }
 
 export function buildReconciliationSummary(params: {
-  readonly totalPhysicalAndCartOnHand: number;
-  readonly netBoundaryOffset: number;
+  readonly physicalAndCartOnHandTotal: number;
+  readonly netBoundaryLedgerDelta: number;
 }): ReconciliationSummary {
   return {
-    totalPhysicalAndCartOnHand: params.totalPhysicalAndCartOnHand,
-    netBoundaryOffset: params.netBoundaryOffset,
-    discrepancy: params.totalPhysicalAndCartOnHand - params.netBoundaryOffset,
+    physicalAndCartOnHandTotal: params.physicalAndCartOnHandTotal,
+    netBoundaryLedgerDelta: params.netBoundaryLedgerDelta,
+    discrepancy: params.physicalAndCartOnHandTotal - params.netBoundaryLedgerDelta,
   };
 }
 
-export function buildLedgerCursorCondition(anchor: {
-  readonly createdAt: Date;
-  readonly id: string;
-}): SQL {
+export function buildLedgerCursorCondition(
+  anchor: {
+    readonly createdAt: Date;
+    readonly id: string;
+  },
+  direction: "after" | "before" = "after",
+): SQL {
+  if (direction === "before") {
+    return sql`(${stockLedgerEntries.createdAt} > ${anchor.createdAt} OR (${stockLedgerEntries.createdAt} = ${anchor.createdAt} AND ${stockLedgerEntries.id} > ${anchor.id}))`;
+  }
   return sql`(${stockLedgerEntries.createdAt} < ${anchor.createdAt} OR (${stockLedgerEntries.createdAt} = ${anchor.createdAt} AND ${stockLedgerEntries.id} < ${anchor.id}))`;
 }
 
@@ -66,11 +73,11 @@ function escapeLikePattern(raw: string): string {
   return raw.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
 }
 
-function encodeLedgerCursor(createdAt: Date, id: string): string {
+export function encodeLedgerCursor(createdAt: Date, id: string): string {
   return `${createdAt.toISOString()}|${id}`;
 }
 
-function decodeLedgerCursor(
+export function decodeLedgerCursor(
   cursor: string,
 ): { readonly createdAt: Date; readonly id: string } | null {
   const separator = cursor.indexOf("|");
@@ -80,10 +87,58 @@ function decodeLedgerCursor(
   const iso = cursor.slice(0, separator);
   const id = cursor.slice(separator + 1);
   const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime()) || id.length === 0) {
+  if (Number.isNaN(parsed.getTime()) || !isValidUuid(id)) {
     return null;
   }
   return { createdAt: parsed, id };
+}
+
+export function encodePutawayRuleCursor(
+  priorityRank: number,
+  createdAt: Date,
+  id: string,
+): string {
+  return `${priorityRank}|${createdAt.toISOString()}|${id}`;
+}
+
+export function decodePutawayRuleCursor(cursor: string): {
+  readonly priorityRank: number;
+  readonly createdAt: Date;
+  readonly id: string;
+} | null {
+  const parts = cursor.split("|");
+  if (parts.length !== 3) {
+    return null;
+  }
+  const [rawRank, rawIso, rawId] = parts;
+  if (!rawRank || !rawIso || !rawId) {
+    return null;
+  }
+  const priorityRank = Number(rawRank);
+  const createdAt = new Date(rawIso);
+  if (
+    !Number.isInteger(priorityRank) ||
+    priorityRank <= 0 ||
+    Number.isNaN(createdAt.getTime()) ||
+    !isValidUuid(rawId)
+  ) {
+    return null;
+  }
+  return { priorityRank, createdAt, id: rawId };
+}
+
+export function buildPutawayRuleCursorCondition(
+  anchor: {
+    readonly priorityRank: number;
+    readonly createdAt: Date;
+    readonly id: string;
+  },
+  direction: "after" | "before" = "after",
+): SQL {
+  if (direction === "before") {
+    return sql`(${putawayRules.priorityRank} < ${anchor.priorityRank} OR (${putawayRules.priorityRank} = ${anchor.priorityRank} AND (${putawayRules.createdAt} < ${anchor.createdAt} OR (${putawayRules.createdAt} = ${anchor.createdAt} AND ${putawayRules.id} < ${anchor.id}))))`;
+  }
+  return sql`(${putawayRules.priorityRank} > ${anchor.priorityRank} OR (${putawayRules.priorityRank} = ${anchor.priorityRank} AND (${putawayRules.createdAt} > ${anchor.createdAt} OR (${putawayRules.createdAt} = ${anchor.createdAt} AND ${putawayRules.id} > ${anchor.id}))))`;
 }
 
 export class InventoryQueryRepository {
@@ -110,16 +165,16 @@ export class InventoryQueryRepository {
       ) ?? sql`TRUE`,
     ];
 
-    if (filters.skuId) {
+    if (filters.skuId && isValidUuid(filters.skuId)) {
       conditions.push(eq(stockQuants.skuId, filters.skuId));
     }
-    if (filters.batchId) {
+    if (filters.batchId && isValidUuid(filters.batchId)) {
       conditions.push(eq(stockQuants.batchId, filters.batchId));
     }
-    if (filters.zoneId) {
+    if (filters.zoneId && isValidUuid(filters.zoneId)) {
       conditions.push(eq(bins.zoneId, filters.zoneId));
     }
-    if (filters.binId) {
+    if (filters.binId && isValidUuid(filters.binId)) {
       conditions.push(
         and(eq(stockQuants.locationType, "bin"), eq(stockQuants.locationId, filters.binId)) ??
           sql`FALSE`,
@@ -130,6 +185,21 @@ export class InventoryQueryRepository {
     }
     if (filters.qualityStatus) {
       conditions.push(eq(stockQuants.qualityStatus, filters.qualityStatus));
+    }
+    if (filters.unplacedOnly) {
+      conditions.push(
+        sql`EXISTS (
+          SELECT 1 FROM expected_commitments ec
+          WHERE ec.warehouse_id = ${stockQuants.warehouseId}
+            AND ${stockQuants.locationType} = 'bin'
+            AND ec.bin_id = ${stockQuants.locationId}
+            AND ec.sku_id = ${stockQuants.skuId}
+            AND ec.batch_id IS NOT DISTINCT FROM ${stockQuants.batchId}
+            AND ec.quality_status = ${stockQuants.qualityStatus}
+            AND ec.status = 'active'
+            AND ec.is_unplaced = TRUE
+        )`,
+      );
     }
     if (filters.search && filters.search.trim().length > 0) {
       const pattern = `%${escapeLikePattern(filters.search.trim())}%`;
@@ -142,8 +212,14 @@ export class InventoryQueryRepository {
         ) ?? sql`TRUE`,
       );
     }
-    if (filters.after) {
-      conditions.push(gt(stockQuants.id, filters.after));
+
+    const validAfter = filters.after && isValidUuid(filters.after) ? filters.after : undefined;
+    const validBefore =
+      !validAfter && filters.before && isValidUuid(filters.before) ? filters.before : undefined;
+    if (validAfter) {
+      conditions.push(gt(stockQuants.id, validAfter));
+    } else if (validBefore) {
+      conditions.push(lt(stockQuants.id, validBefore));
     }
 
     const rows = await database
@@ -192,11 +268,15 @@ export class InventoryQueryRepository {
       )
       .leftJoin(zones, and(eq(zones.warehouseId, bins.warehouseId), eq(zones.id, bins.zoneId)))
       .where(and(...conditions))
-      .orderBy(asc(stockQuants.id))
+      .orderBy(validBefore ? desc(stockQuants.id) : asc(stockQuants.id))
       .limit(limit + 1);
 
-    const hasNext = rows.length > limit;
-    const pageRows = hasNext ? rows.slice(0, limit) : rows;
+    const hasMore = rows.length > limit;
+    const slicedRows = hasMore ? rows.slice(0, limit) : rows;
+    const pageRows = validBefore ? slicedRows.reverse() : slicedRows;
+    const hasNext = validBefore ? pageRows.length > 0 : hasMore;
+    const hasPrev = validBefore ? hasMore : Boolean(validAfter);
+    const firstItem = pageRows[0];
     const lastItem = pageRows.at(-1);
 
     const [onHandRows, boundaryTotals, unplacedRows] = await Promise.all([
@@ -220,11 +300,16 @@ export class InventoryQueryRepository {
         .orderBy(asc(expectedCommitments.createdAt), asc(expectedCommitments.id)),
     ]);
 
-    const totalPhysicalAndCartOnHand = Number(onHandRows[0]?.totalOnHand ?? 0);
+    const physicalAndCartOnHandTotal = Number(onHandRows[0]?.totalOnHand ?? 0);
     const reconciliation = buildReconciliationSummary({
-      totalPhysicalAndCartOnHand,
-      netBoundaryOffset: boundaryTotals.netBoundaryOffset,
+      physicalAndCartOnHandTotal,
+      netBoundaryLedgerDelta: boundaryTotals.netBoundaryOffset,
     });
+    const unplacedKeySet = new Set(
+      unplacedRows.map(
+        (row) => `${row.binId}:${row.skuId}:${row.batchId ?? "null"}:${row.qualityStatus}`,
+      ),
+    );
 
     return {
       items: pageRows.map((row) => ({
@@ -237,6 +322,7 @@ export class InventoryQueryRepository {
         qualityStatus: row.qualityStatus as QualityStatus,
         quantityOnHand: row.quantityOnHand,
         quantityAllocated: row.quantityAllocated,
+        quantityAvailable: Math.max(0, row.quantityOnHand - row.quantityAllocated),
         quantityExpected: row.quantityExpected,
         earliestReceiptAt: row.earliestReceiptAt,
         createdAt: row.createdAt,
@@ -252,10 +338,16 @@ export class InventoryQueryRepository {
         zoneCode: row.zoneCode,
         zoneType: row.zoneType,
         isBinFrozen: row.isBinFrozen ?? false,
+        hasUnplacedCommitment:
+          row.locationType === "bin" &&
+          unplacedKeySet.has(
+            `${row.locationId}:${row.skuId}:${row.batchId ?? "null"}:${row.qualityStatus}`,
+          ),
       })),
       hasNext,
-      hasPrev: Boolean(filters.after),
+      hasPrev,
       nextCursor: hasNext && lastItem ? lastItem.id : null,
+      prevCursor: hasPrev && firstItem ? firstItem.id : null,
       reconciliation,
       unplacedCommitmentsCount: unplacedRows.length,
       unplacedCommitments: unplacedRows.map((row) => ({
@@ -292,13 +384,13 @@ export class InventoryQueryRepository {
 
     const conditions: SQL[] = [eq(stockLedgerEntries.warehouseId, warehouseId)];
 
-    if (filters.skuId) {
+    if (filters.skuId && isValidUuid(filters.skuId)) {
       conditions.push(eq(stockLedgerEntries.skuId, filters.skuId));
     }
-    if (filters.batchId) {
+    if (filters.batchId && isValidUuid(filters.batchId)) {
       conditions.push(eq(stockLedgerEntries.batchId, filters.batchId));
     }
-    if (filters.binId) {
+    if (filters.binId && isValidUuid(filters.binId)) {
       conditions.push(
         or(
           and(
@@ -326,6 +418,9 @@ export class InventoryQueryRepository {
     if (filters.qualityStatus) {
       conditions.push(eq(stockLedgerEntries.qualityStatus, filters.qualityStatus));
     }
+    if (filters.reasonCode) {
+      conditions.push(eq(stockLedgerEntries.reasonCode, filters.reasonCode));
+    }
     if (filters.search && filters.search.trim().length > 0) {
       const pattern = `%${escapeLikePattern(filters.search.trim())}%`;
       conditions.push(
@@ -338,11 +433,13 @@ export class InventoryQueryRepository {
         ) ?? sql`TRUE`,
       );
     }
-    if (filters.after) {
-      const anchor = decodeLedgerCursor(filters.after);
-      if (anchor) {
-        conditions.push(buildLedgerCursorCondition(anchor));
-      }
+    const afterAnchor = filters.after ? decodeLedgerCursor(filters.after) : null;
+    const beforeAnchor =
+      !afterAnchor && filters.before ? decodeLedgerCursor(filters.before) : null;
+    if (afterAnchor) {
+      conditions.push(buildLedgerCursorCondition(afterAnchor, "after"));
+    } else if (beforeAnchor) {
+      conditions.push(buildLedgerCursorCondition(beforeAnchor, "before"));
     }
 
     const rows = await database
@@ -405,11 +502,19 @@ export class InventoryQueryRepository {
       )
       .leftJoin(users, eq(users.id, stockLedgerEntries.actorUserId))
       .where(and(...conditions))
-      .orderBy(desc(stockLedgerEntries.createdAt), desc(stockLedgerEntries.id))
+      .orderBy(
+        ...(beforeAnchor
+          ? [asc(stockLedgerEntries.createdAt), asc(stockLedgerEntries.id)]
+          : [desc(stockLedgerEntries.createdAt), desc(stockLedgerEntries.id)]),
+      )
       .limit(limit + 1);
 
-    const hasNext = rows.length > limit;
-    const pageRows = hasNext ? rows.slice(0, limit) : rows;
+    const hasMore = rows.length > limit;
+    const slicedRows = hasMore ? rows.slice(0, limit) : rows;
+    const pageRows = beforeAnchor ? slicedRows.reverse() : slicedRows;
+    const hasNext = beforeAnchor ? pageRows.length > 0 : hasMore;
+    const hasPrev = beforeAnchor ? hasMore : Boolean(afterAnchor);
+    const firstItem = pageRows[0];
     const lastItem = pageRows.at(-1);
     const boundaryTotals = await this.ledgerRepository.computeBoundaryTotalsInTx(
       database,
@@ -444,8 +549,9 @@ export class InventoryQueryRepository {
         actorDisplayName: row.actorDisplayName,
       })),
       hasNext,
-      hasPrev: Boolean(filters.after),
+      hasPrev,
       nextCursor: hasNext && lastItem ? encodeLedgerCursor(lastItem.createdAt, lastItem.id) : null,
+      prevCursor: hasPrev && firstItem ? encodeLedgerCursor(firstItem.createdAt, firstItem.id) : null,
       boundaryTotals,
     };
   }
@@ -464,17 +570,36 @@ export class InventoryQueryRepository {
     if (filters.isActive !== undefined) {
       conditions.push(eq(putawayRules.isActive, filters.isActive));
     }
-    if (filters.skuId) {
+    if (filters.skuId && isValidUuid(filters.skuId)) {
       conditions.push(eq(putawayRules.skuId, filters.skuId));
     }
-    if (filters.skuCategoryId) {
+    if (filters.skuCategoryId && isValidUuid(filters.skuCategoryId)) {
       conditions.push(eq(putawayRules.skuCategoryId, filters.skuCategoryId));
     }
-    if (filters.staticBinId) {
+    if (filters.staticBinId && isValidUuid(filters.staticBinId)) {
       conditions.push(eq(putawayRules.staticBinId, filters.staticBinId));
     }
-    if (filters.after) {
-      conditions.push(gt(putawayRules.id, filters.after));
+    if (filters.search && filters.search.trim().length > 0) {
+      const pattern = `%${escapeLikePattern(filters.search.trim())}%`;
+      conditions.push(
+        or(
+          ilike(skus.skuCode, pattern),
+          ilike(skus.name, pattern),
+          ilike(skuCategories.name, pattern),
+          ilike(bins.canonicalAddress, pattern),
+          ilike(zones.code, pattern),
+          ilike(zones.displayName, pattern),
+        ) ?? sql`TRUE`,
+      );
+    }
+
+    const afterAnchor = filters.after ? decodePutawayRuleCursor(filters.after) : null;
+    const beforeAnchor =
+      !afterAnchor && filters.before ? decodePutawayRuleCursor(filters.before) : null;
+    if (afterAnchor) {
+      conditions.push(buildPutawayRuleCursorCondition(afterAnchor, "after"));
+    } else if (beforeAnchor) {
+      conditions.push(buildPutawayRuleCursorCondition(beforeAnchor, "before"));
     }
 
     const rows = await database
@@ -525,11 +650,19 @@ export class InventoryQueryRepository {
         ),
       )
       .where(and(...conditions))
-      .orderBy(asc(putawayRules.priorityRank), asc(putawayRules.createdAt), asc(putawayRules.id))
+      .orderBy(
+        ...(beforeAnchor
+          ? [desc(putawayRules.priorityRank), desc(putawayRules.createdAt), desc(putawayRules.id)]
+          : [asc(putawayRules.priorityRank), asc(putawayRules.createdAt), asc(putawayRules.id)]),
+      )
       .limit(limit + 1);
 
-    const hasNext = rows.length > limit;
-    const pageRows = hasNext ? rows.slice(0, limit) : rows;
+    const hasMore = rows.length > limit;
+    const slicedRows = hasMore ? rows.slice(0, limit) : rows;
+    const pageRows = beforeAnchor ? slicedRows.reverse() : slicedRows;
+    const hasNext = beforeAnchor ? pageRows.length > 0 : hasMore;
+    const hasPrev = beforeAnchor ? hasMore : Boolean(afterAnchor);
+    const firstItem = pageRows[0];
     const lastItem = pageRows.at(-1);
 
     return {
@@ -557,8 +690,15 @@ export class InventoryQueryRepository {
         targetZoneName: row.targetZoneName,
       })),
       hasNext,
-      hasPrev: Boolean(filters.after),
-      nextCursor: hasNext && lastItem ? lastItem.id : null,
+      hasPrev,
+      nextCursor:
+        hasNext && lastItem
+          ? encodePutawayRuleCursor(lastItem.priorityRank, lastItem.createdAt, lastItem.id)
+          : null,
+      prevCursor:
+        hasPrev && firstItem
+          ? encodePutawayRuleCursor(firstItem.priorityRank, firstItem.createdAt, firstItem.id)
+          : null,
     };
   }
 }

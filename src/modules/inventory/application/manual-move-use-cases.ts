@@ -348,6 +348,7 @@ export async function createManualStockMoveUseCase(
 
     return ok({
       updatedQuants: [updatedSource, updatedDestination],
+      ledgerEntryId: ledgerEntry.id,
       ledgerEntry,
     });
   });

@@ -134,64 +134,91 @@ export function buildDefaultInventoryPorts(): InventoryAppPorts {
         rateLimitRepo.consumeWriteAttempt(warehouseId, userId, now),
     },
     topology: {
-      findZoneByIdInTx: (tx, wh, zoneId) => lookupRepo.findZoneByIdInTx(tx, wh, zoneId),
-      findBinByIdInTx: (tx, wh, binId) => lookupRepo.findBinByIdInTx(tx, wh, binId),
-      findBinByIdInTxForUpdate: (tx, wh, binId) =>
-        lookupRepo.findBinByIdInTxForUpdate(tx, wh, binId),
+      findZoneByIdInTx: (transaction, warehouseId, zoneId) =>
+        lookupRepo.findZoneByIdInTx(transaction, warehouseId, zoneId),
+      findBinByIdInTx: (transaction, warehouseId, binId) =>
+        lookupRepo.findBinByIdInTx(transaction, warehouseId, binId),
+      findBinByIdInTxForUpdate: (transaction, warehouseId, binId) =>
+        lookupRepo.findBinByIdInTxForUpdate(transaction, warehouseId, binId),
     },
     catalog: {
-      findSkuByIdInTx: (tx, wh, skuId) => lookupRepo.findSkuByIdInTx(tx, wh, skuId),
-      findCategoryByIdInTx: (tx, wh, catId) => lookupRepo.findCategoryByIdInTx(tx, wh, catId),
-      findPackagingByIdInTx: (tx, wh, pkgId) => lookupRepo.findPackagingByIdInTx(tx, wh, pkgId),
-      findBatchByIdInTx: (tx, wh, batchId) => lookupRepo.findBatchByIdInTx(tx, wh, batchId),
+      findSkuByIdInTx: (transaction, warehouseId, skuId) =>
+        lookupRepo.findSkuByIdInTx(transaction, warehouseId, skuId),
+      findCategoryByIdInTx: (transaction, warehouseId, categoryId) =>
+        lookupRepo.findCategoryByIdInTx(transaction, warehouseId, categoryId),
+      findPackagingByIdInTx: (transaction, warehouseId, packagingId) =>
+        lookupRepo.findPackagingByIdInTx(transaction, warehouseId, packagingId),
+      findBatchByIdInTx: (transaction, warehouseId, batchId) =>
+        lookupRepo.findBatchByIdInTx(transaction, warehouseId, batchId),
     },
     putawayRules: {
-      findByIdInTxForUpdate: (tx, wh, ruleId) => putawayRepo.findByIdInTxForUpdate(tx, wh, ruleId),
-      findActiveStaticRuleForBinInTx: (tx, wh, binId, excludeId) =>
-        putawayRepo.findActiveStaticRuleForBinInTx(tx, wh, binId, excludeId),
-      hasActiveStaticRuleForBinAndSkuInTx: (tx, wh, binId, skuId) =>
-        putawayRepo.hasActiveStaticRuleForBinAndSkuInTx(tx, wh, binId, skuId),
-      listActiveForCascadeInTx: (tx, wh) => putawayRepo.listActiveForCascadeInTx(tx, wh),
-      hasLedgerOrExpectedReferencesInTx: (tx, wh, ruleId) =>
-        putawayRepo.hasLedgerOrExpectedReferencesInTx(tx, wh, ruleId),
-      insertRule: (tx, input) => putawayRepo.insertRule(tx, input),
-      updateRule: (tx, wh, ruleId, patch) => putawayRepo.updateRule(tx, wh, ruleId, patch),
-      deleteRule: (tx, wh, ruleId) => putawayRepo.deleteRule(tx, wh, ruleId),
+      findByIdInTxForUpdate: (transaction, warehouseId, ruleId) =>
+        putawayRepo.findByIdInTxForUpdate(transaction, warehouseId, ruleId),
+      findActiveStaticRuleForBinInTx: (transaction, warehouseId, binId, excludeRuleId) =>
+        putawayRepo.findActiveStaticRuleForBinInTx(transaction, warehouseId, binId, excludeRuleId),
+      hasActiveStaticRuleForBinAndSkuInTx: (transaction, warehouseId, binId, skuId) =>
+        putawayRepo.hasActiveStaticRuleForBinAndSkuInTx(transaction, warehouseId, binId, skuId),
+      listActiveForCascadeInTx: (transaction, warehouseId) =>
+        putawayRepo.listActiveForCascadeInTx(transaction, warehouseId),
+      hasLedgerOrExpectedReferencesInTx: (transaction, warehouseId, ruleId) =>
+        putawayRepo.hasLedgerOrExpectedReferencesInTx(transaction, warehouseId, ruleId),
+      insertRule: (transaction, input) => putawayRepo.insertRule(transaction, input),
+      updateRule: (transaction, warehouseId, ruleId, patch) =>
+        putawayRepo.updateRule(transaction, warehouseId, ruleId, patch),
+      deleteRule: (transaction, warehouseId, ruleId) =>
+        putawayRepo.deleteRule(transaction, warehouseId, ruleId),
     },
     stockQuants: {
-      ensureAndLockQuantsInTx: (tx, wh, keys) => quantRepo.ensureAndLockQuantsInTx(tx, wh, keys),
-      lockQuantByNaturalKeyIfExistsInTx: (tx, wh, key) =>
-        quantRepo.lockQuantByNaturalKeyIfExistsInTx(tx, wh, key),
-      updateQuantBalancesInTx: (tx, wh, quantId, patch) =>
-        quantRepo.updateQuantBalancesInTx(tx, wh, quantId, patch),
-      listFefoCandidatesInTxForUpdate: (tx, wh, skuId) =>
-        quantRepo.listFefoCandidatesInTxForUpdate(tx, wh, skuId),
-      listFefoCandidatesReadOnly: (tx, wh, skuId) =>
-        quantRepo.listFefoCandidatesReadOnly(tx, wh, skuId),
-      listPutawayCandidateBinsInTx: (tx, wh) => quantRepo.listPutawayCandidateBinsInTx(tx, wh),
-      getBinLoadTotalsInTx: (tx, wh, binId) => quantRepo.getBinLoadTotalsInTx(tx, wh, binId),
+      ensureAndLockQuantsInTx: (transaction, warehouseId, keys) =>
+        quantRepo.ensureAndLockQuantsInTx(transaction, warehouseId, keys),
+      lockQuantByNaturalKeyIfExistsInTx: (transaction, warehouseId, key) =>
+        quantRepo.lockQuantByNaturalKeyIfExistsInTx(transaction, warehouseId, key),
+      updateQuantBalancesInTx: (transaction, warehouseId, quantId, patch) =>
+        quantRepo.updateQuantBalancesInTx(transaction, warehouseId, quantId, patch),
+      listFefoCandidatesInTxForUpdate: (transaction, warehouseId, skuId) =>
+        quantRepo.listFefoCandidatesInTxForUpdate(transaction, warehouseId, skuId),
+      listFefoCandidatesReadOnly: (transaction, warehouseId, skuId) =>
+        quantRepo.listFefoCandidatesReadOnly(transaction, warehouseId, skuId),
+      listPutawayCandidateBinsInTx: (transaction, warehouseId) =>
+        quantRepo.listPutawayCandidateBinsInTx(transaction, warehouseId),
+      getBinLoadTotalsInTx: (transaction, warehouseId, binId) =>
+        quantRepo.getBinLoadTotalsInTx(transaction, warehouseId, binId),
     },
     stockLedger: {
-      insertEntryInTx: (tx, input) => ledgerRepo.insertEntryInTx(tx, input),
+      insertEntryInTx: (transaction, input) => ledgerRepo.insertEntryInTx(transaction, input),
     },
     expectedCommitments: {
-      insertCommitmentInTx: (tx, input) => expectedRepo.insertCommitmentInTx(tx, input),
-      findByIdInTxForUpdate: (tx, wh, id) => expectedRepo.findByIdInTxForUpdate(tx, wh, id),
-      listActiveByBinInTxForUpdate: (tx, wh, binId) =>
-        expectedRepo.listActiveByBinInTxForUpdate(tx, wh, binId),
-      updateCommitmentStatusInTx: (tx, wh, id, status, isUnplaced) =>
-        expectedRepo.updateCommitmentStatusInTx(tx, wh, id, status, isUnplaced),
-      redirectCommitmentBinInTx: (tx, wh, id, patch) =>
-        expectedRepo.redirectCommitmentBinInTx(tx, wh, id, patch),
+      insertCommitmentInTx: (transaction, input) =>
+        expectedRepo.insertCommitmentInTx(transaction, input),
+      findByIdInTxForUpdate: (transaction, warehouseId, commitmentId) =>
+        expectedRepo.findByIdInTxForUpdate(transaction, warehouseId, commitmentId),
+      listActiveByBinInTxForUpdate: (transaction, warehouseId, binId) =>
+        expectedRepo.listActiveByBinInTxForUpdate(transaction, warehouseId, binId),
+      updateCommitmentStatusInTx: (transaction, warehouseId, commitmentId, status, isUnplaced) =>
+        expectedRepo.updateCommitmentStatusInTx(
+          transaction,
+          warehouseId,
+          commitmentId,
+          status,
+          isUnplaced,
+        ),
+      redirectCommitmentBinInTx: (transaction, warehouseId, commitmentId, patch) =>
+        expectedRepo.redirectCommitmentBinInTx(transaction, warehouseId, commitmentId, patch),
     },
     reservationRelocation: reservationRelocationProvider,
     queries: {
-      listStockQuants: (wh, filters) =>
-        queryRepo.listStockQuants(wh, filters as unknown as StockQuantListFilters),
-      listStockLedgerEntries: (wh, filters) =>
-        queryRepo.listStockLedgerEntries(wh, filters as unknown as StockLedgerListFilters),
-      listPutawayRules: (wh, filters) =>
-        queryRepo.listPutawayRules(wh, filters as unknown as PutawayRuleListFilters),
+      listStockQuants: (warehouseId, queryFilters) =>
+        queryRepo.listStockQuants(warehouseId, queryFilters as unknown as StockQuantListFilters),
+      listStockLedgerEntries: (warehouseId, queryFilters) =>
+        queryRepo.listStockLedgerEntries(
+          warehouseId,
+          queryFilters as unknown as StockLedgerListFilters,
+        ),
+      listPutawayRules: (warehouseId, queryFilters) =>
+        queryRepo.listPutawayRules(
+          warehouseId,
+          queryFilters as unknown as PutawayRuleListFilters,
+        ),
     },
   };
 }
@@ -289,7 +316,8 @@ export async function listStockQuants(
       ports,
       warehouseId,
       actorUserId,
-      runQuery: (wh, f) => queryRepo.listStockQuants(wh, f),
+      runQuery: (scopedWarehouseId, queryFilters) =>
+        queryRepo.listStockQuants(scopedWarehouseId, queryFilters),
       filters,
     }),
   );
@@ -317,7 +345,8 @@ export async function listStockLedgerEntries(
       ports,
       warehouseId,
       actorUserId,
-      runQuery: (wh, f) => queryRepo.listStockLedgerEntries(wh, f),
+      runQuery: (scopedWarehouseId, queryFilters) =>
+        queryRepo.listStockLedgerEntries(scopedWarehouseId, queryFilters),
       filters,
     }),
   );
@@ -338,7 +367,8 @@ export async function listPutawayRules(
       ports,
       warehouseId,
       actorUserId,
-      runQuery: (wh, f) => queryRepo.listPutawayRules(wh, f),
+      runQuery: (scopedWarehouseId, queryFilters) =>
+        queryRepo.listPutawayRules(scopedWarehouseId, queryFilters),
       filters,
     }),
   );
@@ -469,7 +499,12 @@ export async function releaseStockAllocation(
   actorUserId: string,
   warehouseId: string,
   input: Omit<ReleaseStockAllocationInput, "actorUserId" | "warehouseId">,
-): Promise<Result<{ readonly releasedSlices: readonly AllocationSlice[] }, AppError>> {
+): Promise<
+  Result<
+    { readonly releasedCount: number; readonly releasedSlices: readonly AllocationSlice[] },
+    AppError
+  >
+> {
   if (!isValidUuid(actorUserId) || !isValidUuid(warehouseId)) {
     return err(createInventoryNotFoundError("Warehouse"));
   }
@@ -555,7 +590,12 @@ export async function releaseStockAllocationInTx(
     readonly warehouseId: string;
     readonly slices: readonly AllocationSlice[];
   },
-): Promise<Result<{ readonly releasedSlices: readonly AllocationSlice[] }, AppError>> {
+): Promise<
+  Result<
+    { readonly releasedCount: number; readonly releasedSlices: readonly AllocationSlice[] },
+    AppError
+  >
+> {
   return releaseStockAllocationInTxUseCase(buildDefaultInventoryPorts(), {
     transaction,
     ...input,

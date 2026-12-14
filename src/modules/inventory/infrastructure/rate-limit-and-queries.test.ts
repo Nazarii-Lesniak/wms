@@ -2,9 +2,13 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import {
   buildLedgerCursorCondition,
+  buildPutawayRuleCursorCondition,
   buildReconciliationSummary,
   clampInventoryCursorLimit,
   computeWriteRateLimitDecision,
+  decodeLedgerCursor,
+  decodePutawayRuleCursor,
+  encodePutawayRuleCursor,
   InventoryQueryRepository,
   toWarehouseUserAdvisoryLockKeys,
   WriteRateLimitRepository,
@@ -59,23 +63,23 @@ describe("T4: inventory write rate limiter and read/query repositories", () => {
 
     expect(
       buildReconciliationSummary({
-        totalPhysicalAndCartOnHand: 42,
-        netBoundaryOffset: 42,
+        physicalAndCartOnHandTotal: 42,
+        netBoundaryLedgerDelta: 42,
       }),
     ).toEqual({
-      totalPhysicalAndCartOnHand: 42,
-      netBoundaryOffset: 42,
+      physicalAndCartOnHandTotal: 42,
+      netBoundaryLedgerDelta: 42,
       discrepancy: 0,
     });
 
     expect(
       buildReconciliationSummary({
-        totalPhysicalAndCartOnHand: 0,
-        netBoundaryOffset: 0,
+        physicalAndCartOnHandTotal: 0,
+        netBoundaryLedgerDelta: 0,
       }),
     ).toEqual({
-      totalPhysicalAndCartOnHand: 0,
-      netBoundaryOffset: 0,
+      physicalAndCartOnHandTotal: 0,
+      netBoundaryLedgerDelta: 0,
       discrepancy: 0,
     });
 
@@ -87,6 +91,37 @@ describe("T4: inventory write rate limiter and read/query repositories", () => {
     const compiled = dialect.sqlToQuery(condition);
     expect(compiled.sql).toContain("created_at");
     expect(compiled.params).toContain("01940000-0000-7000-8000-000000000010");
+
+    // Rejects malformed non-UUID cursor ids safely (no PostgreSQL 22P02).
+    expect(decodeLedgerCursor("2026-12-14T12:00:00.000Z|not-a-uuid")).toBeNull();
+    expect(
+      decodeLedgerCursor("2026-12-14T12:00:00.000Z|01940000-0000-7000-8000-000000000010"),
+    ).not.toBeNull();
+
+    // Composite putaway rule cursor encodes (priorityRank, createdAt, id) for forward & backward paging.
+    const ruleCursor = encodePutawayRuleCursor(
+      10,
+      new Date("2026-12-14T12:00:00.000Z"),
+      "01940000-0000-7000-8000-000000000020",
+    );
+    const decodedRule = decodePutawayRuleCursor(ruleCursor);
+    expect(decodedRule).toEqual({
+      priorityRank: 10,
+      createdAt: new Date("2026-12-14T12:00:00.000Z"),
+      id: "01940000-0000-7000-8000-000000000020",
+    });
+    expect(decodePutawayRuleCursor("10|2026-12-14T12:00:00.000Z|bad-uuid")).toBeNull();
+
+    if (decodedRule) {
+      const forwardRuleSql = dialect.sqlToQuery(
+        buildPutawayRuleCursorCondition(decodedRule, "after"),
+      );
+      expect(forwardRuleSql.sql).toContain('"priority_rank" >');
+      const backwardRuleSql = dialect.sqlToQuery(
+        buildPutawayRuleCursorCondition(decodedRule, "before"),
+      );
+      expect(backwardRuleSql.sql).toContain('"priority_rank" <');
+    }
 
     const queryMethods = Object.getOwnPropertyNames(InventoryQueryRepository.prototype);
     expect(queryMethods).toContain("listStockQuants");

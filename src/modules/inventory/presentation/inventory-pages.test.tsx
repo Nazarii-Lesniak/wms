@@ -89,6 +89,7 @@ describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", (
       qualityStatus: "good" as const,
       quantityOnHand: 25,
       quantityAllocated: 5,
+      quantityAvailable: 20,
       quantityExpected: 10,
       earliestReceiptAt: new Date("2026-12-10T00:00:00Z"),
       createdAt: new Date("2026-12-10T00:00:00Z"),
@@ -104,6 +105,7 @@ describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", (
       zoneCode: "STOR",
       zoneType: "storage",
       isBinFrozen: false,
+      hasUnplacedCommitment: false,
     };
 
     const pickerHtml = renderToStaticMarkup(
@@ -114,8 +116,8 @@ describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", (
           activeRole="picker"
           quants={[sampleQuant]}
           reconciliation={{
-            totalPhysicalAndCartOnHand: 25,
-            netBoundaryOffset: 25,
+            physicalAndCartOnHandTotal: 25,
+            netBoundaryLedgerDelta: 25,
             discrepancy: 0,
           }}
           unplacedCommitmentsCount={2}

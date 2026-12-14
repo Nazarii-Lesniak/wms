@@ -194,7 +194,7 @@ export function StockListClient({
             {t("inventory.reconciliation.physicalAndCartTotal")}
           </p>
           <p className="text-lg font-semibold tabular-nums text-[var(--color-ink)]">
-            {reconciliation.totalPhysicalAndCartOnHand}
+            {reconciliation.physicalAndCartOnHandTotal}
           </p>
         </div>
         <div>
@@ -202,7 +202,7 @@ export function StockListClient({
             {t("inventory.reconciliation.netBoundaryOffset")}
           </p>
           <p className="text-lg font-semibold tabular-nums text-[var(--color-ink)]">
-            {reconciliation.netBoundaryOffset}
+            {reconciliation.netBoundaryLedgerDelta}
           </p>
         </div>
         <div>

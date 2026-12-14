@@ -31,6 +31,7 @@ function makeFefoPorts(overrides?: {
         qualityStatus: "good",
         quantityOnHand: 10,
         quantityAllocated: overrides?.allocatedInitial ?? 2,
+        quantityAvailable: 10 - (overrides?.allocatedInitial ?? 2),
         quantityExpected: 0,
         earliestReceiptAt: new Date("2026-12-01T00:00:00Z"),
         createdAt: new Date("2026-12-01T00:00:00Z"),
@@ -130,7 +131,13 @@ function makeFefoPorts(overrides?: {
       updateQuantBalancesInTx: async (_tx, _wh, quantId, patch) => {
         for (const [k, v] of quants.entries()) {
           if (v.id === quantId) {
-            const updated: StockQuantRecord = { ...v, ...patch };
+            const nextOnHand = patch.quantityOnHand ?? v.quantityOnHand;
+            const nextAllocated = patch.quantityAllocated ?? v.quantityAllocated;
+            const updated: StockQuantRecord = {
+              ...v,
+              ...patch,
+              quantityAvailable: Math.max(0, nextOnHand - nextAllocated),
+            };
             quants.set(k, updated);
             return updated;
           }

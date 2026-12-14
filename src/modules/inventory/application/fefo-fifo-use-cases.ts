@@ -195,16 +195,21 @@ export async function allocateStockFefoFifoUseCase(
 export async function releaseStockAllocationInTx(
   ports: InventoryAppPorts,
   input: ReleaseStockAllocationInTxInput,
-): Promise<Result<{ readonly releasedSlices: readonly AllocationSlice[] }, AppError>> {
+): Promise<
+  Result<
+    { readonly releasedCount: number; readonly releasedSlices: readonly AllocationSlice[] },
+    AppError
+  >
+> {
   if (input.slices.length === 0) {
     return validationFieldError("slices", "At least one allocation slice is required to release.");
   }
 
   const aggregated = new Map<string, { readonly key: StockQuantLockKey; quantity: number }>();
   for (const slice of input.slices) {
-    const qtyCheck = validatePositiveIntegerQuantity(slice.quantity, "slice.quantity");
-    if (!qtyCheck.ok) {
-      return qtyCheck;
+    const quantityResult = validatePositiveIntegerQuantity(slice.quantity, "slice.quantity");
+    if (!quantityResult.ok) {
+      return quantityResult;
     }
     const key: StockQuantLockKey = {
       locationId: slice.binId,
@@ -279,13 +284,18 @@ export async function releaseStockAllocationInTx(
     );
   }
 
-  return ok({ releasedSlices: input.slices });
+  return ok({ releasedCount: input.slices.length, releasedSlices: input.slices });
 }
 
 export async function releaseStockAllocationUseCase(
   ports: InventoryAppPorts,
   input: ReleaseStockAllocationInput,
-): Promise<Result<{ readonly releasedSlices: readonly AllocationSlice[] }, AppError>> {
+): Promise<
+  Result<
+    { readonly releasedCount: number; readonly releasedSlices: readonly AllocationSlice[] },
+    AppError
+  >
+> {
   const guard = await requireRoleOnly({
     ports,
     warehouseId: input.warehouseId,

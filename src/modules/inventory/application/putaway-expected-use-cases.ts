@@ -74,9 +74,9 @@ export async function suggestAndCommitPutawayInTx(
   ports: InventoryAppPorts,
   input: SuggestAndCommitPutawayInTxInput,
 ): Promise<Result<PutawaySuggestionOutcome, AppError>> {
-  const qtyResult = validatePositiveIntegerQuantity(input.quantity, "quantity");
-  if (!qtyResult.ok) {
-    return qtyResult;
+  const quantityResult = validatePositiveIntegerQuantity(input.quantity, "quantity");
+  if (!quantityResult.ok) {
+    return quantityResult;
   }
 
   const trimmedSourceRef = input.sourceReference?.trim() ?? "";

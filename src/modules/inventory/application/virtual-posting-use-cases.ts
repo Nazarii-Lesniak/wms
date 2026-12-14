@@ -119,9 +119,9 @@ export async function postVirtualLocationTransferInTx(
   ports: InventoryAppPorts,
   input: PostVirtualLocationTransferInTxInput,
 ): Promise<Result<StockMutationOutcome, AppError>> {
-  const qtyResult = validatePositiveIntegerQuantity(input.quantity, "quantity");
-  if (!qtyResult.ok) {
-    return qtyResult;
+  const quantityResult = validatePositiveIntegerQuantity(input.quantity, "quantity");
+  if (!quantityResult.ok) {
+    return quantityResult;
   }
   const endpointsResult = validateVirtualEndpoints(input);
   if (!endpointsResult.ok) {
@@ -571,6 +571,7 @@ export async function postVirtualLocationTransferInTx(
 
   return ok({
     updatedQuants,
+    ledgerEntryId: ledgerEntry.id,
     ledgerEntry,
   });
 }
