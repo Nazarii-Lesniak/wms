@@ -108,6 +108,13 @@ export function createSoftFreezeUseCases(ports: TopologyExtendedPorts) {
           note: validated.value.note,
         });
 
+        await ports.inventoryFreezeRedirectProvider?.redirectExpectedOnSoftFreezeInTx(
+          transaction,
+          warehouseId,
+          binId,
+          userId,
+        );
+
         const remainingActiveUnfrozen = await ports.bins.countActiveUnfrozenInZoneTypeInTx(
           transaction,
           warehouseId,
@@ -260,6 +267,13 @@ export function createSoftFreezeUseCases(ports: TopologyExtendedPorts) {
         reasonCode: AUTOMATIC_FREEZE_REASON_CODE,
         note: noteResult.value,
       });
+
+      await ports.inventoryFreezeRedirectProvider?.redirectExpectedOnSoftFreezeInTx(
+        transaction,
+        input.warehouseId,
+        input.binId,
+        input.actorUserId,
+      );
 
       const remaining = await ports.bins.countActiveUnfrozenInZoneTypeInTx(
         transaction,

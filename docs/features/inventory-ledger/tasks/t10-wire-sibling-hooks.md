@@ -18,8 +18,8 @@ files_hint:
 owner: "Tech Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T10 — Wire sibling hooks in warehouses roles, topology occupancy/freeze redirect, and catalog usage checks

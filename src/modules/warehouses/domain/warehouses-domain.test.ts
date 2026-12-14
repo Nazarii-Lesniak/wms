@@ -80,6 +80,12 @@ describe("T4: warehouses domain roles, quotas, invariants, and ActiveWorkProvide
     expect(pickerGroups).toContain("workspace");
     expect(pickerGroups).toContain("operations");
     expect(pickerGroups).not.toContain("administration");
+
+    for (const role of OPERATIONAL_ROLES) {
+      const inventoryGroup = getVisibleNavigationGroups(role).find((g) => g.key === "inventory");
+      const inventoryItem = inventoryGroup?.items.find((item) => item.key === "inventory");
+      expect(inventoryItem?.availableInStep2).toBe(true);
+    }
   });
 
   it("enforces Free-tier quotas, owner/last-admin guards, leave guard, and verbatim Danger Zone match", () => {

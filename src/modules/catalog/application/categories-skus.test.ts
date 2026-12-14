@@ -413,4 +413,77 @@ describe("T8: CatalogUsagePort, SKU Category, SKU lifecycle, quota, and thumbnai
     ).rejects.toThrow("Connection reset by peer");
     expect(storage.storedObjects.size).toBe(0);
   });
+
+  it("blocks SKU metric increase exceeding occupied bin limits and Category deactivate/delete when Putaway Rule references exist (AC-12b)", async () => {
+    const baseSku = {
+      id: "sku-1",
+      warehouseId: WAREHOUSE_ID,
+      categoryId: "cat-1",
+      skuCode: "SKU-001",
+      name: "Widget",
+      description: null,
+      baseUom: "piece" as const,
+      barcode: null,
+      weightKg: 2,
+      lengthCm: 10,
+      widthCm: 10,
+      heightCm: 10,
+      trackBatches: false,
+      requiresExpiry: false,
+      thumbnailKey: null,
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    const { ports } = buildMockPorts({
+      usageProvider: {
+        ...noopCatalogUsageProvider,
+        inspectCategoryUsageInTx: async () => ({ hasPutawayRuleReferences: true }),
+        validateSkuMetricsUpdateInTx: async () => ({
+          valid: false,
+          conflictingBinAddress: "STOR-01-01-1-A",
+          reason: "Exceeds occupied bin limit",
+        }),
+      },
+      skus: {
+        ...buildMockPorts().ports.skus,
+        findByIdInTxForUpdate: async () => baseSku,
+      },
+      categories: {
+        ...buildMockPorts().ports.categories,
+        findByIdInTxForUpdate: async () => ({
+          id: "cat-1",
+          warehouseId: WAREHOUSE_ID,
+          name: "Cat 1",
+          isActive: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }),
+      },
+    });
+
+    const skuUpdateFail = await createSkuUseCases(ports).updateSku(USER_ID, WAREHOUSE_ID, "sku-1", {
+      categoryId: "cat-1",
+      name: "Widget",
+      baseUom: "piece",
+      weightKg: 50,
+      trackBatches: false,
+      requiresExpiry: false,
+    });
+    expect(skuUpdateFail.ok).toBe(false);
+    if (!skuUpdateFail.ok) {
+      expect(skuUpdateFail.error.code).toBe("CONFLICT");
+    }
+
+    const catDeactivateFail = await createCategoryUseCases(ports).deactivateSkuCategory(
+      USER_ID,
+      WAREHOUSE_ID,
+      "cat-1",
+    );
+    expect(catDeactivateFail.ok).toBe(false);
+    if (!catDeactivateFail.ok) {
+      expect(catDeactivateFail.error.code).toBe("CONFLICT");
+    }
+  });
 });

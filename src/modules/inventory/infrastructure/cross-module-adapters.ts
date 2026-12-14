@@ -392,6 +392,7 @@ export const liveCatalogUsageProvider: ExtendedCatalogUsagePort = {
       hasOpenDocuments: false,
       hasStockOrLedgerReferences: hasRefs,
       hasDocumentReferences: false,
+      hasPutawayRuleReferences: hasRule,
     };
   },
 

@@ -466,6 +466,30 @@ export function createSkuUseCases(ports: CatalogAppPorts) {
             }
           }
 
+          const metricsCheck = await ports.usageProvider.validateSkuMetricsUpdateInTx?.(
+            transaction,
+            warehouseId,
+            skuId,
+            {
+              weightKg: weightResult.value === null ? null : Number(weightResult.value),
+              lengthCm: lengthResult.value === null ? null : Number(lengthResult.value),
+              widthCm: widthResult.value === null ? null : Number(widthResult.value),
+              heightCm: heightResult.value === null ? null : Number(heightResult.value),
+            },
+          );
+          if (metricsCheck && !metricsCheck.valid) {
+            return err(
+              createCatalogConflictError(
+                CATALOG_ERROR_REASONS.SKU_HAS_STOCK_OR_DOCUMENTS,
+                metricsCheck.reason ??
+                  "Updated SKU metrics exceed remaining capacity on an occupied physical Bin.",
+                metricsCheck.conflictingBinAddress
+                  ? { conflictingBinAddress: metricsCheck.conflictingBinAddress }
+                  : undefined,
+              ),
+            );
+          }
+
           let nextThumbnailKey = existing.thumbnailKey;
           if (uploadedThumbnailKey) {
             nextThumbnailKey = uploadedThumbnailKey;
@@ -527,11 +551,11 @@ export function createSkuUseCases(ports: CatalogAppPorts) {
         }
 
         const usage = await ports.usageProvider.inspectSkuUsage(transaction, warehouseId, skuId);
-        if (usage.hasActiveStock || usage.hasOpenDocuments) {
+        if (usage.hasActiveStock || usage.hasOpenDocuments || usage.hasPutawayRuleReferences) {
           return err(
             createCatalogConflictError(
               CATALOG_ERROR_REASONS.SKU_HAS_STOCK_OR_DOCUMENTS,
-              "SKUs with active stock or open documents cannot be deactivated.",
+              "SKUs with active stock, open documents, or putaway rule references cannot be deactivated.",
             ),
           );
         }

@@ -174,7 +174,7 @@
         "src/modules/catalog/service.ts"
       ],
       "file": "docs/features/inventory-ledger/tasks/t10-wire-sibling-hooks.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T11",

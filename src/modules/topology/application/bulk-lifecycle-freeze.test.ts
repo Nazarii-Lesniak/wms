@@ -10,6 +10,7 @@ import { createBinLifecycleUseCases } from "./bin-lifecycle-use-cases";
 import { createBulkGenerateUseCase } from "./bulk-generate-use-case";
 import {
   type BinOccupancyPort,
+  type InventoryFreezeRedirectPort,
   noopBinOccupancyProvider,
   type TopologyExtendedPorts,
 } from "./ports";
@@ -18,6 +19,7 @@ import { createSoftFreezeUseCases } from "./soft-freeze-use-cases";
 
 function makeExtendedMockPorts(params?: {
   readonly occupancyProvider?: BinOccupancyPort;
+  readonly inventoryFreezeRedirectProvider?: InventoryFreezeRedirectPort;
   readonly isSandbox?: boolean;
 }) {
   const now = new Date("2026-12-09T11:00:00.000Z");
@@ -60,6 +62,7 @@ function makeExtendedMockPorts(params?: {
   const ports: TopologyExtendedPorts = {
     generateId: () => `id-${idCounter++}`,
     runInTransaction: async (work) => work({}),
+    inventoryFreezeRedirectProvider: params?.inventoryFreezeRedirectProvider,
     requireWarehouseMember: async (_userId, warehouseId) => {
       if (warehouseId !== "wh-1") {
         return err(
@@ -779,5 +782,81 @@ describe("T7: Bulk Bin Generator, Bin lifecycle + BinOccupancyPort, and Soft Fre
       ok: true,
       value: { quotaSummary: { activeBinCount: 200, activeBinCap: 200 } },
     });
+  });
+
+  it("enforces updateBin occupancy/capacity locks and Soft Freeze redirect hook (AC-12a)", async () => {
+    const redirectCalls: string[] = [];
+    const { ports, state } = makeExtendedMockPorts({
+      occupancyProvider: {
+        ...buildTestBinOccupancyProvider({ hasCurrentStock: true }),
+        inspectBinUpdateConstraintsInTx: async () => ({
+          hasCurrentStock: true,
+          hasHistoricalMovementsOrRules: true,
+          currentWeightKg: 40,
+          hasUnweighedStock: false,
+          maxUnitLengthCm: 25,
+          maxUnitWidthCm: 20,
+          maxUnitHeightCm: 15,
+        }),
+      },
+      inventoryFreezeRedirectProvider: {
+        redirectExpectedOnSoftFreezeInTx: async (_tx, _wh, binId) => {
+          redirectCalls.push(binId);
+          return { redirectedCount: 1, unplacedCount: 0 };
+        },
+      },
+    });
+
+    const bin = await ports.bins.insertBin(
+      {},
+      {
+        id: "b-upd-lock",
+        warehouseId: "wh-1",
+        zoneId: "z-stg",
+        aisle: "01",
+        rack: "02",
+        tier: 1,
+        slot: "A",
+        canonicalAddress: "STG-01-02-1-A",
+        tierLevel: 1,
+        storageMode: "dynamic",
+        pickSequence: 1,
+        maxWeightKg: 50,
+        maxLengthCm: 40,
+        maxWidthCm: 40,
+        maxHeightCm: 40,
+      },
+    );
+
+    const binsUseCases = (await import("./bins-use-cases")).createBinsUseCases(ports);
+    const modeFlip = await binsUseCases.updateBin("u-1", "wh-1", bin.id, {
+      storageMode: "static",
+      pickSequence: 1,
+      maxWeightKg: 50,
+      maxLengthCm: 40,
+      maxWidthCm: 40,
+      maxHeightCm: 40,
+    });
+    expect(modeFlip.ok).toBe(false);
+
+    const tightenedWeight = await binsUseCases.updateBin("u-1", "wh-1", bin.id, {
+      storageMode: "dynamic",
+      pickSequence: 1,
+      maxWeightKg: 30, // < 40 kg currentWeightKg!
+      maxLengthCm: 40,
+      maxWidthCm: 40,
+      maxHeightCm: 40,
+    });
+    expect(tightenedWeight.ok).toBe(false);
+
+    state.activeRole = "warehouse_manager";
+    const freezeResult = await createSoftFreezeUseCases(ports).softFreezeBin(
+      "u-1",
+      "wh-1",
+      bin.id,
+      { reasonCode: "other", note: "Redirect expected stock" },
+    );
+    expect(freezeResult.ok).toBe(true);
+    expect(redirectCalls).toEqual([bin.id]);
   });
 });

@@ -1,5 +1,5 @@
 import { setCatalogUsageProvider } from "@/modules/catalog";
-import { setBinOccupancyProvider } from "@/modules/topology";
+import { setBinOccupancyProvider, setInventoryFreezeRedirectProvider } from "@/modules/topology";
 import { lockWarehouseForUpdate, requireWarehouseContext } from "@/modules/warehouses";
 import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
 import { type AppError, err, ok, type Result } from "@/shared/errors";
@@ -224,6 +224,7 @@ export function registerInventoryCrossModuleProviders(): void {
     return;
   }
   setBinOccupancyProvider(liveBinOccupancyProvider);
+  setInventoryFreezeRedirectProvider(liveInventoryFreezeRedirectProvider);
   setCatalogUsageProvider(liveCatalogUsageProvider);
   crossModuleProvidersRegistered = true;
 }
