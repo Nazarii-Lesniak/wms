@@ -14,6 +14,7 @@ export interface PackagingFormDialogProps {
   readonly skuId: string;
   readonly packaging?: SkuPackagingDto | null;
   readonly multiplierLocked?: boolean;
+  readonly barcodeLocked?: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onSuccess: (packaging: SkuPackagingDto) => void;
 }
@@ -26,6 +27,7 @@ export function PackagingFormDialog({
   skuId,
   packaging = null,
   multiplierLocked = false,
+  barcodeLocked = false,
   onOpenChange,
   onSuccess,
 }: PackagingFormDialogProps) {
@@ -150,7 +152,7 @@ export function PackagingFormDialog({
         <TextField
           label={t("catalog.fields.barcode")}
           value={barcode}
-          disabled={(mode === "edit" && multiplierLocked) || pending}
+          disabled={(mode === "edit" && (barcodeLocked || multiplierLocked)) || pending}
           error={fieldErrors.barcode?.[0]}
           onChange={(event) => setBarcode(event.target.value)}
         />
@@ -160,24 +162,28 @@ export function PackagingFormDialog({
             label={t("catalog.fields.weightKg")}
             value={weightKg}
             disabled={pending}
+            error={fieldErrors.weight_kg?.[0] ?? fieldErrors.weightKg?.[0]}
             onChange={(event) => setWeightKg(event.target.value)}
           />
           <TextField
             label={t("catalog.fields.lengthCm")}
             value={lengthCm}
             disabled={pending}
+            error={fieldErrors.length_cm?.[0] ?? fieldErrors.lengthCm?.[0]}
             onChange={(event) => setLengthCm(event.target.value)}
           />
           <TextField
             label={t("catalog.fields.widthCm")}
             value={widthCm}
             disabled={pending}
+            error={fieldErrors.width_cm?.[0] ?? fieldErrors.widthCm?.[0]}
             onChange={(event) => setWidthCm(event.target.value)}
           />
           <TextField
             label={t("catalog.fields.heightCm")}
             value={heightCm}
             disabled={pending}
+            error={fieldErrors.height_cm?.[0] ?? fieldErrors.heightCm?.[0]}
             onChange={(event) => setHeightCm(event.target.value)}
           />
         </div>

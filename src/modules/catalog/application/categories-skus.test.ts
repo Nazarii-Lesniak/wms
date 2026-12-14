@@ -381,4 +381,36 @@ describe("T8: CatalogUsagePort, SKU Category, SKU lifecycle, quota, and thumbnai
       expect(result.error.code).toBe("NOT_FOUND");
     }
   });
+
+  it("cleans up uploaded thumbnail if runInTransaction throws unexpectedly on createSku or updateSku (AC-06)", async () => {
+    const { ports, storage } = buildMockPorts({
+      runInTransaction: async () => {
+        throw new Error("Connection reset by peer");
+      },
+    });
+    const skuUseCases = createSkuUseCases(ports);
+
+    await expect(
+      skuUseCases.createSku(USER_ID, WAREHOUSE_ID, {
+        skuCode: "SKU-ERR",
+        name: "Thrown Tx SKU",
+        baseUom: "piece",
+        trackBatches: false,
+        requiresExpiry: false,
+        thumbnailUpload: { bytes: VALID_JPEG, mimeType: "image/jpeg" },
+      }),
+    ).rejects.toThrow("Connection reset by peer");
+    expect(storage.storedObjects.size).toBe(0);
+
+    await expect(
+      skuUseCases.updateSku(USER_ID, WAREHOUSE_ID, "sku-1", {
+        name: "Thrown Tx SKU",
+        baseUom: "piece",
+        trackBatches: false,
+        requiresExpiry: false,
+        thumbnailUpload: { bytes: VALID_JPEG, mimeType: "image/jpeg" },
+      }),
+    ).rejects.toThrow("Connection reset by peer");
+    expect(storage.storedObjects.size).toBe(0);
+  });
 });

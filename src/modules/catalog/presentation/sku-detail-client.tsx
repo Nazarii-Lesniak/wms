@@ -434,8 +434,9 @@ export function SkuDetailClient({ locale, warehouseId, detail, categories }: Sku
         categories={categories}
         sku={sku}
         thumbnailUrl={thumbnailUrl}
-        baseUomLocked={packagingTiers.length > 0 || batches.length > 0}
-        trackingFlagsLocked={batches.length > 0}
+        baseUomLocked={detail.usageFlags.baseUomLocked}
+        trackingFlagsLocked={detail.usageFlags.trackingFlagsLocked}
+        barcodeLocked={detail.usageFlags.barcodeLocked}
         onOpenChange={setEditSkuOpen}
         onSuccess={() => {
           setToastMessage(t("catalog.notices.skuUpdated"));
@@ -450,6 +451,16 @@ export function SkuDetailClient({ locale, warehouseId, detail, categories }: Sku
         warehouseId={warehouseId}
         skuId={sku.id}
         packaging={packagingDialog.packaging}
+        multiplierLocked={
+          packagingDialog.packaging
+            ? (detail.packagingLocks[packagingDialog.packaging.id]?.multiplierLocked ?? false)
+            : false
+        }
+        barcodeLocked={
+          packagingDialog.packaging
+            ? (detail.packagingLocks[packagingDialog.packaging.id]?.barcodeLocked ?? false)
+            : false
+        }
         onOpenChange={(open) => setPackagingDialog((prev) => ({ ...prev, open }))}
         onSuccess={() => {
           setToastMessage(t("catalog.notices.packagingSaved"));

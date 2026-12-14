@@ -238,6 +238,16 @@ export function PartnersClient({
                 >
                   {t("catalog.resetFilters")}
                 </Button>
+              ) : capabilities.canWriteCatalog ? (
+                <Button
+                  onClick={() => {
+                    setFormMode("create");
+                    setEditingPartner(null);
+                    setFormOpen(true);
+                  }}
+                >
+                  {t("partners.createPartner")}
+                </Button>
               ) : undefined
             }
           />
@@ -385,7 +395,7 @@ export function PartnersClient({
             variant="secondary"
             onClick={() => pushFilters({ ...activeFilters, after: nextCursor })}
           >
-            Next
+            {t("common.nextPage")}
           </Button>
         </div>
       )}

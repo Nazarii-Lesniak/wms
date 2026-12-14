@@ -227,6 +227,66 @@ describe("T11: Partners and read-only catalog query use cases", () => {
 
     const detail = await queries.getSkuDetail(USER_ID, WAREHOUSE_ID, "sku-1");
     expect(detail.ok).toBe(true);
+    if (detail.ok) {
+      expect(detail.value.usageFlags).toEqual({
+        baseUomLocked: false,
+        trackingFlagsLocked: false,
+        barcodeLocked: false,
+      });
+    }
+
+    const usedDetailPorts = buildPorts({
+      usageProvider: {
+        ...noopCatalogUsageProvider,
+        inspectSkuUsage: async () => ({
+          hasActiveStock: true,
+          hasOpenDocuments: false,
+          hasStockOrLedgerReferences: true,
+          hasDocumentReferences: false,
+        }),
+        inspectPackagingUsage: async () => ({
+          hasStockOrLedgerReferences: true,
+          hasDocumentReferences: false,
+        }),
+      },
+      packaging: {
+        ...buildPorts().packaging,
+        listBySku: async () => [
+          {
+            id: "pkg-1",
+            warehouseId: WAREHOUSE_ID,
+            skuId: "sku-1",
+            tierName: "Box",
+            baseUomMultiplier: 12,
+            barcode: null,
+            weightKg: null,
+            lengthCm: null,
+            widthCm: null,
+            heightCm: null,
+            isActive: true,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+        ],
+      },
+    });
+    const usedDetail = await createCatalogQueries(usedDetailPorts).getSkuDetail(
+      USER_ID,
+      WAREHOUSE_ID,
+      "sku-1",
+    );
+    expect(usedDetail.ok).toBe(true);
+    if (usedDetail.ok) {
+      expect(usedDetail.value.usageFlags).toEqual({
+        baseUomLocked: true,
+        trackingFlagsLocked: true,
+        barcodeLocked: true,
+      });
+      expect(usedDetail.value.packagingLocks["pkg-1"]).toEqual({
+        multiplierLocked: true,
+        barcodeLocked: true,
+      });
+    }
 
     const nonMemberPorts = buildPorts({
       requireWarehouseMember: async () => err(createAppError("NOT_FOUND", "Warehouse not found.")),

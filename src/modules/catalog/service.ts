@@ -39,10 +39,12 @@ import {
   type ActiveSkuQuotaSummary,
   type BatchWithHoldHistoryDto,
   createCatalogQueries,
+  type PackagingUsageLockFlags,
   type PartnerDirectoryPageDto,
   type SkuDetailDto,
   type SkuDirectoryListItemDto,
   type SkuDirectoryPageDto,
+  type SkuUsageLockFlags,
 } from "./application/queries";
 import {
   type CreateSkuInput,
@@ -799,6 +801,7 @@ export type {
   CreateBatchInput,
   CreatePartnerInput,
   CreateSkuInput,
+  PackagingUsageLockFlags,
   PartnerDirectoryPageDto,
   PartnerDto,
   SaveSkuPackagingInput,
@@ -809,6 +812,7 @@ export type {
   SkuDirectoryPageDto,
   SkuDto,
   SkuPackagingDto,
+  SkuUsageLockFlags,
   ThumbnailUploadPayload,
   UpdateBatchDatesInput,
   UpdatePartnerInput,

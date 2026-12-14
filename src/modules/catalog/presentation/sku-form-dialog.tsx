@@ -25,6 +25,7 @@ export interface SkuFormDialogProps {
   readonly thumbnailUrl?: string | null;
   readonly baseUomLocked?: boolean;
   readonly trackingFlagsLocked?: boolean;
+  readonly barcodeLocked?: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onSuccess: (sku: SkuDto) => void;
 }
@@ -39,6 +40,7 @@ export function SkuFormDialog({
   thumbnailUrl = null,
   baseUomLocked = false,
   trackingFlagsLocked = false,
+  barcodeLocked = false,
   onOpenChange,
   onSuccess,
 }: SkuFormDialogProps) {
@@ -146,8 +148,15 @@ export function SkuFormDialog({
       onSubmit={handleSubmit}
     >
       <div className="space-y-4">
-        {mode === "edit" && (baseUomLocked || trackingFlagsLocked) && (
-          <ErrorAlert variant="info" message={t("catalog.errors.baseUomImmutable")} />
+        {mode === "edit" && (baseUomLocked || trackingFlagsLocked || barcodeLocked) && (
+          <ErrorAlert
+            variant="info"
+            message={
+              barcodeLocked
+                ? t("catalog.errors.barcodeImmutable")
+                : t("catalog.errors.baseUomImmutable")
+            }
+          />
         )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -199,7 +208,7 @@ export function SkuFormDialog({
           <TextField
             label={t("catalog.fields.barcode")}
             value={barcode}
-            disabled={pending}
+            disabled={(mode === "edit" && barcodeLocked) || pending}
             error={fieldErrors.barcode?.[0]}
             onChange={(event) => setBarcode(event.target.value)}
           />

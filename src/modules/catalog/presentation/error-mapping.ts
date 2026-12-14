@@ -76,3 +76,25 @@ export function resolveCatalogError(error: AppError): ResolvedCatalogError {
     fieldErrors,
   };
 }
+
+const ZOD_FIELD_TO_KEY: Readonly<Record<string, string>> = {
+  skuCode: "catalog.validation.skuCodeInvalid",
+  requiresExpiry: "catalog.validation.requiresExpiryInvalid",
+  tierName: "catalog.validation.packagingTierNameInvalid",
+  baseUomMultiplier: "catalog.validation.packagingMultiplierInvalid",
+  batchNumber: "catalog.validation.batchNumberInvalid",
+  note: "catalog.errors.otherNoteRequired",
+  partnerCode: "catalog.validation.partnerCodeInvalid",
+};
+
+export function mapCatalogZodFieldToTranslationKey(
+  fieldName: string,
+  schemaContext?: "category" | "sku" | "partner",
+): string {
+  if (fieldName === "name") {
+    if (schemaContext === "category") return "catalog.validation.categoryNameInvalid";
+    if (schemaContext === "partner") return "catalog.validation.partnerNameInvalid";
+    return "catalog.validation.skuNameInvalid";
+  }
+  return ZOD_FIELD_TO_KEY[fieldName] ?? "catalog.validation.genericInvalid";
+}

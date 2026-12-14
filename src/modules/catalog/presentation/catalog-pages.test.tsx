@@ -138,6 +138,29 @@ describe("T16: SCR-01 (Catalog List) and SCR-02 (SKU Detail) pages", () => {
     expect(pickerHtml).toContain("SKU-001");
     expect(pickerHtml).not.toContain("Create SKU");
     expect(pickerHtml).not.toContain("Manage Categories");
+
+    const emptyOperatorHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <CatalogListClient
+          locale="en"
+          warehouseId="0194f0b0-0000-7000-8000-000000000001"
+          skus={[]}
+          categories={[]}
+          quotaSummary={{
+            activeSkuCount: 0,
+            activeSkuCap: 200,
+            remainingActiveSkus: 200,
+            isSandbox: false,
+          }}
+          capabilities={{ canRead: true, canWriteCatalog: true, canManageBatchHold: false }}
+          activeFilters={{}}
+          hasNext={false}
+          nextCursor={null}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(emptyOperatorHtml).toContain("No SKUs found");
+    expect(emptyOperatorHtml).toContain("Create SKU");
   });
 
   it("renders SCR-02 SKU Detail with Supervisor-only Batch Hold controls and newest-first history", () => {
@@ -215,6 +238,14 @@ describe("T16: SCR-01 (Catalog List) and SCR-02 (SKU Detail) pages", () => {
           },
         ],
         capabilities: { canRead: true, canWriteCatalog: false, canManageBatchHold: true },
+        usageFlags: {
+          baseUomLocked: true,
+          trackingFlagsLocked: true,
+          barcodeLocked: false,
+        },
+        packagingLocks: {
+          "pkg-1": { multiplierLocked: true, barcodeLocked: true },
+        },
         quotaSummary: {
           activeSkuCount: 14,
           activeSkuCap: 200 as const,

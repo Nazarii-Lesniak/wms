@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createAppError } from "@/shared/errors";
 import { CATALOG_ERROR_REASONS } from "../domain";
 import * as catalogFacade from "../index";
-import { resolveCatalogError } from "./error-mapping";
+import { mapCatalogZodFieldToTranslationKey, resolveCatalogError } from "./error-mapping";
 import {
   batchCreateSchema,
   batchHoldSchema,
@@ -93,5 +93,11 @@ describe("T12: catalog service facade, Zod schemas, Server Actions, and error ma
       }),
     );
     expect(roleNarrowing.errorKey).toBe("partners.errors.roleNarrowingBlocked");
+    expect(mapCatalogZodFieldToTranslationKey("skuCode", "sku")).toBe(
+      "catalog.validation.skuCodeInvalid",
+    );
+    expect(mapCatalogZodFieldToTranslationKey("name", "category")).toBe(
+      "catalog.validation.categoryNameInvalid",
+    );
   });
 });

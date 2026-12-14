@@ -22,7 +22,8 @@
     "darkTheme": "Dark",
     "comingSoon": "Coming soon",
     "freeTier": "Free tier",
-    "ownerBadge": "Warehouse Owner"
+    "ownerBadge": "Warehouse Owner",
+    "nextPage": "Next"
   },
   "roles": {
     "system_administrator": "System Administrator",
@@ -457,6 +458,7 @@
     "createSku": "Create SKU",
     "editSku": "Edit SKU",
     "manageCategories": "Manage Categories",
+    "renameCategory": "Rename",
     "addPackaging": "Add Packaging Tier",
     "editPackaging": "Edit Packaging Tier",
     "registerBatch": "Register Batch",
@@ -593,6 +595,18 @@
       "batchAlreadyHeld": "This Batch is already on hold.",
       "batchNotHeld": "This Batch is not currently held.",
       "otherNoteRequired": "An explanation is required when Other is selected."
+    },
+    "validation": {
+      "categoryNameInvalid": "Category name must be 1 to 80 characters.",
+      "skuCodeInvalid": "SKU code must be 1 to 40 uppercase ASCII letters, digits, hyphens, or underscores.",
+      "skuNameInvalid": "SKU name must be 1 to 120 characters.",
+      "requiresExpiryInvalid": "Expiry tracking requires batch tracking to be enabled on the SKU.",
+      "packagingTierNameInvalid": "Packaging tier name must be 1 to 80 characters.",
+      "packagingMultiplierInvalid": "Packaging multiplier must be an integer greater than or equal to 2.",
+      "batchNumberInvalid": "Batch number must be 1 to 64 uppercase ASCII characters without spaces.",
+      "partnerCodeInvalid": "Partner code must be 1 to 40 uppercase ASCII letters, digits, hyphens, or underscores.",
+      "partnerNameInvalid": "Partner name must be 1 to 120 characters.",
+      "genericInvalid": "Please check the highlighted field value."
     }
   },
   "partners": {

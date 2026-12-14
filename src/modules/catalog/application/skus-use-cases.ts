@@ -184,94 +184,106 @@ export function createSkuUseCases(ports: CatalogAppPorts) {
         uploadedThumbnailKey = uploadResult.value;
       }
 
-      const dbResult = await ports.runInTransaction(async (transaction) => {
-        const warehouseLock = await ports.lockWarehouseForUpdate(transaction, warehouseId);
-        if (!warehouseLock) {
-          return err(createCatalogNotFoundError("Warehouse"));
-        }
+      let dbResult: Result<SkuDto, AppError>;
+      try {
+        dbResult = await ports.runInTransaction(async (transaction) => {
+          const warehouseLock = await ports.lockWarehouseForUpdate(transaction, warehouseId);
+          if (!warehouseLock) {
+            return err(createCatalogNotFoundError("Warehouse"));
+          }
 
-        const activeCount = await ports.skus.countActiveSkusInTx(transaction, warehouseId);
-        if (activeCount >= resolveActiveSkuCap(warehouseLock.isSandbox)) {
-          return err(
-            createSkuQuotaExceededError({
-              isSandbox: warehouseLock.isSandbox,
-              activeSkuCount: activeCount,
-            }),
-          );
-        }
+          const activeCount = await ports.skus.countActiveSkusInTx(transaction, warehouseId);
+          if (activeCount >= resolveActiveSkuCap(warehouseLock.isSandbox)) {
+            return err(
+              createSkuQuotaExceededError({
+                isSandbox: warehouseLock.isSandbox,
+                activeSkuCount: activeCount,
+              }),
+            );
+          }
 
-        const categoryId =
-          input.categoryId && input.categoryId.trim().length > 0 ? input.categoryId : null;
-        if (categoryId) {
-          const category = await ports.categories.findByIdInTx(
-            transaction,
+          const categoryId =
+            input.categoryId && input.categoryId.trim().length > 0 ? input.categoryId : null;
+          if (categoryId) {
+            const category = await ports.categories.findByIdInTx(
+              transaction,
+              warehouseId,
+              categoryId,
+            );
+            if (!category) {
+              return err(createCatalogNotFoundError("SKU Category"));
+            }
+            if (!category.isActive) {
+              return err(
+                createCatalogConflictError(
+                  CATALOG_ERROR_REASONS.CATEGORY_INACTIVE,
+                  "Inactive SKU Categories cannot accept new SKU assignments.",
+                ),
+              );
+            }
+          }
+
+          if (await ports.skus.existsBySkuCodeInTx(transaction, warehouseId, codeResult.value)) {
+            return err(
+              createCatalogConflictError(
+                CATALOG_ERROR_REASONS.SKU_CODE_DUPLICATE,
+                "A SKU with this code already exists in the warehouse.",
+              ),
+            );
+          }
+
+          if (barcodeResult.value) {
+            if (
+              await ports.hasBinCanonicalAddressInTx(transaction, warehouseId, barcodeResult.value)
+            ) {
+              return err(
+                createCatalogConflictError(
+                  CATALOG_ERROR_REASONS.BARCODE_BIN_COLLISION,
+                  "Barcode matches an existing Bin canonical address in this warehouse.",
+                ),
+              );
+            }
+            if (
+              await ports.skus.existsCatalogBarcodeInTx(
+                transaction,
+                warehouseId,
+                barcodeResult.value,
+              )
+            ) {
+              return err(
+                createCatalogConflictError(
+                  CATALOG_ERROR_REASONS.BARCODE_DUPLICATE,
+                  "This barcode is already used by another SKU or packaging tier.",
+                ),
+              );
+            }
+          }
+
+          const created = await ports.skus.insertSku(transaction, {
+            id: ports.generateId(),
             warehouseId,
             categoryId,
-          );
-          if (!category) {
-            return err(createCatalogNotFoundError("SKU Category"));
-          }
-          if (!category.isActive) {
-            return err(
-              createCatalogConflictError(
-                CATALOG_ERROR_REASONS.CATEGORY_INACTIVE,
-                "Inactive SKU Categories cannot accept new SKU assignments.",
-              ),
-            );
-          }
-        }
-
-        if (await ports.skus.existsBySkuCodeInTx(transaction, warehouseId, codeResult.value)) {
-          return err(
-            createCatalogConflictError(
-              CATALOG_ERROR_REASONS.SKU_CODE_DUPLICATE,
-              "A SKU with this code already exists in the warehouse.",
-            ),
-          );
-        }
-
-        if (barcodeResult.value) {
-          if (
-            await ports.hasBinCanonicalAddressInTx(transaction, warehouseId, barcodeResult.value)
-          ) {
-            return err(
-              createCatalogConflictError(
-                CATALOG_ERROR_REASONS.BARCODE_BIN_COLLISION,
-                "Barcode matches an existing Bin canonical address in this warehouse.",
-              ),
-            );
-          }
-          if (
-            await ports.skus.existsCatalogBarcodeInTx(transaction, warehouseId, barcodeResult.value)
-          ) {
-            return err(
-              createCatalogConflictError(
-                CATALOG_ERROR_REASONS.BARCODE_DUPLICATE,
-                "This barcode is already used by another SKU or packaging tier.",
-              ),
-            );
-          }
-        }
-
-        const created = await ports.skus.insertSku(transaction, {
-          id: ports.generateId(),
-          warehouseId,
-          categoryId,
-          skuCode: codeResult.value,
-          name: nameResult.value,
-          description: descriptionResult.value,
-          baseUom: uomResult.value,
-          barcode: barcodeResult.value,
-          weightKg: weightResult.value,
-          lengthCm: lengthResult.value,
-          widthCm: widthResult.value,
-          heightCm: heightResult.value,
-          trackBatches: input.trackBatches,
-          requiresExpiry: input.requiresExpiry,
-          thumbnailKey: uploadedThumbnailKey,
+            skuCode: codeResult.value,
+            name: nameResult.value,
+            description: descriptionResult.value,
+            baseUom: uomResult.value,
+            barcode: barcodeResult.value,
+            weightKg: weightResult.value,
+            lengthCm: lengthResult.value,
+            widthCm: widthResult.value,
+            heightCm: heightResult.value,
+            trackBatches: input.trackBatches,
+            requiresExpiry: input.requiresExpiry,
+            thumbnailKey: uploadedThumbnailKey,
+          });
+          return ok(created);
         });
-        return ok(created);
-      });
+      } catch (error) {
+        if (uploadedThumbnailKey) {
+          await ports.storage.deleteObject(uploadedThumbnailKey);
+        }
+        throw error;
+      }
 
       if (!dbResult.ok && uploadedThumbnailKey) {
         await ports.storage.deleteObject(uploadedThumbnailKey);
@@ -350,136 +362,144 @@ export function createSkuUseCases(ports: CatalogAppPorts) {
       }
 
       let supersededThumbnailKey: string | null = null;
-      const dbResult = await ports.runInTransaction(async (transaction) => {
-        const existing = await ports.skus.findByIdInTxForUpdate(transaction, warehouseId, skuId);
-        if (!existing) {
-          return err(createCatalogNotFoundError("SKU"));
-        }
-
-        const nextCategoryId =
-          input.categoryId && input.categoryId.trim().length > 0 ? input.categoryId : null;
-        if (nextCategoryId && nextCategoryId !== existing.categoryId) {
-          const category = await ports.categories.findByIdInTx(
-            transaction,
-            warehouseId,
-            nextCategoryId,
-          );
-          if (!category) {
-            return err(createCatalogNotFoundError("SKU Category"));
+      let dbResult: Result<SkuDto, AppError>;
+      try {
+        dbResult = await ports.runInTransaction(async (transaction) => {
+          const existing = await ports.skus.findByIdInTxForUpdate(transaction, warehouseId, skuId);
+          if (!existing) {
+            return err(createCatalogNotFoundError("SKU"));
           }
-          if (!category.isActive) {
-            return err(
-              createCatalogConflictError(
-                CATALOG_ERROR_REASONS.CATEGORY_INACTIVE,
-                "Inactive SKU Categories cannot accept new SKU assignments.",
-              ),
-            );
-          }
-        }
 
-        const [childCounts, usage] = await Promise.all([
-          ports.skus.getChildCountsInTx(transaction, warehouseId, skuId),
-          ports.usageProvider.inspectSkuUsage(transaction, warehouseId, skuId),
-        ]);
-
-        if (
-          uomResult.value !== existing.baseUom &&
-          (childCounts.packagingCount > 0 ||
-            childCounts.batchCount > 0 ||
-            usage.hasStockOrLedgerReferences ||
-            usage.hasDocumentReferences)
-        ) {
-          return err(
-            createCatalogConflictError(
-              CATALOG_ERROR_REASONS.SKU_BASE_UOM_IMMUTABLE,
-              "Base UoM cannot change after packaging, batches, stock, or documents exist. Create a replacement SKU instead.",
-            ),
-          );
-        }
-
-        if (
-          (input.trackBatches !== existing.trackBatches ||
-            input.requiresExpiry !== existing.requiresExpiry) &&
-          (childCounts.batchCount > 0 ||
-            usage.hasStockOrLedgerReferences ||
-            usage.hasDocumentReferences)
-        ) {
-          return err(
-            createCatalogConflictError(
-              CATALOG_ERROR_REASONS.SKU_TRACKING_FLAGS_IMMUTABLE,
-              "Batch and expiry tracking flags cannot change after batches, stock, or documents exist.",
-            ),
-          );
-        }
-
-        if (
-          barcodeResult.value !== existing.barcode &&
-          (usage.hasStockOrLedgerReferences || usage.hasDocumentReferences)
-        ) {
-          return err(
-            createCatalogConflictError(
-              CATALOG_ERROR_REASONS.SKU_BARCODE_IMMUTABLE,
-              "Barcode cannot be changed once stock or operational documents reference this SKU.",
-            ),
-          );
-        }
-
-        if (barcodeResult.value && barcodeResult.value !== existing.barcode) {
-          if (
-            await ports.hasBinCanonicalAddressInTx(transaction, warehouseId, barcodeResult.value)
-          ) {
-            return err(
-              createCatalogConflictError(
-                CATALOG_ERROR_REASONS.BARCODE_BIN_COLLISION,
-                "Barcode matches an existing Bin canonical address in this warehouse.",
-              ),
-            );
-          }
-          if (
-            await ports.skus.existsCatalogBarcodeInTx(
+          const nextCategoryId =
+            input.categoryId && input.categoryId.trim().length > 0 ? input.categoryId : null;
+          if (nextCategoryId && nextCategoryId !== existing.categoryId) {
+            const category = await ports.categories.findByIdInTx(
               transaction,
               warehouseId,
-              barcodeResult.value,
-              { skuId },
-            )
+              nextCategoryId,
+            );
+            if (!category) {
+              return err(createCatalogNotFoundError("SKU Category"));
+            }
+            if (!category.isActive) {
+              return err(
+                createCatalogConflictError(
+                  CATALOG_ERROR_REASONS.CATEGORY_INACTIVE,
+                  "Inactive SKU Categories cannot accept new SKU assignments.",
+                ),
+              );
+            }
+          }
+
+          const [childCounts, usage] = await Promise.all([
+            ports.skus.getChildCountsInTx(transaction, warehouseId, skuId),
+            ports.usageProvider.inspectSkuUsage(transaction, warehouseId, skuId),
+          ]);
+
+          if (
+            uomResult.value !== existing.baseUom &&
+            (childCounts.packagingCount > 0 ||
+              childCounts.batchCount > 0 ||
+              usage.hasStockOrLedgerReferences ||
+              usage.hasDocumentReferences)
           ) {
             return err(
               createCatalogConflictError(
-                CATALOG_ERROR_REASONS.BARCODE_DUPLICATE,
-                "This barcode is already used by another SKU or packaging tier.",
+                CATALOG_ERROR_REASONS.SKU_BASE_UOM_IMMUTABLE,
+                "Base UoM cannot change after packaging, batches, stock, or documents exist. Create a replacement SKU instead.",
               ),
             );
           }
-        }
 
-        let nextThumbnailKey = existing.thumbnailKey;
-        if (uploadedThumbnailKey) {
-          nextThumbnailKey = uploadedThumbnailKey;
-          if (existing.thumbnailKey) {
+          if (
+            (input.trackBatches !== existing.trackBatches ||
+              input.requiresExpiry !== existing.requiresExpiry) &&
+            (childCounts.batchCount > 0 ||
+              usage.hasStockOrLedgerReferences ||
+              usage.hasDocumentReferences)
+          ) {
+            return err(
+              createCatalogConflictError(
+                CATALOG_ERROR_REASONS.SKU_TRACKING_FLAGS_IMMUTABLE,
+                "Batch and expiry tracking flags cannot change after batches, stock, or documents exist.",
+              ),
+            );
+          }
+
+          if (
+            barcodeResult.value !== existing.barcode &&
+            (usage.hasStockOrLedgerReferences || usage.hasDocumentReferences)
+          ) {
+            return err(
+              createCatalogConflictError(
+                CATALOG_ERROR_REASONS.SKU_BARCODE_IMMUTABLE,
+                "Barcode cannot be changed once stock or operational documents reference this SKU.",
+              ),
+            );
+          }
+
+          if (barcodeResult.value && barcodeResult.value !== existing.barcode) {
+            if (
+              await ports.hasBinCanonicalAddressInTx(transaction, warehouseId, barcodeResult.value)
+            ) {
+              return err(
+                createCatalogConflictError(
+                  CATALOG_ERROR_REASONS.BARCODE_BIN_COLLISION,
+                  "Barcode matches an existing Bin canonical address in this warehouse.",
+                ),
+              );
+            }
+            if (
+              await ports.skus.existsCatalogBarcodeInTx(
+                transaction,
+                warehouseId,
+                barcodeResult.value,
+                { skuId },
+              )
+            ) {
+              return err(
+                createCatalogConflictError(
+                  CATALOG_ERROR_REASONS.BARCODE_DUPLICATE,
+                  "This barcode is already used by another SKU or packaging tier.",
+                ),
+              );
+            }
+          }
+
+          let nextThumbnailKey = existing.thumbnailKey;
+          if (uploadedThumbnailKey) {
+            nextThumbnailKey = uploadedThumbnailKey;
+            if (existing.thumbnailKey) {
+              supersededThumbnailKey = existing.thumbnailKey;
+            }
+          } else if (input.removeThumbnail && existing.thumbnailKey) {
+            nextThumbnailKey = null;
             supersededThumbnailKey = existing.thumbnailKey;
           }
-        } else if (input.removeThumbnail && existing.thumbnailKey) {
-          nextThumbnailKey = null;
-          supersededThumbnailKey = existing.thumbnailKey;
-        }
 
-        const updated = await ports.skus.updateSku(transaction, warehouseId, skuId, {
-          categoryId: nextCategoryId,
-          name: nameResult.value,
-          description: descriptionResult.value,
-          baseUom: uomResult.value as BaseUom,
-          barcode: barcodeResult.value,
-          weightKg: weightResult.value,
-          lengthCm: lengthResult.value,
-          widthCm: widthResult.value,
-          heightCm: heightResult.value,
-          trackBatches: input.trackBatches,
-          requiresExpiry: input.requiresExpiry,
-          thumbnailKey: nextThumbnailKey,
+          const updated = await ports.skus.updateSku(transaction, warehouseId, skuId, {
+            categoryId: nextCategoryId,
+            name: nameResult.value,
+            description: descriptionResult.value,
+            baseUom: uomResult.value as BaseUom,
+            barcode: barcodeResult.value,
+            weightKg: weightResult.value,
+            lengthCm: lengthResult.value,
+            widthCm: widthResult.value,
+            heightCm: heightResult.value,
+            trackBatches: input.trackBatches,
+            requiresExpiry: input.requiresExpiry,
+            thumbnailKey: nextThumbnailKey,
+          });
+
+          return updated ? ok(updated) : err(createCatalogNotFoundError("SKU"));
         });
-
-        return updated ? ok(updated) : err(createCatalogNotFoundError("SKU"));
-      });
+      } catch (error) {
+        if (uploadedThumbnailKey) {
+          await ports.storage.deleteObject(uploadedThumbnailKey);
+        }
+        throw error;
+      }
 
       if (!dbResult.ok && uploadedThumbnailKey) {
         await ports.storage.deleteObject(uploadedThumbnailKey);

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import type { z } from "zod";
 import { requireAuth } from "@/modules/auth";
 import { normalizeLocale } from "@/shared/i18n/routing";
@@ -40,7 +41,7 @@ import {
   updateSkuCategory,
   updateSkuPackaging,
 } from "../service";
-import { resolveCatalogError } from "./error-mapping";
+import { mapCatalogZodFieldToTranslationKey, resolveCatalogError } from "./error-mapping";
 import {
   batchCreateSchema,
   batchHoldSchema,
@@ -69,14 +70,19 @@ function invalidUuidFailure<TData>(): CatalogActionResult<TData> {
   };
 }
 
-function zodErrorToActionFailure<TData>(
+async function zodErrorToActionFailure<TData>(
+  locale: string,
   issues: readonly z.core.$ZodIssue[],
-): CatalogActionResult<TData> {
+  schemaContext?: "category" | "sku" | "partner",
+): Promise<CatalogActionResult<TData>> {
+  const safeLocale = normalizeLocale(locale);
+  const t = await getTranslations({ locale: safeLocale });
   const fieldErrors: Record<string, string[]> = {};
   for (const issue of issues) {
     const fieldName = issue.path[0] ? String(issue.path[0]) : "form";
+    const key = mapCatalogZodFieldToTranslationKey(fieldName, schemaContext);
     const existing = fieldErrors[fieldName] ?? [];
-    existing.push(issue.message);
+    existing.push(t(key));
     fieldErrors[fieldName] = existing;
   }
   return {
@@ -145,7 +151,7 @@ export async function createSkuCategoryAction(params: {
   }
   const parsed = categorySaveSchema.safeParse({ name: params.name });
   if (!parsed.success) {
-    return zodErrorToActionFailure(parsed.error.issues);
+    return zodErrorToActionFailure(params.locale, parsed.error.issues, "category");
   }
   const userId = await requireAuthenticatedUserId(params.locale);
   const result = await createSkuCategory(userId, params.warehouseId, parsed.data);
@@ -167,7 +173,7 @@ export async function updateSkuCategoryAction(params: {
   }
   const parsed = categorySaveSchema.safeParse({ name: params.name });
   if (!parsed.success) {
-    return zodErrorToActionFailure(parsed.error.issues);
+    return zodErrorToActionFailure(params.locale, parsed.error.issues, "category");
   }
   const userId = await requireAuthenticatedUserId(params.locale);
   const result = await updateSkuCategory(
@@ -257,7 +263,7 @@ export async function createSkuFormAction(params: {
     requiresExpiry: readBoolean(params.formData, "requiresExpiry"),
   });
   if (!parsed.success) {
-    return zodErrorToActionFailure(parsed.error.issues);
+    return zodErrorToActionFailure(params.locale, parsed.error.issues, "sku");
   }
 
   const thumbnailUpload = await extractThumbnailUpload(params.formData);
@@ -296,7 +302,7 @@ export async function updateSkuFormAction(params: {
     requiresExpiry: readBoolean(params.formData, "requiresExpiry"),
   });
   if (!parsed.success) {
-    return zodErrorToActionFailure(parsed.error.issues);
+    return zodErrorToActionFailure(params.locale, parsed.error.issues, "sku");
   }
 
   const thumbnailUpload = await extractThumbnailUpload(params.formData);
@@ -382,7 +388,7 @@ export async function createSkuPackagingAction(params: {
   }
   const parsed = packagingSaveSchema.safeParse(params);
   if (!parsed.success) {
-    return zodErrorToActionFailure(parsed.error.issues);
+    return zodErrorToActionFailure(params.locale, parsed.error.issues);
   }
   const userId = await requireAuthenticatedUserId(params.locale);
   const result = await createSkuPackaging(userId, params.warehouseId, params.skuId, parsed.data);
@@ -415,7 +421,7 @@ export async function updateSkuPackagingAction(params: {
   }
   const parsed = packagingSaveSchema.safeParse(params);
   if (!parsed.success) {
-    return zodErrorToActionFailure(parsed.error.issues);
+    return zodErrorToActionFailure(params.locale, parsed.error.issues);
   }
   const userId = await requireAuthenticatedUserId(params.locale);
   const result = await updateSkuPackaging(
@@ -498,7 +504,7 @@ export async function createBatchAction(params: {
   }
   const parsed = batchCreateSchema.safeParse(params);
   if (!parsed.success) {
-    return zodErrorToActionFailure(parsed.error.issues);
+    return zodErrorToActionFailure(params.locale, parsed.error.issues);
   }
   const userId = await requireAuthenticatedUserId(params.locale);
   const result = await createBatch(userId, params.warehouseId, params.skuId, parsed.data);
@@ -522,7 +528,7 @@ export async function updateBatchDatesAction(params: {
   }
   const parsed = batchUpdateDatesSchema.safeParse(params);
   if (!parsed.success) {
-    return zodErrorToActionFailure(parsed.error.issues);
+    return zodErrorToActionFailure(params.locale, parsed.error.issues);
   }
   const userId = await requireAuthenticatedUserId(params.locale);
   const result = await updateBatchDates(userId, params.warehouseId, params.batchId, parsed.data);
@@ -564,7 +570,7 @@ export async function placeBatchHoldAction(params: {
   }
   const parsed = batchHoldSchema.safeParse(params);
   if (!parsed.success) {
-    return zodErrorToActionFailure(parsed.error.issues);
+    return zodErrorToActionFailure(params.locale, parsed.error.issues);
   }
   const userId = await requireAuthenticatedUserId(params.locale);
   const result = await placeBatchHold(userId, params.warehouseId, params.batchId, parsed.data);
@@ -588,7 +594,7 @@ export async function releaseBatchHoldAction(params: {
   }
   const parsed = batchReleaseSchema.safeParse(params);
   if (!parsed.success) {
-    return zodErrorToActionFailure(parsed.error.issues);
+    return zodErrorToActionFailure(params.locale, parsed.error.issues);
   }
   const userId = await requireAuthenticatedUserId(params.locale);
   const result = await releaseBatchHold(userId, params.warehouseId, params.batchId, parsed.data);
@@ -614,7 +620,7 @@ export async function createPartnerAction(params: {
   }
   const parsed = partnerCreateSchema.safeParse(params);
   if (!parsed.success) {
-    return zodErrorToActionFailure(parsed.error.issues);
+    return zodErrorToActionFailure(params.locale, parsed.error.issues, "partner");
   }
   const userId = await requireAuthenticatedUserId(params.locale);
   const result = await createPartner(userId, params.warehouseId, parsed.data);
@@ -640,7 +646,7 @@ export async function updatePartnerAction(params: {
   }
   const parsed = partnerUpdateSchema.safeParse(params);
   if (!parsed.success) {
-    return zodErrorToActionFailure(parsed.error.issues);
+    return zodErrorToActionFailure(params.locale, parsed.error.issues, "partner");
   }
   const userId = await requireAuthenticatedUserId(params.locale);
   const result = await updatePartner(userId, params.warehouseId, params.partnerId, parsed.data);

@@ -254,6 +254,8 @@ export function CatalogListClient({
                 >
                   {t("catalog.resetFilters")}
                 </Button>
+              ) : capabilities.canWriteCatalog ? (
+                <Button onClick={() => setCreateOpen(true)}>{t("catalog.createSku")}</Button>
               ) : undefined
             }
           />
@@ -359,7 +361,7 @@ export function CatalogListClient({
             variant="secondary"
             onClick={() => pushFilters({ ...activeFilters, after: nextCursor })}
           >
-            Next
+            {t("common.nextPage")}
           </Button>
         </div>
       )}

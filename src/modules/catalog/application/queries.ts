@@ -44,12 +44,25 @@ export interface BatchWithHoldHistoryDto {
   readonly holdHistory: readonly BatchHoldEventDto[];
 }
 
+export interface SkuUsageLockFlags {
+  readonly baseUomLocked: boolean;
+  readonly trackingFlagsLocked: boolean;
+  readonly barcodeLocked: boolean;
+}
+
+export interface PackagingUsageLockFlags {
+  readonly multiplierLocked: boolean;
+  readonly barcodeLocked: boolean;
+}
+
 export interface SkuDetailDto {
   readonly sku: SkuDto;
   readonly categoryName: string | null;
   readonly thumbnailUrl: string | null;
   readonly packagingTiers: readonly SkuPackagingDto[];
   readonly batches: readonly BatchWithHoldHistoryDto[];
+  readonly usageFlags: SkuUsageLockFlags;
+  readonly packagingLocks: Readonly<Record<string, PackagingUsageLockFlags>>;
   readonly capabilities: CatalogCapabilities;
   readonly quotaSummary: ActiveSkuQuotaSummary;
 }
@@ -170,6 +183,45 @@ export function createCatalogQueries(ports: CatalogAppPorts) {
           holdHistory: await ports.batchHoldEvents.listByBatch(warehouseId, batch.id),
         })),
       );
+
+      const { usageFlags, packagingLocks } = await ports.runInTransaction(async (transaction) => {
+        const [skuUsage, tierUsages] = await Promise.all([
+          ports.usageProvider.inspectSkuUsage(transaction, warehouseId, skuId),
+          Promise.all(
+            packagingTiers.map(async (tier) => ({
+              tierId: tier.id,
+              usage: await ports.usageProvider.inspectPackagingUsage(
+                transaction,
+                warehouseId,
+                tier.id,
+              ),
+            })),
+          ),
+        ]);
+
+        const hasSkuStockOrDocs =
+          skuUsage.hasStockOrLedgerReferences || skuUsage.hasDocumentReferences;
+        const computedUsageFlags: SkuUsageLockFlags = {
+          baseUomLocked: packagingTiers.length > 0 || skuBatches.length > 0 || hasSkuStockOrDocs,
+          trackingFlagsLocked: skuBatches.length > 0 || hasSkuStockOrDocs,
+          barcodeLocked: hasSkuStockOrDocs,
+        };
+
+        const computedPackagingLocks: Record<string, PackagingUsageLockFlags> = {};
+        for (const item of tierUsages) {
+          const locked = item.usage.hasStockOrLedgerReferences || item.usage.hasDocumentReferences;
+          computedPackagingLocks[item.tierId] = {
+            multiplierLocked: locked,
+            barcodeLocked: locked,
+          };
+        }
+
+        return {
+          usageFlags: computedUsageFlags,
+          packagingLocks: computedPackagingLocks,
+        };
+      });
+
       const activeSkuCap = resolveActiveSkuCap(auth.value.isSandbox);
 
       return ok({
@@ -180,6 +232,8 @@ export function createCatalogQueries(ports: CatalogAppPorts) {
           : null,
         packagingTiers,
         batches: batchesWithHistory,
+        usageFlags,
+        packagingLocks,
         capabilities: auth.value.capabilities,
         quotaSummary: {
           activeSkuCount,

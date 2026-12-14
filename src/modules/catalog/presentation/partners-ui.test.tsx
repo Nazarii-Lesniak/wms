@@ -107,6 +107,22 @@ describe("T15: SCR-08 (Partners Directory) and SCR-09 (Partner Form)", () => {
     );
     expect(pickerHtml).toContain("Acme Logistics");
     expect(pickerHtml).not.toContain("Create Partner");
+
+    const emptyOperatorHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <PartnersClient
+          locale="en"
+          warehouseId="0194f0b0-0000-7000-8000-000000000001"
+          partners={[]}
+          capabilities={{ canRead: true, canWriteCatalog: true, canManageBatchHold: false }}
+          activeFilters={{}}
+          hasNext={false}
+          nextCursor={null}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(emptyOperatorHtml).toContain("No partners found");
+    expect(emptyOperatorHtml).toContain("Create Partner");
   });
 
   it("renders SCR-09 Partner Form dialog in create mode", () => {

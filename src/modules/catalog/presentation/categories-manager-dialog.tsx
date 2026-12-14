@@ -166,7 +166,7 @@ export function CategoriesManagerDialog({
                       setNameInput(category.name);
                     }}
                   >
-                    {t("common.save")}
+                    {t("catalog.renameCategory")}
                   </Button>
                   <Button
                     variant="secondary"

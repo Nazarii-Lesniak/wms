@@ -157,6 +157,7 @@ describe("T13: SCR-03 (SKU Form) and SCR-04 (Categories Manager) dialogs", () =>
       </NextIntlClientProvider>,
     );
     expect(listHtml).toContain("Dry Goods");
+    expect(listHtml).toContain("Rename");
     expect(listHtml).toContain("Deactivate");
   });
 });
