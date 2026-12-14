@@ -128,6 +128,26 @@ describe("T11: inventory Zod schemas, error mapping, Server Actions, and uk/en i
     expect(mapInventoryZodFieldToTranslationKey("priorityRank")).toBe(
       "inventory.validation.priorityRankInvalid",
     );
+
+    const domainBatchErr = resolveInventoryError(
+      createAppError("VALIDATION_ERROR", "Raw English batch message", {
+        reason: INVENTORY_ERROR_REASONS.BATCH_REQUIRED,
+        field: "batchId",
+        fieldErrors: { batchId: "SKU Batch tracking requires selecting a Batch." },
+      }),
+    );
+    expect(domainBatchErr.fieldErrors?.batchId).toEqual(["inventory.errors.batchRequired"]);
+
+    const domainGenericOverflow = resolveInventoryError(
+      createAppError("VALIDATION_ERROR", "Raw English overflow", {
+        reason: INVENTORY_ERROR_REASONS.VALIDATION_FAILED,
+        field: "quantity",
+        fieldErrors: { quantity: "quantity exceeds INT4" },
+      }),
+    );
+    expect(domainGenericOverflow.fieldErrors?.quantity).toEqual([
+      "inventory.validation.quantityInvalid",
+    ]);
   });
 
   it("exposes all 6 Server Actions and provides uk/en inventory message catalogs", () => {

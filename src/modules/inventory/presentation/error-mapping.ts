@@ -76,10 +76,19 @@ export function resolveInventoryError(error: AppError): ResolvedInventoryError {
   if (details?.fieldErrors && typeof details.fieldErrors === "object") {
     fieldErrors = {};
     for (const [field, value] of Object.entries(details.fieldErrors as Record<string, unknown>)) {
+      const mappedKey =
+        reason &&
+        reason !== INVENTORY_ERROR_REASONS.VALIDATION_FAILED &&
+        REASON_TO_MESSAGE_KEY[reason]
+          ? REASON_TO_MESSAGE_KEY[reason]
+          : mapInventoryZodFieldToTranslationKey(field);
       if (typeof value === "string") {
-        fieldErrors[field] = [value];
+        fieldErrors[field] = [mappedKey];
       } else if (Array.isArray(value)) {
-        fieldErrors[field] = value.filter((item): item is string => typeof item === "string");
+        const stringItems = value.filter((item): item is string => typeof item === "string");
+        if (stringItems.length > 0) {
+          fieldErrors[field] = stringItems.map(() => mappedKey);
+        }
       }
     }
   }
@@ -97,6 +106,8 @@ const ZOD_FIELD_TO_KEY: Readonly<Record<string, string>> = {
   maxTierLevel: "inventory.validation.tierRangeInvalid",
   staticBinId: "inventory.validation.staticBinRequired",
   skuId: "inventory.validation.skuRequired",
+  batchId: "inventory.errors.batchRequired",
+  packagingId: "inventory.errors.packagingInvalid",
   targetZoneId: "inventory.validation.placementCriterionRequired",
   quantity: "inventory.validation.quantityInvalid",
   quantityDelta: "inventory.validation.quantityDeltaInvalid",

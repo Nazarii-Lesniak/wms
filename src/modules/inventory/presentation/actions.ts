@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import type { z } from "zod";
 import { requireAuth } from "@/modules/auth";
+import type { AppError } from "@/shared/errors";
 import { normalizeLocale } from "@/shared/i18n/routing";
 import { isValidUuid } from "@/shared/ids";
 import type { FefoFifoSelectionOutcome } from "../domain";
@@ -63,6 +64,28 @@ async function zodErrorToActionFailure<TData>(
   };
 }
 
+async function domainErrorToActionFailure<TData>(
+  locale: string,
+  error: AppError,
+): Promise<InventoryActionResult<TData>> {
+  const resolved = resolveInventoryError(error);
+  if (!resolved.fieldErrors) {
+    return { ok: false, ...resolved };
+  }
+  const safeLocale = normalizeLocale(locale);
+  const t = await getTranslations({ locale: safeLocale });
+  const localizedFieldErrors: Record<string, readonly string[]> = {};
+  for (const [field, keys] of Object.entries(resolved.fieldErrors)) {
+    localizedFieldErrors[field] = keys.map((key) => t(key, resolved.errorParams));
+  }
+  return {
+    ok: false,
+    errorKey: resolved.errorKey,
+    errorParams: resolved.errorParams,
+    fieldErrors: localizedFieldErrors,
+  };
+}
+
 async function requireAuthenticatedUserId(locale: string): Promise<string> {
   const safeLocale = normalizeLocale(locale);
   const auth = await requireAuth();
@@ -94,7 +117,7 @@ export async function createPutawayRuleAction(params: {
   const userId = await requireAuthenticatedUserId(params.locale);
   const result = await createPutawayRule(userId, params.warehouseId, parsed.data);
   if (!result.ok) {
-    return { ok: false, ...resolveInventoryError(result.error) };
+    return domainErrorToActionFailure(params.locale, result.error);
   }
   revalidateInventoryPaths(params.locale, params.warehouseId);
   return { ok: true, data: result.value };
@@ -116,7 +139,7 @@ export async function updatePutawayRuleAction(params: {
   const userId = await requireAuthenticatedUserId(params.locale);
   const result = await updatePutawayRule(userId, params.warehouseId, params.ruleId, parsed.data);
   if (!result.ok) {
-    return { ok: false, ...resolveInventoryError(result.error) };
+    return domainErrorToActionFailure(params.locale, result.error);
   }
   revalidateInventoryPaths(params.locale, params.warehouseId);
   return { ok: true, data: result.value };
@@ -133,7 +156,7 @@ export async function deletePutawayRuleAction(params: {
   const userId = await requireAuthenticatedUserId(params.locale);
   const result = await deletePutawayRule(userId, params.warehouseId, params.ruleId);
   if (!result.ok) {
-    return { ok: false, ...resolveInventoryError(result.error) };
+    return domainErrorToActionFailure(params.locale, result.error);
   }
   revalidateInventoryPaths(params.locale, params.warehouseId);
   return { ok: true, data: result.value };
@@ -154,7 +177,7 @@ export async function createLostAndFoundAdjustmentAction(params: {
   const userId = await requireAuthenticatedUserId(params.locale);
   const result = await createLostAndFoundAdjustment(userId, params.warehouseId, parsed.data);
   if (!result.ok) {
-    return { ok: false, ...resolveInventoryError(result.error) };
+    return domainErrorToActionFailure(params.locale, result.error);
   }
   revalidateInventoryPaths(params.locale, params.warehouseId);
   return { ok: true, data: result.value };
@@ -175,7 +198,7 @@ export async function createManualStockMoveAction(params: {
   const userId = await requireAuthenticatedUserId(params.locale);
   const result = await createManualStockMove(userId, params.warehouseId, parsed.data);
   if (!result.ok) {
-    return { ok: false, ...resolveInventoryError(result.error) };
+    return domainErrorToActionFailure(params.locale, result.error);
   }
   revalidateInventoryPaths(params.locale, params.warehouseId);
   return { ok: true, data: result.value };
@@ -196,7 +219,7 @@ export async function previewFefoFifoAllocationAction(params: {
   const userId = await requireAuthenticatedUserId(params.locale);
   const result = await previewFefoFifoAllocation(userId, params.warehouseId, parsed.data);
   if (!result.ok) {
-    return { ok: false, ...resolveInventoryError(result.error) };
+    return domainErrorToActionFailure(params.locale, result.error);
   }
   return { ok: true, data: result.value };
 }
