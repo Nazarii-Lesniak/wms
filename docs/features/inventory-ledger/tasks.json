@@ -192,7 +192,7 @@
         "messages/en.json"
       ],
       "file": "docs/features/inventory-ledger/tasks/t11-implement-actions-and-i18n.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T12",

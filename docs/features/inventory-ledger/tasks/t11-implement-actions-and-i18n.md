@@ -15,8 +15,8 @@ files_hint:
 owner: "Fullstack Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T11 — Implement Inventory Zod schemas, error mapping, Server Actions, and uk/en i18n catalog
