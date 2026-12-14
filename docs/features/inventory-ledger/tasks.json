@@ -77,7 +77,7 @@
         "src/modules/inventory/infrastructure/rate-limit-and-queries.test.ts"
       ],
       "file": "docs/features/inventory-ledger/tasks/t4-build-rate-limit-and-queries.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T5",

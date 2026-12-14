@@ -1,4 +1,10 @@
 export { ExpectedCommitmentRepository } from "./expected-commitment-repository";
+export {
+  buildLedgerCursorCondition,
+  buildReconciliationSummary,
+  clampInventoryCursorLimit,
+  InventoryQueryRepository,
+} from "./inventory-query-repository";
 export { PutawayRuleRepository } from "./putaway-rule-repository";
 export {
   type BoundaryAggregationRow,
@@ -25,3 +31,9 @@ export {
   type StockQuantListFilters,
   toDrizzleTransaction,
 } from "./types";
+export {
+  computeWriteRateLimitDecision,
+  toWarehouseUserAdvisoryLockKeys,
+  type WriteRateLimitDecision,
+  WriteRateLimitRepository,
+} from "./write-rate-limit-repository";

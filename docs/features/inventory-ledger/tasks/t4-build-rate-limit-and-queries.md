@@ -12,8 +12,8 @@ files_hint:
 owner: "Backend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T4 — Implement PostgreSQL sliding-window write rate limiter and read/query repositories

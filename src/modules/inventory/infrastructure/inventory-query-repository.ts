@@ -1,0 +1,564 @@
+import { and, asc, desc, eq, gt, ilike, or, type SQL, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { getDatabase } from "@/shared/db/client";
+import {
+  batches,
+  bins,
+  expectedCommitments,
+  putawayRules,
+  skuCategories,
+  skus,
+  stockLedgerEntries,
+  stockQuants,
+  users,
+  zones,
+} from "@/shared/db/schema";
+import {
+  INVENTORY_CURSOR_DEFAULT_LIMIT,
+  INVENTORY_CURSOR_MAX_LIMIT,
+  type LedgerLocationType,
+  type MovementKind,
+  type PutawayRuleKind,
+  type QualityStatus,
+  type QuantLocationType,
+  type ReasonCode,
+} from "../domain";
+import { StockLedgerRepository } from "./stock-ledger-repository";
+import type {
+  BoundaryTotalsSummary,
+  DirectoryCursorPage,
+  ExpectedCommitmentEntity,
+  PutawayRuleDirectoryItem,
+  PutawayRuleListFilters,
+  ReconciliationSummary,
+  StockLedgerDirectoryItem,
+  StockLedgerListFilters,
+  StockQuantDirectoryItem,
+  StockQuantListFilters,
+} from "./types";
+
+export function clampInventoryCursorLimit(limit?: number): number {
+  if (limit === undefined || !Number.isFinite(limit)) {
+    return INVENTORY_CURSOR_DEFAULT_LIMIT;
+  }
+  return Math.max(1, Math.min(Math.trunc(limit), INVENTORY_CURSOR_MAX_LIMIT));
+}
+
+export function buildReconciliationSummary(params: {
+  readonly totalPhysicalAndCartOnHand: number;
+  readonly netBoundaryOffset: number;
+}): ReconciliationSummary {
+  return {
+    totalPhysicalAndCartOnHand: params.totalPhysicalAndCartOnHand,
+    netBoundaryOffset: params.netBoundaryOffset,
+    discrepancy: params.totalPhysicalAndCartOnHand - params.netBoundaryOffset,
+  };
+}
+
+export function buildLedgerCursorCondition(anchor: {
+  readonly createdAt: Date;
+  readonly id: string;
+}): SQL {
+  return sql`(${stockLedgerEntries.createdAt} < ${anchor.createdAt} OR (${stockLedgerEntries.createdAt} = ${anchor.createdAt} AND ${stockLedgerEntries.id} < ${anchor.id}))`;
+}
+
+function escapeLikePattern(raw: string): string {
+  return raw.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
+}
+
+function encodeLedgerCursor(createdAt: Date, id: string): string {
+  return `${createdAt.toISOString()}|${id}`;
+}
+
+function decodeLedgerCursor(
+  cursor: string,
+): { readonly createdAt: Date; readonly id: string } | null {
+  const separator = cursor.indexOf("|");
+  if (separator <= 0) {
+    return null;
+  }
+  const iso = cursor.slice(0, separator);
+  const id = cursor.slice(separator + 1);
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime()) || id.length === 0) {
+    return null;
+  }
+  return { createdAt: parsed, id };
+}
+
+export class InventoryQueryRepository {
+  private readonly ledgerRepository = new StockLedgerRepository();
+
+  async listStockQuants(
+    warehouseId: string,
+    filters: StockQuantListFilters,
+  ): Promise<
+    DirectoryCursorPage<StockQuantDirectoryItem> & {
+      readonly reconciliation: ReconciliationSummary;
+      readonly unplacedCommitmentsCount: number;
+      readonly unplacedCommitments: readonly ExpectedCommitmentEntity[];
+    }
+  > {
+    const database = getDatabase();
+    const limit = clampInventoryCursorLimit(filters.limit);
+    const conditions: SQL[] = [
+      eq(stockQuants.warehouseId, warehouseId),
+      or(
+        sql`${stockQuants.quantityOnHand} > 0`,
+        sql`${stockQuants.quantityAllocated} > 0`,
+        sql`${stockQuants.quantityExpected} > 0`,
+      ) ?? sql`TRUE`,
+    ];
+
+    if (filters.skuId) {
+      conditions.push(eq(stockQuants.skuId, filters.skuId));
+    }
+    if (filters.batchId) {
+      conditions.push(eq(stockQuants.batchId, filters.batchId));
+    }
+    if (filters.zoneId) {
+      conditions.push(eq(bins.zoneId, filters.zoneId));
+    }
+    if (filters.binId) {
+      conditions.push(
+        and(eq(stockQuants.locationType, "bin"), eq(stockQuants.locationId, filters.binId)) ??
+          sql`FALSE`,
+      );
+    }
+    if (filters.locationType) {
+      conditions.push(eq(stockQuants.locationType, filters.locationType));
+    }
+    if (filters.qualityStatus) {
+      conditions.push(eq(stockQuants.qualityStatus, filters.qualityStatus));
+    }
+    if (filters.search && filters.search.trim().length > 0) {
+      const pattern = `%${escapeLikePattern(filters.search.trim())}%`;
+      conditions.push(
+        or(
+          ilike(skus.skuCode, pattern),
+          ilike(skus.name, pattern),
+          ilike(bins.canonicalAddress, pattern),
+          ilike(batches.batchNumber, pattern),
+        ) ?? sql`TRUE`,
+      );
+    }
+    if (filters.after) {
+      conditions.push(gt(stockQuants.id, filters.after));
+    }
+
+    const rows = await database
+      .select({
+        id: stockQuants.id,
+        warehouseId: stockQuants.warehouseId,
+        locationType: stockQuants.locationType,
+        locationId: stockQuants.locationId,
+        skuId: stockQuants.skuId,
+        batchId: stockQuants.batchId,
+        qualityStatus: stockQuants.qualityStatus,
+        quantityOnHand: stockQuants.quantityOnHand,
+        quantityAllocated: stockQuants.quantityAllocated,
+        quantityExpected: stockQuants.quantityExpected,
+        earliestReceiptAt: stockQuants.earliestReceiptAt,
+        createdAt: stockQuants.createdAt,
+        updatedAt: stockQuants.updatedAt,
+        skuCode: skus.skuCode,
+        skuName: skus.name,
+        baseUom: skus.baseUom,
+        batchNumber: batches.batchNumber,
+        batchExpiryDate: batches.expiryDate,
+        isBatchHeld: batches.isHeld,
+        binCanonicalAddress: bins.canonicalAddress,
+        zoneId: bins.zoneId,
+        zoneCode: zones.code,
+        zoneType: zones.zoneType,
+        isBinFrozen: bins.isFrozen,
+      })
+      .from(stockQuants)
+      .innerJoin(
+        skus,
+        and(eq(skus.warehouseId, stockQuants.warehouseId), eq(skus.id, stockQuants.skuId)),
+      )
+      .leftJoin(
+        batches,
+        and(eq(batches.warehouseId, stockQuants.warehouseId), eq(batches.id, stockQuants.batchId)),
+      )
+      .leftJoin(
+        bins,
+        and(
+          eq(bins.warehouseId, stockQuants.warehouseId),
+          eq(bins.id, stockQuants.locationId),
+          eq(stockQuants.locationType, "bin"),
+        ),
+      )
+      .leftJoin(zones, and(eq(zones.warehouseId, bins.warehouseId), eq(zones.id, bins.zoneId)))
+      .where(and(...conditions))
+      .orderBy(asc(stockQuants.id))
+      .limit(limit + 1);
+
+    const hasNext = rows.length > limit;
+    const pageRows = hasNext ? rows.slice(0, limit) : rows;
+    const lastItem = pageRows.at(-1);
+
+    const [onHandRows, boundaryTotals, unplacedRows] = await Promise.all([
+      database
+        .select({
+          totalOnHand: sql<number>`COALESCE(SUM(${stockQuants.quantityOnHand}), 0)::int`,
+        })
+        .from(stockQuants)
+        .where(eq(stockQuants.warehouseId, warehouseId)),
+      this.ledgerRepository.computeBoundaryTotalsInTx(database, warehouseId),
+      database
+        .select()
+        .from(expectedCommitments)
+        .where(
+          and(
+            eq(expectedCommitments.warehouseId, warehouseId),
+            eq(expectedCommitments.status, "active"),
+            eq(expectedCommitments.isUnplaced, true),
+          ),
+        )
+        .orderBy(asc(expectedCommitments.createdAt), asc(expectedCommitments.id)),
+    ]);
+
+    const totalPhysicalAndCartOnHand = Number(onHandRows[0]?.totalOnHand ?? 0);
+    const reconciliation = buildReconciliationSummary({
+      totalPhysicalAndCartOnHand,
+      netBoundaryOffset: boundaryTotals.netBoundaryOffset,
+    });
+
+    return {
+      items: pageRows.map((row) => ({
+        id: row.id,
+        warehouseId: row.warehouseId,
+        locationType: row.locationType as QuantLocationType,
+        locationId: row.locationId,
+        skuId: row.skuId,
+        batchId: row.batchId,
+        qualityStatus: row.qualityStatus as QualityStatus,
+        quantityOnHand: row.quantityOnHand,
+        quantityAllocated: row.quantityAllocated,
+        quantityExpected: row.quantityExpected,
+        earliestReceiptAt: row.earliestReceiptAt,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+        skuCode: row.skuCode,
+        skuName: row.skuName,
+        baseUom: row.baseUom,
+        batchNumber: row.batchNumber,
+        batchExpiryDate: row.batchExpiryDate,
+        isBatchHeld: row.isBatchHeld ?? false,
+        binCanonicalAddress: row.binCanonicalAddress,
+        zoneId: row.zoneId,
+        zoneCode: row.zoneCode,
+        zoneType: row.zoneType,
+        isBinFrozen: row.isBinFrozen ?? false,
+      })),
+      hasNext,
+      hasPrev: Boolean(filters.after),
+      nextCursor: hasNext && lastItem ? lastItem.id : null,
+      reconciliation,
+      unplacedCommitmentsCount: unplacedRows.length,
+      unplacedCommitments: unplacedRows.map((row) => ({
+        id: row.id,
+        warehouseId: row.warehouseId,
+        binId: row.binId,
+        skuId: row.skuId,
+        batchId: row.batchId,
+        qualityStatus: row.qualityStatus as QualityStatus,
+        quantity: row.quantity,
+        putawayRuleId: row.putawayRuleId,
+        sourceReference: row.sourceReference,
+        status: row.status as "active" | "consumed" | "released",
+        isUnplaced: row.isUnplaced,
+        createdByUserId: row.createdByUserId,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      })),
+    };
+  }
+
+  async listStockLedgerEntries(
+    warehouseId: string,
+    filters: StockLedgerListFilters,
+  ): Promise<
+    DirectoryCursorPage<StockLedgerDirectoryItem> & {
+      readonly boundaryTotals: BoundaryTotalsSummary;
+    }
+  > {
+    const database = getDatabase();
+    const limit = clampInventoryCursorLimit(filters.limit);
+    const fromBins = alias(bins, "from_bins");
+    const toBins = alias(bins, "to_bins");
+
+    const conditions: SQL[] = [eq(stockLedgerEntries.warehouseId, warehouseId)];
+
+    if (filters.skuId) {
+      conditions.push(eq(stockLedgerEntries.skuId, filters.skuId));
+    }
+    if (filters.batchId) {
+      conditions.push(eq(stockLedgerEntries.batchId, filters.batchId));
+    }
+    if (filters.binId) {
+      conditions.push(
+        or(
+          and(
+            eq(stockLedgerEntries.fromLocationType, "bin"),
+            eq(stockLedgerEntries.fromLocationId, filters.binId),
+          ),
+          and(
+            eq(stockLedgerEntries.toLocationType, "bin"),
+            eq(stockLedgerEntries.toLocationId, filters.binId),
+          ),
+        ) ?? sql`FALSE`,
+      );
+    }
+    if (filters.locationType) {
+      conditions.push(
+        or(
+          eq(stockLedgerEntries.fromLocationType, filters.locationType),
+          eq(stockLedgerEntries.toLocationType, filters.locationType),
+        ) ?? sql`FALSE`,
+      );
+    }
+    if (filters.movementKind) {
+      conditions.push(eq(stockLedgerEntries.movementKind, filters.movementKind));
+    }
+    if (filters.qualityStatus) {
+      conditions.push(eq(stockLedgerEntries.qualityStatus, filters.qualityStatus));
+    }
+    if (filters.search && filters.search.trim().length > 0) {
+      const pattern = `%${escapeLikePattern(filters.search.trim())}%`;
+      conditions.push(
+        or(
+          ilike(skus.skuCode, pattern),
+          ilike(skus.name, pattern),
+          ilike(fromBins.canonicalAddress, pattern),
+          ilike(toBins.canonicalAddress, pattern),
+          ilike(stockLedgerEntries.operationReference, pattern),
+        ) ?? sql`TRUE`,
+      );
+    }
+    if (filters.after) {
+      const anchor = decodeLedgerCursor(filters.after);
+      if (anchor) {
+        conditions.push(buildLedgerCursorCondition(anchor));
+      }
+    }
+
+    const rows = await database
+      .select({
+        id: stockLedgerEntries.id,
+        warehouseId: stockLedgerEntries.warehouseId,
+        skuId: stockLedgerEntries.skuId,
+        batchId: stockLedgerEntries.batchId,
+        qualityStatus: stockLedgerEntries.qualityStatus,
+        quantity: stockLedgerEntries.quantity,
+        fromLocationType: stockLedgerEntries.fromLocationType,
+        fromLocationId: stockLedgerEntries.fromLocationId,
+        toLocationType: stockLedgerEntries.toLocationType,
+        toLocationId: stockLedgerEntries.toLocationId,
+        movementKind: stockLedgerEntries.movementKind,
+        reasonCode: stockLedgerEntries.reasonCode,
+        reasonExplanation: stockLedgerEntries.reasonExplanation,
+        putawayRuleId: stockLedgerEntries.putawayRuleId,
+        operationReference: stockLedgerEntries.operationReference,
+        actorUserId: stockLedgerEntries.actorUserId,
+        createdAt: stockLedgerEntries.createdAt,
+        skuCode: skus.skuCode,
+        skuName: skus.name,
+        baseUom: skus.baseUom,
+        batchNumber: batches.batchNumber,
+        fromBinCanonicalAddress: fromBins.canonicalAddress,
+        toBinCanonicalAddress: toBins.canonicalAddress,
+        actorDisplayName: users.displayName,
+      })
+      .from(stockLedgerEntries)
+      .innerJoin(
+        skus,
+        and(
+          eq(skus.warehouseId, stockLedgerEntries.warehouseId),
+          eq(skus.id, stockLedgerEntries.skuId),
+        ),
+      )
+      .leftJoin(
+        batches,
+        and(
+          eq(batches.warehouseId, stockLedgerEntries.warehouseId),
+          eq(batches.id, stockLedgerEntries.batchId),
+        ),
+      )
+      .leftJoin(
+        fromBins,
+        and(
+          eq(fromBins.warehouseId, stockLedgerEntries.warehouseId),
+          eq(fromBins.id, stockLedgerEntries.fromLocationId),
+          eq(stockLedgerEntries.fromLocationType, "bin"),
+        ),
+      )
+      .leftJoin(
+        toBins,
+        and(
+          eq(toBins.warehouseId, stockLedgerEntries.warehouseId),
+          eq(toBins.id, stockLedgerEntries.toLocationId),
+          eq(stockLedgerEntries.toLocationType, "bin"),
+        ),
+      )
+      .leftJoin(users, eq(users.id, stockLedgerEntries.actorUserId))
+      .where(and(...conditions))
+      .orderBy(desc(stockLedgerEntries.createdAt), desc(stockLedgerEntries.id))
+      .limit(limit + 1);
+
+    const hasNext = rows.length > limit;
+    const pageRows = hasNext ? rows.slice(0, limit) : rows;
+    const lastItem = pageRows.at(-1);
+    const boundaryTotals = await this.ledgerRepository.computeBoundaryTotalsInTx(
+      database,
+      warehouseId,
+    );
+
+    return {
+      items: pageRows.map((row) => ({
+        id: row.id,
+        warehouseId: row.warehouseId,
+        skuId: row.skuId,
+        batchId: row.batchId,
+        qualityStatus: row.qualityStatus as QualityStatus,
+        quantity: row.quantity,
+        fromLocationType: row.fromLocationType as LedgerLocationType,
+        fromLocationId: row.fromLocationId,
+        toLocationType: row.toLocationType as LedgerLocationType,
+        toLocationId: row.toLocationId,
+        movementKind: row.movementKind as MovementKind,
+        reasonCode: row.reasonCode as ReasonCode | null,
+        reasonExplanation: row.reasonExplanation,
+        putawayRuleId: row.putawayRuleId,
+        operationReference: row.operationReference,
+        actorUserId: row.actorUserId,
+        createdAt: row.createdAt,
+        skuCode: row.skuCode,
+        skuName: row.skuName,
+        baseUom: row.baseUom,
+        batchNumber: row.batchNumber,
+        fromBinCanonicalAddress: row.fromBinCanonicalAddress,
+        toBinCanonicalAddress: row.toBinCanonicalAddress,
+        actorDisplayName: row.actorDisplayName,
+      })),
+      hasNext,
+      hasPrev: Boolean(filters.after),
+      nextCursor: hasNext && lastItem ? encodeLedgerCursor(lastItem.createdAt, lastItem.id) : null,
+      boundaryTotals,
+    };
+  }
+
+  async listPutawayRules(
+    warehouseId: string,
+    filters: PutawayRuleListFilters,
+  ): Promise<DirectoryCursorPage<PutawayRuleDirectoryItem>> {
+    const database = getDatabase();
+    const limit = clampInventoryCursorLimit(filters.limit);
+    const conditions: SQL[] = [eq(putawayRules.warehouseId, warehouseId)];
+
+    if (filters.ruleKind) {
+      conditions.push(eq(putawayRules.ruleKind, filters.ruleKind));
+    }
+    if (filters.isActive !== undefined) {
+      conditions.push(eq(putawayRules.isActive, filters.isActive));
+    }
+    if (filters.skuId) {
+      conditions.push(eq(putawayRules.skuId, filters.skuId));
+    }
+    if (filters.skuCategoryId) {
+      conditions.push(eq(putawayRules.skuCategoryId, filters.skuCategoryId));
+    }
+    if (filters.staticBinId) {
+      conditions.push(eq(putawayRules.staticBinId, filters.staticBinId));
+    }
+    if (filters.after) {
+      conditions.push(gt(putawayRules.id, filters.after));
+    }
+
+    const rows = await database
+      .select({
+        id: putawayRules.id,
+        warehouseId: putawayRules.warehouseId,
+        ruleKind: putawayRules.ruleKind,
+        staticBinId: putawayRules.staticBinId,
+        skuId: putawayRules.skuId,
+        skuCategoryId: putawayRules.skuCategoryId,
+        targetZoneId: putawayRules.targetZoneId,
+        minTierLevel: putawayRules.minTierLevel,
+        maxTierLevel: putawayRules.maxTierLevel,
+        allowMixedSku: putawayRules.allowMixedSku,
+        allowMixedBatch: putawayRules.allowMixedBatch,
+        priorityRank: putawayRules.priorityRank,
+        isActive: putawayRules.isActive,
+        createdAt: putawayRules.createdAt,
+        updatedAt: putawayRules.updatedAt,
+        staticBinCanonicalAddress: bins.canonicalAddress,
+        skuCode: skus.skuCode,
+        skuName: skus.name,
+        skuCategoryName: skuCategories.name,
+        targetZoneCode: zones.code,
+        targetZoneName: zones.displayName,
+      })
+      .from(putawayRules)
+      .leftJoin(
+        bins,
+        and(eq(bins.warehouseId, putawayRules.warehouseId), eq(bins.id, putawayRules.staticBinId)),
+      )
+      .leftJoin(
+        skus,
+        and(eq(skus.warehouseId, putawayRules.warehouseId), eq(skus.id, putawayRules.skuId)),
+      )
+      .leftJoin(
+        skuCategories,
+        and(
+          eq(skuCategories.warehouseId, putawayRules.warehouseId),
+          eq(skuCategories.id, putawayRules.skuCategoryId),
+        ),
+      )
+      .leftJoin(
+        zones,
+        and(
+          eq(zones.warehouseId, putawayRules.warehouseId),
+          eq(zones.id, putawayRules.targetZoneId),
+        ),
+      )
+      .where(and(...conditions))
+      .orderBy(asc(putawayRules.priorityRank), asc(putawayRules.createdAt), asc(putawayRules.id))
+      .limit(limit + 1);
+
+    const hasNext = rows.length > limit;
+    const pageRows = hasNext ? rows.slice(0, limit) : rows;
+    const lastItem = pageRows.at(-1);
+
+    return {
+      items: pageRows.map((row) => ({
+        id: row.id,
+        warehouseId: row.warehouseId,
+        ruleKind: row.ruleKind as PutawayRuleKind,
+        staticBinId: row.staticBinId,
+        skuId: row.skuId,
+        skuCategoryId: row.skuCategoryId,
+        targetZoneId: row.targetZoneId,
+        minTierLevel: row.minTierLevel,
+        maxTierLevel: row.maxTierLevel,
+        allowMixedSku: row.allowMixedSku,
+        allowMixedBatch: row.allowMixedBatch,
+        priorityRank: row.priorityRank,
+        isActive: row.isActive,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+        staticBinCanonicalAddress: row.staticBinCanonicalAddress,
+        skuCode: row.skuCode,
+        skuName: row.skuName,
+        skuCategoryName: row.skuCategoryName,
+        targetZoneCode: row.targetZoneCode,
+        targetZoneName: row.targetZoneName,
+      })),
+      hasNext,
+      hasPrev: Boolean(filters.after),
+      nextCursor: hasNext && lastItem ? lastItem.id : null,
+    };
+  }
+}
