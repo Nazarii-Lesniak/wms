@@ -12,7 +12,7 @@
 | T2 | Implement inventory domain invariants, capacity math, putaway cascade, and FEFO/FIFO selector | domain | Backend Lead | L | — | done | COMMIT |
 | T3 | Build Stock Quant, Ledger, Putaway Rule, and Expected Commitment Drizzle repositories | infra | Backend Lead | L | T1, T2 | done | COMMIT |
 | T4 | Implement PostgreSQL sliding-window write rate limiter and read/query repositories | infra | Backend Lead | M | T1, T2 | done | COMMIT |
-| T5 | Implement Putaway Rule CRUD and lifecycle use cases | app | Backend Lead | M | T2, T3, T4 | todo | — |
+| T5 | Implement Putaway Rule CRUD and lifecycle use cases | app | Backend Lead | M | T2, T3, T4 | done | COMMIT |
 | T6 | Implement Lost & Found adjustments and Manual Bin-to-Bin Move use cases | app | Backend Lead | L | T2, T3, T4 | todo | — |
 | T7 | Implement FEFO/FIFO Allocation, Release, and Read-Only Preview use cases | app | Backend Lead | M | T2, T3, T4 | todo | — |
 | T8 | Implement Putaway Suggestion, Expected Commitment, Soft Freeze Redirect, and Virtual Posting use cases | app | Backend Lead | L | T2, T3, T4 | todo | — |

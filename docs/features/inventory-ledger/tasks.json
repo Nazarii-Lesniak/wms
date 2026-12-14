@@ -91,7 +91,7 @@
         "src/modules/inventory/application/putaway-rules.test.ts"
       ],
       "file": "docs/features/inventory-ledger/tasks/t5-implement-putaway-rule-use-cases.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T6",
