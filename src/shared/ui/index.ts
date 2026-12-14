@@ -5,6 +5,7 @@ export {
 } from "./active-cart-banner";
 export { AuthCard, type AuthCardProps } from "./auth-card";
 export { Button, type ButtonProps, type ButtonVariant } from "./button";
+export { CheckboxField, type CheckboxFieldProps } from "./checkbox-field";
 export {
   ConfirmDialog,
   type ConfirmDialogProps,
@@ -15,6 +16,8 @@ export { EmptyState, type EmptyStateProps } from "./empty-state";
 export { ErrorAlert, type ErrorAlertProps, type ErrorAlertVariant } from "./error-alert";
 export { FilterBar, type FilterBarProps } from "./filter-bar";
 export { FormDialog, type FormDialogProps } from "./form-dialog";
+export { ImageUploadField, type ImageUploadFieldProps } from "./image-upload-field";
+export { MediaThumbnail, type MediaThumbnailProps } from "./media-thumbnail";
 export { PageSkeleton, type PageSkeletonProps } from "./page-skeleton";
 export {
   RoleCheckboxGroup,

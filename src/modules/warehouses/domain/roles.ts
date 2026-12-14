@@ -102,8 +102,15 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "catalog",
         segment: "catalog",
         messageKey: "shell.nav.items.catalog",
-        availableInStep2: false,
-        allowedRoles: ["system_administrator", "warehouse_manager", "wms_operator"],
+        availableInStep2: true,
+        allowedRoles: ALL_ROLES,
+      },
+      {
+        key: "partners",
+        segment: "partners",
+        messageKey: "shell.nav.items.partners",
+        availableInStep2: true,
+        allowedRoles: ALL_ROLES,
       },
       {
         key: "inventory",

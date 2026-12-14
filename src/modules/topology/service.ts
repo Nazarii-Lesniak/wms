@@ -519,6 +519,22 @@ export async function applyAutomaticShortPickFreeze(
   );
 }
 
+/**
+ * Narrow transactional lookup consumed by `catalog` (ADR-0002) to block SKU or
+ * packaging barcodes that match any active or inactive Bin canonical address.
+ */
+export async function hasBinCanonicalAddressInTx(
+  transaction: DatabaseTransaction,
+  warehouseId: string,
+  normalizedBarcode: string,
+): Promise<boolean> {
+  if (!isValidUuid(warehouseId)) {
+    return false;
+  }
+  const binRepository = new BinRepository();
+  return binRepository.existsByCanonicalAddressInTx(transaction, warehouseId, normalizedBarcode);
+}
+
 export type {
   ActiveBinQuotaSummary,
   AutomaticShortPickFreezeResult,

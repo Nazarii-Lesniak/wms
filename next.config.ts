@@ -8,6 +8,9 @@ const nextConfig: NextConfig = {
   experimental: {
     // Avoids loopback TCP child-process EACCES under Windows firewalls/sandboxes on Node 26.
     turbopackPluginRuntimeStrategy: "forceWorkerThreads",
+    serverActions: {
+      bodySizeLimit: "3mb",
+    },
   },
 };
 

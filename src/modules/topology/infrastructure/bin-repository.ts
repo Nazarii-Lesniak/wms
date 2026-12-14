@@ -218,6 +218,19 @@ export class BinRepository {
     return rows[0] ? mapBinRecord(rows[0]) : null;
   }
 
+  async existsByCanonicalAddressInTx(
+    transaction: DatabaseTransaction,
+    warehouseId: string,
+    canonicalAddress: string,
+  ): Promise<boolean> {
+    const rows = await transaction
+      .select({ id: bins.id })
+      .from(bins)
+      .where(and(eq(bins.warehouseId, warehouseId), eq(bins.canonicalAddress, canonicalAddress)))
+      .limit(1);
+    return rows.length > 0;
+  }
+
   async findConflictingAddressesInTx(
     transaction: DatabaseTransaction,
     warehouseId: string,

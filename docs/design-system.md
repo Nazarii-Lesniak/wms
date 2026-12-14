@@ -57,6 +57,9 @@ updated_at: "2026-12-08"
 | `TextAreaField` | `src/shared/ui/text-area-field.tsx:12` | default / required / counter (`N / 500`) / invalid / hint | Accessible multiline `<textarea>` with live `maxLength` counter and inline Zod error alert. |
 | `FormDialog` | `src/shared/ui/form-dialog.tsx:26` | desktop modal / mobile bottom-sheet / error summary / pending / disabled | Multi-field scrollable Radix Dialog with `ErrorAlert` summary slot and sticky touch-safe footer actions. |
 | `FilterBar` | `src/shared/ui/filter-bar.tsx:21` | desktop horizontal bar / mobile filter drawer (`>= 44px`) / active count / reset | URL-syncable search and multi-filter bar with collapsible mobile drawer and explicit Reset action. |
+| `MediaThumbnail` | `src/shared/ui/media-thumbnail.tsx:16` | image / fallback placeholder / `sm` / `md` / `lg` | Fixed-dimension product thumbnail with non-blocking `onError` fallback placeholder (`CLS <= 0.1`). |
+| `ImageUploadField` | `src/shared/ui/image-upload-field.tsx:18` | empty / selected / existing / remove-toggled / error / disabled | Touch-safe (`min-h-11`) submit-time raster file picker (`JPEG`/`PNG`/`WebP`) with preview & Remove toggle. |
+| `CheckboxField` | `src/shared/ui/checkbox-field.tsx:11` | unchecked / checked / disabled / locked hint | Accessible Radix Checkbox row (`min-h-11`) with label, helper description, and post-use lock support. |
 
 ## Interaction & writing conventions
 

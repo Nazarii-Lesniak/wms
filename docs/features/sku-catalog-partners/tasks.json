@@ -1,0 +1,298 @@
+{
+  "slug": "sku-catalog-partners",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Promote catalog SQL migrations (01–08) and add Drizzle schema",
+      "layer": "migration",
+      "deps": [],
+      "acs": ["AC-01", "AC-03", "AC-05", "AC-07", "AC-09", "AC-10", "AC-11"],
+      "dod": "Staged migrations 01-08 are promoted to live migrations/ (0013-0020), apply/rollback/re-apply cleanly against PostgreSQL 18, and match src/shared/db/schema/catalog.ts with schema unit tests passing.",
+      "files_hint": [
+        "docs/features/sku-catalog-partners/migrations/01_create_sku_categories.up.sql",
+        "docs/features/sku-catalog-partners/migrations/01_create_sku_categories.down.sql",
+        "docs/features/sku-catalog-partners/migrations/02_create_skus.up.sql",
+        "docs/features/sku-catalog-partners/migrations/02_create_skus.down.sql",
+        "docs/features/sku-catalog-partners/migrations/03_create_sku_packaging.up.sql",
+        "docs/features/sku-catalog-partners/migrations/03_create_sku_packaging.down.sql",
+        "docs/features/sku-catalog-partners/migrations/04_create_catalog_barcodes.up.sql",
+        "docs/features/sku-catalog-partners/migrations/04_create_catalog_barcodes.down.sql",
+        "docs/features/sku-catalog-partners/migrations/05_create_batches.up.sql",
+        "docs/features/sku-catalog-partners/migrations/05_create_batches.down.sql",
+        "docs/features/sku-catalog-partners/migrations/06_create_batch_hold_events.up.sql",
+        "docs/features/sku-catalog-partners/migrations/06_create_batch_hold_events.down.sql",
+        "docs/features/sku-catalog-partners/migrations/07_create_partners.up.sql",
+        "docs/features/sku-catalog-partners/migrations/07_create_partners.down.sql",
+        "docs/features/sku-catalog-partners/migrations/08_create_upload_rate_limit_events.up.sql",
+        "docs/features/sku-catalog-partners/migrations/08_create_upload_rate_limit_events.down.sql",
+        "src/shared/db/schema/catalog.ts",
+        "src/shared/db/schema/catalog.test.ts",
+        "src/shared/db/schema/index.ts"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t01-promote-catalog-migrations-and-schema.md",
+      "status": "done"
+    },
+    {
+      "id": "T2",
+      "title": "Implement catalog domain normalization, capabilities, invariants, and error helpers",
+      "layer": "domain",
+      "deps": [],
+      "acs": ["AC-01", "AC-02", "AC-04", "AC-08", "AC-09b", "AC-10b", "AC-11c", "AC-12", "AC-13"],
+      "dod": "Unit tests in src/modules/catalog/domain/*.test.ts pass for normalization, 5-segment Bin syntax guard, role capabilities, closed UoM/Reason Code sets, metric/date invariants, and quota helpers.",
+      "files_hint": [
+        "src/modules/catalog/domain/"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t02-catalog-domain-normalization-and-invariants.md",
+      "status": "done"
+    },
+    {
+      "id": "T3",
+      "title": "Expose topology Bin canonical address lookup, 9-role catalog/partners nav, and Action upload limit",
+      "layer": "wiring",
+      "deps": [],
+      "acs": ["AC-04", "AC-06", "AC-08", "AC-12", "AC-13"],
+      "dod": "hasBinCanonicalAddressInTx is exported on src/modules/topology/index.ts, catalog and partners nav items are active for all 9 operational roles, UPCOMING_MODULE_SEGMENTS omits catalog, bodySizeLimit is set to 3mb in next.config.ts, and unit tests pass.",
+      "files_hint": [
+        "src/modules/topology/infrastructure/bin-repository.ts",
+        "src/modules/topology/application/ports.ts",
+        "src/modules/topology/application/queries.ts",
+        "src/modules/topology/service.ts",
+        "src/modules/topology/index.ts",
+        "src/modules/warehouses/domain/roles.ts",
+        "src/modules/warehouses/presentation/module-access.ts",
+        "src/modules/warehouses/domain/roles.test.ts",
+        "next.config.ts"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t03-topology-bin-lookup-nine-role-nav-and-body-limit.md",
+      "status": "done"
+    },
+    {
+      "id": "T4",
+      "title": "Materialize shared StoragePort, raster header-byte validator, and UploadThing adapter",
+      "layer": "infra",
+      "deps": [],
+      "acs": ["AC-06", "AC-06b"],
+      "dod": "src/shared/storage/ exports StoragePort, magic-byte raster validator (JPEG/PNG/WebP <= 2 MB, rejects SVG/spoofed bytes), and UploadThing 7.x adapter with unit tests passing in src/shared/storage/port.test.ts.",
+      "files_hint": [
+        "src/shared/storage/port.ts",
+        "src/shared/storage/uploadthing-adapter.ts",
+        "src/shared/storage/index.ts",
+        "src/shared/storage/port.test.ts",
+        "package.json"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t04-shared-storage-port-validator-and-uploadthing.md",
+      "status": "done"
+    },
+    {
+      "id": "T5",
+      "title": "Build 3 new shared UI primitives, register in design system, and add uk/en microcopy",
+      "layer": "ui",
+      "deps": [],
+      "acs": ["AC-04", "AC-06", "AC-06b", "AC-12", "AC-13"],
+      "dod": "MediaThumbnail, ImageUploadField, and CheckboxField are built in src/shared/ui/, pass component unit tests, are registered with file:line anchors in docs/design-system.md, and uk/en catalog/partners microcopy passes key-parity tests.",
+      "files_hint": [
+        "src/shared/ui/media-thumbnail.tsx",
+        "src/shared/ui/image-upload-field.tsx",
+        "src/shared/ui/checkbox-field.tsx",
+        "src/shared/ui/catalog-primitives.test.tsx",
+        "src/shared/ui/index.ts",
+        "docs/design-system.md",
+        "messages/uk.json",
+        "messages/en.json"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t05-shared-ui-primitives-and-bilingual-microcopy.md",
+      "status": "done"
+    },
+    {
+      "id": "T6",
+      "title": "Implement Drizzle category, SKU, barcode registry, and packaging repositories",
+      "layer": "infra",
+      "deps": ["T1", "T2"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-07", "AC-08", "AC-12"],
+      "dod": "Category, SKU, barcode registry, and packaging Drizzle repositories pass tests in src/modules/catalog/infrastructure/catalog-repos.test.ts with strict warehouse_id scoping and transactional catalog_barcodes sync.",
+      "files_hint": [
+        "src/modules/catalog/infrastructure/category-repository.ts",
+        "src/modules/catalog/infrastructure/sku-repository.ts",
+        "src/modules/catalog/infrastructure/packaging-repository.ts",
+        "src/modules/catalog/infrastructure/types.ts",
+        "src/modules/catalog/infrastructure/catalog-repos.test.ts"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t06-category-sku-barcode-and-packaging-repositories.md",
+      "status": "done"
+    },
+    {
+      "id": "T7",
+      "title": "Implement Drizzle batch, append-only hold event, partner, and upload rate-limit repositories",
+      "layer": "infra",
+      "deps": ["T1", "T2"],
+      "acs": ["AC-06b", "AC-09", "AC-09b", "AC-10", "AC-10b", "AC-11", "AC-11c", "AC-12"],
+      "dod": "Batch, append-only batch_hold_events, Partner, and advisory-locked upload_rate_limit_events repositories pass tests in src/modules/catalog/infrastructure/batch-partner-ratelimit-repos.test.ts.",
+      "files_hint": [
+        "src/modules/catalog/infrastructure/batch-repository.ts",
+        "src/modules/catalog/infrastructure/partner-repository.ts",
+        "src/modules/catalog/infrastructure/upload-rate-limit-repository.ts",
+        "src/modules/catalog/infrastructure/index.ts",
+        "src/modules/catalog/infrastructure/batch-partner-ratelimit-repos.test.ts"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t07-batch-hold-partner-and-rate-limit-repositories.md",
+      "status": "done"
+    },
+    {
+      "id": "T8",
+      "title": "Define CatalogUsagePort and implement SKU Category, SKU lifecycle, quota, and thumbnail use cases",
+      "layer": "app",
+      "deps": ["T2", "T4", "T6"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-06b", "AC-11b", "AC-13"],
+      "dod": "Unit tests in src/modules/catalog/application/categories-skus.test.ts pass for CatalogUsagePort doubles, Category CRUD, SKU CRUD, row-locked 200/500 active-SKU quotas, and outside-tx thumbnail upload + compensation.",
+      "files_hint": [
+        "src/modules/catalog/application/ports.ts",
+        "src/modules/catalog/application/categories-use-cases.ts",
+        "src/modules/catalog/application/skus-use-cases.ts",
+        "src/modules/catalog/application/categories-skus.test.ts"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t08-catalog-usage-port-category-sku-and-thumbnail-use-cases.md",
+      "status": "done"
+    },
+    {
+      "id": "T9",
+      "title": "Implement SKU Packaging conversion use cases and barcode registry checks",
+      "layer": "app",
+      "deps": ["T2", "T6", "T8"],
+      "acs": ["AC-07", "AC-08", "AC-11b", "AC-13"],
+      "dod": "Unit tests in src/modules/catalog/application/packaging-use-cases.test.ts pass for SKU Packaging create/edit/toggle/delete, active parent check, integer multiplier >= 2, barcode/Bin collisions, and post-use immutability.",
+      "files_hint": [
+        "src/modules/catalog/application/packaging-use-cases.ts",
+        "src/modules/catalog/application/packaging-use-cases.test.ts"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t09-sku-packaging-conversion-use-cases.md",
+      "status": "done"
+    },
+    {
+      "id": "T10",
+      "title": "Implement Batch registration and Supervisor Batch Hold use cases",
+      "layer": "app",
+      "deps": ["T2", "T7", "T8"],
+      "acs": ["AC-09", "AC-09b", "AC-10", "AC-10b", "AC-13"],
+      "dod": "Unit tests in src/modules/catalog/application/batches-and-holds.test.ts pass for Batch registration, pre-use date edit/delete, Supervisor-only Batch Hold/release, append-only audit, same-state conflict, and affected allocation counts.",
+      "files_hint": [
+        "src/modules/catalog/application/batches-use-cases.ts",
+        "src/modules/catalog/application/batch-holds-use-cases.ts",
+        "src/modules/catalog/application/batches-and-holds.test.ts"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t10-batch-and-batch-hold-use-cases.md",
+      "status": "done"
+    },
+    {
+      "id": "T11",
+      "title": "Implement unified Partners and read-only catalog query use cases",
+      "layer": "app",
+      "deps": ["T2", "T6", "T7", "T8"],
+      "acs": ["AC-11", "AC-11b", "AC-11c", "AC-12", "AC-13"],
+      "dod": "Unit tests in src/modules/catalog/application/partners-and-queries.test.ts pass for Partner CRUD, open-doc-safe soft deactivation, role-narrowing/delete blocks, and 9-role read-only browse, filter, and normalized barcode search.",
+      "files_hint": [
+        "src/modules/catalog/application/partners-use-cases.ts",
+        "src/modules/catalog/application/queries.ts",
+        "src/modules/catalog/application/partners-and-queries.test.ts"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t11-partner-and-catalog-query-use-cases.md",
+      "status": "done"
+    },
+    {
+      "id": "T12",
+      "title": "Wire catalog service root, public facade, Zod schemas, Server Actions, and error mapping",
+      "layer": "ports",
+      "deps": ["T3", "T4", "T8", "T9", "T10", "T11"],
+      "acs": ["AC-04", "AC-06b", "AC-10b", "AC-12", "AC-13"],
+      "dod": "service.ts, index.ts, schemas.ts, actions.ts, and error-mapping.ts pass tests in src/modules/catalog/presentation/schemas-actions-error-mapping.test.ts covering all 29 operations and dual-role RBAC.",
+      "files_hint": [
+        "src/modules/catalog/service.ts",
+        "src/modules/catalog/index.ts",
+        "src/modules/catalog/presentation/schemas.ts",
+        "src/modules/catalog/presentation/actions.ts",
+        "src/modules/catalog/presentation/error-mapping.ts",
+        "src/modules/catalog/presentation/schemas-actions-error-mapping.test.ts"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t12-catalog-facade-zod-actions-and-error-mapping.md",
+      "status": "done"
+    },
+    {
+      "id": "T13",
+      "title": "Build SCR-03 (SKU Create/Edit Form) and SCR-04 (SKU Categories Manager) dialogs",
+      "layer": "ui",
+      "deps": ["T5", "T12"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-06b"],
+      "dod": "SCR-03 and SCR-04 Client Islands implement every screens.md state (post-use locks, submit-time thumbnail replace/remove, quota/rate errors) and pass unit tests in src/modules/catalog/presentation/catalog-dialogs.test.tsx.",
+      "files_hint": [
+        "src/modules/catalog/presentation/sku-form-dialog.tsx",
+        "src/modules/catalog/presentation/categories-manager-dialog.tsx",
+        "src/modules/catalog/presentation/catalog-dialogs.test.tsx"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t13-sku-form-and-categories-manager-dialogs.md",
+      "status": "done"
+    },
+    {
+      "id": "T14",
+      "title": "Build SCR-05 (Packaging Form), SCR-06 (Batch Form), and SCR-07 (Batch Hold Dialog) dialogs",
+      "layer": "ui",
+      "deps": ["T5", "T12"],
+      "acs": ["AC-07", "AC-08", "AC-09", "AC-09b", "AC-10", "AC-10b"],
+      "dod": "SCR-05, SCR-06, and SCR-07 Client Islands implement every screens.md state (post-use locks, 5 hold / 4 release codes, mandatory Other note) and pass unit tests in src/modules/catalog/presentation/sku-subresource-dialogs.test.tsx.",
+      "files_hint": [
+        "src/modules/catalog/presentation/packaging-form-dialog.tsx",
+        "src/modules/catalog/presentation/batch-form-dialog.tsx",
+        "src/modules/catalog/presentation/batch-hold-dialog.tsx",
+        "src/modules/catalog/presentation/sku-subresource-dialogs.test.tsx"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t14-packaging-batch-and-batch-hold-dialogs.md",
+      "status": "done"
+    },
+    {
+      "id": "T15",
+      "title": "Build SCR-08 (Partners Directory) page and SCR-09 (Partner Form) dialog",
+      "layer": "ui",
+      "deps": ["T3", "T5", "T12"],
+      "acs": ["AC-11", "AC-11b", "AC-11c", "AC-12", "AC-13"],
+      "dod": "force-dynamic SSR SCR-08, loading.tsx, and SCR-09 implement all screens.md states cleanly with role-gated controls and pass tests in src/modules/catalog/presentation/partners-ui.test.tsx.",
+      "files_hint": [
+        "src/modules/catalog/presentation/partner-form-dialog.tsx",
+        "src/modules/catalog/presentation/partners-client.tsx",
+        "src/modules/catalog/presentation/partners-ui.test.tsx",
+        "src/modules/catalog/index.ts",
+        "src/app/[locale]/w/[warehouseId]/partners/"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t15-partners-directory-page-and-form-dialog.md",
+      "status": "done"
+    },
+    {
+      "id": "T16",
+      "title": "Build SCR-01 (Catalog & SKU List) and SCR-02 (SKU Detail & Sub-resources) pages",
+      "layer": "ui",
+      "deps": ["T3", "T5", "T12", "T13", "T14", "T15"],
+      "acs": ["AC-03", "AC-05", "AC-06b", "AC-10", "AC-11b", "AC-12", "AC-13"],
+      "dod": "force-dynamic SSR SCR-01, SCR-02, and loading.tsx pages mount SCR-03 through SCR-07, export client shells on src/modules/catalog/index.ts, and pass tests in src/modules/catalog/presentation/catalog-pages.test.tsx.",
+      "files_hint": [
+        "src/modules/catalog/presentation/catalog-list-client.tsx",
+        "src/modules/catalog/presentation/sku-detail-client.tsx",
+        "src/modules/catalog/presentation/catalog-pages.test.tsx",
+        "src/modules/catalog/index.ts",
+        "src/app/[locale]/w/[warehouseId]/catalog/"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t16-catalog-list-and-sku-detail-pages.md",
+      "status": "done"
+    },
+    {
+      "id": "T17",
+      "title": "Add PostgreSQL 18 concurrency/security integration tests and desktop + mobile Playwright E2E suite",
+      "layer": "tests",
+      "deps": ["T1", "T15", "T16"],
+      "acs": ["AC-02", "AC-04", "AC-05", "AC-06", "AC-06b", "AC-08", "AC-09b", "AC-10", "AC-11b", "AC-12", "AC-13"],
+      "dod": "PostgreSQL 18 concurrency/security integration tests and desktop + mobile Pixel 7 Playwright E2E tests (CLS <= 0.1, >= 44px targets, uk/en) pass alongside full CI gate.",
+      "files_hint": [
+        "src/modules/catalog/catalog.integration.test.ts",
+        "tests/e2e/sku-catalog-partners.spec.ts"
+      ],
+      "file": "docs/features/sku-catalog-partners/tasks/t17-pg-concurrency-integration-and-e2e-suite.md",
+      "status": "done"
+    }
+  ]
+}
