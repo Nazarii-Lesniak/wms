@@ -1,1 +1,2 @@
-export const INVENTORY_MODULE_NAME = "inventory" as const;
+export * from "./domain";
+export * from "./service";

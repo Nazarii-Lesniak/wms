@@ -153,7 +153,7 @@
         "src/modules/inventory/service.test.ts"
       ],
       "file": "docs/features/inventory-ledger/tasks/t9-wire-facade-and-ioc.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T10",

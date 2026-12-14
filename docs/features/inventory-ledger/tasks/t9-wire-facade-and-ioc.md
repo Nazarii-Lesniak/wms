@@ -14,8 +14,8 @@ files_hint:
 owner: "Tech Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T9 — Implement Inventory cross-context IoC adapters and wire dual-tier facade + instrumentation

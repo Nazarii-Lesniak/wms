@@ -1,3 +1,12 @@
+export {
+  type BinUpdateConstraintSnapshot,
+  type ExtendedBinOccupancyPort,
+  type ExtendedCatalogUsagePort,
+  InventoryCrossModuleLookupRepository,
+  type InventoryFreezeRedirectPort,
+  liveBinOccupancyProvider,
+  liveCatalogUsageProvider,
+} from "./cross-module-adapters";
 export { ExpectedCommitmentRepository } from "./expected-commitment-repository";
 export {
   buildLedgerCursorCondition,
