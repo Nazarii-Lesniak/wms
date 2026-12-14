@@ -37,4 +37,4 @@
 | T25 | Fix microsecond cursors, locationId ledger filter, ::bigint sums, and nested UUID service guards | infra | Backend Lead | M | T24 | done | COMMIT |
 | T26 | Translate domain fieldErrors in error-mapping and complete uk/en i18n keys | ports | Fullstack Lead | S | T25 | done | COMMIT |
 | T27 | Add FormDialog noValidate, PutawayRuleFormDialog Number() parsing, localized loadingLabel, and missing component tests | ui | Frontend Lead | M | T26 | done | COMMIT |
-| T28 | Fix softFreezeBin role and E2E dynamic rule steps, and expand PG 18 integration coverage | tests | QA / Fullstack Lead | M | T24, T25, T27 | todo | — |
+| T28 | Fix softFreezeBin role and E2E dynamic rule steps, and expand PG 18 integration coverage | tests | QA / Fullstack Lead | M | T24, T25, T27 | done | COMMIT |

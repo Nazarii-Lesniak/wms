@@ -494,7 +494,7 @@
         "src/modules/inventory/inventory.integration.test.ts",
         "tests/e2e/inventory-ledger.spec.ts"
       ],
-      "status": "todo"
+      "status": "done"
     }
   ]
 }

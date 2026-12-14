@@ -199,6 +199,7 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
     await page.getByRole("button", { name: "New Putaway Rule" }).first().click();
     const dynamicRuleDialog = page.getByRole("dialog", { name: "Create Putaway Rule" });
     await dynamicRuleDialog.getByLabel(/Rule Kind/i).selectOption("dynamic");
+    await dynamicRuleDialog.getByLabel(/Target Storage Zone/i).selectOption({ index: 1 });
     await dynamicRuleDialog.getByLabel(/Priority Rank/i).fill("10");
     await dynamicRuleDialog.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Putaway rule created.")).toBeVisible({ timeout: 10_000 });
