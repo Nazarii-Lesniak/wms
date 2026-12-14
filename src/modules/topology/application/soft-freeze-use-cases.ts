@@ -62,6 +62,12 @@ export function createSoftFreezeUseCases(ports: TopologyExtendedPorts) {
       if (!validated.ok) return validated;
 
       return ports.runInTransaction(async (transaction) => {
+        // Lock warehouse before bins so soft-freeze redirects cannot AB-BA deadlock against putaway.
+        const lockedWarehouse = await ports.lockWarehouseForUpdate(transaction, warehouseId);
+        if (!lockedWarehouse) {
+          return err(createResourceNotFoundError());
+        }
+
         const lockedBin = await ports.bins.lockBinForUpdate(transaction, warehouseId, binId);
         if (!lockedBin) {
           return err(createResourceNotFoundError());
@@ -147,6 +153,12 @@ export function createSoftFreezeUseCases(ports: TopologyExtendedPorts) {
       if (!validated.ok) return validated;
 
       return ports.runInTransaction(async (transaction) => {
+        // Lock warehouse before bins so soft-freeze redirects cannot AB-BA deadlock against putaway.
+        const lockedWarehouse = await ports.lockWarehouseForUpdate(transaction, warehouseId);
+        if (!lockedWarehouse) {
+          return err(createResourceNotFoundError());
+        }
+
         const lockedBin = await ports.bins.lockBinForUpdate(transaction, warehouseId, binId);
         if (!lockedBin) {
           return err(createResourceNotFoundError());
@@ -211,6 +223,11 @@ export function createSoftFreezeUseCases(ports: TopologyExtendedPorts) {
     ): Promise<Result<AutomaticShortPickFreezeResult, AppError>> {
       const noteResult = validateFreezeNote(AUTOMATIC_FREEZE_REASON_CODE, input.note);
       if (!noteResult.ok) return noteResult;
+
+      const lockedWarehouse = await ports.lockWarehouseForUpdate(transaction, input.warehouseId);
+      if (!lockedWarehouse) {
+        return err(createResourceNotFoundError());
+      }
 
       const lockedBin = await ports.bins.lockBinForUpdate(
         transaction,

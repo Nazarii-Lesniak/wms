@@ -10,8 +10,10 @@ import {
   INVENTORY_ERROR_REASONS,
   type LedgerLocationType,
   type QualityStatus,
+  sortAndDeduplicateLockKeys,
   type StockQuantLockKey,
   validatePositiveIntegerQuantity,
+  validateQuantBalanceWithinInt4,
   validationFieldError,
 } from "../domain";
 import { requireRoleOnly, validateActiveSkuAndBatchInTx } from "./guards";
@@ -345,23 +347,36 @@ export async function postVirtualLocationTransferInTx(
     });
   }
 
-  const lockedQuants = await ports.stockQuants.ensureAndLockQuantsInTx(
-    input.transaction,
-    input.warehouseId,
-    lockKeys,
-  );
+  const orderedLockKeys = sortAndDeduplicateLockKeys(lockKeys);
+  const lockedExistingQuants = (
+    await Promise.all(
+      orderedLockKeys.map((key) =>
+        ports.stockQuants.lockQuantByNaturalKeyIfExistsInTx(input.transaction, input.warehouseId, key),
+      ),
+    )
+  ).filter((quant): quant is StockQuantRecord => quant !== null);
+
   const findQuant = (locationType: "bin" | "cart_user", locationId: string | null) =>
-    lockedQuants.find((q) => q.locationType === locationType && q.locationId === locationId);
+    lockedExistingQuants.find((q) => q.locationType === locationType && q.locationId === locationId);
 
   const updatedQuants: StockQuantRecord[] = [];
   const now = ports.now();
 
   if (input.movementKind === "receipt") {
-    const binQuant = findQuant("bin", input.toLocationId);
-    if (!binQuant) {
-      return err(createInventoryNotFoundError("Stock quant"));
+    const existingBinQuant = findQuant("bin", input.toLocationId);
+    const int4Check = validateQuantBalanceWithinInt4(
+      (existingBinQuant?.quantityOnHand ?? 0) + input.quantity,
+      "quantity",
+    );
+    if (!int4Check.ok) {
+      return int4Check;
     }
-    let nextExpected = binQuant.quantityExpected;
+
+    let nextExpected = existingBinQuant?.quantityExpected ?? 0;
+    let commitmentToConsumeId: string | null = null;
+    let commitmentQuantToDecrement: StockQuantRecord | null = null;
+    let nextCommitmentExpected = 0;
+
     if (input.expectedCommitmentId) {
       const commitment = await ports.expectedCommitments.findByIdInTxForUpdate(
         input.transaction,
@@ -369,37 +384,63 @@ export async function postVirtualLocationTransferInTx(
         input.expectedCommitmentId,
       );
       if (commitment && commitment.status === "active") {
-        if (commitment.binId === binQuant.locationId) {
-          nextExpected = Math.max(0, binQuant.quantityExpected - commitment.quantity);
+        commitmentToConsumeId = commitment.id;
+        if (commitment.binId === input.toLocationId) {
+          nextExpected = Math.max(0, nextExpected - commitment.quantity);
         } else {
           const commitmentQuant = findQuant("bin", commitment.binId);
           if (commitmentQuant) {
-            updatedQuants.push(
-              await ports.stockQuants.updateQuantBalancesInTx(
-                input.transaction,
-                input.warehouseId,
-                commitmentQuant.id,
-                {
-                  quantityOnHand: commitmentQuant.quantityOnHand,
-                  quantityAllocated: commitmentQuant.quantityAllocated,
-                  quantityExpected: Math.max(
-                    0,
-                    commitmentQuant.quantityExpected - commitment.quantity,
-                  ),
-                  earliestReceiptAt: commitmentQuant.earliestReceiptAt,
-                },
-              ),
-            );
+            commitmentQuantToDecrement = commitmentQuant;
+            nextCommitmentExpected = Math.max(0, commitmentQuant.quantityExpected - commitment.quantity);
           }
         }
-        await ports.expectedCommitments.updateCommitmentStatusInTx(
+      }
+    }
+
+    if (!input.toLocationId) {
+      return err(createInventoryNotFoundError("Target bin"));
+    }
+    const binQuantKey: StockQuantLockKey = {
+      locationId: input.toLocationId,
+      locationType: "bin",
+      skuId: sku.id,
+      batchId: input.batchId,
+      qualityStatus: input.qualityStatus,
+    };
+    const binQuant =
+      existingBinQuant ??
+      (
+        await ports.stockQuants.ensureAndLockQuantsInTx(input.transaction, input.warehouseId, [
+          binQuantKey,
+        ])
+      )[0];
+    if (!binQuant) {
+      return err(createInventoryNotFoundError("Stock quant"));
+    }
+
+    if (commitmentQuantToDecrement) {
+      updatedQuants.push(
+        await ports.stockQuants.updateQuantBalancesInTx(
           input.transaction,
           input.warehouseId,
-          commitment.id,
-          "consumed",
-          false,
-        );
-      }
+          commitmentQuantToDecrement.id,
+          {
+            quantityOnHand: commitmentQuantToDecrement.quantityOnHand,
+            quantityAllocated: commitmentQuantToDecrement.quantityAllocated,
+            quantityExpected: nextCommitmentExpected,
+            earliestReceiptAt: commitmentQuantToDecrement.earliestReceiptAt,
+          },
+        ),
+      );
+    }
+    if (commitmentToConsumeId) {
+      await ports.expectedCommitments.updateCommitmentStatusInTx(
+        input.transaction,
+        input.warehouseId,
+        commitmentToConsumeId,
+        "consumed",
+        false,
+      );
     }
 
     updatedQuants.push(
@@ -421,17 +462,43 @@ export async function postVirtualLocationTransferInTx(
     );
   } else if (input.movementKind === "pick") {
     const binQuant = findQuant("bin", input.fromLocationId);
-    const cartQuant = findQuant("cart_user", input.toLocationId);
-    if (!binQuant || !cartQuant) {
-      return err(createInventoryNotFoundError("Stock quant"));
-    }
-    if (binQuant.quantityOnHand < input.quantity) {
+    const currentBinOnHand = binQuant?.quantityOnHand ?? 0;
+    if (!binQuant || currentBinOnHand < input.quantity) {
       return err(
         createInventoryInsufficientStockError(
           INVENTORY_ERROR_REASONS.INSUFFICIENT_ON_HAND,
-          `Requested pick quantity (${input.quantity}) exceeds bin on-hand (${binQuant.quantityOnHand}).`,
+          `Requested pick quantity (${input.quantity}) exceeds bin on-hand (${currentBinOnHand}).`,
         ),
       );
+    }
+
+    const existingCartQuant = findQuant("cart_user", input.toLocationId);
+    const int4Check = validateQuantBalanceWithinInt4(
+      (existingCartQuant?.quantityOnHand ?? 0) + input.quantity,
+      "quantity",
+    );
+    if (!int4Check.ok) {
+      return int4Check;
+    }
+
+    if (!input.toLocationId) {
+      return err(createInventoryNotFoundError("Pick location"));
+    }
+    const cartQuant =
+      existingCartQuant ??
+      (
+        await ports.stockQuants.ensureAndLockQuantsInTx(input.transaction, input.warehouseId, [
+          {
+            locationId: input.toLocationId,
+            locationType: "cart_user",
+            skuId: sku.id,
+            batchId: input.batchId,
+            qualityStatus: input.qualityStatus,
+          },
+        ])
+      )[0];
+    if (!cartQuant) {
+      return err(createInventoryNotFoundError("Stock quant"));
     }
 
     const allocatedConsumed = Math.min(binQuant.quantityAllocated, input.quantity);
@@ -471,17 +538,43 @@ export async function postVirtualLocationTransferInTx(
     );
   } else if (input.movementKind === "putback") {
     const cartQuant = findQuant("cart_user", input.fromLocationId);
-    const binQuant = findQuant("bin", input.toLocationId);
-    if (!cartQuant || !binQuant) {
-      return err(createInventoryNotFoundError("Stock quant"));
-    }
-    if (cartQuant.quantityOnHand < input.quantity) {
+    const currentCartOnHand = cartQuant?.quantityOnHand ?? 0;
+    if (!cartQuant || currentCartOnHand < input.quantity) {
       return err(
         createInventoryInsufficientStockError(
           INVENTORY_ERROR_REASONS.INSUFFICIENT_ON_HAND,
-          `Requested putback quantity (${input.quantity}) exceeds cart balance (${cartQuant.quantityOnHand}).`,
+          `Requested putback quantity (${input.quantity}) exceeds cart balance (${currentCartOnHand}).`,
         ),
       );
+    }
+
+    const existingBinQuant = findQuant("bin", input.toLocationId);
+    const int4Check = validateQuantBalanceWithinInt4(
+      (existingBinQuant?.quantityOnHand ?? 0) + input.quantity,
+      "quantity",
+    );
+    if (!int4Check.ok) {
+      return int4Check;
+    }
+
+    if (!input.toLocationId) {
+      return err(createInventoryNotFoundError("Target bin"));
+    }
+    const binQuant =
+      existingBinQuant ??
+      (
+        await ports.stockQuants.ensureAndLockQuantsInTx(input.transaction, input.warehouseId, [
+          {
+            locationId: input.toLocationId,
+            locationType: "bin",
+            skuId: sku.id,
+            batchId: input.batchId,
+            qualityStatus: input.qualityStatus,
+          },
+        ])
+      )[0];
+    if (!binQuant) {
+      return err(createInventoryNotFoundError("Stock quant"));
     }
 
     const nextCartOnHand = cartQuant.quantityOnHand - input.quantity;
@@ -518,14 +611,12 @@ export async function postVirtualLocationTransferInTx(
     );
   } else {
     const cartQuant = findQuant("cart_user", input.fromLocationId);
-    if (!cartQuant) {
-      return err(createInventoryNotFoundError("Stock quant"));
-    }
-    if (cartQuant.quantityOnHand < input.quantity) {
+    const currentCartOnHand = cartQuant?.quantityOnHand ?? 0;
+    if (!cartQuant || currentCartOnHand < input.quantity) {
       return err(
         createInventoryInsufficientStockError(
           INVENTORY_ERROR_REASONS.INSUFFICIENT_ON_HAND,
-          `Requested dispatch quantity (${input.quantity}) exceeds cart balance (${cartQuant.quantityOnHand}).`,
+          `Requested dispatch quantity (${input.quantity}) exceeds cart balance (${currentCartOnHand}).`,
         ),
       );
     }

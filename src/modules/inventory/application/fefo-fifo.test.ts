@@ -217,8 +217,30 @@ describe("T7: FEFO/FIFO allocation, release, and read-only preview", () => {
     }
   });
 
-  it("releases allocated slices atomically and blocks over-release", async () => {
+  it("releases allocated slices atomically and blocks over-release without phantom zero-balance quant inserts", async () => {
     const { ports, quants } = makeFefoPorts({ allocatedInitial: 5 });
+    let ensureCalledCount = 0;
+    const originalEnsure = ports.stockQuants.ensureAndLockQuantsInTx;
+    ports.stockQuants.ensureAndLockQuantsInTx = async (tx, whId, keys) => {
+      ensureCalledCount += 1;
+      return originalEnsure(tx, whId, keys);
+    };
+
+    const missingRelease = await releaseStockAllocationInTx(ports, {
+      transaction: {},
+      warehouseId: "wh-1",
+      slices: [
+        {
+          binId: "bin-missing",
+          skuId: "sku-1",
+          batchId: "batch-1",
+          qualityStatus: "good",
+          quantity: 1,
+        },
+      ],
+    });
+    expect(missingRelease.ok).toBe(false);
+    expect(ensureCalledCount).toBe(0);
 
     const overRelease = await releaseStockAllocationInTx(ports, {
       transaction: {},

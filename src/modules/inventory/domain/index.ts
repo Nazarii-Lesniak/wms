@@ -37,6 +37,7 @@ export {
   validateAdjustmentReason,
   validatePositiveIntegerQuantity,
   validatePutawayRuleInput,
+  validateQuantBalanceWithinInt4,
   validationFieldError,
 } from "./errors";
 export {

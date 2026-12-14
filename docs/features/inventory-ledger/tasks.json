@@ -424,7 +424,7 @@
         "src/modules/inventory/application/fefo-fifo.test.ts",
         "src/modules/inventory/application/putaway-and-virtual.test.ts"
       ],
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T25",

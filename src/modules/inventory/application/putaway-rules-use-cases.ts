@@ -211,6 +211,11 @@ export async function updatePutawayRuleUseCase(
   }
 
   return ports.runInTransaction(async (transaction) => {
+    const warehouse = await ports.lockWarehouseForUpdate(transaction, input.warehouseId);
+    if (!warehouse) {
+      return err(createInventoryNotFoundError("Warehouse"));
+    }
+
     const existing = await ports.putawayRules.findByIdInTxForUpdate(
       transaction,
       input.warehouseId,
@@ -328,6 +333,11 @@ export async function deletePutawayRuleUseCase(
   }
 
   return ports.runInTransaction(async (transaction) => {
+    const warehouse = await ports.lockWarehouseForUpdate(transaction, input.warehouseId);
+    if (!warehouse) {
+      return err(createInventoryNotFoundError("Warehouse"));
+    }
+
     const existing = await ports.putawayRules.findByIdInTxForUpdate(
       transaction,
       input.warehouseId,

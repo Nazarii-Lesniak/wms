@@ -10,10 +10,18 @@ import {
   type StockQuantLockKey,
   suggestPutawayBin,
   validatePositiveIntegerQuantity,
+  validateQuantBalanceWithinInt4,
   validationFieldError,
 } from "../domain";
 import { requireRoleOnly, validateActiveSkuAndBatchInTx } from "./guards";
-import type { ExpectedCommitmentRecord, InventoryAppPorts, StockQuantRecord } from "./ports";
+import type {
+  ExpectedCommitmentRecord,
+  InventoryAppPorts,
+  InventoryBatchRef,
+  InventoryBinRef,
+  InventorySkuRef,
+  StockQuantRecord,
+} from "./ports";
 
 export interface SuggestAndCommitPutawayInTxInput {
   readonly transaction: unknown;
@@ -91,6 +99,14 @@ export async function suggestAndCommitPutawayInTx(
       "sourceReference",
       "sourceReference must be 120 characters or fewer.",
     );
+  }
+
+  if (input.commitExpected) {
+    // Acquire warehouse lock before bin FOR UPDATE locks to preserve canonical lock ordering.
+    const warehouse = await ports.lockWarehouseForUpdate(input.transaction, input.warehouseId);
+    if (!warehouse) {
+      return err(createInventoryNotFoundError("Warehouse"));
+    }
   }
 
   const skuBatchResult = await validateActiveSkuAndBatchInTx({
@@ -185,20 +201,31 @@ export async function suggestAndCommitPutawayInTx(
 
   let expectedCommitmentId: string | null = null;
   if (input.commitExpected) {
-    const lockedQuants = await ports.stockQuants.ensureAndLockQuantsInTx(
+    const targetQuantKey: StockQuantLockKey = {
+      locationId: match.targetBinId,
+      locationType: "bin",
+      skuId: sku.id,
+      batchId: input.batchId,
+      qualityStatus: input.qualityStatus,
+    };
+    const existingQuant = await ports.stockQuants.lockQuantByNaturalKeyIfExistsInTx(
       input.transaction,
       input.warehouseId,
-      [
-        {
-          locationId: match.targetBinId,
-          locationType: "bin",
-          skuId: sku.id,
-          batchId: input.batchId,
-          qualityStatus: input.qualityStatus,
-        },
-      ],
+      targetQuantKey,
     );
-    const quant = lockedQuants[0];
+    const nextExpected = (existingQuant?.quantityExpected ?? 0) + input.quantity;
+    const int4Check = validateQuantBalanceWithinInt4(nextExpected, "quantity");
+    if (!int4Check.ok) {
+      return int4Check;
+    }
+
+    const quant =
+      existingQuant ??
+      (
+        await ports.stockQuants.ensureAndLockQuantsInTx(input.transaction, input.warehouseId, [
+          targetQuantKey,
+        ])
+      )[0];
     if (!quant) {
       return err(createInventoryNotFoundError("Stock quant"));
     }
@@ -210,7 +237,7 @@ export async function suggestAndCommitPutawayInTx(
       {
         quantityOnHand: quant.quantityOnHand,
         quantityAllocated: quant.quantityAllocated,
-        quantityExpected: quant.quantityExpected + input.quantity,
+        quantityExpected: nextExpected,
         earliestReceiptAt: quant.earliestReceiptAt,
       },
     );
@@ -360,6 +387,11 @@ export async function redirectExpectedOnSoftFreezeInTx(
   ports: InventoryAppPorts,
   input: RedirectExpectedOnSoftFreezeInTxInput,
 ): Promise<Result<SoftFreezeRedirectOutcome, AppError>> {
+  const warehouse = await ports.lockWarehouseForUpdate(input.transaction, input.warehouseId);
+  if (!warehouse) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+
   const activeCommitments = await ports.expectedCommitments.listActiveByBinInTxForUpdate(
     input.transaction,
     input.warehouseId,
@@ -374,156 +406,263 @@ export async function redirectExpectedOnSoftFreezeInTx(
     ports.stockQuants.listPutawayCandidateBinsInTx(input.transaction, input.warehouseId),
   ]);
 
-  // Clone bin candidate occupancy so multiple redirected commitments account for cumulative load.
-  const mutableBins: Array<
-    Omit<PutawayCandidateBin, "existingWeightKg" | "existingSkuIds" | "existingBatchIds"> & {
-      existingWeightKg: number;
-      existingSkuIds: string[];
-      existingBatchIds: string[];
-    }
-  > = rawBins.map((bin) => ({
-    ...bin,
-    existingSkuIds: [...bin.existingSkuIds],
-    existingBatchIds: [...bin.existingBatchIds],
-  }));
+  type MutablePutawayCandidateBin = Omit<
+    PutawayCandidateBin,
+    | "existingWeightKg"
+    | "existingSkuIds"
+    | "existingBatchIds"
+    | "maxWeightKg"
+    | "maxLengthCm"
+    | "maxWidthCm"
+    | "maxHeightCm"
+  > & {
+    isActive: boolean;
+    isFrozen: boolean;
+    maxWeightKg: number | null;
+    maxLengthCm: number | null;
+    maxWidthCm: number | null;
+    maxHeightCm: number | null;
+    existingWeightKg: number;
+    existingSkuIds: string[];
+    existingBatchIds: string[];
+  };
 
+  const cloneCandidateBins = (): MutablePutawayCandidateBin[] =>
+    rawBins.map((bin) => ({
+      ...bin,
+      existingSkuIds: [...bin.existingSkuIds],
+      existingBatchIds: [...bin.existingBatchIds],
+    }));
+
+  // First pass uses snapshot bins to discover tentative fallback targets so their bin rows can lock ascending.
+  const planningBins = cloneCandidateBins();
+  const liveMutableBins = cloneCandidateBins();
   const excludedBinIds = new Set([input.frozenBinId]);
-  const lockedFallbackBins = new Map<string, boolean>();
-  const resolvedPlans: Array<{
+  const skuById = new Map<string, InventorySkuRef | null>();
+  const batchById = new Map<string, InventoryBatchRef | null>();
+
+  const getSku = async (skuId: string): Promise<InventorySkuRef | null> => {
+    if (!skuById.has(skuId)) {
+      skuById.set(skuId, await ports.catalog.findSkuByIdInTx(input.transaction, input.warehouseId, skuId));
+    }
+    return skuById.get(skuId) ?? null;
+  };
+  const getBatch = async (batchId: string | null): Promise<InventoryBatchRef | null> => {
+    if (!batchId) return null;
+    if (!batchById.has(batchId)) {
+      batchById.set(
+        batchId,
+        await ports.catalog.findBatchByIdInTx(input.transaction, input.warehouseId, batchId),
+      );
+    }
+    return batchById.get(batchId) ?? null;
+  };
+
+  const applyCommitmentToCandidateBins = (
+    binsList: MutablePutawayCandidateBin[],
+    binId: string,
+    sku: InventorySkuRef,
+    batchId: string | null,
+    quantity: number,
+  ) => {
+    const targetCandidate = binsList.find((candidate) => candidate.id === binId);
+    if (!targetCandidate) {
+      return;
+    }
+    if (sku.weightKg !== null) {
+      targetCandidate.existingWeightKg += sku.weightKg * quantity;
+    }
+    if (!targetCandidate.existingSkuIds.includes(sku.id)) {
+      targetCandidate.existingSkuIds.push(sku.id);
+    }
+    if (batchId && !targetCandidate.existingBatchIds.includes(batchId)) {
+      targetCandidate.existingBatchIds.push(batchId);
+    }
+  };
+
+  const tentativeMatches: Array<{
     readonly commitment: ExpectedCommitmentRecord;
     readonly match: PutawaySuggestionMatch | null;
   }> = [];
 
   for (const commitment of activeCommitments) {
-    const sku = await ports.catalog.findSkuByIdInTx(
-      input.transaction,
-      input.warehouseId,
-      commitment.skuId,
-    );
+    const sku = await getSku(commitment.skuId);
     if (!sku) {
+      tentativeMatches.push({ commitment, match: null });
       continue;
     }
-    const batch = commitment.batchId
-      ? await ports.catalog.findBatchByIdInTx(
-          input.transaction,
-          input.warehouseId,
-          commitment.batchId,
-        )
-      : null;
-
+    const batch = await getBatch(commitment.batchId);
     const selectedMatch = suggestPutawayBin({
       sku,
       batchId: commitment.batchId,
       isBatchHeld: Boolean(batch?.isHeld),
       qualityStatus: commitment.qualityStatus,
       incomingQuantity: commitment.quantity,
-      bins: mutableBins,
+      bins: planningBins,
       rules,
       excludedBinIds,
     });
-
     if (selectedMatch) {
-      const targetCandidate = mutableBins.find((b) => b.id === selectedMatch.targetBinId);
-      if (targetCandidate) {
-        if (sku.weightKg !== null) {
-          targetCandidate.existingWeightKg += sku.weightKg * commitment.quantity;
-        }
-        if (!targetCandidate.existingSkuIds.includes(sku.id)) {
-          targetCandidate.existingSkuIds.push(sku.id);
-        }
-        if (commitment.batchId && !targetCandidate.existingBatchIds.includes(commitment.batchId)) {
-          targetCandidate.existingBatchIds.push(commitment.batchId);
-        }
-      }
+      applyCommitmentToCandidateBins(
+        planningBins,
+        selectedMatch.targetBinId,
+        sku,
+        commitment.batchId,
+        commitment.quantity,
+      );
     }
-
-    resolvedPlans.push({
-      commitment,
-      match: selectedMatch,
-    });
+    tentativeMatches.push({ commitment, match: selectedMatch });
   }
 
-  // Lock all candidate fallback bins in ascending binId order before locking stock_quants (ADR-0003).
+  const lockedFallbackBins = new Map<
+    string,
+    { readonly lockedBin: InventoryBinRef | null; readonly hasUnweighedStock: boolean }
+  >();
+
+  const lockAndSyncCandidateBin = async (binId: string): Promise<boolean> => {
+    const cached = lockedFallbackBins.get(binId);
+    if (cached) {
+      return Boolean(
+        cached.lockedBin?.isActive &&
+          !cached.lockedBin.isFrozen &&
+          !(cached.lockedBin.maxWeightKg !== null && cached.hasUnweighedStock),
+      );
+    }
+    const lockedBin = await ports.topology.findBinByIdInTxForUpdate(
+      input.transaction,
+      input.warehouseId,
+      binId,
+    );
+    if (!lockedBin?.isActive || lockedBin.isFrozen) {
+      lockedFallbackBins.set(binId, { lockedBin, hasUnweighedStock: false });
+      excludedBinIds.add(binId);
+      return false;
+    }
+    const binLoad = await ports.stockQuants.getBinLoadTotalsInTx(
+      input.transaction,
+      input.warehouseId,
+      lockedBin.id,
+    );
+    const liveCandidate = liveMutableBins.find((candidate) => candidate.id === binId);
+    if (liveCandidate) {
+      liveCandidate.isActive = lockedBin.isActive;
+      liveCandidate.isFrozen = lockedBin.isFrozen;
+      liveCandidate.maxWeightKg = lockedBin.maxWeightKg;
+      liveCandidate.maxLengthCm = lockedBin.maxLengthCm;
+      liveCandidate.maxWidthCm = lockedBin.maxWidthCm;
+      liveCandidate.maxHeightCm = lockedBin.maxHeightCm;
+      liveCandidate.existingWeightKg = binLoad.existingWeightKg;
+    }
+    const ineligibleForUnweighed = lockedBin.maxWeightKg !== null && binLoad.hasUnweighedStock;
+    lockedFallbackBins.set(binId, {
+      lockedBin,
+      hasUnweighedStock: binLoad.hasUnweighedStock,
+    });
+    if (ineligibleForUnweighed) {
+      excludedBinIds.add(binId);
+      return false;
+    }
+    return true;
+  };
+
+  // Lock all tentative fallback bins in ascending binId order before locking stock_quants (ADR-0003).
   const initialTargetBinIds = [
     ...new Set(
-      resolvedPlans
+      tentativeMatches
         .map((plan) => plan.match?.targetBinId)
         .filter((binId): binId is string => Boolean(binId)),
     ),
   ].sort();
 
   for (const targetBinId of initialTargetBinIds) {
-    const lockedBin = await ports.topology.findBinByIdInTxForUpdate(
-      input.transaction,
-      input.warehouseId,
-      targetBinId,
-    );
-    const isEligible = Boolean(lockedBin?.isActive && !lockedBin.isFrozen);
-    lockedFallbackBins.set(targetBinId, isEligible);
-    if (!isEligible) {
-      excludedBinIds.add(targetBinId);
-    }
+    await lockAndSyncCandidateBin(targetBinId);
   }
 
-  // Re-plan any commitment whose tentative fallback bin became ineligible concurrently.
-  for (let index = 0; index < resolvedPlans.length; index += 1) {
-    const plan = resolvedPlans[index];
-    if (!plan?.match || lockedFallbackBins.get(plan.match.targetBinId) === true) {
-      continue;
-    }
-    const sku = await ports.catalog.findSkuByIdInTx(
-      input.transaction,
-      input.warehouseId,
-      plan.commitment.skuId,
-    );
-    if (!sku) {
-      resolvedPlans[index] = { ...plan, match: null };
-      continue;
-    }
-    const batch = plan.commitment.batchId
-      ? await ports.catalog.findBatchByIdInTx(
-          input.transaction,
-          input.warehouseId,
-          plan.commitment.batchId,
-        )
-      : null;
+  // Re-validate every commitment against locked live bin state and accumulate load cleanly in liveMutableBins.
+  const resolvedPlans: Array<{
+    readonly commitment: ExpectedCommitmentRecord;
+    readonly match: PutawaySuggestionMatch | null;
+  }> = [];
 
-    let replacementMatch: PutawaySuggestionMatch | null = null;
-    const maxAttempts = Math.max(1, mutableBins.length);
-    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-      const candidateMatch = suggestPutawayBin({
-        sku,
-        batchId: plan.commitment.batchId,
-        isBatchHeld: Boolean(batch?.isHeld),
-        qualityStatus: plan.commitment.qualityStatus,
-        incomingQuantity: plan.commitment.quantity,
-        bins: mutableBins,
-        rules,
-        excludedBinIds,
-      });
-      if (!candidateMatch) {
-        break;
+  for (const plan of tentativeMatches) {
+    const sku = await getSku(plan.commitment.skuId);
+    if (!sku) {
+      resolvedPlans.push({ commitment: plan.commitment, match: null });
+      continue;
+    }
+    const batch = await getBatch(plan.commitment.batchId);
+    const isBatchHeld = Boolean(batch?.isHeld);
+
+    let chosenMatch: PutawaySuggestionMatch | null = null;
+    if (plan.match && !excludedBinIds.has(plan.match.targetBinId)) {
+      const lockedState = lockedFallbackBins.get(plan.match.targetBinId);
+      const liveCandidate = liveMutableBins.find((c) => c.id === plan.match?.targetBinId);
+      if (lockedState?.lockedBin && liveCandidate) {
+        const capCheck = checkBinCapacity({
+          bin: lockedState.lockedBin,
+          sku,
+          existingWeightKg: liveCandidate.existingWeightKg,
+          incomingQuantity: plan.commitment.quantity,
+        });
+        if (capCheck.ok) {
+          chosenMatch = plan.match;
+        }
       }
-      if (!lockedFallbackBins.has(candidateMatch.targetBinId)) {
-        const lockedBin = await ports.topology.findBinByIdInTxForUpdate(
-          input.transaction,
-          input.warehouseId,
-          candidateMatch.targetBinId,
-        );
-        const isEligible = Boolean(lockedBin?.isActive && !lockedBin.isFrozen);
-        lockedFallbackBins.set(candidateMatch.targetBinId, isEligible);
-        if (!isEligible) {
-          excludedBinIds.add(candidateMatch.targetBinId);
+    }
+
+    if (!chosenMatch) {
+      const attemptExcluded = new Set(excludedBinIds);
+      const maxAttempts = Math.max(1, liveMutableBins.length);
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        const candidateMatch = suggestPutawayBin({
+          sku,
+          batchId: plan.commitment.batchId,
+          isBatchHeld,
+          qualityStatus: plan.commitment.qualityStatus,
+          incomingQuantity: plan.commitment.quantity,
+          bins: liveMutableBins,
+          rules,
+          excludedBinIds: attemptExcluded,
+        });
+        if (!candidateMatch) {
+          break;
+        }
+        const eligible = await lockAndSyncCandidateBin(candidateMatch.targetBinId);
+        if (!eligible) {
+          attemptExcluded.add(candidateMatch.targetBinId);
           continue;
         }
-      } else if (!lockedFallbackBins.get(candidateMatch.targetBinId)) {
-        excludedBinIds.add(candidateMatch.targetBinId);
-        continue;
+        const lockedState = lockedFallbackBins.get(candidateMatch.targetBinId);
+        const liveCandidate = liveMutableBins.find((c) => c.id === candidateMatch.targetBinId);
+        if (!lockedState?.lockedBin || !liveCandidate) {
+          attemptExcluded.add(candidateMatch.targetBinId);
+          continue;
+        }
+        const capCheck = checkBinCapacity({
+          bin: lockedState.lockedBin,
+          sku,
+          existingWeightKg: liveCandidate.existingWeightKg,
+          incomingQuantity: plan.commitment.quantity,
+        });
+        if (!capCheck.ok) {
+          attemptExcluded.add(candidateMatch.targetBinId);
+          continue;
+        }
+        chosenMatch = candidateMatch;
+        break;
       }
-      replacementMatch = candidateMatch;
-      break;
     }
-    resolvedPlans[index] = { ...plan, match: replacementMatch };
+
+    if (chosenMatch) {
+      applyCommitmentToCandidateBins(
+        liveMutableBins,
+        chosenMatch.targetBinId,
+        sku,
+        plan.commitment.batchId,
+        plan.commitment.quantity,
+      );
+    }
+    resolvedPlans.push({ commitment: plan.commitment, match: chosenMatch });
   }
 
   const allQuantLockKeys: StockQuantLockKey[] = [];
@@ -630,6 +769,11 @@ export async function redirectExpectedOnSoftFreezeInTx(
 
     const destQuant = quantByNaturalKey.get(destinationKey);
     if (destQuant) {
+      const nextDestExpected = destQuant.quantityExpected + commitment.quantity;
+      const int4Check = validateQuantBalanceWithinInt4(nextDestExpected, "quantity");
+      if (!int4Check.ok) {
+        return int4Check;
+      }
       const nextDest = await ports.stockQuants.updateQuantBalancesInTx(
         input.transaction,
         input.warehouseId,
@@ -637,7 +781,7 @@ export async function redirectExpectedOnSoftFreezeInTx(
         {
           quantityOnHand: destQuant.quantityOnHand,
           quantityAllocated: destQuant.quantityAllocated,
-          quantityExpected: destQuant.quantityExpected + commitment.quantity,
+          quantityExpected: nextDestExpected,
           earliestReceiptAt: destQuant.earliestReceiptAt,
         },
       );

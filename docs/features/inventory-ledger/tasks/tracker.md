@@ -33,7 +33,7 @@
 | T21 | Bring SCR-01..SCR-08 UI to full manifest parity, 3-way barcode scan, and component state test coverage | ui | Frontend Lead | L | T20 | done | COMMIT |
 | T22 | Fix integration and Playwright E2E role switches, assertions, and AC-02 coverage | tests | QA / Fullstack Lead | M | T18, T21 | done | COMMIT |
 | T23 | Rename _loc and _wh_ SQL index names to full non-abbreviated identifiers | migration | Backend Lead | S | — | done | COMMIT |
-| T24 | Serialize freeze/putaway/rule locks, re-check Soft Freeze capacity, prevent phantom zero quants, and check post-addition INT4 overflow | app | Backend Lead | M | T23 | todo | — |
+| T24 | Serialize freeze/putaway/rule locks, re-check Soft Freeze capacity, prevent phantom zero quants, and check post-addition INT4 overflow | app | Backend Lead | M | T23 | done | COMMIT |
 | T25 | Fix microsecond cursors, locationId ledger filter, ::bigint sums, and nested UUID service guards | infra | Backend Lead | M | T24 | todo | — |
 | T26 | Translate domain fieldErrors in error-mapping and complete uk/en i18n keys | ports | Fullstack Lead | S | T25 | todo | — |
 | T27 | Add FormDialog noValidate, PutawayRuleFormDialog Number() parsing, localized loadingLabel, and missing component tests | ui | Frontend Lead | M | T26 | todo | — |

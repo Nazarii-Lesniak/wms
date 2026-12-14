@@ -100,31 +100,26 @@ export async function allocateStockFefoFifoInTx(
   }
 
   if (selection.value.slices.length > 0) {
-    const keys: StockQuantLockKey[] = selection.value.slices.map((slice) => ({
-      locationId: slice.binId,
-      locationType: "bin",
-      skuId: slice.skuId,
-      batchId: slice.batchId,
-      qualityStatus: slice.qualityStatus,
-    }));
-
-    const lockedQuants = await ports.stockQuants.ensureAndLockQuantsInTx(
-      input.transaction,
-      input.warehouseId,
-      keys,
+    const keys: StockQuantLockKey[] = sortAndDeduplicateLockKeys(
+      selection.value.slices.map((slice) => ({
+        locationId: slice.binId,
+        locationType: "bin",
+        skuId: slice.skuId,
+        batchId: slice.batchId,
+        qualityStatus: slice.qualityStatus,
+      })),
     );
+
     const quantByKey = new Map<string, StockQuantRecord>();
-    for (const quant of lockedQuants) {
-      quantByKey.set(
-        quantNaturalKey({
-          locationId: quant.locationId,
-          locationType: quant.locationType,
-          skuId: quant.skuId,
-          batchId: quant.batchId,
-          qualityStatus: quant.qualityStatus,
-        }),
-        quant,
+    for (const key of keys) {
+      const quant = await ports.stockQuants.lockQuantByNaturalKeyIfExistsInTx(
+        input.transaction,
+        input.warehouseId,
+        key,
       );
+      if (quant) {
+        quantByKey.set(quantNaturalKey(key), quant);
+      }
     }
 
     for (const slice of selection.value.slices) {
@@ -228,23 +223,16 @@ export async function releaseStockAllocationInTx(
   }
 
   const sortedKeys = sortAndDeduplicateLockKeys([...aggregated.values()].map((item) => item.key));
-  const lockedQuants = await ports.stockQuants.ensureAndLockQuantsInTx(
-    input.transaction,
-    input.warehouseId,
-    sortedKeys,
-  );
   const quantByKey = new Map<string, StockQuantRecord>();
-  for (const quant of lockedQuants) {
-    quantByKey.set(
-      quantNaturalKey({
-        locationId: quant.locationId,
-        locationType: quant.locationType,
-        skuId: quant.skuId,
-        batchId: quant.batchId,
-        qualityStatus: quant.qualityStatus,
-      }),
-      quant,
+  for (const key of sortedKeys) {
+    const quant = await ports.stockQuants.lockQuantByNaturalKeyIfExistsInTx(
+      input.transaction,
+      input.warehouseId,
+      key,
     );
+    if (quant) {
+      quantByKey.set(quantNaturalKey(key), quant);
+    }
   }
 
   // Validate all release slices before mutating any Stock Quant to guarantee atomicity.

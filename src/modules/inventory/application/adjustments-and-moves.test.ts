@@ -234,7 +234,8 @@ function makeMoveAndAdjustPorts(overrides?: {
           quants.set(keyStr(key), created);
           return created;
         }),
-      lockQuantByNaturalKeyIfExistsInTx: async () => null,
+      lockQuantByNaturalKeyIfExistsInTx: async (_tx, _wh, key) =>
+        quants.get(keyStr(key)) ?? null,
       updateQuantBalancesInTx: async (_tx, _wh, quantId, patch) => {
         for (const [k, v] of quants.entries()) {
           if (v.id === quantId) {
@@ -427,6 +428,75 @@ describe("T6: lost_and_found adjustments and manual bin-to-bin moves", () => {
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error.code).toBe("VALIDATION_ERROR");
+    }
+  });
+
+  it("prevents phantom zero-balance quant inserts on failed writes and rejects post-addition INT4 overflow", async () => {
+    const scenario = makeMoveAndAdjustPorts({
+      activeRole: "warehouse_manager",
+      sourceOnHand: 2_147_483_640,
+      destOnHand: 2_147_483_640,
+      destMaxWeightKg: null,
+      skuWeightKg: null,
+    });
+    let ensureCalledCount = 0;
+    const origEnsure = scenario.ports.stockQuants.ensureAndLockQuantsInTx;
+    scenario.ports.stockQuants.ensureAndLockQuantsInTx = async (tx, whId, keys) => {
+      ensureCalledCount += 1;
+      return origEnsure(tx, whId, keys);
+    };
+
+    const adjOverflow = await createLostAndFoundAdjustmentUseCase(scenario.ports, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      binId: "bin-src",
+      skuId: "sku-1",
+      batchId: "batch-1",
+      qualityStatus: "good",
+      quantityDelta: 10,
+      reasonCode: "found_stock",
+      reasonExplanation: null,
+    });
+    expect(adjOverflow.ok).toBe(false);
+    if (!adjOverflow.ok) {
+      expect(adjOverflow.error.code).toBe("VALIDATION_ERROR");
+    }
+
+    const writeOffMissing = await createLostAndFoundAdjustmentUseCase(scenario.ports, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      binId: "bin-dst",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantityDelta: -5,
+      reasonCode: "missing_write_off",
+      reasonExplanation: null,
+    });
+    expect(writeOffMissing.ok).toBe(false);
+    expect(ensureCalledCount).toBe(0);
+
+    const picker = makeMoveAndAdjustPorts({
+      activeRole: "picker",
+      sourceOnHand: 20,
+      sourceAllocated: 0,
+      destOnHand: 2_147_483_640,
+      destMaxWeightKg: null,
+      skuWeightKg: null,
+    });
+    const moveOverflow = await createManualStockMoveUseCase(picker.ports, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      sourceBinId: "bin-src",
+      destinationBinId: "bin-dst",
+      skuId: "sku-1",
+      batchId: "batch-1",
+      qualityStatus: "good",
+      quantity: 10,
+    });
+    expect(moveOverflow.ok).toBe(false);
+    if (!moveOverflow.ok) {
+      expect(moveOverflow.error.code).toBe("VALIDATION_ERROR");
     }
   });
 });

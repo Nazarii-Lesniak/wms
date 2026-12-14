@@ -12,6 +12,7 @@ import {
   type QuantLocationType,
   type ReasonCode,
   validateAdjustmentReason,
+  validateQuantBalanceWithinInt4,
   validationFieldError,
 } from "../domain";
 import { requireRoleAndRateLimit, validateActiveSkuAndBatchInTx } from "./guards";
@@ -129,46 +130,56 @@ export async function createLostAndFoundAdjustmentUseCase(
       );
     }
 
-    const lockedQuants = await ports.stockQuants.ensureAndLockQuantsInTx(
+    const quantKey = {
+      locationId: bin.id,
+      locationType: "bin" as const,
+      skuId: input.skuId,
+      batchId: input.batchId,
+      qualityStatus: input.qualityStatus,
+    };
+    const existingQuant = await ports.stockQuants.lockQuantByNaturalKeyIfExistsInTx(
       transaction,
       input.warehouseId,
-      [
-        {
-          locationId: bin.id,
-          locationType: "bin",
-          skuId: input.skuId,
-          batchId: input.batchId,
-          qualityStatus: input.qualityStatus,
-        },
-      ],
+      quantKey,
     );
-    const quant = lockedQuants[0];
-    if (!quant) {
-      return err(createInventoryNotFoundError("Stock quant"));
-    }
 
-    const nextOnHand = quant.quantityOnHand + input.quantityDelta;
+    const currentOnHand = existingQuant?.quantityOnHand ?? 0;
+    const currentAllocated = existingQuant?.quantityAllocated ?? 0;
+    const nextOnHand = currentOnHand + input.quantityDelta;
     if (nextOnHand < 0) {
       return err(
         createInventoryInsufficientStockError(
           INVENTORY_ERROR_REASONS.INSUFFICIENT_ON_HAND,
-          `Write-off quantity (${Math.abs(input.quantityDelta)}) exceeds bin on-hand balance (${quant.quantityOnHand}).`,
-          { onHand: quant.quantityOnHand, requestedWriteOff: Math.abs(input.quantityDelta) },
+          `Write-off quantity (${Math.abs(input.quantityDelta)}) exceeds bin on-hand balance (${currentOnHand}).`,
+          { onHand: currentOnHand, requestedWriteOff: Math.abs(input.quantityDelta) },
         ),
       );
     }
-    if (nextOnHand < quant.quantityAllocated) {
+    if (nextOnHand < currentAllocated) {
       return err(
         createInventoryInsufficientStockError(
           INVENTORY_ERROR_REASONS.INSUFFICIENT_AVAILABLE_FOR_WRITE_OFF,
-          `Adjustment would reduce on-hand (${nextOnHand}) below active allocated reservations (${quant.quantityAllocated}).`,
+          `Adjustment would reduce on-hand (${nextOnHand}) below active allocated reservations (${currentAllocated}).`,
           {
-            onHand: quant.quantityOnHand,
-            allocated: quant.quantityAllocated,
-            available: quant.quantityOnHand - quant.quantityAllocated,
+            onHand: currentOnHand,
+            allocated: currentAllocated,
+            available: currentOnHand - currentAllocated,
           },
         ),
       );
+    }
+    const int4Check = validateQuantBalanceWithinInt4(nextOnHand, "quantityDelta");
+    if (!int4Check.ok) {
+      return int4Check;
+    }
+
+    const quant =
+      existingQuant ??
+      (
+        await ports.stockQuants.ensureAndLockQuantsInTx(transaction, input.warehouseId, [quantKey])
+      )[0];
+    if (!quant) {
+      return err(createInventoryNotFoundError("Stock quant"));
     }
 
     const now = ports.now();

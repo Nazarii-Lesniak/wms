@@ -850,6 +850,18 @@ describe("T7: Bulk Bin Generator, Bin lifecycle + BinOccupancyPort, and Soft Fre
     expect(tightenedWeight.ok).toBe(false);
 
     state.activeRole = "warehouse_manager";
+    const lockOrder: string[] = [];
+    const originalLockWarehouse = ports.lockWarehouseForUpdate;
+    const originalLockBin = ports.bins.lockBinForUpdate;
+    ports.lockWarehouseForUpdate = async (tx, whId) => {
+      lockOrder.push(`warehouse:${whId}`);
+      return originalLockWarehouse(tx, whId);
+    };
+    ports.bins.lockBinForUpdate = async (tx, whId, bId) => {
+      lockOrder.push(`bin:${bId}`);
+      return originalLockBin(tx, whId, bId);
+    };
+
     const freezeResult = await createSoftFreezeUseCases(ports).softFreezeBin(
       "u-1",
       "wh-1",
@@ -858,5 +870,6 @@ describe("T7: Bulk Bin Generator, Bin lifecycle + BinOccupancyPort, and Soft Fre
     );
     expect(freezeResult.ok).toBe(true);
     expect(redirectCalls).toEqual([bin.id]);
+    expect(lockOrder).toEqual(["warehouse:wh-1", `bin:${bin.id}`]);
   });
 });

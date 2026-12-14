@@ -631,4 +631,181 @@ describe("T8: putaway commitment, soft freeze redirect, and virtual postings", (
     expect(scenario.quants.get("bin:bin-1:sku-1:null:good")?.quantityExpected).toBe(0);
     expect(scenario.quants.get("bin:bin-2:sku-1:null:good")?.quantityOnHand).toBe(5);
   });
+
+  it("serializes suggestAndCommitPutawayInTx with lockWarehouseForUpdate before bin locks and checks post-lock capacity during Soft Freeze re-plan", async () => {
+    const scenario = makePutawayAndVirtualPorts({ activeRole: "receiver", hasFallbackBin: false });
+    const binA: PutawayCandidateBin = {
+      id: "bin-a",
+      zoneId: "zone-s",
+      zoneType: "storage",
+      canonicalAddress: "STOR-01-01-1-B",
+      tierLevel: 1,
+      storageMode: "dynamic",
+      pickSequence: 2,
+      maxWeightKg: 10,
+      maxLengthCm: 100,
+      maxWidthCm: 100,
+      maxHeightCm: 100,
+      isActive: true,
+      isFrozen: false,
+      existingWeightKg: 0,
+      existingSkuIds: [],
+      existingBatchIds: [],
+    };
+    const binZ: PutawayCandidateBin = {
+      ...binA,
+      id: "bin-z",
+      canonicalAddress: "STOR-01-01-1-C",
+      pickSequence: 3,
+    };
+    scenario.candidateBins.push(binA, binZ);
+    scenario.binRefs.set("bin-a", { ...binA, warehouseId: "wh-1" });
+    scenario.binRefs.set("bin-z", { ...binZ, warehouseId: "wh-1" });
+
+    // Lock order on putaway commit
+    const lockOrder: string[] = [];
+    const origWarehouseLock = scenario.ports.lockWarehouseForUpdate;
+    const origBinLock = scenario.ports.topology.findBinByIdInTxForUpdate;
+    scenario.ports.lockWarehouseForUpdate = async (tx, whId) => {
+      lockOrder.push(`warehouse:${whId}`);
+      return origWarehouseLock(tx, whId);
+    };
+    scenario.ports.topology.findBinByIdInTxForUpdate = async (tx, whId, binId) => {
+      lockOrder.push(`bin:${binId}`);
+      return origBinLock(tx, whId, binId);
+    };
+
+    const commitRes = await suggestAndCommitPutawayInTx(scenario.ports, {
+      transaction: {},
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 2,
+      commitExpected: true,
+      sourceReference: "ASN-LOCK",
+    });
+    expect(commitRes.ok).toBe(true);
+    expect(lockOrder[0]).toBe("warehouse:wh-1");
+
+    // Soft Freeze re-plan post-lock capacity check:
+    // Initial snapshot says bin-1 gets bin-a, but once bin-a is locked, bin-a fails Freeze so re-plan tries bin-a -> excluded,
+    // wait: test post-lock live getBinLoadTotalsInTx: bin-1 initially selects bin-a (live load becomes 10kg after lock!),
+    // while bin-z can only fit 1 of 2 commitments (5 * 2kg = 10kg <= 10kg; second 5 * 2kg must mark unplaced because mutableBins updates).
+    scenario.commitments.clear();
+    scenario.commitments.set("comm-1", {
+      id: "comm-1",
+      warehouseId: "wh-1",
+      binId: "bin-1",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 5,
+      putawayRuleId: null,
+      sourceReference: "ASN-1",
+      status: "active",
+      isUnplaced: false,
+      createdByUserId: "user-1",
+      createdAt: new Date("2026-12-14T12:00:00Z"),
+      updatedAt: new Date("2026-12-14T12:00:00Z"),
+    });
+    scenario.commitments.set("comm-2", {
+      id: "comm-2",
+      warehouseId: "wh-1",
+      binId: "bin-1",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 5,
+      putawayRuleId: null,
+      sourceReference: "ASN-2",
+      status: "active",
+      isUnplaced: false,
+      createdByUserId: "user-1",
+      createdAt: new Date("2026-12-14T12:00:00Z"),
+      updatedAt: new Date("2026-12-14T12:00:00Z"),
+    });
+    scenario.ports.stockQuants.getBinLoadTotalsInTx = async (_tx, _wh, binId) =>
+      binId === "bin-a"
+        ? { existingWeightKg: 8, hasUnweighedStock: false }
+        : { existingWeightKg: 0, hasUnweighedStock: false };
+
+    const redirectRes = await redirectExpectedOnSoftFreezeInTx(scenario.ports, {
+      transaction: {},
+      warehouseId: "wh-1",
+      frozenBinId: "bin-1",
+      actorUserId: "user-1",
+    });
+    expect(redirectRes.ok).toBe(true);
+    if (redirectRes.ok) {
+      expect(redirectRes.value.redirectedCount).toBe(1);
+      expect(redirectRes.value.unplacedCount).toBe(1);
+      expect(redirectRes.value.commitments.find((c) => c.id === "comm-1")?.binId).toBe("bin-z");
+      expect(redirectRes.value.commitments.find((c) => c.id === "comm-2")?.isUnplaced).toBe(true);
+    }
+  });
+
+  it("prevents phantom zero-balance quants on failed virtual transfers and blocks post-addition INT4 overflow", async () => {
+    const scenario = makePutawayAndVirtualPorts({ activeRole: "receiver", hasFallbackBin: true });
+    scenario.quants.set("bin:bin-1:sku-1:null:good", {
+      id: "q-bin1",
+      warehouseId: "wh-1",
+      locationType: "bin",
+      locationId: "bin-1",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantityOnHand: 2_147_483_640,
+      quantityAllocated: 0,
+      quantityAvailable: 2_147_483_640,
+      quantityExpected: 0,
+      earliestReceiptAt: null,
+      createdAt: new Date("2026-12-14T12:00:00Z"),
+      updatedAt: new Date("2026-12-14T12:00:00Z"),
+    });
+    scenario.ensureLockCalls.length = 0;
+
+    // Overflow on receipt -> VALIDATION_ERROR and zero extra ensureAndLockQuantsInTx calls
+    const overflowReceipt = await postVirtualLocationTransferUseCase(scenario.ports, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      movementKind: "receipt",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 10,
+      fromLocationType: "external_supplier",
+      fromLocationId: null,
+      toLocationType: "bin",
+      toLocationId: "bin-1",
+      operationReference: "ASN-OVER",
+    });
+    expect(overflowReceipt.ok).toBe(false);
+    if (!overflowReceipt.ok) {
+      expect(overflowReceipt.error.code).toBe("VALIDATION_ERROR");
+    }
+    expect(scenario.ensureLockCalls).toHaveLength(0);
+
+    // Failed pick on bin-2 -> no phantom cart quant inserted
+    const pickerScenario = makePutawayAndVirtualPorts({ activeRole: "picker", hasFallbackBin: true });
+    pickerScenario.ensureLockCalls.length = 0;
+    const emptyPick = await postVirtualLocationTransferUseCase(pickerScenario.ports, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      movementKind: "pick",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 5,
+      fromLocationType: "bin",
+      fromLocationId: "bin-2",
+      toLocationType: "cart_user",
+      toLocationId: "user-1",
+      operationReference: "PICK-MISS",
+    });
+    expect(emptyPick.ok).toBe(false);
+    expect(pickerScenario.ensureLockCalls).toHaveLength(0);
+    expect(pickerScenario.quants.size).toBe(0);
+  });
 });

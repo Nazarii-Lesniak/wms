@@ -10,7 +10,10 @@ import {
   type LedgerLocationType,
   type QualityStatus,
   splitManualMoveQuantities,
+  sortAndDeduplicateLockKeys,
+  type StockQuantLockKey,
   validatePositiveIntegerQuantity,
+  validateQuantBalanceWithinInt4,
   validationFieldError,
 } from "../domain";
 import { requireRoleAndRateLimit, validateActiveSkuAndBatchInTx } from "./guards";
@@ -206,36 +209,33 @@ export async function createManualStockMoveUseCase(
       return capacityCheck;
     }
 
-    const lockedQuants = await ports.stockQuants.ensureAndLockQuantsInTx(
-      transaction,
-      input.warehouseId,
-      [
-        {
-          locationId: sourceBin.id,
-          locationType: "bin",
-          skuId: sku.id,
-          batchId: input.batchId,
-          qualityStatus: input.qualityStatus,
-        },
-        {
-          locationId: destinationBin.id,
-          locationType: "bin",
-          skuId: sku.id,
-          batchId: input.batchId,
-          qualityStatus: input.qualityStatus,
-        },
-      ],
+    const sourceKey: StockQuantLockKey = {
+      locationId: sourceBin.id,
+      locationType: "bin",
+      skuId: sku.id,
+      batchId: input.batchId,
+      qualityStatus: input.qualityStatus,
+    };
+    const destinationKey: StockQuantLockKey = {
+      locationId: destinationBin.id,
+      locationType: "bin",
+      skuId: sku.id,
+      batchId: input.batchId,
+      qualityStatus: input.qualityStatus,
+    };
+    const orderedKeys = sortAndDeduplicateLockKeys([sourceKey, destinationKey]);
+    const lockedExisting = await Promise.all(
+      orderedKeys.map((key) =>
+        ports.stockQuants.lockQuantByNaturalKeyIfExistsInTx(transaction, input.warehouseId, key),
+      ),
     );
-
-    const sourceQuant = lockedQuants.find((q) => q.locationId === sourceBin.id);
-    const destinationQuant = lockedQuants.find((q) => q.locationId === destinationBin.id);
-    if (!sourceQuant || !destinationQuant) {
-      return err(createInventoryNotFoundError("Stock quant"));
-    }
+    const sourceQuant = lockedExisting[orderedKeys[0]?.locationId === sourceBin.id ? 0 : 1] ?? null;
+    const existingDestQuant =
+      lockedExisting[orderedKeys[0]?.locationId === destinationBin.id ? 0 : 1] ?? null;
 
     const splitResult = splitManualMoveQuantities({
-      sourceOnHand: sourceQuant.quantityOnHand,
-      sourceAllocated: sourceQuant.quantityAllocated,
+      sourceOnHand: sourceQuant?.quantityOnHand ?? 0,
+      sourceAllocated: sourceQuant?.quantityAllocated ?? 0,
       moveQuantity: effectiveBaseQuantity,
     });
     if (!splitResult.ok) {
@@ -274,6 +274,32 @@ export async function createManualStockMoveUseCase(
           "Held batches and defect/quarantine stock may only move to a Quarantine zone bin.",
         ),
       );
+    }
+
+    const nextDestOnHand = (existingDestQuant?.quantityOnHand ?? 0) + effectiveBaseQuantity;
+    const nextDestAllocated = (existingDestQuant?.quantityAllocated ?? 0) + movedAllocated;
+    const onHandOverflowCheck = validateQuantBalanceWithinInt4(nextDestOnHand, "quantity");
+    if (!onHandOverflowCheck.ok) {
+      return onHandOverflowCheck;
+    }
+    const allocOverflowCheck = validateQuantBalanceWithinInt4(nextDestAllocated, "quantity");
+    if (!allocOverflowCheck.ok) {
+      return allocOverflowCheck;
+    }
+
+    if (!sourceQuant) {
+      return err(createInventoryNotFoundError("Stock quant"));
+    }
+
+    const destinationQuant =
+      existingDestQuant ??
+      (
+        await ports.stockQuants.ensureAndLockQuantsInTx(transaction, input.warehouseId, [
+          destinationKey,
+        ])
+      )[0];
+    if (!destinationQuant) {
+      return err(createInventoryNotFoundError("Stock quant"));
     }
 
     const sourceNextOnHand = sourceQuant.quantityOnHand - effectiveBaseQuantity;

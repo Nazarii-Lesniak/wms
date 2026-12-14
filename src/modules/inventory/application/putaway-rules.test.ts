@@ -282,6 +282,18 @@ describe("T5: putaway rule CRUD and lifecycle use cases", () => {
     }
 
     // Soft deactivation succeeds even when referenced
+    const callOrder: string[] = [];
+    const origLockWarehouse = referenced.ports.lockWarehouseForUpdate;
+    const origFindById = referenced.ports.putawayRules.findByIdInTxForUpdate;
+    referenced.ports.lockWarehouseForUpdate = async (tx, whId) => {
+      callOrder.push(`warehouse:${whId}`);
+      return origLockWarehouse(tx, whId);
+    };
+    referenced.ports.putawayRules.findByIdInTxForUpdate = async (tx, whId, rId) => {
+      callOrder.push(`rule:${rId}`);
+      return origFindById(tx, whId, rId);
+    };
+
     const deactivateResult = await updatePutawayRuleUseCase(referenced.ports, {
       warehouseId: "wh-1",
       actorUserId: "user-1",
@@ -289,6 +301,7 @@ describe("T5: putaway rule CRUD and lifecycle use cases", () => {
       isActive: false,
     });
     expect(deactivateResult.ok).toBe(true);
+    expect(callOrder).toEqual(["warehouse:wh-1", "rule:rule-1"]);
     if (deactivateResult.ok) {
       expect(deactivateResult.value.isActive).toBe(false);
     }

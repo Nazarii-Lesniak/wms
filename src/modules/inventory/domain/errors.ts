@@ -185,6 +185,19 @@ export function validatePositiveIntegerQuantity(
   return ok(quantity);
 }
 
+export function validateQuantBalanceWithinInt4(
+  balance: number,
+  fieldName = "quantity",
+): Result<number, AppError> {
+  if (!Number.isSafeInteger(balance) || balance < 0 || balance > MAX_POSTGRES_INT4) {
+    return validationFieldError(
+      fieldName,
+      `${fieldName} would exceed PostgreSQL 32-bit integer balance limit (${MAX_POSTGRES_INT4}).`,
+    );
+  }
+  return ok(balance);
+}
+
 export function validateAdjustmentReason(
   reasonCode: ReasonCode,
   reasonExplanation: string | null | undefined,
