@@ -15,8 +15,8 @@ files_hint:
 owner: "Frontend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T14 — Build Putaway Rules Directory (SCR-05) and Rule Create/Edit/Lifecycle dialogs (SCR-06, SCR-07)

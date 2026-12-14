@@ -746,6 +746,11 @@
       "all_or_nothing": "Все або нічого",
       "partial": "Частковий розподіл"
     },
+    "statusLabels": {
+      "all": "Усі",
+      "active": "Активне",
+      "inactive": "Неактивне"
+    },
     "reconciliation": {
       "title": "Нульова звірка балансу",
       "physicalAndCartTotal": "Фактичний залишок (комірки + візки)",

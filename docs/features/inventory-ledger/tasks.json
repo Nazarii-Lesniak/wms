@@ -245,7 +245,7 @@
         "src/modules/inventory/presentation/putaway-rules-ui.test.tsx"
       ],
       "file": "docs/features/inventory-ledger/tasks/t14-build-putaway-rules-ui.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T15",
