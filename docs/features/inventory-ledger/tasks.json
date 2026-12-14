@@ -106,7 +106,7 @@
         "src/modules/inventory/application/adjustments-and-moves.test.ts"
       ],
       "file": "docs/features/inventory-ledger/tasks/t6-implement-adjustments-and-moves.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T7",

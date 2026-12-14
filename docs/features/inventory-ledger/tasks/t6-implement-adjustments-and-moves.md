@@ -12,8 +12,8 @@ files_hint:
 owner: "Backend Lead"
 estimate: "L"
 context_budget: "L" # justified: combines two core mutation flows (US-02 AC-03/04 + US-03 AC-05/06) sharing canonical quant locking
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T6 — Implement Lost & Found adjustments and Manual Bin-to-Bin Move use cases
