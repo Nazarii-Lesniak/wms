@@ -60,5 +60,10 @@
     "tsx": "^4.19.0",
     "typescript": "^7.0.0",
     "vitest": "^4.0.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "msgpackr-extract"
+    ]
   }
 }
