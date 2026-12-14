@@ -239,8 +239,8 @@ All tables follow the repository's PostgreSQL 18 conventions (`migrations/0001..
 | `idx_stock_quants_warehouse_batch` | `(warehouse_id, batch_id) WHERE batch_id IS NOT NULL` | `AC-12(b)` `CatalogUsagePort` Batch usage guard + FK index |
 | `idx_stock_ledger_entries_warehouse_created_id` | `(warehouse_id, created_at DESC, id DESC)` | `US-06` (`AC-10`, `SCR-02`) — bounded keyset cursor pagination (`<= 100` rows/page) |
 | `idx_stock_ledger_entries_warehouse_sku_created` | `(warehouse_id, sku_id, created_at DESC, id DESC)` | `US-06` (`SCR-02`) SKU filter + `AC-12(b)` `CatalogUsagePort` SKU history check |
-| `idx_stock_ledger_entries_warehouse_from_loc` | `(warehouse_id, from_location_type, from_location_id, created_at DESC) WHERE from_location_id IS NOT NULL` | `US-06` (`SCR-02`) location filter + `AC-12(a)` `BinOccupancyPort` |
-| `idx_stock_ledger_entries_warehouse_to_loc` | `(warehouse_id, to_location_type, to_location_id, created_at DESC) WHERE to_location_id IS NOT NULL` | `US-06` (`SCR-02`) location filter + `AC-12(a)` `BinOccupancyPort` |
+| `idx_stock_ledger_entries_warehouse_from_location` | `(warehouse_id, from_location_type, from_location_id, created_at DESC) WHERE from_location_id IS NOT NULL` | `US-06` (`SCR-02`) location filter + `AC-12(a)` `BinOccupancyPort` |
+| `idx_stock_ledger_entries_warehouse_to_location` | `(warehouse_id, to_location_type, to_location_id, created_at DESC) WHERE to_location_id IS NOT NULL` | `US-06` (`SCR-02`) location filter + `AC-12(a)` `BinOccupancyPort` |
 | `idx_stock_ledger_entries_warehouse_putaway_rule` | `(warehouse_id, putaway_rule_id) WHERE putaway_rule_id IS NOT NULL` | `US-01` (`AC-02`, `SCR-07`) hard-delete reference check + FK index |
 | `idx_stock_ledger_entries_warehouse_batch` | `(warehouse_id, batch_id) WHERE batch_id IS NOT NULL` | `AC-12(b)` `CatalogUsagePort` Batch history check + FK index |
 | `idx_stock_ledger_entries_actor_user` | `(actor_user_id)` | FK index on `actor_user_id` |
@@ -249,7 +249,7 @@ All tables follow the repository's PostgreSQL 18 conventions (`migrations/0001..
 | `idx_expected_commitments_warehouse_putaway_rule` | `(warehouse_id, putaway_rule_id) WHERE putaway_rule_id IS NOT NULL` | `US-01` (`AC-02`, `SCR-07`) hard-delete reference check + FK index |
 | `idx_expected_commitments_warehouse_batch` | `(warehouse_id, batch_id) WHERE batch_id IS NOT NULL` | FK index on `batch_id` |
 | `idx_expected_commitments_created_by` | `(created_by_user_id)` | FK index on `created_by_user_id` |
-| `idx_inventory_write_rate_limit_events_wh_user_attempted` | `(warehouse_id, user_id, attempted_at DESC)` | `§6.1` (`ADR-0008`) — sliding-window `<= 60 req/min` write rate-limit check |
+| `idx_inventory_write_rate_limit_events_warehouse_user_attempted` | `(warehouse_id, user_id, attempted_at DESC)` | `§6.1` (`ADR-0008`) — sliding-window `<= 60 req/min` write rate-limit check |
 
 ## Test fixtures
 

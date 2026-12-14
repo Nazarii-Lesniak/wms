@@ -120,4 +120,52 @@ describe("T1: inventory SQL migrations and Drizzle schema", () => {
     expect(inventoryWriteRateLimitEvents.userId.name).toBe("user_id");
     expect(inventoryWriteRateLimitEvents.attemptedAt.name).toBe("attempted_at");
   });
+
+  it("uses full non-abbreviated SQL index names (<= 63 bytes) without _loc or _wh_", () => {
+    const schemaSource = readFileSync(
+      path.join(REPO_ROOT, "src/shared/db/schema/inventory.ts"),
+      "utf8",
+    );
+    const ledgerUpSql = readFileSync(
+      path.join(REPO_ROOT, "migrations/0023_create_stock_ledger_entries.up.sql"),
+      "utf8",
+    );
+    const ledgerDownSql = readFileSync(
+      path.join(REPO_ROOT, "migrations/0023_create_stock_ledger_entries.down.sql"),
+      "utf8",
+    );
+    const rateLimitUpSql = readFileSync(
+      path.join(REPO_ROOT, "migrations/0025_create_inventory_write_rate_limit_events.up.sql"),
+      "utf8",
+    );
+    const rateLimitDownSql = readFileSync(
+      path.join(REPO_ROOT, "migrations/0025_create_inventory_write_rate_limit_events.down.sql"),
+      "utf8",
+    );
+
+    const expectedIndexNames = [
+      "idx_stock_ledger_entries_warehouse_from_location",
+      "idx_stock_ledger_entries_warehouse_to_location",
+      "idx_inventory_write_rate_limit_events_warehouse_user_attempted",
+    ];
+
+    for (const indexName of expectedIndexNames) {
+      expect(Buffer.byteLength(indexName, "utf8")).toBeLessThanOrEqual(63);
+      expect(schemaSource).toContain(indexName);
+    }
+    expect(ledgerUpSql).toContain("idx_stock_ledger_entries_warehouse_from_location");
+    expect(ledgerUpSql).toContain("idx_stock_ledger_entries_warehouse_to_location");
+    expect(ledgerDownSql).toContain("idx_stock_ledger_entries_warehouse_from_location");
+    expect(ledgerDownSql).toContain("idx_stock_ledger_entries_warehouse_to_location");
+    expect(rateLimitUpSql).toContain(
+      "idx_inventory_write_rate_limit_events_warehouse_user_attempted",
+    );
+    expect(rateLimitDownSql).toContain(
+      "idx_inventory_write_rate_limit_events_warehouse_user_attempted",
+    );
+
+    for (const text of [schemaSource, ledgerUpSql, ledgerDownSql, rateLimitUpSql, rateLimitDownSql]) {
+      expect(text).not.toMatch(/(_from_loc\b|_to_loc\b|_wh_)/);
+    }
+  });
 });

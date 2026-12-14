@@ -232,10 +232,10 @@ export const stockLedgerEntries = pgTable(
       table.createdAt,
       table.id,
     ),
-    index("idx_stock_ledger_entries_warehouse_from_loc")
+    index("idx_stock_ledger_entries_warehouse_from_location")
       .on(table.warehouseId, table.fromLocationType, table.fromLocationId, table.createdAt)
       .where(sql`${table.fromLocationId} IS NOT NULL`),
-    index("idx_stock_ledger_entries_warehouse_to_loc")
+    index("idx_stock_ledger_entries_warehouse_to_location")
       .on(table.warehouseId, table.toLocationType, table.toLocationId, table.createdAt)
       .where(sql`${table.toLocationId} IS NOT NULL`),
     index("idx_stock_ledger_entries_warehouse_putaway_rule")
@@ -378,7 +378,7 @@ export const inventoryWriteRateLimitEvents = pgTable(
     attemptedAt: timestamp("attempted_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    index("idx_inventory_write_rate_limit_events_wh_user_attempted").on(
+    index("idx_inventory_write_rate_limit_events_warehouse_user_attempted").on(
       table.warehouseId,
       table.userId,
       table.attemptedAt,

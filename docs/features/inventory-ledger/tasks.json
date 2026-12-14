@@ -381,6 +381,120 @@
         "tests/e2e/inventory-ledger.spec.ts"
       ],
       "status": "done"
+    },
+    {
+      "id": "T23",
+      "title": "Rename _loc and _wh_ SQL index names to full non-abbreviated identifiers",
+      "layer": "migration",
+      "deps": [],
+      "acs": ["AC-03", "AC-10"],
+      "dod": "migrations/0023*, migrations/0025*, src/shared/db/schema/inventory.ts, data-model.md, and inventory.test.ts use full idx_stock_ledger_entries_warehouse_from_location, idx_stock_ledger_entries_warehouse_to_location, and idx_inventory_write_rate_limit_events_warehouse_user_attempted names (<=63 bytes) matching AGENTS.md.",
+      "files_hint": [
+        "migrations/0023_create_stock_ledger_entries.up.sql",
+        "migrations/0023_create_stock_ledger_entries.down.sql",
+        "migrations/0025_create_inventory_write_rate_limit_events.up.sql",
+        "migrations/0025_create_inventory_write_rate_limit_events.down.sql",
+        "src/shared/db/schema/inventory.ts",
+        "src/shared/db/schema/inventory.test.ts",
+        "docs/features/inventory-ledger/data-model.md"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T24",
+      "title": "Serialize freeze/putaway/rule locks, re-check Soft Freeze capacity, prevent phantom zero quants, and check post-addition INT4 overflow",
+      "layer": "app",
+      "deps": ["T23"],
+      "acs": ["AC-01", "AC-02", "AC-04", "AC-06", "AC-08", "AC-09", "AC-12", "AC-13"],
+      "dod": "lockWarehouseForUpdate serializes softFreezeBin/applyAutomaticShortPickFreeze/suggestAndCommitPutawayInTx/updatePutawayRuleUseCase; redirectExpectedOnSoftFreezeInTx re-checks capacity post-lock and updates mutableBins; err(...) returns commit zero phantom stock_quants; post-addition totals validate <= MAX_POSTGRES_INT4.",
+      "files_hint": [
+        "src/modules/topology/application/soft-freeze-use-cases.ts",
+        "src/modules/topology/application/bulk-lifecycle-freeze.test.ts",
+        "src/modules/inventory/application/putaway-expected-use-cases.ts",
+        "src/modules/inventory/application/putaway-rules-use-cases.ts",
+        "src/modules/inventory/application/putaway-rules.test.ts",
+        "src/modules/inventory/application/lost-and-found-use-cases.ts",
+        "src/modules/inventory/application/manual-move-use-cases.ts",
+        "src/modules/inventory/application/fefo-fifo-use-cases.ts",
+        "src/modules/inventory/application/virtual-posting-use-cases.ts",
+        "src/modules/inventory/application/ports.ts",
+        "src/modules/inventory/infrastructure/stock-quant-repository.ts",
+        "src/modules/inventory/infrastructure/cross-module-adapters.ts",
+        "src/modules/inventory/application/adjustments-and-moves.test.ts",
+        "src/modules/inventory/application/fefo-fifo.test.ts",
+        "src/modules/inventory/application/putaway-and-virtual.test.ts"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T25",
+      "title": "Fix microsecond cursors, locationId ledger filter, ::bigint sums, and nested UUID service guards",
+      "layer": "infra",
+      "deps": ["T24"],
+      "acs": ["AC-01", "AC-03", "AC-04", "AC-06", "AC-09", "AC-10", "AC-13"],
+      "dod": "Keyset cursors preserve microsecond TIMESTAMPTZ precision; StockLedgerListFilters & listStockLedgerEntries support locationId across bin and cart_user; SUM(...) drops ::int for ::bigint; service.ts validates all nested entity UUIDs with isValidUuid().",
+      "files_hint": [
+        "src/modules/inventory/infrastructure/types.ts",
+        "src/modules/inventory/infrastructure/stock-ledger-repository.ts",
+        "src/modules/inventory/infrastructure/inventory-query-repository.ts",
+        "src/modules/inventory/infrastructure/rate-limit-and-queries.test.ts",
+        "src/modules/inventory/application/queries.ts",
+        "src/modules/inventory/service.ts",
+        "src/modules/inventory/service.test.ts"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T26",
+      "title": "Translate domain fieldErrors in error-mapping and complete uk/en i18n keys",
+      "layer": "ports",
+      "deps": ["T25"],
+      "acs": ["AC-02", "AC-04", "AC-06", "AC-10"],
+      "dod": "resolveInventoryError translates domain details.fieldErrors via REASON_TO_MESSAGE_KEY / ZOD_FIELD_TO_KEY with complete uk/en keys and search param parsing supports locationId.",
+      "files_hint": [
+        "src/modules/inventory/presentation/error-mapping.ts",
+        "src/modules/inventory/presentation/schemas.ts",
+        "src/modules/inventory/presentation/actions.ts",
+        "src/modules/inventory/presentation/schemas-actions-error-mapping.test.ts",
+        "messages/uk.json",
+        "messages/en.json"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T27",
+      "title": "Add FormDialog noValidate, PutawayRuleFormDialog Number() parsing, localized loadingLabel, and missing component tests",
+      "layer": "ui",
+      "deps": ["T26"],
+      "acs": ["AC-01", "AC-02", "AC-04", "AC-06", "AC-08", "AC-10", "AC-11"],
+      "dod": "FormDialog renders noValidate; PutawayRuleFormDialog parses numbers with Number(...); PageSkeleton call sites pass loadingLabel={t('common.loading')}; component tests cover SCR-01..08 validation/error/success/dynamic/edit states and BarcodeScanInput.",
+      "files_hint": [
+        "src/shared/ui/form-dialog.tsx",
+        "src/shared/ui/barcode-scan-input.tsx",
+        "src/shared/ui/ui-primitives.test.tsx",
+        "src/modules/inventory/presentation/putaway-rule-form-dialog.tsx",
+        "src/modules/inventory/presentation/fefo-preview-drawer.tsx",
+        "src/app/[locale]/w/[warehouseId]/inventory/loading.tsx",
+        "src/app/[locale]/w/[warehouseId]/inventory/ledger/loading.tsx",
+        "src/app/[locale]/w/[warehouseId]/inventory/putaway-rules/loading.tsx",
+        "src/modules/inventory/presentation/inventory-pages.test.tsx",
+        "src/modules/inventory/presentation/inventory-dialogs.test.tsx",
+        "src/modules/inventory/presentation/putaway-rules-ui.test.tsx"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T28",
+      "title": "Fix softFreezeBin role and E2E dynamic rule steps, and expand PG 18 integration coverage",
+      "layer": "tests",
+      "deps": ["T24", "T25", "T27"],
+      "acs": ["AC-01", "AC-02", "AC-09", "AC-10", "AC-11", "AC-12", "AC-13"],
+      "dod": "inventory.integration.test.ts restores warehouse_manager before softFreezeBin and covers query cursors/filters, Soft Freeze fallback redirects, pick/putback/dispatch, AC-12 sibling hooks, and DB constraints; E2E selects target zone on dynamic rule creation.",
+      "files_hint": [
+        "src/modules/inventory/inventory.integration.test.ts",
+        "tests/e2e/inventory-ledger.spec.ts"
+      ],
+      "status": "todo"
     }
   ]
 }

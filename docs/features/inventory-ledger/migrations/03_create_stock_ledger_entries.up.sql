@@ -70,11 +70,11 @@ CREATE INDEX IF NOT EXISTS idx_stock_ledger_entries_warehouse_created_id
 CREATE INDEX IF NOT EXISTS idx_stock_ledger_entries_warehouse_sku_created
   ON stock_ledger_entries (warehouse_id, sku_id, created_at DESC, id DESC);
 
-CREATE INDEX IF NOT EXISTS idx_stock_ledger_entries_warehouse_from_loc
+CREATE INDEX IF NOT EXISTS idx_stock_ledger_entries_warehouse_from_location
   ON stock_ledger_entries (warehouse_id, from_location_type, from_location_id, created_at DESC)
   WHERE from_location_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_stock_ledger_entries_warehouse_to_loc
+CREATE INDEX IF NOT EXISTS idx_stock_ledger_entries_warehouse_to_location
   ON stock_ledger_entries (warehouse_id, to_location_type, to_location_id, created_at DESC)
   WHERE to_location_id IS NOT NULL;
 
