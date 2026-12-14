@@ -414,4 +414,18 @@ export interface InventoryAppPorts {
     ): Promise<ExpectedCommitmentRecord | null>;
   };
   readonly reservationRelocation: ReservationRelocationPort;
+  readonly queries?: {
+    listStockQuants(
+      warehouseId: string,
+      filters: Readonly<Record<string, unknown>>,
+    ): Promise<unknown>;
+    listStockLedgerEntries(
+      warehouseId: string,
+      filters: Readonly<Record<string, unknown>>,
+    ): Promise<unknown>;
+    listPutawayRules(
+      warehouseId: string,
+      filters: Readonly<Record<string, unknown>>,
+    ): Promise<unknown>;
+  };
 }

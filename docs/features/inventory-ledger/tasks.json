@@ -121,7 +121,7 @@
         "src/modules/inventory/application/fefo-fifo.test.ts"
       ],
       "file": "docs/features/inventory-ledger/tasks/t7-implement-fefo-fifo-use-cases.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T8",

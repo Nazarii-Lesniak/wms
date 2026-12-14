@@ -12,8 +12,8 @@ files_hint:
 owner: "Backend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T7 — Implement FEFO/FIFO Allocation, Release, and Read-Only Preview use cases
