@@ -50,6 +50,8 @@ export default async function WarehouseInventoryLedgerPage({
         activeFilters={filters}
         hasNext={ledgerResult.value.hasNext}
         nextCursor={ledgerResult.value.nextCursor}
+        hasPrev={ledgerResult.value.hasPrev}
+        prevCursor={ledgerResult.value.prevCursor}
       />
     </>
   );

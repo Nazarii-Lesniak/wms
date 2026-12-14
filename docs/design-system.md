@@ -60,6 +60,7 @@ updated_at: "2026-12-08"
 | `MediaThumbnail` | `src/shared/ui/media-thumbnail.tsx:16` | image / fallback placeholder / `sm` / `md` / `lg` | Fixed-dimension product thumbnail with non-blocking `onError` fallback placeholder (`CLS <= 0.1`). |
 | `ImageUploadField` | `src/shared/ui/image-upload-field.tsx:18` | empty / selected / existing / remove-toggled / error / disabled | Touch-safe (`min-h-11`) submit-time raster file picker (`JPEG`/`PNG`/`WebP`) with preview & Remove toggle. |
 | `CheckboxField` | `src/shared/ui/checkbox-field.tsx:11` | unchecked / checked / disabled / locked hint | Accessible Radix Checkbox row (`min-h-11`) with label, helper description, and post-use lock support. |
+| `BarcodeScanInput` | `src/shared/ui/barcode-scan-input.tsx:26` | wedge enter / scan button / camera / simulate / matched / not-found | 3-way barcode scanner input (USB keyboard-wedge, camera trigger, and 1-tap Simulate Scan). |
 
 ## Interaction & writing conventions
 

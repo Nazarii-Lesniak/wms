@@ -5,7 +5,16 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button, DataTable, EmptyState, FilterBar, SelectField, StatusBadge } from "@/shared/ui";
-import { MOVEMENT_KINDS, type MovementKind, QUALITY_STATUSES, type QualityStatus } from "../domain";
+import {
+  LEDGER_LOCATION_TYPES,
+  type LedgerLocationType,
+  MOVEMENT_KINDS,
+  type MovementKind,
+  QUALITY_STATUSES,
+  type QualityStatus,
+  REASON_CODES,
+  type ReasonCode,
+} from "../domain";
 import type {
   BoundaryTotalsSummary,
   StockLedgerDirectoryItem,
@@ -34,10 +43,23 @@ export function parseLedgerSearchParams(
     ? (rawQuality as QualityStatus)
     : undefined;
 
+  const rawLocationType = first("location_type");
+  const locationType: LedgerLocationType | undefined = LEDGER_LOCATION_TYPES.includes(
+    rawLocationType as LedgerLocationType,
+  )
+    ? (rawLocationType as LedgerLocationType)
+    : undefined;
+
+  const rawReasonCode = first("reason_code");
+  const reasonCode: ReasonCode | undefined = REASON_CODES.includes(rawReasonCode as ReasonCode)
+    ? (rawReasonCode as ReasonCode)
+    : undefined;
+
   const search = first("search")?.trim() || undefined;
   const after = first("after")?.trim() || undefined;
+  const before = !after ? first("before")?.trim() || undefined : undefined;
 
-  return { movementKind, qualityStatus, search, after };
+  return { locationType, movementKind, qualityStatus, reasonCode, search, after, before };
 }
 
 function formatSignedOffset(value: number): string {
@@ -53,6 +75,8 @@ export interface LedgerListClientProps {
   readonly activeFilters: Omit<StockLedgerListFilters, "limit">;
   readonly hasNext: boolean;
   readonly nextCursor: string | null;
+  readonly hasPrev: boolean;
+  readonly prevCursor: string | null;
 }
 
 export function LedgerListClient({
@@ -63,6 +87,8 @@ export function LedgerListClient({
   activeFilters,
   hasNext,
   nextCursor,
+  hasPrev,
+  prevCursor,
 }: LedgerListClientProps) {
   const t = useTranslations();
   const router = useRouter();
@@ -70,10 +96,13 @@ export function LedgerListClient({
 
   function pushFilters(next: Omit<StockLedgerListFilters, "limit">) {
     const params = new URLSearchParams();
+    if (next.locationType) params.set("location_type", next.locationType);
     if (next.movementKind) params.set("movement_kind", next.movementKind);
     if (next.qualityStatus) params.set("quality_status", next.qualityStatus);
+    if (next.reasonCode) params.set("reason_code", next.reasonCode);
     if (next.search && next.search.trim().length > 0) params.set("search", next.search.trim());
     if (next.after) params.set("after", next.after);
+    if (next.before) params.set("before", next.before);
     const qs = params.toString();
     router.push(`/${locale}/w/${warehouseId}/inventory/ledger${qs ? `?${qs}` : ""}`);
   }
@@ -93,9 +122,22 @@ export function LedgerListClient({
   }
 
   const activeFilterCount =
+    (activeFilters.locationType ? 1 : 0) +
     (activeFilters.movementKind ? 1 : 0) +
     (activeFilters.qualityStatus ? 1 : 0) +
+    (activeFilters.reasonCode ? 1 : 0) +
     (activeFilters.search ? 1 : 0);
+
+  function formatTimestamp(dateValue: Date | string): string {
+    const parsed = dateValue instanceof Date ? dateValue : new Date(dateValue);
+    return Number.isNaN(parsed.getTime()) ? "—" : parsed.toISOString().slice(0, 16).replace("T", " ");
+  }
+
+  function formatReason(row: StockLedgerDirectoryItem): string {
+    if (!row.reasonCode) return "—";
+    const label = t(`inventory.reasonCodes.${row.reasonCode}`);
+    return row.reasonExplanation ? `${label}: ${row.reasonExplanation}` : label;
+  }
 
   return (
     <div className="space-y-4">
@@ -149,7 +191,12 @@ export function LedgerListClient({
         searchAriaLabel={t("inventory.fields.search")}
         onSearchChange={(val) => {
           setSearchInput(val);
-          pushFilters({ ...activeFilters, search: val || undefined, after: undefined });
+          pushFilters({
+            ...activeFilters,
+            search: val || undefined,
+            after: undefined,
+            before: undefined,
+          });
         }}
         filtersLabel={t("inventory.actions.applyFilters")}
         closeFiltersLabel={t("inventory.actions.applyFilters")}
@@ -160,7 +207,24 @@ export function LedgerListClient({
           pushFilters({});
         }}
         filters={
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-4">
+            <SelectField
+              label={t("inventory.fields.locationType")}
+              value={activeFilters.locationType ?? ""}
+              onChange={(e) =>
+                pushFilters({
+                  ...activeFilters,
+                  locationType: (e.target.value || undefined) as LedgerLocationType | undefined,
+                  after: undefined,
+                  before: undefined,
+                })
+              }
+              placeholderOption={t("inventory.statusLabels.all")}
+              options={LEDGER_LOCATION_TYPES.map((lt) => ({
+                value: lt,
+                label: t(`inventory.locationTypes.${lt}`),
+              }))}
+            />
             <SelectField
               label={t("inventory.fields.movementKind")}
               value={activeFilters.movementKind ?? ""}
@@ -169,6 +233,7 @@ export function LedgerListClient({
                   ...activeFilters,
                   movementKind: (e.target.value || undefined) as MovementKind | undefined,
                   after: undefined,
+                  before: undefined,
                 })
               }
               placeholderOption={t("inventory.statusLabels.all")}
@@ -185,12 +250,30 @@ export function LedgerListClient({
                   ...activeFilters,
                   qualityStatus: (e.target.value || undefined) as QualityStatus | undefined,
                   after: undefined,
+                  before: undefined,
                 })
               }
               placeholderOption={t("inventory.statusLabels.all")}
               options={QUALITY_STATUSES.map((q) => ({
                 value: q,
                 label: t(`inventory.qualityStatuses.${q}`),
+              }))}
+            />
+            <SelectField
+              label={t("inventory.fields.reasonCode")}
+              value={activeFilters.reasonCode ?? ""}
+              onChange={(e) =>
+                pushFilters({
+                  ...activeFilters,
+                  reasonCode: (e.target.value || undefined) as ReasonCode | undefined,
+                  after: undefined,
+                  before: undefined,
+                })
+              }
+              placeholderOption={t("inventory.statusLabels.all")}
+              options={REASON_CODES.map((code) => ({
+                value: code,
+                label: t(`inventory.reasonCodes.${code}`),
               }))}
             />
           </div>
@@ -201,6 +284,15 @@ export function LedgerListClient({
         rows={entries}
         getRowKey={(row) => row.id}
         columns={[
+          {
+            key: "createdAt",
+            header: t("inventory.fields.createdAt"),
+            renderCell: (row) => (
+              <span className="font-mono text-xs tabular-nums">
+                {formatTimestamp(row.createdAt)}
+              </span>
+            ),
+          },
           {
             key: "movement",
             header: t("inventory.fields.movementKind"),
@@ -214,6 +306,20 @@ export function LedgerListClient({
             key: "sku",
             header: t("inventory.fields.sku"),
             renderCell: (row) => `${row.skuCode} — ${row.skuName}`,
+          },
+          {
+            key: "batch",
+            header: t("inventory.fields.batch"),
+            renderCell: (row) => row.batchNumber ?? "—",
+          },
+          {
+            key: "quality",
+            header: t("inventory.fields.qualityStatus"),
+            renderCell: (row) => (
+              <StatusBadge variant="neutral">
+                {t(`inventory.qualityStatuses.${row.qualityStatus}`)}
+              </StatusBadge>
+            ),
           },
           {
             key: "from",
@@ -238,13 +344,23 @@ export function LedgerListClient({
             header: t("inventory.fields.actor"),
             renderCell: (row) => row.actorDisplayName ?? row.actorUserId.slice(0, 8),
           },
+          {
+            key: "reason",
+            header: t("inventory.fields.reasonCode"),
+            renderCell: (row) => formatReason(row),
+          },
         ]}
         renderMobileCard={(row) => (
           <div className="space-y-2 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
-            <div className="flex items-center justify-between gap-2">
-              <StatusBadge variant="info">
-                {t(`inventory.movementKinds.${row.movementKind}`)}
-              </StatusBadge>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <StatusBadge variant="info">
+                  {t(`inventory.movementKinds.${row.movementKind}`)}
+                </StatusBadge>
+                <StatusBadge variant="neutral">
+                  {t(`inventory.qualityStatuses.${row.qualityStatus}`)}
+                </StatusBadge>
+              </div>
               <span className="font-semibold tabular-nums">{row.quantity}</span>
             </div>
             <p className="text-sm text-[var(--color-ink)]">
@@ -259,25 +375,68 @@ export function LedgerListClient({
               {"->"}{" "}
               {formatEndpoint(row.toLocationType, row.toLocationId, row.toBinCanonicalAddress)}
             </p>
+            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--color-ink-muted)]">
+              <span className="font-mono tabular-nums">{formatTimestamp(row.createdAt)}</span>
+              <span>
+                {t("inventory.fields.batch")}: {row.batchNumber ?? "—"}
+              </span>
+              <span>
+                {t("inventory.fields.actor")}: {row.actorDisplayName ?? row.actorUserId.slice(0, 8)}
+              </span>
+              <span>
+                {t("inventory.fields.reasonCode")}: {formatReason(row)}
+              </span>
+            </div>
           </div>
         )}
         emptyState={
           <EmptyState
             title={t("inventory.emptyStates.ledgerTitle")}
             description={t("inventory.emptyStates.ledgerDescription")}
+            action={
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setSearchInput("");
+                  pushFilters({});
+                }}
+              >
+                {t("inventory.actions.resetFilters")}
+              </Button>
+            }
           />
         }
       />
 
-      {hasNext && nextCursor ? (
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => pushFilters({ ...activeFilters, after: nextCursor })}
-          >
-            {t("common.nextPage")}
-          </Button>
+      {hasPrev || hasNext ? (
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            {hasPrev && prevCursor ? (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  pushFilters({ ...activeFilters, before: prevCursor, after: undefined })
+                }
+              >
+                {t("inventory.pagination.previous")}
+              </Button>
+            ) : null}
+          </div>
+          <div>
+            {hasNext && nextCursor ? (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  pushFilters({ ...activeFilters, after: nextCursor, before: undefined })
+                }
+              >
+                {t("inventory.pagination.next")}
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : null}
     </div>

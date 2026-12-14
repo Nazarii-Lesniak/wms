@@ -88,14 +88,43 @@ describe("T14: SCR-05, SCR-06, SCR-07 putaway rules directory and dialogs", () =
           categories={[]}
           storageZones={[]}
           activeFilters={{}}
-          hasNext={false}
-          nextCursor={null}
+          hasNext={true}
+          nextCursor="next-r"
+          hasPrev={true}
+          prevCursor="prev-r"
         />
       </NextIntlClientProvider>,
     );
     expect(adminHtml).toContain("Putaway Rules");
     expect(adminHtml).toContain("New Putaway Rule");
     expect(adminHtml).toContain("STOR-01-01-1-A");
+    expect(adminHtml).toContain("Mixing (SKU / Batch)");
+    expect(adminHtml).toContain("Previous");
+    expect(adminHtml).toContain("Next");
+    // Both desktop table and mobile stacked card expose Deactivate action.
+    expect(adminHtml.match(/>Deactivate</g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+
+    const emptyAdminHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" timeZone="Europe/Kyiv" messages={enMessages}>
+        <PutawayRulesClient
+          locale="en"
+          warehouseId="01940000-0000-7000-8000-000000000001"
+          rules={[]}
+          canManageRules={true}
+          staticBins={[]}
+          skus={[]}
+          categories={[]}
+          storageZones={[]}
+          activeFilters={{}}
+          hasNext={false}
+          nextCursor={null}
+          hasPrev={false}
+          prevCursor={null}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(emptyAdminHtml).toContain("No putaway rules configured");
+    expect(emptyAdminHtml).toContain("New Putaway Rule");
 
     const pickerHtml = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" timeZone="Europe/Kyiv" messages={enMessages}>
@@ -111,6 +140,8 @@ describe("T14: SCR-05, SCR-06, SCR-07 putaway rules directory and dialogs", () =
           activeFilters={{}}
           hasNext={false}
           nextCursor={null}
+          hasPrev={false}
+          prevCursor={null}
         />
       </NextIntlClientProvider>,
     );

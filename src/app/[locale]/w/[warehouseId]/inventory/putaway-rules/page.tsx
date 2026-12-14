@@ -75,6 +75,8 @@ export default async function WarehousePutawayRulesPage({
         activeFilters={filters}
         hasNext={rulesResult.value.hasNext}
         nextCursor={rulesResult.value.nextCursor}
+        hasPrev={rulesResult.value.hasPrev}
+        prevCursor={rulesResult.value.prevCursor}
       />
     </>
   );

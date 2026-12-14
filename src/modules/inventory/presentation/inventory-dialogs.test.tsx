@@ -80,6 +80,8 @@ describe("T13: SCR-03, SCR-04, SCR-08 stock operation dialogs", () => {
     expect(html).toContain("STOR-01-01-1-A");
     expect(html).toContain("SKU-001 — Bolt");
     expect(html).toContain("Soft Freeze");
+    expect(html).toContain("Simulate Scan");
+    expect(html).toContain("1× Base UoM");
   });
 
   it("renders SCR-04 Lost & Found adjustment dialog with Reason Codes and explanation field", () => {
@@ -112,13 +114,21 @@ describe("T13: SCR-03, SCR-04, SCR-08 stock operation dialogs", () => {
           locale="en"
           warehouseId="01940000-0000-7000-8000-000000000001"
           skus={sampleSkus}
+          batches={[
+            {
+              id: "01940000-0000-7000-8000-000000000301",
+              label: "LOT-001",
+              expiryDate: "2026-12-20",
+            },
+          ]}
           binLabels={{ "01940000-0000-7000-8000-000000000101": "STOR-01-01-1-A" }}
+          initialFieldErrors={{ quantity: ["Quantity must be a positive integer."] }}
           initialOutcome={{
             slices: [
               {
                 binId: "01940000-0000-7000-8000-000000000101",
                 skuId: "01940000-0000-7000-8000-000000000201",
-                batchId: null,
+                batchId: "01940000-0000-7000-8000-000000000301",
                 qualityStatus: "good",
                 quantity: 7,
               },
@@ -139,7 +149,12 @@ describe("T13: SCR-03, SCR-04, SCR-08 stock operation dialogs", () => {
 
     expect(successHtml).toContain("FEFO / FIFO Allocation Preview");
     expect(successHtml).toContain("STOR-01-01-1-A");
-    expect(successHtml).toContain("location_frozen");
+    expect(successHtml).toContain("LOT-001");
+    expect(successHtml).toContain("2026-12-20");
+    expect(successHtml).toContain("Good");
+    expect(successHtml).toContain("Quantity must be a positive integer.");
+    expect(successHtml).toContain("Soft Freeze");
+    expect(successHtml).not.toContain("location_frozen");
     expect(successHtml).not.toContain("Release Allocation");
 
     const emptyHtml = renderToStaticMarkup(

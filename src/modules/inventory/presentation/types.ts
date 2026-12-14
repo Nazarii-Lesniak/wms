@@ -4,4 +4,5 @@ export interface InventorySelectItem {
   readonly skuId?: string;
   readonly multiplier?: number;
   readonly storageMode?: "static" | "dynamic";
+  readonly expiryDate?: string | null;
 }

@@ -60,7 +60,7 @@ export function LostAndFoundDialog({
           skuId,
           batchId: batchId.length > 0 ? batchId : null,
           qualityStatus,
-          quantityDelta: Number.parseInt(quantityDelta, 10),
+          quantityDelta: Number(quantityDelta),
           reasonCode,
           reasonExplanation: reasonExplanation.trim().length > 0 ? reasonExplanation.trim() : null,
         },

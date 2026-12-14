@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { isValidUuid } from "@/shared/ids";
 import {
   Button,
   DataTable,
@@ -35,9 +36,17 @@ export function parsePutawayRulesSearchParams(
     rawKind === "static_bin" || rawKind === "dynamic" ? rawKind : undefined;
   const rawActive = first("is_active");
   const isActive = rawActive === "true" ? true : rawActive === "false" ? false : undefined;
+  const rawSkuId = first("sku_id")?.trim();
+  const skuId = rawSkuId && isValidUuid(rawSkuId) ? rawSkuId : undefined;
+  const rawCategoryId = first("sku_category_id")?.trim();
+  const skuCategoryId = rawCategoryId && isValidUuid(rawCategoryId) ? rawCategoryId : undefined;
+  const rawStaticBinId = first("static_bin_id")?.trim();
+  const staticBinId = rawStaticBinId && isValidUuid(rawStaticBinId) ? rawStaticBinId : undefined;
+  const search = first("search")?.trim() || undefined;
   const after = first("after")?.trim() || undefined;
+  const before = !after ? first("before")?.trim() || undefined : undefined;
 
-  return { ruleKind, isActive, after };
+  return { ruleKind, isActive, skuId, skuCategoryId, staticBinId, search, after, before };
 }
 
 export interface PutawayRulesClientProps {
@@ -52,6 +61,8 @@ export interface PutawayRulesClientProps {
   readonly activeFilters: Omit<PutawayRuleListFilters, "limit">;
   readonly hasNext: boolean;
   readonly nextCursor: string | null;
+  readonly hasPrev: boolean;
+  readonly prevCursor: string | null;
 }
 
 export function PutawayRulesClient({
@@ -66,10 +77,13 @@ export function PutawayRulesClient({
   activeFilters,
   hasNext,
   nextCursor,
+  hasPrev,
+  prevCursor,
 }: PutawayRulesClientProps) {
   const t = useTranslations();
   const router = useRouter();
 
+  const [searchInput, setSearchInput] = useState(activeFilters.search ?? "");
   const [createOpen, setCreateOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<PutawayRuleDirectoryItem | null>(null);
   const [lifecycleState, setLifecycleState] = useState<{
@@ -82,7 +96,12 @@ export function PutawayRulesClient({
     const params = new URLSearchParams();
     if (next.ruleKind) params.set("rule_kind", next.ruleKind);
     if (next.isActive !== undefined) params.set("is_active", String(next.isActive));
+    if (next.skuId) params.set("sku_id", next.skuId);
+    if (next.skuCategoryId) params.set("sku_category_id", next.skuCategoryId);
+    if (next.staticBinId) params.set("static_bin_id", next.staticBinId);
+    if (next.search && next.search.trim().length > 0) params.set("search", next.search.trim());
     if (next.after) params.set("after", next.after);
+    if (next.before) params.set("before", next.before);
     const qs = params.toString();
     router.push(`/${locale}/w/${warehouseId}/inventory/putaway-rules${qs ? `?${qs}` : ""}`);
   }
@@ -92,8 +111,35 @@ export function PutawayRulesClient({
     router.refresh();
   }
 
+  function formatRuleTarget(row: PutawayRuleDirectoryItem): string {
+    if (row.staticBinCanonicalAddress) return row.staticBinCanonicalAddress;
+    if (row.targetZoneCode) return row.targetZoneCode;
+    if (row.minTierLevel || row.maxTierLevel) {
+      return t("inventory.fields.tierLabel", {
+        min: row.minTierLevel ?? 1,
+        max: row.maxTierLevel ?? 99,
+      });
+    }
+    return t("inventory.fields.storageScope");
+  }
+
+  function formatMixingLabel(row: PutawayRuleDirectoryItem): string {
+    const skuLabel = row.allowMixedSku
+      ? t("inventory.mixingLabels.skuYes")
+      : t("inventory.mixingLabels.skuNo");
+    const batchLabel = row.allowMixedBatch
+      ? t("inventory.mixingLabels.batchYes")
+      : t("inventory.mixingLabels.batchNo");
+    return `${skuLabel} · ${batchLabel}`;
+  }
+
   const activeFilterCount =
-    (activeFilters.ruleKind ? 1 : 0) + (activeFilters.isActive !== undefined ? 1 : 0);
+    (activeFilters.ruleKind ? 1 : 0) +
+    (activeFilters.isActive !== undefined ? 1 : 0) +
+    (activeFilters.skuId ? 1 : 0) +
+    (activeFilters.skuCategoryId ? 1 : 0) +
+    (activeFilters.staticBinId ? 1 : 0) +
+    (activeFilters.search ? 1 : 0);
 
   return (
     <div className="space-y-4">
@@ -122,17 +168,28 @@ export function PutawayRulesClient({
       </div>
 
       <FilterBar
-        searchValue=""
-        searchPlaceholder={t("inventory.fields.search")}
-        searchAriaLabel={t("inventory.fields.search")}
-        onSearchChange={() => undefined}
+        searchValue={searchInput}
+        searchPlaceholder={t("inventory.fields.searchRules")}
+        searchAriaLabel={t("inventory.fields.searchRules")}
+        onSearchChange={(val) => {
+          setSearchInput(val);
+          pushFilters({
+            ...activeFilters,
+            search: val || undefined,
+            after: undefined,
+            before: undefined,
+          });
+        }}
         filtersLabel={t("inventory.actions.applyFilters")}
         closeFiltersLabel={t("inventory.actions.applyFilters")}
         activeFilterCount={activeFilterCount}
         resetLabel={t("inventory.actions.resetFilters")}
-        onReset={() => pushFilters({})}
+        onReset={() => {
+          setSearchInput("");
+          pushFilters({});
+        }}
         filters={
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <SelectField
               label={t("inventory.fields.ruleKind")}
               value={activeFilters.ruleKind ?? ""}
@@ -141,6 +198,7 @@ export function PutawayRulesClient({
                   ...activeFilters,
                   ruleKind: (e.target.value || undefined) as PutawayRuleKind | undefined,
                   after: undefined,
+                  before: undefined,
                 })
               }
               placeholderOption={t("inventory.statusLabels.all")}
@@ -157,6 +215,7 @@ export function PutawayRulesClient({
                   ...activeFilters,
                   isActive: e.target.value === "" ? undefined : e.target.value === "true",
                   after: undefined,
+                  before: undefined,
                 })
               }
               placeholderOption={t("inventory.statusLabels.all")}
@@ -164,6 +223,48 @@ export function PutawayRulesClient({
                 { value: "true", label: t("inventory.statusLabels.active") },
                 { value: "false", label: t("inventory.statusLabels.inactive") },
               ]}
+            />
+            <SelectField
+              label={t("inventory.fields.sku")}
+              value={activeFilters.skuId ?? ""}
+              onChange={(e) =>
+                pushFilters({
+                  ...activeFilters,
+                  skuId: e.target.value || undefined,
+                  after: undefined,
+                  before: undefined,
+                })
+              }
+              placeholderOption={t("inventory.statusLabels.all")}
+              options={skus.map((s) => ({ value: s.id, label: s.label }))}
+            />
+            <SelectField
+              label={t("inventory.fields.skuCategory")}
+              value={activeFilters.skuCategoryId ?? ""}
+              onChange={(e) =>
+                pushFilters({
+                  ...activeFilters,
+                  skuCategoryId: e.target.value || undefined,
+                  after: undefined,
+                  before: undefined,
+                })
+              }
+              placeholderOption={t("inventory.statusLabels.all")}
+              options={categories.map((c) => ({ value: c.id, label: c.label }))}
+            />
+            <SelectField
+              label={t("inventory.fields.staticBin")}
+              value={activeFilters.staticBinId ?? ""}
+              onChange={(e) =>
+                pushFilters({
+                  ...activeFilters,
+                  staticBinId: e.target.value || undefined,
+                  after: undefined,
+                  before: undefined,
+                })
+              }
+              placeholderOption={t("inventory.statusLabels.all")}
+              options={staticBins.map((b) => ({ value: b.id, label: b.label }))}
             />
           </div>
         }
@@ -193,12 +294,12 @@ export function PutawayRulesClient({
           {
             key: "target",
             header: t("inventory.fields.bin"),
-            renderCell: (row) =>
-              row.staticBinCanonicalAddress ??
-              row.targetZoneCode ??
-              (row.minTierLevel || row.maxTierLevel
-                ? `Tier ${row.minTierLevel ?? 1}..${row.maxTierLevel ?? 99}`
-                : "Storage"),
+            renderCell: (row) => formatRuleTarget(row),
+          },
+          {
+            key: "mixing",
+            header: t("inventory.fields.mixing"),
+            renderCell: (row) => <span className="text-xs">{formatMixingLabel(row)}</span>,
           },
           {
             key: "status",
@@ -259,13 +360,27 @@ export function PutawayRulesClient({
               </StatusBadge>
             </div>
             <div className="text-sm text-[var(--color-ink-muted)]">
-              {row.staticBinCanonicalAddress ?? row.targetZoneCode ?? "Storage"} ·{" "}
-              {row.skuCode ?? row.skuCategoryName ?? "—"}
+              {formatRuleTarget(row)} · {row.skuCode ?? row.skuCategoryName ?? "—"}
             </div>
+            <div className="text-xs text-[var(--color-ink-muted)]">{formatMixingLabel(row)}</div>
             {canManageRules ? (
               <div className="flex flex-wrap gap-2 pt-2">
                 <Button type="button" variant="secondary" onClick={() => setEditingRule(row)}>
                   {t("inventory.actions.editPutawayRule")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() =>
+                    setLifecycleState({
+                      rule: row,
+                      mode: row.isActive ? "deactivate" : "reactivate",
+                    })
+                  }
+                >
+                  {row.isActive
+                    ? t("inventory.actions.deactivateRule")
+                    : t("inventory.actions.reactivateRule")}
                 </Button>
                 <Button
                   type="button"
@@ -282,19 +397,56 @@ export function PutawayRulesClient({
           <EmptyState
             title={t("inventory.emptyStates.rulesTitle")}
             description={t("inventory.emptyStates.rulesDescription")}
+            action={
+              activeFilterCount > 0 ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setSearchInput("");
+                    pushFilters({});
+                  }}
+                >
+                  {t("inventory.actions.resetFilters")}
+                </Button>
+              ) : canManageRules ? (
+                <Button type="button" onClick={() => setCreateOpen(true)}>
+                  {t("inventory.actions.createPutawayRule")}
+                </Button>
+              ) : undefined
+            }
           />
         }
       />
 
-      {hasNext && nextCursor ? (
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => pushFilters({ ...activeFilters, after: nextCursor })}
-          >
-            {t("common.nextPage")}
-          </Button>
+      {hasPrev || hasNext ? (
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            {hasPrev && prevCursor ? (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  pushFilters({ ...activeFilters, before: prevCursor, after: undefined })
+                }
+              >
+                {t("inventory.pagination.previous")}
+              </Button>
+            ) : null}
+          </div>
+          <div>
+            {hasNext && nextCursor ? (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  pushFilters({ ...activeFilters, after: nextCursor, before: undefined })
+                }
+              >
+                {t("inventory.pagination.next")}
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 

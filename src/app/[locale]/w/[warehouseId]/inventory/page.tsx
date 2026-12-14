@@ -74,6 +74,7 @@ export default async function WarehouseInventoryPage({
           id: batchRow.batch.id,
           label: batchRow.batch.batchNumber,
           skuId: detail.value.sku.id,
+          expiryDate: batchRow.batch.expiryDate,
         });
       }
       for (const pkg of detail.value.packagingTiers) {
@@ -106,6 +107,8 @@ export default async function WarehouseInventoryPage({
         activeFilters={filters}
         hasNext={quantsResult.value.hasNext}
         nextCursor={quantsResult.value.nextCursor}
+        hasPrev={quantsResult.value.hasPrev}
+        prevCursor={quantsResult.value.prevCursor}
       />
     </>
   );

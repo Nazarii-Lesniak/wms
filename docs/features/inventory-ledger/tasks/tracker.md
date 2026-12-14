@@ -30,5 +30,5 @@
 | T18 | Fix putaway FOR UPDATE locking, Soft Freeze batch locks, receipt commitment validation, and category reactivation | app | Backend Lead | M | T17 | done | COMMIT |
 | T19 | Fix query cursors, UUID param validation, OpenAPI DTO alignment, and non-abbreviated names | infra | Backend Lead | M | T18 | done | COMMIT |
 | T20 | Enforce INT4 Zod bounds, align Server Actions/search parsers, and localize all uk/en inventory microcopy | ports | Fullstack Lead | M | T19 | done | COMMIT |
-| T21 | Bring SCR-01..SCR-08 UI to full manifest parity, 3-way barcode scan, and component state test coverage | ui | Frontend Lead | L | T20 | todo | — |
+| T21 | Bring SCR-01..SCR-08 UI to full manifest parity, 3-way barcode scan, and component state test coverage | ui | Frontend Lead | L | T20 | done | COMMIT |
 | T22 | Fix integration and Playwright E2E role switches, assertions, and AC-02 coverage | tests | QA / Fullstack Lead | M | T18, T21 | todo | — |

@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { isValidUuid } from "@/shared/ids";
 import {
   Button,
+  CheckboxField,
   DataTable,
   EmptyState,
   ErrorAlert,
@@ -52,11 +54,16 @@ export function parseStockSearchParams(
     ? (rawLocType as QuantLocationType)
     : undefined;
 
-  const zoneId = first("zone_id")?.trim() || undefined;
+  const rawZoneId = first("zone_id")?.trim();
+  const zoneId = rawZoneId && isValidUuid(rawZoneId) ? rawZoneId : undefined;
+  const unplacedOnly = first("unplaced_only") === "true" ? true : undefined;
   const search = first("search")?.trim() || undefined;
-  const after = first("after")?.trim() || undefined;
+  const rawAfter = first("after")?.trim();
+  const after = rawAfter && isValidUuid(rawAfter) ? rawAfter : undefined;
+  const rawBefore = first("before")?.trim();
+  const before = !after && rawBefore && isValidUuid(rawBefore) ? rawBefore : undefined;
 
-  return { qualityStatus, locationType, zoneId, search, after };
+  return { qualityStatus, locationType, zoneId, unplacedOnly, search, after, before };
 }
 
 export interface StockListClientProps {
@@ -74,6 +81,8 @@ export interface StockListClientProps {
   readonly activeFilters: Omit<StockQuantListFilters, "limit">;
   readonly hasNext: boolean;
   readonly nextCursor: string | null;
+  readonly hasPrev: boolean;
+  readonly prevCursor: string | null;
 }
 
 function qualityBadgeVariant(status: QualityStatus): "success" | "warning" | "danger" {
@@ -97,12 +106,19 @@ export function StockListClient({
   activeFilters,
   hasNext,
   nextCursor,
+  hasPrev,
+  prevCursor,
 }: StockListClientProps) {
   const t = useTranslations();
   const router = useRouter();
 
   const [searchInput, setSearchInput] = useState(activeFilters.search ?? "");
-  const [manualMoveOpen, setManualMoveOpen] = useState(false);
+  const [manualMovePrefill, setManualMovePrefill] = useState<{
+    readonly sourceBinId?: string;
+    readonly skuId?: string;
+    readonly batchId?: string | null;
+    readonly qualityStatus?: QualityStatus;
+  } | null>(null);
   const [adjustmentOpen, setAdjustmentOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -120,8 +136,10 @@ export function StockListClient({
     if (next.qualityStatus) params.set("quality_status", next.qualityStatus);
     if (next.locationType) params.set("location_type", next.locationType);
     if (next.zoneId) params.set("zone_id", next.zoneId);
+    if (next.unplacedOnly) params.set("unplaced_only", "true");
     if (next.search && next.search.trim().length > 0) params.set("search", next.search.trim());
     if (next.after) params.set("after", next.after);
+    if (next.before) params.set("before", next.before);
     const qs = params.toString();
     router.push(`/${locale}/w/${warehouseId}/inventory${qs ? `?${qs}` : ""}`);
   }
@@ -135,6 +153,7 @@ export function StockListClient({
     (activeFilters.qualityStatus ? 1 : 0) +
     (activeFilters.locationType ? 1 : 0) +
     (activeFilters.zoneId ? 1 : 0) +
+    (activeFilters.unplacedOnly ? 1 : 0) +
     (activeFilters.search ? 1 : 0);
 
   return (
@@ -166,7 +185,7 @@ export function StockListClient({
             {t("inventory.actions.fefoPreview")}
           </Button>
           {canManualMove ? (
-            <Button type="button" onClick={() => setManualMoveOpen(true)}>
+            <Button type="button" onClick={() => setManualMovePrefill({})}>
               {t("inventory.actions.manualMove")}
             </Button>
           ) : null}
@@ -226,7 +245,12 @@ export function StockListClient({
         searchAriaLabel={t("inventory.fields.search")}
         onSearchChange={(val) => {
           setSearchInput(val);
-          pushFilters({ ...activeFilters, search: val || undefined, after: undefined });
+          pushFilters({
+            ...activeFilters,
+            search: val || undefined,
+            after: undefined,
+            before: undefined,
+          });
         }}
         filtersLabel={t("inventory.actions.applyFilters")}
         closeFiltersLabel={t("inventory.actions.applyFilters")}
@@ -237,7 +261,7 @@ export function StockListClient({
           pushFilters({});
         }}
         filters={
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-4">
             <SelectField
               label={t("inventory.fields.qualityStatus")}
               value={activeFilters.qualityStatus ?? ""}
@@ -246,6 +270,7 @@ export function StockListClient({
                   ...activeFilters,
                   qualityStatus: (e.target.value || undefined) as QualityStatus | undefined,
                   after: undefined,
+                  before: undefined,
                 })
               }
               placeholderOption={t("inventory.statusLabels.all")}
@@ -262,6 +287,7 @@ export function StockListClient({
                   ...activeFilters,
                   locationType: (e.target.value || undefined) as QuantLocationType | undefined,
                   after: undefined,
+                  before: undefined,
                 })
               }
               placeholderOption={t("inventory.statusLabels.all")}
@@ -278,10 +304,23 @@ export function StockListClient({
                   ...activeFilters,
                   zoneId: e.target.value || undefined,
                   after: undefined,
+                  before: undefined,
                 })
               }
               placeholderOption={t("inventory.statusLabels.all")}
               options={zones.map((z) => ({ value: z.id, label: z.label }))}
+            />
+            <CheckboxField
+              label={t("inventory.fields.unplacedOnly")}
+              checked={Boolean(activeFilters.unplacedOnly)}
+              onCheckedChange={(checked) =>
+                pushFilters({
+                  ...activeFilters,
+                  unplacedOnly: checked ? true : undefined,
+                  after: undefined,
+                  before: undefined,
+                })
+              }
             />
           </div>
         }
@@ -295,13 +334,15 @@ export function StockListClient({
             key: "location",
             header: t("inventory.fields.bin"),
             renderCell: (row) => (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-xs">
                   {row.locationType === "bin"
                     ? (row.binCanonicalAddress ?? row.locationId)
                     : `${t("inventory.locationTypes.cart_user")} (${row.locationId.slice(0, 8)})`}
                 </span>
-                {row.isBinFrozen ? <StatusBadge variant="warning">Soft Freeze</StatusBadge> : null}
+                {row.isBinFrozen ? (
+                  <StatusBadge variant="warning">{t("inventory.flags.softFreeze")}</StatusBadge>
+                ) : null}
               </div>
             ),
           },
@@ -352,19 +393,61 @@ export function StockListClient({
             align: "right",
             renderCell: (row) => <span className="tabular-nums">{row.quantityExpected}</span>,
           },
+          {
+            key: "flag",
+            header: t("inventory.fields.flag"),
+            renderCell: (row) => (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {row.hasUnplacedCommitment ? (
+                  <StatusBadge variant="warning">{t("inventory.flags.unplaced")}</StatusBadge>
+                ) : (
+                  "—"
+                )}
+                {canManualMove && row.locationType === "bin" && !row.isBinFrozen ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() =>
+                      setManualMovePrefill({
+                        sourceBinId: row.locationId,
+                        skuId: row.skuId,
+                        batchId: row.batchId,
+                        qualityStatus: row.qualityStatus,
+                      })
+                    }
+                  >
+                    {t("inventory.actions.manualMove")}
+                  </Button>
+                ) : null}
+              </div>
+            ),
+          },
         ]}
         renderMobileCard={(row) => (
           <div className="space-y-2 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-sm font-medium text-[var(--color-ink)]">
-                {row.binCanonicalAddress ?? row.locationId}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-mono text-sm font-medium text-[var(--color-ink)]">
+                  {row.locationType === "bin"
+                    ? (row.binCanonicalAddress ?? row.locationId)
+                    : `${t("inventory.locationTypes.cart_user")} (${row.locationId.slice(0, 8)})`}
+                </span>
+                {row.isBinFrozen ? (
+                  <StatusBadge variant="warning">{t("inventory.flags.softFreeze")}</StatusBadge>
+                ) : null}
+                {row.hasUnplacedCommitment ? (
+                  <StatusBadge variant="warning">{t("inventory.flags.unplaced")}</StatusBadge>
+                ) : null}
+              </div>
               <StatusBadge variant={qualityBadgeVariant(row.qualityStatus)}>
                 {t(`inventory.qualityStatuses.${row.qualityStatus}`)}
               </StatusBadge>
             </div>
             <p className="text-sm text-[var(--color-ink)]">
               {row.skuCode} — {row.skuName}
+            </p>
+            <p className="text-xs text-[var(--color-ink-muted)]">
+              {t("inventory.fields.batch")}: {row.batchNumber ?? "—"}
             </p>
             <div className="grid grid-cols-4 gap-2 text-xs tabular-nums text-[var(--color-ink-muted)]">
               <span>
@@ -380,38 +463,93 @@ export function StockListClient({
                 {t("inventory.fields.expected")}: {row.quantityExpected}
               </span>
             </div>
+            {canManualMove && row.locationType === "bin" && !row.isBinFrozen ? (
+              <div className="pt-1">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() =>
+                    setManualMovePrefill({
+                      sourceBinId: row.locationId,
+                      skuId: row.skuId,
+                      batchId: row.batchId,
+                      qualityStatus: row.qualityStatus,
+                    })
+                  }
+                >
+                  {t("inventory.actions.manualMove")}
+                </Button>
+              </div>
+            ) : null}
           </div>
         )}
         emptyState={
           <EmptyState
             title={t("inventory.emptyStates.quantsTitle")}
             description={t("inventory.emptyStates.quantsDescription")}
+            action={
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setSearchInput("");
+                  pushFilters({});
+                }}
+              >
+                {t("inventory.actions.resetFilters")}
+              </Button>
+            }
           />
         }
       />
 
-      {hasNext && nextCursor ? (
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => pushFilters({ ...activeFilters, after: nextCursor })}
-          >
-            {t("common.nextPage")}
-          </Button>
+      {hasPrev || hasNext ? (
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            {hasPrev && prevCursor ? (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  pushFilters({ ...activeFilters, before: prevCursor, after: undefined })
+                }
+              >
+                {t("inventory.pagination.previous")}
+              </Button>
+            ) : null}
+          </div>
+          <div>
+            {hasNext && nextCursor ? (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  pushFilters({ ...activeFilters, after: nextCursor, before: undefined })
+                }
+              >
+                {t("inventory.pagination.next")}
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
-      {manualMoveOpen ? (
+      {manualMovePrefill !== null ? (
         <ManualMoveDialog
-          open={manualMoveOpen}
-          onOpenChange={setManualMoveOpen}
+          open={true}
+          onOpenChange={(open) => {
+            if (!open) setManualMovePrefill(null);
+          }}
           locale={locale}
           warehouseId={warehouseId}
           bins={bins}
           skus={skus}
           batches={batches}
           packagings={packagings}
+          initialSourceBinId={manualMovePrefill.sourceBinId}
+          initialSkuId={manualMovePrefill.skuId}
+          initialBatchId={manualMovePrefill.batchId}
+          initialQualityStatus={manualMovePrefill.qualityStatus}
           onSuccess={handleMutationSuccess}
         />
       ) : null}
@@ -436,6 +574,7 @@ export function StockListClient({
           locale={locale}
           warehouseId={warehouseId}
           skus={skus}
+          batches={batches}
           binLabels={binLabels}
         />
       ) : null}

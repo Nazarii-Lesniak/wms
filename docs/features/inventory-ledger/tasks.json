@@ -367,7 +367,7 @@
         "src/modules/inventory/presentation/inventory-dialogs.test.tsx",
         "src/modules/inventory/presentation/putaway-rules-ui.test.tsx"
       ],
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T22",

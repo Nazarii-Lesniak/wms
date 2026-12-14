@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { type FormEvent, useState } from "react";
-import { FormDialog, SelectField, TextField } from "@/shared/ui";
+import { BarcodeScanInput, FormDialog, SelectField, TextField } from "@/shared/ui";
 import { QUALITY_STATUSES, type QualityStatus } from "../domain";
 import { createManualStockMoveAction } from "./actions";
 import type { InventorySelectItem } from "./types";
@@ -18,6 +18,8 @@ export interface ManualMoveDialogProps {
   readonly packagings: readonly InventorySelectItem[];
   readonly initialSourceBinId?: string;
   readonly initialSkuId?: string;
+  readonly initialBatchId?: string | null;
+  readonly initialQualityStatus?: QualityStatus;
   readonly initialError?: string | null;
   readonly onSuccess: (message: string) => void;
 }
@@ -33,6 +35,8 @@ export function ManualMoveDialog({
   packagings,
   initialSourceBinId,
   initialSkuId,
+  initialBatchId = null,
+  initialQualityStatus = "good",
   initialError = null,
   onSuccess,
 }: ManualMoveDialogProps) {
@@ -41,8 +45,8 @@ export function ManualMoveDialog({
   const [sourceBinId, setSourceBinId] = useState(initialSourceBinId ?? bins[0]?.id ?? "");
   const [destinationBinId, setDestinationBinId] = useState(bins[1]?.id ?? bins[0]?.id ?? "");
   const [skuId, setSkuId] = useState(initialSkuId ?? skus[0]?.id ?? "");
-  const [batchId, setBatchId] = useState("");
-  const [qualityStatus, setQualityStatus] = useState<QualityStatus>("good");
+  const [batchId, setBatchId] = useState(initialBatchId ?? "");
+  const [qualityStatus, setQualityStatus] = useState<QualityStatus>(initialQualityStatus);
   const [packagingId, setPackagingId] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [pending, setPending] = useState(false);
@@ -53,10 +57,10 @@ export function ManualMoveDialog({
   const skuPackagings = packagings.filter((p) => !p.skuId || p.skuId === skuId);
 
   const selectedPackaging = skuPackagings.find((p) => p.id === packagingId);
-  const parsedQty = Number.parseInt(quantity, 10);
+  const parsedQuantity = Number(quantity);
   const previewBaseUnits =
-    Number.isFinite(parsedQty) && parsedQty > 0
-      ? parsedQty * (selectedPackaging?.multiplier ?? 1)
+    Number.isInteger(parsedQuantity) && parsedQuantity > 0
+      ? parsedQuantity * (selectedPackaging?.multiplier ?? 1)
       : null;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -75,7 +79,7 @@ export function ManualMoveDialog({
           skuId,
           batchId: batchId.length > 0 ? batchId : null,
           qualityStatus,
-          quantity: Number.parseInt(quantity, 10),
+          quantity: Number(quantity),
           packagingId: packagingId.length > 0 ? packagingId : null,
         },
       });
@@ -106,20 +110,50 @@ export function ManualMoveDialog({
       onSubmit={handleSubmit}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <SelectField
-          label={t("inventory.fields.sourceBin")}
-          value={sourceBinId}
-          onChange={(e) => setSourceBinId(e.target.value)}
-          options={bins.map((b) => ({ value: b.id, label: b.label }))}
-          error={fieldErrors.sourceBinId?.[0]}
-        />
-        <SelectField
-          label={t("inventory.fields.destinationBin")}
-          value={destinationBinId}
-          onChange={(e) => setDestinationBinId(e.target.value)}
-          options={bins.map((b) => ({ value: b.id, label: b.label }))}
-          error={fieldErrors.destinationBinId?.[0]}
-        />
+        <div className="space-y-2">
+          <SelectField
+            label={t("inventory.fields.sourceBin")}
+            value={sourceBinId}
+            onChange={(e) => setSourceBinId(e.target.value)}
+            options={bins.map((b) => ({ value: b.id, label: b.label }))}
+            error={fieldErrors.sourceBinId?.[0]}
+          />
+          <BarcodeScanInput
+            label={`${t("inventory.fields.sourceBin")} · ${t("inventory.scan.button")}`}
+            placeholder={t("inventory.scan.placeholder")}
+            scanLabel={t("inventory.scan.button")}
+            cameraLabel={t("inventory.scan.camera")}
+            simulateLabel={t("inventory.scan.simulate")}
+            matchedLabel={(address) => t("inventory.scan.matched", { address })}
+            notFoundLabel={t("inventory.scan.notFound")}
+            options={bins}
+            value={sourceBinId}
+            onSelectId={setSourceBinId}
+            simulateFallbackIndex={0}
+          />
+        </div>
+        <div className="space-y-2">
+          <SelectField
+            label={t("inventory.fields.destinationBin")}
+            value={destinationBinId}
+            onChange={(e) => setDestinationBinId(e.target.value)}
+            options={bins.map((b) => ({ value: b.id, label: b.label }))}
+            error={fieldErrors.destinationBinId?.[0]}
+          />
+          <BarcodeScanInput
+            label={`${t("inventory.fields.destinationBin")} · ${t("inventory.scan.button")}`}
+            placeholder={t("inventory.scan.placeholder")}
+            scanLabel={t("inventory.scan.button")}
+            cameraLabel={t("inventory.scan.camera")}
+            simulateLabel={t("inventory.scan.simulate")}
+            matchedLabel={(address) => t("inventory.scan.matched", { address })}
+            notFoundLabel={t("inventory.scan.notFound")}
+            options={bins}
+            value={destinationBinId}
+            onSelectId={setDestinationBinId}
+            simulateFallbackIndex={1}
+          />
+        </div>
       </div>
 
       <SelectField
@@ -160,7 +194,7 @@ export function ManualMoveDialog({
           label={t("inventory.fields.packaging")}
           value={packagingId}
           onChange={(e) => setPackagingId(e.target.value)}
-          placeholderOption="1× Base UoM"
+          placeholderOption={t("inventory.fields.baseUomOption")}
           options={skuPackagings.map((p) => ({ value: p.id, label: p.label }))}
           error={fieldErrors.packagingId?.[0]}
         />
@@ -171,7 +205,11 @@ export function ManualMoveDialog({
           step={1}
           value={quantity}
           onChange={(e) => setQuantity(e.target.value)}
-          hint={previewBaseUnits !== null ? `= ${previewBaseUnits} Base UoM` : undefined}
+          hint={
+            previewBaseUnits !== null
+              ? t("inventory.fields.baseUomHint", { quantity: previewBaseUnits })
+              : undefined
+          }
           error={fieldErrors.quantity?.[0]}
         />
       </div>
