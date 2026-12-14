@@ -66,7 +66,7 @@ export function FormDialog({
             </Dialog.Close>
           </div>
 
-          <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
+          <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
               {errorMessage ? <ErrorAlert variant={errorVariant} message={errorMessage} /> : null}
               {children}

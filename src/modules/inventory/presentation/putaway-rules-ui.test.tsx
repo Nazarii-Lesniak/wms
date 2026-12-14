@@ -185,5 +185,69 @@ describe("T14: SCR-05, SCR-06, SCR-07 putaway rules directory and dialogs", () =
     expect(lifecycleFallbackHtml).toContain("Delete Putaway Rule");
     expect(lifecycleFallbackHtml).toContain("softly deactivate");
     expect(lifecycleFallbackHtml).toContain("Deactivate");
+
+    // SCR-05 Toast success + SCR-06 dynamic/edit/error/validation states + Number() parsing check
+    const toastSuccessHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" timeZone="Europe/Kyiv" messages={enMessages}>
+        <PutawayRulesClient
+          locale="en"
+          warehouseId="01940000-0000-7000-8000-000000000001"
+          rules={[sampleRule]}
+          canManageRules={true}
+          staticBins={[]}
+          skus={[]}
+          categories={[]}
+          storageZones={[]}
+          activeFilters={{}}
+          initialToastMessage="Putaway rule created."
+          hasNext={false}
+          nextCursor={null}
+          hasPrev={false}
+          prevCursor={null}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(toastSuccessHtml).toContain("Putaway rule created.");
+
+    const editDynamicHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" timeZone="Europe/Kyiv" messages={enMessages}>
+        <PutawayRuleFormDialog
+          open={true}
+          onOpenChange={() => undefined}
+          locale="en"
+          warehouseId="01940000-0000-7000-8000-000000000001"
+          rule={{
+            ...sampleRule,
+            ruleKind: "dynamic",
+            staticBinId: null,
+            skuCategoryId: "01940000-0000-7000-8000-000000000401",
+            targetZoneId: "01940000-0000-7000-8000-000000000501",
+            minTierLevel: 1,
+            maxTierLevel: 3,
+          }}
+          staticBins={[]}
+          skus={[]}
+          categories={[{ id: "01940000-0000-7000-8000-000000000401", label: "General" }]}
+          storageZones={[{ id: "01940000-0000-7000-8000-000000000501", label: "STG" }]}
+          initialError="This rule failed validation."
+          initialFieldErrors={{
+            priorityRank: ["Priority rank must be a positive integer."],
+            targetZoneId: ["Dynamic rules require at least one placement criterion."],
+          }}
+          onSuccess={() => undefined}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(editDynamicHtml).toContain("Edit Putaway Rule");
+    expect(editDynamicHtml).toContain("Target Storage Zone");
+    expect(editDynamicHtml).toContain("This rule failed validation.");
+    expect(editDynamicHtml).toContain("Priority rank must be a positive integer.");
+    expect(editDynamicHtml).toContain("Dynamic rules require at least one placement criterion.");
+
+    const formDialogSource = readFileSync(
+      path.join(import.meta.dirname, "putaway-rule-form-dialog.tsx"),
+      "utf8",
+    );
+    expect(formDialogSource).not.toContain("Number.parseInt");
   });
 });

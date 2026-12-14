@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { isValidUuid } from "@/shared/ids";
 import { Button, DataTable, EmptyState, FilterBar, SelectField, StatusBadge } from "@/shared/ui";
 import {
   LEDGER_LOCATION_TYPES,
@@ -55,11 +56,23 @@ export function parseLedgerSearchParams(
     ? (rawReasonCode as ReasonCode)
     : undefined;
 
+  const rawLocationId = first("location_id")?.trim();
+  const locationId = rawLocationId && isValidUuid(rawLocationId) ? rawLocationId : undefined;
+
   const search = first("search")?.trim() || undefined;
   const after = first("after")?.trim() || undefined;
   const before = !after ? first("before")?.trim() || undefined : undefined;
 
-  return { locationType, movementKind, qualityStatus, reasonCode, search, after, before };
+  return {
+    locationId,
+    locationType,
+    movementKind,
+    qualityStatus,
+    reasonCode,
+    search,
+    after,
+    before,
+  };
 }
 
 function formatSignedOffset(value: number): string {
@@ -96,6 +109,7 @@ export function LedgerListClient({
 
   function pushFilters(next: Omit<StockLedgerListFilters, "limit">) {
     const params = new URLSearchParams();
+    if (next.locationId) params.set("location_id", next.locationId);
     if (next.locationType) params.set("location_type", next.locationType);
     if (next.movementKind) params.set("movement_kind", next.movementKind);
     if (next.qualityStatus) params.set("quality_status", next.qualityStatus);

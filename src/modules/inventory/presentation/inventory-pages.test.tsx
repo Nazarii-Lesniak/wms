@@ -297,5 +297,49 @@ describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", (
       <ErrorAlert variant="error" message="Requested inventory resource was not found." />,
     );
     expect(errorHtml).toContain('role="alert"');
+
+    const successToastHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" timeZone="Europe/Kyiv" messages={enMessages}>
+        <StockListClient
+          locale="en"
+          warehouseId="wh-1"
+          activeRole="picker"
+          quants={[]}
+          reconciliation={{
+            physicalAndCartOnHandTotal: 0,
+            netBoundaryLedgerDelta: 0,
+            discrepancy: 0,
+          }}
+          unplacedCommitmentsCount={0}
+          bins={[]}
+          zones={[]}
+          skus={[]}
+          batches={[]}
+          packagings={[]}
+          activeFilters={{}}
+          initialToastMessage="Manual bin-to-bin move recorded."
+          hasNext={false}
+          nextCursor={null}
+          hasPrev={false}
+          prevCursor={null}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(successToastHtml).toContain("Manual bin-to-bin move recorded.");
+
+    const parsedLedger = parseLedgerSearchParams({
+      location_id: "01940000-0000-7000-8000-000000000101",
+      location_type: "cart_user",
+    });
+    expect(parsedLedger.locationId).toBe("01940000-0000-7000-8000-000000000101");
+
+    for (const relPath of [
+      "src/app/[locale]/w/[warehouseId]/inventory/loading.tsx",
+      "src/app/[locale]/w/[warehouseId]/inventory/ledger/loading.tsx",
+      "src/app/[locale]/w/[warehouseId]/inventory/putaway-rules/loading.tsx",
+    ]) {
+      const loadingSource = readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+      expect(loadingSource).toContain('loadingLabel={t("common.loading")}');
+    }
   });
 });

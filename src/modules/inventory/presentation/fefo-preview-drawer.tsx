@@ -132,7 +132,7 @@ export function FefoPreviewDrawer({
       </div>
 
       {pending ? (
-        <PageSkeleton variant="table" />
+        <PageSkeleton variant="table" loadingLabel={t("common.loading")} />
       ) : outcome ? (
         <div className="space-y-3 pt-2">
           <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums text-[var(--color-ink-muted)]">

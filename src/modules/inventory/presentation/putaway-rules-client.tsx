@@ -59,6 +59,7 @@ export interface PutawayRulesClientProps {
   readonly categories: readonly InventorySelectItem[];
   readonly storageZones: readonly InventorySelectItem[];
   readonly activeFilters: Omit<PutawayRuleListFilters, "limit">;
+  readonly initialToastMessage?: string | null;
   readonly hasNext: boolean;
   readonly nextCursor: string | null;
   readonly hasPrev: boolean;
@@ -75,6 +76,7 @@ export function PutawayRulesClient({
   categories,
   storageZones,
   activeFilters,
+  initialToastMessage = null,
   hasNext,
   nextCursor,
   hasPrev,
@@ -90,7 +92,7 @@ export function PutawayRulesClient({
     readonly rule: PutawayRuleDirectoryItem;
     readonly mode: PutawayLifecycleMode;
   } | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(initialToastMessage);
 
   function pushFilters(next: Omit<PutawayRuleListFilters, "limit">) {
     const params = new URLSearchParams();

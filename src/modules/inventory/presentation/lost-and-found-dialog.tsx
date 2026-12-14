@@ -16,6 +16,7 @@ export interface LostAndFoundDialogProps {
   readonly skus: readonly InventorySelectItem[];
   readonly batches: readonly InventorySelectItem[];
   readonly initialError?: string | null;
+  readonly initialFieldErrors?: Readonly<Record<string, readonly string[]>>;
   readonly onSuccess: (message: string) => void;
 }
 
@@ -28,6 +29,7 @@ export function LostAndFoundDialog({
   skus,
   batches,
   initialError = null,
+  initialFieldErrors = {},
   onSuccess,
 }: LostAndFoundDialogProps) {
   const t = useTranslations();
@@ -41,7 +43,9 @@ export function LostAndFoundDialog({
   const [reasonExplanation, setReasonExplanation] = useState("");
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
-  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, readonly string[]>>>({});
+  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, readonly string[]>>>(
+    initialFieldErrors,
+  );
 
   const skuBatches = batches.filter((b) => !b.skuId || b.skuId === skuId);
 

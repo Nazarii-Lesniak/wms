@@ -1,5 +1,7 @@
+import { getTranslations } from "next-intl/server";
 import { PageSkeleton } from "@/shared/ui";
 
-export default function InventoryLedgerLoading() {
-  return <PageSkeleton variant="table" />;
+export default async function InventoryLedgerLoading() {
+  const t = await getTranslations();
+  return <PageSkeleton variant="table" loadingLabel={t("common.loading")} />;
 }

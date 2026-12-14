@@ -79,6 +79,7 @@ export interface StockListClientProps {
   readonly batches: readonly InventorySelectItem[];
   readonly packagings: readonly InventorySelectItem[];
   readonly activeFilters: Omit<StockQuantListFilters, "limit">;
+  readonly initialToastMessage?: string | null;
   readonly hasNext: boolean;
   readonly nextCursor: string | null;
   readonly hasPrev: boolean;
@@ -104,6 +105,7 @@ export function StockListClient({
   batches,
   packagings,
   activeFilters,
+  initialToastMessage = null,
   hasNext,
   nextCursor,
   hasPrev,
@@ -121,7 +123,7 @@ export function StockListClient({
   } | null>(null);
   const [adjustmentOpen, setAdjustmentOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(initialToastMessage);
 
   const canManualMove = activeRole === "picker";
   const canAdjustLostAndFound = activeRole === "warehouse_manager";

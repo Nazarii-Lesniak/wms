@@ -5,13 +5,17 @@ import { describe, expect, it } from "vitest";
 import {
   ActiveCartBanner,
   AuthCard,
+  BarcodeScanInput,
   Button,
   ConfirmDialog,
   DataTable,
   EmptyState,
   ErrorAlert,
+  FormDialog,
   isConfirmationNameMatched,
+  matchBarcodeScanOption,
   PageSkeleton,
+  pickSimulateScanCandidate,
   RoleCheckboxGroup,
   StatusBadge,
   TextField,
@@ -134,5 +138,39 @@ describe("T11: 13 shared UI primitives and design-system registration", () => {
     for (const name of required) {
       expect(designSystem, `Missing ${name} in docs/design-system.md`).toContain(`\`${name}\``);
     }
+  });
+
+  it("renders BarcodeScanInput controls and resolves keyboard-wedge, simulate, and not-found scans", () => {
+    expect(FormDialog).toBeDefined();
+    const scanHtml = renderToStaticMarkup(
+      <BarcodeScanInput
+        label="Source Bin"
+        placeholder="Scan bin..."
+        scanLabel="Scan"
+        cameraLabel="Camera Scan"
+        simulateLabel="Simulate Scan"
+        matchedLabel={(address) => `Matched bin: ${address}`}
+        notFoundLabel="No active bin matches scanned code."
+        options={[
+          { id: "bin-1", label: "STOR-01-01-1-A" },
+          { id: "bin-2", label: "STOR-01-01-1-B" },
+        ]}
+        value="bin-1"
+        onSelectId={() => undefined}
+      />,
+    );
+    expect(scanHtml).toContain("Scan");
+    expect(scanHtml).toContain("Camera Scan");
+    expect(scanHtml).toContain("Simulate Scan");
+
+    const options = [
+      { id: "bin-1", label: "STOR-01-01-1-A" },
+      { id: "bin-2", label: "STOR-01-01-1-B" },
+    ];
+    expect(matchBarcodeScanOption(options, "STOR-01-01-1-B")?.id).toBe("bin-2");
+    expect(matchBarcodeScanOption(options, "bin-1")?.id).toBe("bin-1");
+    expect(matchBarcodeScanOption(options, "01-1-b")?.id).toBe("bin-2");
+    expect(matchBarcodeScanOption(options, "UNKNOWN-BIN")).toBeNull();
+    expect(pickSimulateScanCandidate(options, "bin-1")?.id).toBe("bin-2");
   });
 });

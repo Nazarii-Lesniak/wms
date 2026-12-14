@@ -82,6 +82,29 @@ describe("T13: SCR-03, SCR-04, SCR-08 stock operation dialogs", () => {
     expect(html).toContain("Soft Freeze");
     expect(html).toContain("Simulate Scan");
     expect(html).toContain("1× Base UoM");
+    expect(html).toContain("noValidate");
+
+    const moveValidationHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <ManualMoveDialog
+          open={true}
+          onOpenChange={() => undefined}
+          locale="en"
+          warehouseId="01940000-0000-7000-8000-000000000001"
+          bins={sampleBins}
+          skus={sampleSkus}
+          batches={[]}
+          packagings={[]}
+          initialFieldErrors={{
+            destinationBinId: ["Destination Bin must differ from Source Bin."],
+            quantity: ["Quantity must be a positive integer."],
+          }}
+          onSuccess={() => undefined}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(moveValidationHtml).toContain("Destination Bin must differ from Source Bin.");
+    expect(moveValidationHtml).toContain("Quantity must be a positive integer.");
   });
 
   it("renders SCR-04 Lost & Found adjustment dialog with Reason Codes and explanation field", () => {
@@ -103,6 +126,33 @@ describe("T13: SCR-03, SCR-04, SCR-08 stock operation dialogs", () => {
     expect(html).toContain("Lost &amp; Found Stock Adjustment");
     expect(html).toContain("Opening Balance");
     expect(html).toContain("Reason Explanation");
+
+    const adjustmentErrorValidationHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <LostAndFoundDialog
+          open={true}
+          onOpenChange={() => undefined}
+          locale="en"
+          warehouseId="01940000-0000-7000-8000-000000000001"
+          bins={sampleBins}
+          skus={sampleSkus}
+          batches={[]}
+          initialError="Insufficient on-hand stock in the source location."
+          initialFieldErrors={{
+            quantityDelta: ["Quantity delta must be a non-zero integer."],
+            reasonExplanation: ["Explanation is required when reason code is other."],
+          }}
+          onSuccess={() => undefined}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(adjustmentErrorValidationHtml).toContain(
+      "Insufficient on-hand stock in the source location.",
+    );
+    expect(adjustmentErrorValidationHtml).toContain("Quantity delta must be a non-zero integer.");
+    expect(adjustmentErrorValidationHtml).toContain(
+      "Explanation is required when reason code is other.",
+    );
   });
 
   it("renders SCR-08 strictly read-only FEFO Preview with slices, excluded lots, and empty partial state", () => {
@@ -175,5 +225,28 @@ describe("T13: SCR-03, SCR-04, SCR-08 stock operation dialogs", () => {
       </NextIntlClientProvider>,
     );
     expect(emptyHtml).toContain("No eligible stock available");
+
+    const previewErrorHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages}>
+        <FefoPreviewDrawer
+          open={true}
+          onOpenChange={() => undefined}
+          locale="en"
+          warehouseId="01940000-0000-7000-8000-000000000001"
+          skus={sampleSkus}
+          initialError="Your current active role is not authorized for this operation."
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(previewErrorHtml).toContain('role="alert"');
+    expect(previewErrorHtml).toContain(
+      "Your current active role is not authorized for this operation.",
+    );
+
+    const drawerSource = readFileSync(
+      path.join(import.meta.dirname, "fefo-preview-drawer.tsx"),
+      "utf8",
+    );
+    expect(drawerSource).toContain('loadingLabel={t("common.loading")}');
   });
 });

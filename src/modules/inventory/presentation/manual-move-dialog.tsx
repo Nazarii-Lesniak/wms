@@ -21,6 +21,7 @@ export interface ManualMoveDialogProps {
   readonly initialBatchId?: string | null;
   readonly initialQualityStatus?: QualityStatus;
   readonly initialError?: string | null;
+  readonly initialFieldErrors?: Readonly<Record<string, readonly string[]>>;
   readonly onSuccess: (message: string) => void;
 }
 
@@ -38,6 +39,7 @@ export function ManualMoveDialog({
   initialBatchId = null,
   initialQualityStatus = "good",
   initialError = null,
+  initialFieldErrors = {},
   onSuccess,
 }: ManualMoveDialogProps) {
   const t = useTranslations();
@@ -51,7 +53,9 @@ export function ManualMoveDialog({
   const [quantity, setQuantity] = useState("1");
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
-  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, readonly string[]>>>({});
+  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, readonly string[]>>>(
+    initialFieldErrors,
+  );
 
   const skuBatches = batches.filter((b) => !b.skuId || b.skuId === skuId);
   const skuPackagings = packagings.filter((p) => !p.skuId || p.skuId === skuId);

@@ -23,6 +23,32 @@ export interface BarcodeScanInputProps {
   readonly simulateFallbackIndex?: number;
 }
 
+export function matchBarcodeScanOption(
+  options: readonly BarcodeScanOption[],
+  rawCode: string,
+): BarcodeScanOption | null {
+  const normalized = rawCode.trim().toLowerCase();
+  if (normalized.length === 0) {
+    return null;
+  }
+  return (
+    options.find(
+      (option) =>
+        option.id.toLowerCase() === normalized ||
+        option.label.toLowerCase() === normalized ||
+        option.label.toLowerCase().includes(normalized),
+    ) ?? null
+  );
+}
+
+export function pickSimulateScanCandidate(
+  options: readonly BarcodeScanOption[],
+  currentValue: string,
+  fallbackIndex = 0,
+): BarcodeScanOption | null {
+  return options.find((option) => option.id !== currentValue) ?? options[fallbackIndex] ?? options[0] ?? null;
+}
+
 export function BarcodeScanInput({
   label,
   placeholder,
@@ -44,16 +70,10 @@ export function BarcodeScanInput({
   );
 
   function resolveScanText(rawCode: string) {
-    const normalized = rawCode.trim().toLowerCase();
-    if (normalized.length === 0) {
+    if (rawCode.trim().length === 0) {
       return;
     }
-    const found = options.find(
-      (option) =>
-        option.id.toLowerCase() === normalized ||
-        option.label.toLowerCase() === normalized ||
-        option.label.toLowerCase().includes(normalized),
-    );
+    const found = matchBarcodeScanOption(options, rawCode);
     if (!found) {
       setFeedback({ matched: false, text: notFoundLabel });
       return;
@@ -71,10 +91,7 @@ export function BarcodeScanInput({
   }
 
   function handleSimulateScan() {
-    const nextCandidate =
-      options.find((option) => option.id !== value) ??
-      options[simulateFallbackIndex] ??
-      options[0];
+    const nextCandidate = pickSimulateScanCandidate(options, value, simulateFallbackIndex);
     if (!nextCandidate) {
       setFeedback({ matched: false, text: notFoundLabel });
       return;

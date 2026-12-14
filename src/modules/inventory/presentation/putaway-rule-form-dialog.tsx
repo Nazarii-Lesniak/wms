@@ -18,6 +18,8 @@ export interface PutawayRuleFormDialogProps {
   readonly skus: readonly InventorySelectItem[];
   readonly categories: readonly InventorySelectItem[];
   readonly storageZones: readonly InventorySelectItem[];
+  readonly initialError?: string | null;
+  readonly initialFieldErrors?: Readonly<Record<string, readonly string[]>>;
   readonly onSuccess: (message: string) => void;
 }
 
@@ -31,6 +33,8 @@ export function PutawayRuleFormDialog({
   skus,
   categories,
   storageZones,
+  initialError = null,
+  initialFieldErrors = {},
   onSuccess,
 }: PutawayRuleFormDialogProps) {
   const t = useTranslations();
@@ -55,8 +59,10 @@ export function PutawayRuleFormDialog({
   const [allowMixedBatch, setAllowMixedBatch] = useState(rule?.allowMixedBatch ?? true);
   const [priorityRank, setPriorityRank] = useState(String(rule?.priorityRank ?? 1));
   const [pending, setPending] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, readonly string[]>>>({});
+  const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
+  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, readonly string[]>>>(
+    initialFieldErrors,
+  );
 
   function handleRuleKindChange(nextKind: PutawayRuleKind) {
     setRuleKind(nextKind);
@@ -79,9 +85,9 @@ export function PutawayRuleFormDialog({
     setFieldErrors({});
 
     try {
-      const parsedMin = minTierLevel.trim() ? Number.parseInt(minTierLevel, 10) : null;
-      const parsedMax = maxTierLevel.trim() ? Number.parseInt(maxTierLevel, 10) : null;
-      const parsedPriority = Number.parseInt(priorityRank, 10);
+      const parsedMin = minTierLevel.trim() ? Number(minTierLevel) : null;
+      const parsedMax = maxTierLevel.trim() ? Number(maxTierLevel) : null;
+      const parsedPriority = priorityRank.trim() ? Number(priorityRank) : Number.NaN;
 
       const result =
         isEditing && rule
