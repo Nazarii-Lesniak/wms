@@ -34,7 +34,7 @@ function mapStockLedgerRecord(
 export interface BoundaryAggregationRow {
   readonly fromLocationType: string;
   readonly toLocationType: string;
-  readonly totalQuantity: number;
+  readonly totalQuantity: number | string;
 }
 
 export function buildBoundaryTotalsFromRows(
@@ -134,7 +134,7 @@ export class StockLedgerRepository {
       .select({
         fromLocationType: stockLedgerEntries.fromLocationType,
         toLocationType: stockLedgerEntries.toLocationType,
-        totalQuantity: sql<number>`COALESCE(SUM(${stockLedgerEntries.quantity}), 0)::int`,
+        totalQuantity: sql<string>`COALESCE(SUM(${stockLedgerEntries.quantity}), 0)::bigint`,
       })
       .from(stockLedgerEntries)
       .where(

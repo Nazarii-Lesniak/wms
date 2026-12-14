@@ -139,6 +139,7 @@ export interface StockLedgerListFilters {
   readonly skuId?: string;
   readonly batchId?: string;
   readonly binId?: string;
+  readonly locationId?: string;
   readonly locationType?: LedgerLocationType;
   readonly movementKind?: MovementKind;
   readonly qualityStatus?: QualityStatus;

@@ -442,7 +442,7 @@
         "src/modules/inventory/service.ts",
         "src/modules/inventory/service.test.ts"
       ],
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T26",

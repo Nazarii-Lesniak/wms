@@ -62,6 +62,7 @@ import {
   type AllocationSlice,
   createInventoryNotFoundError,
   type FefoFifoSelectionOutcome,
+  validationFieldError,
 } from "./domain";
 import {
   type BoundaryTotalsSummary,
@@ -374,6 +375,17 @@ export async function listPutawayRules(
   );
 }
 
+function validateUuidFields(
+  entries: ReadonlyArray<readonly [field: string, value: string | null | undefined]>,
+): Result<void, AppError> {
+  for (const [field, value] of entries) {
+    if (value !== undefined && value !== null && !isValidUuid(value)) {
+      return validationFieldError(field, `${field} must be a valid UUID.`);
+    }
+  }
+  return ok(undefined);
+}
+
 export async function createPutawayRule(
   actorUserId: string,
   warehouseId: string,
@@ -381,6 +393,15 @@ export async function createPutawayRule(
 ): Promise<Result<PutawayRuleRecord, AppError>> {
   if (!isValidUuid(actorUserId) || !isValidUuid(warehouseId)) {
     return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["staticBinId", input.staticBinId],
+    ["skuId", input.skuId],
+    ["skuCategoryId", input.skuCategoryId],
+    ["targetZoneId", input.targetZoneId],
+  ]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
   }
   return withInventoryAuditLog("createPutawayRule", warehouseId, actorUserId, () =>
     createPutawayRuleUseCase(buildDefaultInventoryPorts(), {
@@ -399,6 +420,10 @@ export async function updatePutawayRule(
 ): Promise<Result<PutawayRuleRecord, AppError>> {
   if (!isValidUuid(actorUserId) || !isValidUuid(warehouseId) || !isValidUuid(ruleId)) {
     return err(createInventoryNotFoundError("Putaway rule"));
+  }
+  const uuidCheck = validateUuidFields([["targetZoneId", input.targetZoneId]]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
   }
   return withInventoryAuditLog("updatePutawayRule", warehouseId, actorUserId, () =>
     updatePutawayRuleUseCase(buildDefaultInventoryPorts(), {
@@ -435,6 +460,14 @@ export async function createLostAndFoundAdjustment(
   if (!isValidUuid(actorUserId) || !isValidUuid(warehouseId)) {
     return err(createInventoryNotFoundError("Warehouse"));
   }
+  const uuidCheck = validateUuidFields([
+    ["binId", input.binId],
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+  ]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
+  }
   return withInventoryAuditLog("createLostAndFoundAdjustment", warehouseId, actorUserId, () =>
     createLostAndFoundAdjustmentUseCase(buildDefaultInventoryPorts(), {
       ...input,
@@ -451,6 +484,16 @@ export async function createManualStockMove(
 ): Promise<Result<StockMutationOutcome, AppError>> {
   if (!isValidUuid(actorUserId) || !isValidUuid(warehouseId)) {
     return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["sourceBinId", input.sourceBinId],
+    ["destinationBinId", input.destinationBinId],
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+    ["packagingId", input.packagingId],
+  ]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
   }
   return withInventoryAuditLog("createManualStockMove", warehouseId, actorUserId, () =>
     createManualStockMoveUseCase(buildDefaultInventoryPorts(), {
@@ -469,6 +512,10 @@ export async function previewFefoFifoAllocation(
   if (!isValidUuid(actorUserId) || !isValidUuid(warehouseId)) {
     return err(createInventoryNotFoundError("Warehouse"));
   }
+  const uuidCheck = validateUuidFields([["skuId", input.skuId]]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
+  }
   return withInventoryAuditLog("previewFefoFifoAllocation", warehouseId, actorUserId, () =>
     previewFefoFifoAllocationQuery(buildDefaultInventoryPorts(), {
       ...input,
@@ -485,6 +532,10 @@ export async function allocateStockFefoFifo(
 ): Promise<Result<FefoFifoSelectionOutcome, AppError>> {
   if (!isValidUuid(actorUserId) || !isValidUuid(warehouseId)) {
     return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([["skuId", input.skuId]]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
   }
   return withInventoryAuditLog("allocateStockFefoFifo", warehouseId, actorUserId, () =>
     allocateStockFefoFifoUseCase(buildDefaultInventoryPorts(), {
@@ -508,6 +559,16 @@ export async function releaseStockAllocation(
   if (!isValidUuid(actorUserId) || !isValidUuid(warehouseId)) {
     return err(createInventoryNotFoundError("Warehouse"));
   }
+  for (const slice of input.slices) {
+    const sliceCheck = validateUuidFields([
+      ["slices.binId", slice.binId],
+      ["slices.skuId", slice.skuId],
+      ["slices.batchId", slice.batchId],
+    ]);
+    if (!sliceCheck.ok) {
+      return sliceCheck;
+    }
+  }
   return withInventoryAuditLog("releaseStockAllocation", warehouseId, actorUserId, () =>
     releaseStockAllocationUseCase(buildDefaultInventoryPorts(), {
       ...input,
@@ -524,6 +585,13 @@ export async function suggestAndCommitPutaway(
 ): Promise<Result<PutawaySuggestionOutcome, AppError>> {
   if (!isValidUuid(actorUserId) || !isValidUuid(warehouseId)) {
     return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+  ]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
   }
   return withInventoryAuditLog("suggestAndCommitPutaway", warehouseId, actorUserId, () =>
     suggestAndCommitPutawayUseCase(buildDefaultInventoryPorts(), {
@@ -559,6 +627,16 @@ export async function postVirtualLocationTransfer(
   if (!isValidUuid(actorUserId) || !isValidUuid(warehouseId)) {
     return err(createInventoryNotFoundError("Warehouse"));
   }
+  const uuidCheck = validateUuidFields([
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+    ["fromLocationId", input.fromLocationId],
+    ["toLocationId", input.toLocationId],
+    ["expectedCommitmentId", input.expectedCommitmentId],
+  ]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
+  }
   return withInventoryAuditLog("postVirtualLocationTransfer", warehouseId, actorUserId, () =>
     postVirtualLocationTransferUseCase(buildDefaultInventoryPorts(), {
       ...input,
@@ -578,6 +656,13 @@ export async function allocateStockFefoFifoInTx(
     readonly mode: AllocationMode;
   },
 ): Promise<Result<FefoFifoSelectionOutcome, AppError>> {
+  if (!isValidUuid(input.warehouseId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([["skuId", input.skuId]]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
+  }
   return allocateStockFefoFifoInTxUseCase(buildDefaultInventoryPorts(), {
     transaction,
     ...input,
@@ -596,6 +681,19 @@ export async function releaseStockAllocationInTx(
     AppError
   >
 > {
+  if (!isValidUuid(input.warehouseId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  for (const slice of input.slices) {
+    const sliceCheck = validateUuidFields([
+      ["slices.binId", slice.binId],
+      ["slices.skuId", slice.skuId],
+      ["slices.batchId", slice.batchId],
+    ]);
+    if (!sliceCheck.ok) {
+      return sliceCheck;
+    }
+  }
   return releaseStockAllocationInTxUseCase(buildDefaultInventoryPorts(), {
     transaction,
     ...input,
@@ -609,6 +707,16 @@ export async function suggestAndCommitPutawayInTx(
     readonly actorUserId: string;
   },
 ): Promise<Result<PutawaySuggestionOutcome, AppError>> {
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+  ]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
+  }
   return suggestAndCommitPutawayInTxUseCase(buildDefaultInventoryPorts(), {
     transaction,
     ...input,
@@ -619,6 +727,9 @@ export async function releaseExpectedCommitmentInTx(
   transaction: DatabaseTransaction,
   input: { readonly warehouseId: string; readonly commitmentId: string },
 ): Promise<Result<ExpectedCommitmentRecord, AppError>> {
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.commitmentId)) {
+    return err(createInventoryNotFoundError("Expected commitment"));
+  }
   return releaseExpectedCommitmentInTxUseCase(buildDefaultInventoryPorts(), {
     transaction,
     ...input,
@@ -629,6 +740,13 @@ export async function redirectExpectedOnSoftFreezeInTx(
   transaction: DatabaseTransaction,
   input: Omit<RedirectExpectedOnSoftFreezeInTxInput, "transaction">,
 ): Promise<Result<SoftFreezeRedirectOutcome, AppError>> {
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([["frozenBinId", input.frozenBinId]]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
+  }
   return redirectExpectedOnSoftFreezeInTxUseCase(buildDefaultInventoryPorts(), {
     transaction,
     ...input,
@@ -642,6 +760,19 @@ export async function postVirtualLocationTransferInTx(
     readonly actorUserId: string;
   },
 ): Promise<Result<StockMutationOutcome, AppError>> {
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+    ["fromLocationId", input.fromLocationId],
+    ["toLocationId", input.toLocationId],
+    ["expectedCommitmentId", input.expectedCommitmentId],
+  ]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
+  }
   return postVirtualLocationTransferInTxUseCase(buildDefaultInventoryPorts(), {
     transaction,
     ...input,

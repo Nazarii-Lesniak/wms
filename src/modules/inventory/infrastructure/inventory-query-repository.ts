@@ -56,54 +56,66 @@ export function buildReconciliationSummary(params: {
   };
 }
 
+const UTC_ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
+
+function toUtcIsoString(value: Date | string): string {
+  return typeof value === "string" ? value : value.toISOString();
+}
+
 export function buildLedgerCursorCondition(
   anchor: {
     readonly createdAt: Date;
+    readonly createdAtIso?: string;
     readonly id: string;
   },
   direction: "after" | "before" = "after",
 ): SQL {
+  const anchorTimestamp = sql`${anchor.createdAtIso ?? anchor.createdAt.toISOString()}::timestamptz`;
   if (direction === "before") {
-    return sql`(${stockLedgerEntries.createdAt} > ${anchor.createdAt} OR (${stockLedgerEntries.createdAt} = ${anchor.createdAt} AND ${stockLedgerEntries.id} > ${anchor.id}))`;
+    return sql`(${stockLedgerEntries.createdAt} > ${anchorTimestamp} OR (${stockLedgerEntries.createdAt} = ${anchorTimestamp} AND ${stockLedgerEntries.id} > ${anchor.id}))`;
   }
-  return sql`(${stockLedgerEntries.createdAt} < ${anchor.createdAt} OR (${stockLedgerEntries.createdAt} = ${anchor.createdAt} AND ${stockLedgerEntries.id} < ${anchor.id}))`;
+  return sql`(${stockLedgerEntries.createdAt} < ${anchorTimestamp} OR (${stockLedgerEntries.createdAt} = ${anchorTimestamp} AND ${stockLedgerEntries.id} < ${anchor.id}))`;
 }
 
 function escapeLikePattern(raw: string): string {
   return raw.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
 }
 
-export function encodeLedgerCursor(createdAt: Date, id: string): string {
-  return `${createdAt.toISOString()}|${id}`;
+export function encodeLedgerCursor(createdAt: Date | string, id: string): string {
+  return `${toUtcIsoString(createdAt)}|${id}`;
 }
 
 export function decodeLedgerCursor(
   cursor: string,
-): { readonly createdAt: Date; readonly id: string } | null {
+): { readonly createdAt: Date; readonly createdAtIso: string; readonly id: string } | null {
   const separator = cursor.indexOf("|");
   if (separator <= 0) {
     return null;
   }
   const iso = cursor.slice(0, separator);
   const id = cursor.slice(separator + 1);
+  if (!UTC_ISO_TIMESTAMP_PATTERN.test(iso)) {
+    return null;
+  }
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime()) || !isValidUuid(id)) {
     return null;
   }
-  return { createdAt: parsed, id };
+  return { createdAt: parsed, createdAtIso: iso, id };
 }
 
 export function encodePutawayRuleCursor(
   priorityRank: number,
-  createdAt: Date,
+  createdAt: Date | string,
   id: string,
 ): string {
-  return `${priorityRank}|${createdAt.toISOString()}|${id}`;
+  return `${priorityRank}|${toUtcIsoString(createdAt)}|${id}`;
 }
 
 export function decodePutawayRuleCursor(cursor: string): {
   readonly priorityRank: number;
   readonly createdAt: Date;
+  readonly createdAtIso: string;
   readonly id: string;
 } | null {
   const parts = cursor.split("|");
@@ -111,7 +123,7 @@ export function decodePutawayRuleCursor(cursor: string): {
     return null;
   }
   const [rawRank, rawIso, rawId] = parts;
-  if (!rawRank || !rawIso || !rawId) {
+  if (!rawRank || !rawIso || !rawId || !UTC_ISO_TIMESTAMP_PATTERN.test(rawIso)) {
     return null;
   }
   const priorityRank = Number(rawRank);
@@ -124,21 +136,23 @@ export function decodePutawayRuleCursor(cursor: string): {
   ) {
     return null;
   }
-  return { priorityRank, createdAt, id: rawId };
+  return { priorityRank, createdAt, createdAtIso: rawIso, id: rawId };
 }
 
 export function buildPutawayRuleCursorCondition(
   anchor: {
     readonly priorityRank: number;
     readonly createdAt: Date;
+    readonly createdAtIso?: string;
     readonly id: string;
   },
   direction: "after" | "before" = "after",
 ): SQL {
+  const anchorTimestamp = sql`${anchor.createdAtIso ?? anchor.createdAt.toISOString()}::timestamptz`;
   if (direction === "before") {
-    return sql`(${putawayRules.priorityRank} < ${anchor.priorityRank} OR (${putawayRules.priorityRank} = ${anchor.priorityRank} AND (${putawayRules.createdAt} < ${anchor.createdAt} OR (${putawayRules.createdAt} = ${anchor.createdAt} AND ${putawayRules.id} < ${anchor.id}))))`;
+    return sql`(${putawayRules.priorityRank} < ${anchor.priorityRank} OR (${putawayRules.priorityRank} = ${anchor.priorityRank} AND (${putawayRules.createdAt} < ${anchorTimestamp} OR (${putawayRules.createdAt} = ${anchorTimestamp} AND ${putawayRules.id} < ${anchor.id}))))`;
   }
-  return sql`(${putawayRules.priorityRank} > ${anchor.priorityRank} OR (${putawayRules.priorityRank} = ${anchor.priorityRank} AND (${putawayRules.createdAt} > ${anchor.createdAt} OR (${putawayRules.createdAt} = ${anchor.createdAt} AND ${putawayRules.id} > ${anchor.id}))))`;
+  return sql`(${putawayRules.priorityRank} > ${anchor.priorityRank} OR (${putawayRules.priorityRank} = ${anchor.priorityRank} AND (${putawayRules.createdAt} > ${anchorTimestamp} OR (${putawayRules.createdAt} = ${anchorTimestamp} AND ${putawayRules.id} > ${anchor.id}))))`;
 }
 
 export class InventoryQueryRepository {
@@ -282,7 +296,7 @@ export class InventoryQueryRepository {
     const [onHandRows, boundaryTotals, unplacedRows] = await Promise.all([
       database
         .select({
-          totalOnHand: sql<number>`COALESCE(SUM(${stockQuants.quantityOnHand}), 0)::int`,
+          totalOnHand: sql<string>`COALESCE(SUM(${stockQuants.quantityOnHand}), 0)::bigint`,
         })
         .from(stockQuants)
         .where(eq(stockQuants.warehouseId, warehouseId)),
@@ -404,6 +418,24 @@ export class InventoryQueryRepository {
         ) ?? sql`FALSE`,
       );
     }
+    if (filters.locationId && isValidUuid(filters.locationId)) {
+      conditions.push(
+        or(
+          and(
+            filters.locationType
+              ? eq(stockLedgerEntries.fromLocationType, filters.locationType)
+              : sql`${stockLedgerEntries.fromLocationType} IN ('bin', 'cart_user')`,
+            eq(stockLedgerEntries.fromLocationId, filters.locationId),
+          ),
+          and(
+            filters.locationType
+              ? eq(stockLedgerEntries.toLocationType, filters.locationType)
+              : sql`${stockLedgerEntries.toLocationType} IN ('bin', 'cart_user')`,
+            eq(stockLedgerEntries.toLocationId, filters.locationId),
+          ),
+        ) ?? sql`FALSE`,
+      );
+    }
     if (filters.locationType) {
       conditions.push(
         or(
@@ -461,6 +493,7 @@ export class InventoryQueryRepository {
         operationReference: stockLedgerEntries.operationReference,
         actorUserId: stockLedgerEntries.actorUserId,
         createdAt: stockLedgerEntries.createdAt,
+        createdAtIso: sql<string>`to_char(${stockLedgerEntries.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
         skuCode: skus.skuCode,
         skuName: skus.name,
         baseUom: skus.baseUom,
@@ -550,8 +583,10 @@ export class InventoryQueryRepository {
       })),
       hasNext,
       hasPrev,
-      nextCursor: hasNext && lastItem ? encodeLedgerCursor(lastItem.createdAt, lastItem.id) : null,
-      prevCursor: hasPrev && firstItem ? encodeLedgerCursor(firstItem.createdAt, firstItem.id) : null,
+      nextCursor:
+        hasNext && lastItem ? encodeLedgerCursor(lastItem.createdAtIso, lastItem.id) : null,
+      prevCursor:
+        hasPrev && firstItem ? encodeLedgerCursor(firstItem.createdAtIso, firstItem.id) : null,
       boundaryTotals,
     };
   }
@@ -618,6 +653,7 @@ export class InventoryQueryRepository {
         priorityRank: putawayRules.priorityRank,
         isActive: putawayRules.isActive,
         createdAt: putawayRules.createdAt,
+        createdAtIso: sql<string>`to_char(${putawayRules.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
         updatedAt: putawayRules.updatedAt,
         staticBinCanonicalAddress: bins.canonicalAddress,
         skuCode: skus.skuCode,
@@ -693,11 +729,11 @@ export class InventoryQueryRepository {
       hasPrev,
       nextCursor:
         hasNext && lastItem
-          ? encodePutawayRuleCursor(lastItem.priorityRank, lastItem.createdAt, lastItem.id)
+          ? encodePutawayRuleCursor(lastItem.priorityRank, lastItem.createdAtIso, lastItem.id)
           : null,
       prevCursor:
         hasPrev && firstItem
-          ? encodePutawayRuleCursor(firstItem.priorityRank, firstItem.createdAt, firstItem.id)
+          ? encodePutawayRuleCursor(firstItem.priorityRank, firstItem.createdAtIso, firstItem.id)
           : null,
     };
   }

@@ -34,7 +34,7 @@
 | T22 | Fix integration and Playwright E2E role switches, assertions, and AC-02 coverage | tests | QA / Fullstack Lead | M | T18, T21 | done | COMMIT |
 | T23 | Rename _loc and _wh_ SQL index names to full non-abbreviated identifiers | migration | Backend Lead | S | — | done | COMMIT |
 | T24 | Serialize freeze/putaway/rule locks, re-check Soft Freeze capacity, prevent phantom zero quants, and check post-addition INT4 overflow | app | Backend Lead | M | T23 | done | COMMIT |
-| T25 | Fix microsecond cursors, locationId ledger filter, ::bigint sums, and nested UUID service guards | infra | Backend Lead | M | T24 | todo | — |
+| T25 | Fix microsecond cursors, locationId ledger filter, ::bigint sums, and nested UUID service guards | infra | Backend Lead | M | T24 | done | COMMIT |
 | T26 | Translate domain fieldErrors in error-mapping and complete uk/en i18n keys | ports | Fullstack Lead | S | T25 | todo | — |
 | T27 | Add FormDialog noValidate, PutawayRuleFormDialog Number() parsing, localized loadingLabel, and missing component tests | ui | Frontend Lead | M | T26 | todo | — |
 | T28 | Fix softFreezeBin role and E2E dynamic rule steps, and expand PG 18 integration coverage | tests | QA / Fullstack Lead | M | T24, T25, T27 | todo | — |

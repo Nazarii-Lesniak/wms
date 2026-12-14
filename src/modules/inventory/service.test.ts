@@ -41,4 +41,50 @@ describe("T9: inventory dual-tier facade, IoC adapters, and cold-start instrumen
       expect(result.error.code).toBe("NOT_FOUND");
     }
   });
+
+  it("rejects malformed nested entity UUIDs with VALIDATION_ERROR before DB access", async () => {
+    const validActor = "01940000-0000-7000-8000-000000000001";
+    const validWarehouse = "01940000-0000-7000-8000-000000000002";
+
+    const moveRes = await inventoryFacade.createManualStockMove(validActor, validWarehouse, {
+      sourceBinId: "bad-source-bin",
+      destinationBinId: validWarehouse,
+      skuId: validWarehouse,
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 1,
+    });
+    expect(moveRes.ok).toBe(false);
+    if (!moveRes.ok) {
+      expect(moveRes.error.code).toBe("VALIDATION_ERROR");
+      expect(moveRes.error.details?.field).toBe("sourceBinId");
+    }
+
+    const previewRes = await inventoryFacade.previewFefoFifoAllocation(validActor, validWarehouse, {
+      skuId: "not-a-uuid",
+      quantity: 1,
+      mode: "all_or_nothing",
+    });
+    expect(previewRes.ok).toBe(false);
+    if (!previewRes.ok) {
+      expect(previewRes.error.code).toBe("VALIDATION_ERROR");
+      expect(previewRes.error.details?.field).toBe("skuId");
+    }
+
+    const releaseRes = await inventoryFacade.releaseStockAllocation(validActor, validWarehouse, {
+      slices: [
+        {
+          binId: "bad-bin",
+          skuId: validWarehouse,
+          batchId: null,
+          qualityStatus: "good",
+          quantity: 1,
+        },
+      ],
+    });
+    expect(releaseRes.ok).toBe(false);
+    if (!releaseRes.ok) {
+      expect(releaseRes.error.code).toBe("VALIDATION_ERROR");
+    }
+  });
 });

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import {
@@ -8,6 +10,7 @@ import {
   computeWriteRateLimitDecision,
   decodeLedgerCursor,
   decodePutawayRuleCursor,
+  encodeLedgerCursor,
   encodePutawayRuleCursor,
   InventoryQueryRepository,
   toWarehouseUserAdvisoryLockKeys,
@@ -108,6 +111,7 @@ describe("T4: inventory write rate limiter and read/query repositories", () => {
     expect(decodedRule).toEqual({
       priorityRank: 10,
       createdAt: new Date("2026-12-14T12:00:00.000Z"),
+      createdAtIso: "2026-12-14T12:00:00.000Z",
       id: "01940000-0000-7000-8000-000000000020",
     });
     expect(decodePutawayRuleCursor("10|2026-12-14T12:00:00.000Z|bad-uuid")).toBeNull();
@@ -127,5 +131,29 @@ describe("T4: inventory write rate limiter and read/query repositories", () => {
     expect(queryMethods).toContain("listStockQuants");
     expect(queryMethods).toContain("listStockLedgerEntries");
     expect(queryMethods).toContain("listPutawayRules");
+  });
+
+  it("preserves TIMESTAMPTZ microsecond precision in keyset cursors, uses ::bigint sums, and supports locationId", () => {
+    const microIso = "2026-12-14T12:00:00.123456Z";
+    const ruleId = "01940000-0000-7000-8000-000000000020";
+    const ledgerCursor = encodeLedgerCursor(microIso, ruleId);
+    const decodedLedger = decodeLedgerCursor(ledgerCursor);
+    expect(decodedLedger?.createdAtIso).toBe(microIso);
+
+    const ruleCursor = encodePutawayRuleCursor(10, microIso, ruleId);
+    const decodedRuleMicro = decodePutawayRuleCursor(ruleCursor);
+    expect(decodedRuleMicro?.createdAtIso).toBe(microIso);
+
+    const ledgerRepoSource = readFileSync(
+      path.join(import.meta.dirname, "stock-ledger-repository.ts"),
+      "utf8",
+    );
+    const queryRepoSource = readFileSync(
+      path.join(import.meta.dirname, "inventory-query-repository.ts"),
+      "utf8",
+    );
+    expect(ledgerRepoSource).not.toContain("::int");
+    expect(queryRepoSource).not.toContain("::int");
+    expect(queryRepoSource).toContain("filters.locationId");
   });
 });
