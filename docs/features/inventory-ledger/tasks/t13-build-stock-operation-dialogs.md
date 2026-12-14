@@ -13,8 +13,8 @@ files_hint:
 owner: "Frontend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T13 — Build Manual Move (SCR-03), Lost & Found Adjustment (SCR-04), and FEFO Preview (SCR-08) dialogs

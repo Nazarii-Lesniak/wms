@@ -227,7 +227,7 @@
         "src/modules/inventory/presentation/inventory-dialogs.test.tsx"
       ],
       "file": "docs/features/inventory-ledger/tasks/t13-build-stock-operation-dialogs.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T14",
