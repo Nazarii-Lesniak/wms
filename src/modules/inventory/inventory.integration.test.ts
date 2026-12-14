@@ -86,6 +86,7 @@ describe.skipIf(!hasDatabase)(
     async function seedInventoryWorkspace() {
       const ownerId = await seedUser("inv_owner");
       const operatorId = await seedUser("inv_operator");
+      const pickerId = await seedUser("inv_picker");
       const supervisorId = await seedUser("inv_supervisor");
       const outsiderId = await seedUser("inv_outsider");
 
@@ -106,6 +107,11 @@ describe.skipIf(!hasDatabase)(
         .from(users)
         .where(eq(users.id, operatorId))
         .limit(1);
+      const pickerRow = await database
+        .select({ email: users.email })
+        .from(users)
+        .where(eq(users.id, pickerId))
+        .limit(1);
       const supervisorRow = await database
         .select({ email: users.email })
         .from(users)
@@ -114,9 +120,15 @@ describe.skipIf(!hasDatabase)(
 
       await directAddWarehouseMember(ownerId, warehouseId, {
         identifier: operatorRow[0]?.email ?? "",
-        grantedRoles: ["wms_operator", "picker"],
+        grantedRoles: ["wms_operator"],
       });
       await switchActiveRole(operatorId, warehouseId, { targetRole: "wms_operator" });
+
+      await directAddWarehouseMember(ownerId, warehouseId, {
+        identifier: pickerRow[0]?.email ?? "",
+        grantedRoles: ["picker"],
+      });
+      await switchActiveRole(pickerId, warehouseId, { targetRole: "picker" });
 
       await directAddWarehouseMember(ownerId, warehouseId, {
         identifier: supervisorRow[0]?.email ?? "",
@@ -253,6 +265,7 @@ describe.skipIf(!hasDatabase)(
       return {
         ownerId,
         operatorId,
+        pickerId,
         supervisorId,
         outsiderId,
         warehouseId,
@@ -320,9 +333,10 @@ describe.skipIf(!hasDatabase)(
     });
 
     it("serializes reciprocal concurrent manual moves without PostgreSQL deadlocks and maintains zero-sum reconciliation (AC-04, AC-09a)", async () => {
-      const { operatorId, warehouseId, binA, binB, skuRegular } = await seedInventoryWorkspace();
+      const { supervisorId, pickerId, operatorId, warehouseId, binA, binB, skuRegular } =
+        await seedInventoryWorkspace();
 
-      const seedA = await createLostAndFoundAdjustment(operatorId, warehouseId, {
+      const seedA = await createLostAndFoundAdjustment(supervisorId, warehouseId, {
         binId: binA.id,
         skuId: skuRegular.id,
         batchId: null,
@@ -331,7 +345,7 @@ describe.skipIf(!hasDatabase)(
         reasonCode: "opening_balance",
         reasonExplanation: null,
       });
-      const seedB = await createLostAndFoundAdjustment(operatorId, warehouseId, {
+      const seedB = await createLostAndFoundAdjustment(supervisorId, warehouseId, {
         binId: binB.id,
         skuId: skuRegular.id,
         batchId: null,
@@ -345,7 +359,7 @@ describe.skipIf(!hasDatabase)(
 
       const moveResults = await Promise.all([
         ...Array.from({ length: 5 }, () =>
-          createManualStockMove(operatorId, warehouseId, {
+          createManualStockMove(pickerId, warehouseId, {
             sourceBinId: binA.id,
             destinationBinId: binB.id,
             skuId: skuRegular.id,
@@ -355,7 +369,7 @@ describe.skipIf(!hasDatabase)(
           }),
         ),
         ...Array.from({ length: 5 }, () =>
-          createManualStockMove(operatorId, warehouseId, {
+          createManualStockMove(pickerId, warehouseId, {
             sourceBinId: binB.id,
             destinationBinId: binA.id,
             skuId: skuRegular.id,
@@ -380,10 +394,10 @@ describe.skipIf(!hasDatabase)(
     });
 
     it("serializes concurrent FEFO all-or-nothing allocations without double-allocation (AC-07, AC-09b)", async () => {
-      const { operatorId, warehouseId, binA, binB, skuBatch, batchEarly, batchLate } =
+      const { supervisorId, operatorId, warehouseId, binA, binB, skuBatch, batchEarly, batchLate } =
         await seedInventoryWorkspace();
 
-      await createLostAndFoundAdjustment(operatorId, warehouseId, {
+      await createLostAndFoundAdjustment(supervisorId, warehouseId, {
         binId: binA.id,
         skuId: skuBatch.id,
         batchId: batchEarly.id,
@@ -392,7 +406,7 @@ describe.skipIf(!hasDatabase)(
         reasonCode: "opening_balance",
         reasonExplanation: null,
       });
-      await createLostAndFoundAdjustment(operatorId, warehouseId, {
+      await createLostAndFoundAdjustment(supervisorId, warehouseId, {
         binId: binB.id,
         skuId: skuBatch.id,
         batchId: batchLate.id,
@@ -455,7 +469,6 @@ describe.skipIf(!hasDatabase)(
       await softFreezeBin(supervisorId, warehouseId, binB.id, {
         reasonCode: "blocked_access_maintenance",
       });
-      await switchActiveRole(supervisorId, warehouseId, { targetRole: "warehouse_manager" });
 
       const ruleResult = await createPutawayRule(supervisorId, warehouseId, {
         ruleKind: "dynamic",
@@ -523,10 +536,11 @@ describe.skipIf(!hasDatabase)(
     });
 
     it("enforces 60/min external write rate limiting while keeping internal *InTx primitives unthrottled (AC-13)", async () => {
-      const { operatorId, warehouseId, binA, skuRegular } = await seedInventoryWorkspace();
+      const { supervisorId, operatorId, warehouseId, binA, skuRegular } =
+        await seedInventoryWorkspace();
 
       for (let attempt = 1; attempt <= 60; attempt += 1) {
-        const result = await createLostAndFoundAdjustment(operatorId, warehouseId, {
+        const result = await createLostAndFoundAdjustment(supervisorId, warehouseId, {
           binId: binA.id,
           skuId: skuRegular.id,
           batchId: null,
@@ -538,7 +552,7 @@ describe.skipIf(!hasDatabase)(
         expect(result.ok).toBe(true);
       }
 
-      const throttledResult = await createLostAndFoundAdjustment(operatorId, warehouseId, {
+      const throttledResult = await createLostAndFoundAdjustment(supervisorId, warehouseId, {
         binId: binA.id,
         skuId: skuRegular.id,
         batchId: null,
@@ -611,6 +625,7 @@ describe.skipIf(!hasDatabase)(
       const {
         supervisorId,
         operatorId,
+        pickerId,
         outsiderId,
         warehouseId,
         binA,
@@ -637,7 +652,7 @@ describe.skipIf(!hasDatabase)(
         },
       });
 
-      await createLostAndFoundAdjustment(operatorId, warehouseId, {
+      await createLostAndFoundAdjustment(supervisorId, warehouseId, {
         binId: binA.id,
         skuId: skuRegular.id,
         batchId: null,
@@ -687,7 +702,7 @@ describe.skipIf(!hasDatabase)(
       });
       expect(preAllocate.ok).toBe(true);
 
-      const moveOk = await createManualStockMove(operatorId, warehouseId, {
+      const moveOk = await createManualStockMove(pickerId, warehouseId, {
         sourceBinId: binA.id,
         destinationBinId: binB.id,
         skuId: skuRegular.id,
@@ -700,7 +715,8 @@ describe.skipIf(!hasDatabase)(
       expect(relocatedCalls[0]?.quantityMoved).toBe(1);
 
       // Batch Hold blocks positive physical allocation/putaway until lifted.
-      await createLostAndFoundAdjustment(operatorId, warehouseId, {
+      await switchActiveRole(supervisorId, warehouseId, { targetRole: "warehouse_manager" });
+      await createLostAndFoundAdjustment(supervisorId, warehouseId, {
         binId: binA.id,
         skuId: skuBatch.id,
         batchId: batchEarly.id,
@@ -709,7 +725,6 @@ describe.skipIf(!hasDatabase)(
         reasonCode: "opening_balance",
         reasonExplanation: null,
       });
-      await switchActiveRole(supervisorId, warehouseId, { targetRole: "warehouse_manager" });
       await placeBatchHold(supervisorId, warehouseId, batchEarly.id, {
         reasonCode: "quality_contamination_hold",
         note: "Integration hold check",

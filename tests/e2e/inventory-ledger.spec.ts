@@ -165,19 +165,24 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
     await skuDialog.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("SKU created.")).toBeVisible({ timeout: 10_000 });
 
-    // 5. Switch to Warehouse Manager -> manage Putaway Rules (SCR-05..SCR-07).
+    // 5. Switch to System Administrator -> manage Putaway Rules (SCR-05..SCR-07) incl. AC-02 validation & dynamic delete.
     await page.goto(`${warehouseBaseEn}/inventory/putaway-rules`);
-    await switchRole("warehouse_manager");
+    await switchRole("system_administrator");
     await expect(page.locator("h1")).toContainText("Putaway Rules");
     await assertLayoutAndTouchTargets();
 
+    // AC-02: invalid priorityRank (0) is blocked cleanly on submit.
     await page.getByRole("button", { name: "New Putaway Rule" }).first().click();
     const createRuleDialog = page.getByRole("dialog", { name: "Create Putaway Rule" });
+    await createRuleDialog.getByLabel(/Priority Rank/i).fill("0");
+    await createRuleDialog.getByRole("button", { name: "Save" }).click();
+    await expect(createRuleDialog.locator('[role="alert"]')).toBeVisible({ timeout: 5_000 });
+
     await createRuleDialog.getByLabel(/Priority Rank/i).fill("1");
     await createRuleDialog.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Putaway rule created.")).toBeVisible({ timeout: 10_000 });
 
-    // Soft-deactivate and reactivate, then create dynamic rule & delete permanently.
+    // Soft-deactivate and reactivate static rule.
     await page.getByRole("button", { name: "Deactivate" }).first().click();
     const deactivateDialog = page.getByRole("dialog", { name: "Deactivate Putaway Rule" });
     await deactivateDialog.getByRole("button", { name: "Deactivate" }).click();
@@ -190,10 +195,26 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
     await reactivateDialog.getByRole("button", { name: "Reactivate" }).click();
     await expect(page.getByText("Putaway rule reactivated.")).toBeVisible({ timeout: 10_000 });
 
-    // 6. Switch to WMS Operator -> execute Lost & Found Adjustment (SCR-04) & Manual Move (SCR-03).
+    // Create an unreferenced dynamic rule and hard-delete it permanently (AC-01).
+    await page.getByRole("button", { name: "New Putaway Rule" }).first().click();
+    const dynamicRuleDialog = page.getByRole("dialog", { name: "Create Putaway Rule" });
+    await dynamicRuleDialog.getByLabel(/Rule Kind/i).selectOption("dynamic");
+    await dynamicRuleDialog.getByLabel(/Priority Rank/i).fill("10");
+    await dynamicRuleDialog.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Putaway rule created.")).toBeVisible({ timeout: 10_000 });
+
+    await page.getByRole("button", { name: "Delete Permanently" }).last().click();
+    const deleteDialog = page.getByRole("dialog", { name: "Delete Putaway Rule" });
+    await deleteDialog.getByRole("button", { name: "Delete Permanently" }).click();
+    await expect(page.getByText("Putaway rule permanently deleted.")).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // 6. Switch to Warehouse Manager -> execute Lost & Found Adjustment (SCR-04).
     await page.goto(`${warehouseBaseEn}/inventory`);
-    await switchRole("wms_operator");
+    await switchRole("warehouse_manager");
     await expect(page.locator("h1")).toContainText("Stock Balances & Reconciliation");
+    await expect(page.getByRole("button", { name: "Manual Move" })).toHaveCount(0);
 
     await page.getByRole("button", { name: "Lost & Found Adjustment" }).first().click();
     const adjustmentDialog = page.getByRole("dialog", { name: "Lost & Found Stock Adjustment" });
@@ -202,6 +223,9 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
     await expect(page.getByText("Lost & Found adjustment saved.")).toBeVisible({ timeout: 10_000 });
     await assertLayoutAndTouchTargets();
 
+    // 6b. Switch to Picker -> execute Manual Bin-to-Bin Move (SCR-03).
+    await switchRole("picker");
+    await expect(page.getByRole("button", { name: "Lost & Found Adjustment" })).toHaveCount(0);
     await page.getByRole("button", { name: "Manual Move" }).first().click();
     const manualMoveDialog = page.getByRole("dialog", { name: "Manual Bin-to-Bin Move" });
     await manualMoveDialog.getByLabel(/Quantity \(Base UoM\)/i).fill("5");
@@ -210,7 +234,9 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
       timeout: 10_000,
     });
 
-    // 7. Run FEFO / FIFO Allocation Preview (SCR-08).
+    // 7. Run FEFO / FIFO Allocation Preview (SCR-08) as WMS Operator.
+    await switchRole("wms_operator");
+    await expect(page.getByRole("button", { name: "Manual Move" })).toHaveCount(0);
     await page.getByRole("button", { name: "FEFO / FIFO Preview" }).first().click();
     const previewDialog = page.getByRole("dialog", { name: "FEFO / FIFO Allocation Preview" });
     await previewDialog.getByLabel(/Quantity \(Base UoM\)/i).fill("8");
@@ -226,15 +252,15 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
     await expect(page.getByText("Adjustment")).toBeVisible();
     await assertLayoutAndTouchTargets();
 
-    // 9. Switch to Picker (read-only) and verify mutation buttons are hidden (AC-01, AC-10).
+    // 9. Switch to Inventory Auditor (read-only) and verify mutation buttons are hidden (AC-11).
     await page.goto(`${warehouseBaseEn}/inventory`);
-    await switchRole("picker");
+    await switchRole("inventory_auditor");
     await expect(page.getByRole("button", { name: "Manual Move" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Lost & Found Adjustment" })).toHaveCount(0);
     await assertLayoutAndTouchTargets();
 
-    // 10. Verify foreign warehouse returns Not Found / hidden existence (AC-10).
+    // 10. Verify foreign warehouse hides existence via workspace-guard redirect with access_removed notice (AC-11).
     await page.goto("/en/w/0194f0b0-0000-7000-8000-000000000001/inventory");
-    await expect(page.locator("body")).toContainText(/not found/i);
+    await expect(page).toHaveURL(/notice=access_removed/, { timeout: 15_000 });
   });
 });
