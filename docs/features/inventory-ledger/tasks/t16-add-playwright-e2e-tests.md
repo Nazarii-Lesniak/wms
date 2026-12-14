@@ -10,8 +10,8 @@ files_hint:
 owner: "QA / Frontend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T16 — Add Playwright desktop and mobile (Pixel 7) E2E tests for SCR-01..SCR-08

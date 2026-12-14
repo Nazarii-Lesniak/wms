@@ -271,7 +271,7 @@
         "tests/e2e/inventory-ledger.spec.ts"
       ],
       "file": "docs/features/inventory-ledger/tasks/t16-add-playwright-e2e-tests.md",
-      "status": "todo"
+      "status": "done"
     }
   ]
 }
