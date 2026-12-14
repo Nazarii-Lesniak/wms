@@ -1,0 +1,277 @@
+{
+  "slug": "inventory-ledger",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Promote inventory-ledger SQL migrations and Drizzle schema",
+      "layer": "migration",
+      "deps": [],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-05", "AC-07", "AC-09", "AC-10"],
+      "dod": "Staged migrations 01..05 apply and revert cleanly against PostgreSQL 18 as 0021..0025 and Drizzle schema inventory.ts passes schema unit tests and typecheck.",
+      "files_hint": [
+        "docs/features/inventory-ledger/migrations/01_create_putaway_rules.up.sql",
+        "docs/features/inventory-ledger/migrations/01_create_putaway_rules.down.sql",
+        "docs/features/inventory-ledger/migrations/02_create_stock_quants.up.sql",
+        "docs/features/inventory-ledger/migrations/02_create_stock_quants.down.sql",
+        "docs/features/inventory-ledger/migrations/03_create_stock_ledger_entries.up.sql",
+        "docs/features/inventory-ledger/migrations/03_create_stock_ledger_entries.down.sql",
+        "docs/features/inventory-ledger/migrations/04_create_expected_commitments.up.sql",
+        "docs/features/inventory-ledger/migrations/04_create_expected_commitments.down.sql",
+        "docs/features/inventory-ledger/migrations/05_create_inventory_write_rate_limit_events.up.sql",
+        "docs/features/inventory-ledger/migrations/05_create_inventory_write_rate_limit_events.down.sql",
+        "src/shared/db/schema/inventory.ts",
+        "src/shared/db/schema/index.ts"
+      ],
+      "file": "docs/features/inventory-ledger/tasks/t1-promote-migrations-and-schema.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Implement inventory domain invariants, capacity math, putaway cascade, and FEFO/FIFO selector",
+      "layer": "domain",
+      "deps": [],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-09"],
+      "dod": "Pure-domain unit tests pass for canonical lock-key ordering, FIFO earliest-receipt lineage, Base UoM metric capacity math, four-tier putaway cascade, warehouse-local FEFO/FIFO slice selection, and all INVENTORY_ERROR_REASONS.",
+      "files_hint": [
+        "src/modules/inventory/domain/index.ts",
+        "src/modules/inventory/domain/errors.ts",
+        "src/modules/inventory/domain/lock-keys.ts",
+        "src/modules/inventory/domain/fifo-lineage.ts",
+        "src/modules/inventory/domain/capacity.ts",
+        "src/modules/inventory/domain/putaway-cascade.ts",
+        "src/modules/inventory/domain/fefo-fifo-selector.ts",
+        "src/modules/inventory/domain/inventory-domain.test.ts"
+      ],
+      "file": "docs/features/inventory-ledger/tasks/t2-implement-domain-engine.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Build Stock Quant, Ledger, Putaway Rule, and Expected Commitment Drizzle repositories",
+      "layer": "infra",
+      "deps": ["T1", "T2"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-05", "AC-07", "AC-09", "AC-10", "AC-13"],
+      "dod": "Repository tests verify idempotent stock_quants upsert, canonical FOR UPDATE locking, append-only ledger inserts, keyset cursor pagination (<= 100), zero-sum boundary totals, and putaway rule reference checks.",
+      "files_hint": [
+        "src/modules/inventory/infrastructure/types.ts",
+        "src/modules/inventory/infrastructure/putaway-rule-repository.ts",
+        "src/modules/inventory/infrastructure/stock-quant-repository.ts",
+        "src/modules/inventory/infrastructure/stock-ledger-repository.ts",
+        "src/modules/inventory/infrastructure/expected-commitment-repository.ts",
+        "src/modules/inventory/infrastructure/index.ts",
+        "src/modules/inventory/infrastructure/inventory-repos.test.ts"
+      ],
+      "file": "docs/features/inventory-ledger/tasks/t3-build-core-repositories.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Implement PostgreSQL sliding-window write rate limiter and read/query repositories",
+      "layer": "infra",
+      "deps": ["T1", "T2"],
+      "acs": ["AC-07", "AC-10", "AC-11"],
+      "dod": "Tests confirm consumeWriteAttempt enforces <= 60 req/min per (user, warehouse) with pg_advisory_xact_lock and opportunistic pruning, and query repo serves cursor-paginated balances, reconciliation, and ledger views.",
+      "files_hint": [
+        "src/modules/inventory/infrastructure/write-rate-limit-repository.ts",
+        "src/modules/inventory/infrastructure/inventory-query-repository.ts",
+        "src/modules/inventory/infrastructure/rate-limit-and-queries.test.ts"
+      ],
+      "file": "docs/features/inventory-ledger/tasks/t4-build-rate-limit-and-queries.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Implement Putaway Rule CRUD and lifecycle use cases",
+      "layer": "app",
+      "deps": ["T2", "T3", "T4"],
+      "acs": ["AC-01", "AC-02", "AC-11"],
+      "dod": "Application unit tests verify System Administrator role enforcement, static-bin primary-SKU uniqueness, dynamic Storage validation, rate-limit check, and CONFLICT block on hard-deleting referenced rules.",
+      "files_hint": [
+        "src/modules/inventory/application/putaway-rules-use-cases.ts",
+        "src/modules/inventory/application/putaway-rules.test.ts"
+      ],
+      "file": "docs/features/inventory-ledger/tasks/t5-implement-putaway-rule-use-cases.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Implement Lost & Found adjustments and Manual Bin-to-Bin Move use cases",
+      "layer": "app",
+      "deps": ["T2", "T3", "T4"],
+      "acs": ["AC-03", "AC-04", "AC-05", "AC-06", "AC-11", "AC-12"],
+      "dod": "Application tests verify Warehouse Manager / Supervisor lost_and_found adjustments, Picker / Storekeeper manual moves (Available Stock first, unheld allocated via ReservationRelocationPort), FIFO lineage, and Quarantine/static-bin/capacity guards.",
+      "files_hint": [
+        "src/modules/inventory/application/lost-and-found-use-cases.ts",
+        "src/modules/inventory/application/manual-move-use-cases.ts",
+        "src/modules/inventory/application/adjustments-and-moves.test.ts"
+      ],
+      "file": "docs/features/inventory-ledger/tasks/t6-implement-adjustments-and-moves.md",
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Implement FEFO/FIFO Allocation, Release, and Read-Only Preview use cases",
+      "layer": "app",
+      "deps": ["T2", "T3", "T4"],
+      "acs": ["AC-07", "AC-08", "AC-11"],
+      "dod": "Application tests verify warehouse-local expiry_date >= warehouseLocalToday filtering, all-or-nothing vs partial allocation, deterministic release, read-only preview (SCR-08), and WMS Operator / Dispatcher authorization.",
+      "files_hint": [
+        "src/modules/inventory/application/fefo-fifo-use-cases.ts",
+        "src/modules/inventory/application/queries.ts",
+        "src/modules/inventory/application/fefo-fifo.test.ts"
+      ],
+      "file": "docs/features/inventory-ledger/tasks/t7-implement-fefo-fifo-use-cases.md",
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "Implement Putaway Suggestion, Expected Commitment, Soft Freeze Redirect, and Virtual Posting use cases",
+      "layer": "app",
+      "deps": ["T2", "T3", "T4"],
+      "acs": ["AC-09", "AC-11", "AC-12", "AC-13"],
+      "dod": "Application tests verify four-tier putaway suggestions, atomic expected commit/release/Soft-Freeze redirect (including is_unplaced fallback), and role-scoped external_supplier -> Bin, Bin <-> cart_user_<id>, and cart_user_<id> -> shipped transfers.",
+      "files_hint": [
+        "src/modules/inventory/application/putaway-expected-use-cases.ts",
+        "src/modules/inventory/application/virtual-posting-use-cases.ts",
+        "src/modules/inventory/application/putaway-and-virtual.test.ts"
+      ],
+      "file": "docs/features/inventory-ledger/tasks/t8-implement-putaway-and-virtual-postings.md",
+      "status": "todo"
+    },
+    {
+      "id": "T9",
+      "title": "Implement Inventory cross-context IoC adapters and wire dual-tier facade + instrumentation",
+      "layer": "wiring",
+      "deps": ["T5", "T6", "T7", "T8"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-05", "AC-07", "AC-09", "AC-10", "AC-11", "AC-12", "AC-13"],
+      "dod": "Live BinOccupancyPort, InventoryFreezeRedirectPort, and CatalogUsagePort adapters pass tests, src/modules/inventory/index.ts exposes external and *InTx tiers, and src/instrumentation.ts registers providers on cold start.",
+      "files_hint": [
+        "src/modules/inventory/infrastructure/cross-module-adapters.ts",
+        "src/modules/inventory/service.ts",
+        "src/modules/inventory/index.ts",
+        "src/instrumentation.ts",
+        "src/modules/inventory/service.test.ts"
+      ],
+      "file": "docs/features/inventory-ledger/tasks/t9-wire-facade-and-ioc.md",
+      "status": "todo"
+    },
+    {
+      "id": "T10",
+      "title": "Wire sibling hooks in warehouses roles, topology occupancy/freeze redirect, and catalog usage checks",
+      "layer": "ports",
+      "deps": ["T9"],
+      "acs": ["AC-10", "AC-12"],
+      "dod": "Unit and integration tests verify 9-role inventory nav access, topology updateBin mode/capacity locks and Soft Freeze expected-stock redirect hook (AC-12a), and catalog SKU/SKU Category rule and metric-capacity guards (AC-12b).",
+      "files_hint": [
+        "src/modules/warehouses/domain/roles.ts",
+        "src/modules/topology/application/ports.ts",
+        "src/modules/topology/application/bins-use-cases.ts",
+        "src/modules/topology/application/soft-freeze-use-cases.ts",
+        "src/modules/topology/service.ts",
+        "src/modules/catalog/application/ports.ts",
+        "src/modules/catalog/application/skus-use-cases.ts",
+        "src/modules/catalog/application/categories-use-cases.ts",
+        "src/modules/catalog/service.ts"
+      ],
+      "file": "docs/features/inventory-ledger/tasks/t10-wire-sibling-hooks.md",
+      "status": "todo"
+    },
+    {
+      "id": "T11",
+      "title": "Implement Inventory Zod schemas, error mapping, Server Actions, and uk/en i18n catalog",
+      "layer": "ports",
+      "deps": ["T9"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-10", "AC-11"],
+      "dod": "Unit tests pass for Zod validation schemas, APP_ERROR_CODES to uk/en next-intl error mapping, and Server Actions (createManualStockMove, createLostAndFoundAdjustment, createPutawayRule, updatePutawayRule, deletePutawayRule, previewFefoFifoAllocation).",
+      "files_hint": [
+        "src/modules/inventory/presentation/schemas.ts",
+        "src/modules/inventory/presentation/error-mapping.ts",
+        "src/modules/inventory/presentation/actions.ts",
+        "src/modules/inventory/presentation/schemas-actions-error-mapping.test.ts",
+        "messages/uk.json",
+        "messages/en.json"
+      ],
+      "file": "docs/features/inventory-ledger/tasks/t11-implement-actions-and-i18n.md",
+      "status": "todo"
+    },
+    {
+      "id": "T12",
+      "title": "Build Inventory Stock & Reconciliation page (SCR-01) and Stock Ledger History page (SCR-02)",
+      "layer": "ui",
+      "deps": ["T10", "T11"],
+      "acs": ["AC-09", "AC-10", "AC-11"],
+      "dod": "Component tests verify SCR-01 (Stock Quants, zero-sum reconciliation summary, unplaced-alert, cursor pagination, empty/error states) and SCR-02 (Stock Ledger History, signed boundary offsets, filters) compose docs/design-system.md primitives.",
+      "files_hint": [
+        "src/app/[locale]/w/[warehouseId]/inventory/page.tsx",
+        "src/app/[locale]/w/[warehouseId]/inventory/loading.tsx",
+        "src/app/[locale]/w/[warehouseId]/inventory/ledger/page.tsx",
+        "src/app/[locale]/w/[warehouseId]/inventory/ledger/loading.tsx",
+        "src/modules/inventory/presentation/stock-list-client.tsx",
+        "src/modules/inventory/presentation/ledger-list-client.tsx",
+        "src/modules/inventory/presentation/inventory-pages.test.tsx"
+      ],
+      "file": "docs/features/inventory-ledger/tasks/t12-build-stock-and-ledger-pages.md",
+      "status": "todo"
+    },
+    {
+      "id": "T13",
+      "title": "Build Manual Move (SCR-03), Lost & Found Adjustment (SCR-04), and FEFO Preview (SCR-08) dialogs",
+      "layer": "ui",
+      "deps": ["T11"],
+      "acs": ["AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-11"],
+      "dod": "Component tests verify SCR-03, SCR-04, and SCR-08 states (default, loading, empty, validation, error, success) using FormDialog, TextField, SelectField, TextAreaField, DataTable, ErrorAlert, and Toast.",
+      "files_hint": [
+        "src/modules/inventory/presentation/manual-move-dialog.tsx",
+        "src/modules/inventory/presentation/lost-and-found-dialog.tsx",
+        "src/modules/inventory/presentation/fefo-preview-drawer.tsx",
+        "src/modules/inventory/presentation/inventory-dialogs.test.tsx"
+      ],
+      "file": "docs/features/inventory-ledger/tasks/t13-build-stock-operation-dialogs.md",
+      "status": "todo"
+    },
+    {
+      "id": "T14",
+      "title": "Build Putaway Rules Directory (SCR-05) and Rule Create/Edit/Lifecycle dialogs (SCR-06, SCR-07)",
+      "layer": "ui",
+      "deps": ["T11"],
+      "acs": ["AC-01", "AC-02", "AC-11"],
+      "dod": "Component tests verify SCR-05, SCR-06, and SCR-07 (static_bin vs dynamic toggle, 409 CONFLICT soft-deactivate fallback on referenced rule delete, role-gated actions) compose docs/design-system.md primitives.",
+      "files_hint": [
+        "src/app/[locale]/w/[warehouseId]/inventory/putaway-rules/page.tsx",
+        "src/app/[locale]/w/[warehouseId]/inventory/putaway-rules/loading.tsx",
+        "src/modules/inventory/presentation/putaway-rules-client.tsx",
+        "src/modules/inventory/presentation/putaway-rule-form-dialog.tsx",
+        "src/modules/inventory/presentation/putaway-rule-lifecycle-dialog.tsx",
+        "src/modules/inventory/presentation/putaway-rules-ui.test.tsx"
+      ],
+      "file": "docs/features/inventory-ledger/tasks/t14-build-putaway-rules-ui.md",
+      "status": "todo"
+    },
+    {
+      "id": "T15",
+      "title": "Add PostgreSQL 18 integration, concurrency, and cross-context lock test suite",
+      "layer": "tests",
+      "deps": ["T10"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12", "AC-13"],
+      "dod": "Docker PostgreSQL 18 integration suite passes concurrent Promise.all move/allocation/putaway contention with 0 negative balances, 0 deadlocks, 0 zero-sum drift, 61st-write rate-limit block, and live topology/catalog cross-context locks.",
+      "files_hint": [
+        "src/modules/inventory/inventory.integration.test.ts"
+      ],
+      "file": "docs/features/inventory-ledger/tasks/t15-add-pg-concurrency-integration-tests.md",
+      "status": "todo"
+    },
+    {
+      "id": "T16",
+      "title": "Add Playwright desktop and mobile (Pixel 7) E2E tests for SCR-01..SCR-08",
+      "layer": "tests",
+      "deps": ["T12", "T13", "T14"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-10", "AC-11"],
+      "dod": "Playwright desktop + mobile (Pixel 7) E2E tests pass for Putaway Rules, lost_and_found adjustments, manual bin-to-bin moves, FEFO preview, Stock/Ledger filtering, role-switch auth denials, CLS <= 0.1, and >= 44px mobile touch targets.",
+      "files_hint": [
+        "tests/e2e/inventory-ledger.spec.ts"
+      ],
+      "file": "docs/features/inventory-ledger/tasks/t16-add-playwright-e2e-tests.md",
+      "status": "todo"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+# Tracker — inventory-ledger
+
+> Status of every task in the epic. `implement` updates **Status** and **Step** after every
+> subagent it runs (and commits them with the task), so this table shows where the run is right now.
+> Status: `todo` · `in_progress` · `blocked` · `review` · `done`.
+> Step: `SELECT` · `RED` · `GREEN` · `REFACTOR` · `GATE` · `REVIEW` · `COMMIT` (`—` before the task starts).
+> A `blocked` row carries its reason in Step, e.g. `GATE — lint red after 3 retries`.
+
+| # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
+|---|---|---|---|---|---|---|---|
+| T1 | Promote inventory-ledger SQL migrations and Drizzle schema | migration | Backend Lead | M | — | todo | — |
+| T2 | Implement inventory domain invariants, capacity math, putaway cascade, and FEFO/FIFO selector | domain | Backend Lead | L | — | todo | — |
+| T3 | Build Stock Quant, Ledger, Putaway Rule, and Expected Commitment Drizzle repositories | infra | Backend Lead | L | T1, T2 | todo | — |
+| T4 | Implement PostgreSQL sliding-window write rate limiter and read/query repositories | infra | Backend Lead | M | T1, T2 | todo | — |
+| T5 | Implement Putaway Rule CRUD and lifecycle use cases | app | Backend Lead | M | T2, T3, T4 | todo | — |
+| T6 | Implement Lost & Found adjustments and Manual Bin-to-Bin Move use cases | app | Backend Lead | L | T2, T3, T4 | todo | — |
+| T7 | Implement FEFO/FIFO Allocation, Release, and Read-Only Preview use cases | app | Backend Lead | M | T2, T3, T4 | todo | — |
+| T8 | Implement Putaway Suggestion, Expected Commitment, Soft Freeze Redirect, and Virtual Posting use cases | app | Backend Lead | L | T2, T3, T4 | todo | — |
+| T9 | Implement Inventory cross-context IoC adapters and wire dual-tier facade + instrumentation | wiring | Tech Lead | M | T5, T6, T7, T8 | todo | — |
+| T10 | Wire sibling hooks in warehouses roles, topology occupancy/freeze redirect, and catalog usage checks | ports | Tech Lead | M | T9 | todo | — |
+| T11 | Implement Inventory Zod schemas, error mapping, Server Actions, and uk/en i18n catalog | ports | Fullstack Lead | M | T9 | todo | — |
+| T12 | Build Inventory Stock & Reconciliation page (SCR-01) and Stock Ledger History page (SCR-02) | ui | Frontend Lead | M | T10, T11 | todo | — |
+| T13 | Build Manual Move (SCR-03), Lost & Found Adjustment (SCR-04), and FEFO Preview (SCR-08) dialogs | ui | Frontend Lead | M | T11 | todo | — |
+| T14 | Build Putaway Rules Directory (SCR-05) and Rule Create/Edit/Lifecycle dialogs (SCR-06, SCR-07) | ui | Frontend Lead | M | T11 | todo | — |
+| T15 | Add PostgreSQL 18 integration, concurrency, and cross-context lock test suite | tests | QA / Backend Lead | L | T10 | todo | — |
+| T16 | Add Playwright desktop and mobile (Pixel 7) E2E tests for SCR-01..SCR-08 | tests | QA / Frontend Lead | M | T12, T13, T14 | todo | — |
+
+**Total:** 16 tasks, ~12 person-days.
