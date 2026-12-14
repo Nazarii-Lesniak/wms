@@ -62,7 +62,7 @@
         "src/modules/inventory/infrastructure/inventory-repos.test.ts"
       ],
       "file": "docs/features/inventory-ledger/tasks/t3-build-core-repositories.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T4",

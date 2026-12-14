@@ -16,8 +16,8 @@ files_hint:
 owner: "Backend Lead"
 estimate: "L"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T3 — Build Stock Quant, Ledger, Putaway Rule, and Expected Commitment Drizzle repositories
