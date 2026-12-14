@@ -1,0 +1,2 @@
+DROP INDEX IF EXISTS idx_inventory_write_rate_limit_events_wh_user_attempted;
+DROP TABLE IF EXISTS inventory_write_rate_limit_events;
