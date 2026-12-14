@@ -1,6 +1,6 @@
 ---
 status: living
-updated_at: "2026-12-13"
+updated_at: "2026-12-14"
 ---
 
 # Roadmap — wms
@@ -22,7 +22,7 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 | 1 | Project scaffold & engineering foundation (`_scaffold`: Next.js 16, TS 7, Biome 2 boundaries, Drizzle dual-driver Postgres 18 + paired SQL migrations, `next-intl` `uk`/`en`, Vitest/Playwright smoke tests, CI, `AGENTS.md`) | `docs/architecture-map.md` `## Stack` | S | shipped |
 | 2 | Auth, multi-tenant warehouses & 9-role workspace shell (Better Auth Google/Email/Username, `warehouse_id` isolation, owned-only Free quotas for 1 custom warehouse + 5 seats, 9 fixed operational roles + `Warehouse Owner`, scoped Role Switcher + Active Task/Cart banner, Owner-only verbatim Danger Zone delete, adaptive mobile/desktop shell with click-accordion sidebar, themes, `uk`/`en` switch) — [`auth-warehouses-shell`](features/auth-warehouses-shell/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | shipped |
 | 3 | Warehouse topology & 5-level bin addressing (zones, `Zone -> Aisle -> Rack -> Tier -> Slot` hierarchy, weight/dimension limits, static/dynamic modes, `pick_sequence` ordering, soft `is_frozen` lock/unblock, 100-bin Free quota) — [`warehouse-topology`](features/warehouse-topology/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | shipped |
-| 4 | SKU catalog, packaging conversions, batches & partners (SKUs under 200-SKU Free quota, categories, `SKU_Packaging` base-UoM conversions, batch/expiry tracking & batch holds, suppliers/clients directory, optional ≤2 MB thumbnail via `StoragePort`) — [`sku-catalog-partners`](features/sku-catalog-partners/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | building |
+| 4 | SKU catalog, packaging conversions, batches & partners (SKUs under 200-SKU Free quota, categories, `SKU_Packaging` base-UoM conversions, batch/expiry tracking & batch holds, suppliers/clients directory, optional ≤2 MB thumbnail via `StoragePort`) — [`sku-catalog-partners`](features/sku-catalog-partners/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | shipped |
 | 5 | ACID three-counter inventory ledger & movement engine (`Stock_Quant` on-hand/allocated/expected, immutable zero-sum `Stock_Ledger`, virtual transit/system locations `cart_user_<id>` / `external_supplier` / `shipped` / `lost_and_found`, deterministic `FOR UPDATE` locking, static-bin & rule-based putaway suggestion, FEFO/FIFO allocation, manual bin-to-bin moves & stock view) | `docs/idea-brief.md` `## 2. Problem`, `## 5. Out of scope` | L | idea |
 | 6 | Inbound ASN receiving, quarantine & putaway tasks (`Draft -> Expected -> In Receiving -> Received/Discrepancy -> Closed`, 3-way barcode input with USB wedge / camera / 1-tap Simulate Scan, batch/expiry entry, defect/quarantine/surplus/shortage Reason Codes, SKU/bin label printing, `FOR UPDATE SKIP LOCKED` task queue for rule-suggested putaway with soft-frozen bin redirection) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | idea |
 | 7 | Outbound orders, FEFO snake-picking, packing & shipping (`New -> Allocated -> In Picking -> Picked -> Checked -> Packed -> Shipped` / `Cancelled`, VIP priority, bound transit reservations across `cart -> pack_station -> expedition`, `pick_sequence` snake-route picking, `short-pick` soft-freeze + alternate re-allocation / Short-Shipped completion, distinct Checker & Packer verification + package labels, Loader/Shipper final write-off, post-pick `Cancelled` mandatory `Putback` task) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | L | idea |
@@ -102,3 +102,4 @@ flowchart LR
 | 1 · Project scaffold & engineering foundation (`_scaffold`) | 2026-12-08 | [changelog](features/_scaffold/changelog.md) |
 | 2 · Auth, multi-tenant warehouses & 9-role workspace shell (`auth-warehouses-shell`) | 2026-12-09 | [changelog](features/auth-warehouses-shell/changelog.md) |
 | 3 · Warehouse topology & 5-level bin addressing (`warehouse-topology`) | 2026-12-09 | [changelog](features/warehouse-topology/changelog.md) |
+| 4 · SKU catalog, packaging conversions, batches & partners (`sku-catalog-partners`) | 2026-12-14 | [changelog](features/sku-catalog-partners/changelog.md) |
