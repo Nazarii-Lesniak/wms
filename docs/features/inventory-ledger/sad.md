@@ -272,6 +272,258 @@ sequenceDiagram
     TopoCat-->>Supervisor: Confirm Soft Freeze and expected redirect status
 ```
 
+### US-01: Configure Putaway Rules and static-bin bindings (`SCR-05`, `SCR-06`, `SCR-07`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated System Administrator in active warehouse (SCR-05, SCR-06, SCR-07)
+    U->>UI: Submit Putaway Rule create/edit (SCR-06) or lifecycle action (SCR-07)
+    UI->>S: Execute Putaway Rule mutation
+    S->>D: Verify active membership, System Administrator role, and write rate limit
+    alt Membership missing, stale non-admin role, or rate limit exceeded
+        D-->>S: Denial or retry-after
+        S-->>UI: Typed authorization or rate-limit error
+        UI-->>U: Plain-language access denial or retry-after warning
+    else Authorized System Administrator
+        S->>D: Validate Bin/Zone/SKU/Category state, static-bin uniqueness, or rule reference count
+        alt Validation fails or hard delete is referenced by expected/ledger records
+            D-->>S: Constraint conflict or reference found
+            S-->>UI: Typed validation or reference-lock error
+            UI-->>U: Explain failed rule or suggest soft deactivation
+        else Valid rule or unreferenced delete
+            S->>D: Write Putaway Rule create, update, active toggle, or hard delete
+            Note over S,D: persists putaway_rules (informs data-model indexes)
+            D-->>S: Ack
+            S-->>UI: Updated Putaway Rule summary
+            UI-->>U: Refresh SCR-05 directory and show confirmation
+        end
+    end
+    Note over U,S: Postcondition: Active Putaway Rules apply to future putaway suggestions without altering Bin topology
+```
+
+### US-02: Post Reason-Coded inventory adjustments via `lost_and_found` (`SCR-01`, `SCR-04`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated Warehouse Manager / Supervisor in active warehouse (SCR-01, SCR-04)
+    U->>UI: Submit Bin, SKU, optional Batch, Quality Status, integer delta, and Reason Code (SCR-04)
+    UI->>S: Execute lost_and_found adjustment
+    S->>D: Verify active membership, Supervisor role, and write rate limit
+    alt Membership missing, stale role, or rate limit exceeded
+        D-->>S: Denial or retry-after
+        S-->>UI: Typed authorization or rate-limit error
+        UI-->>U: Plain-language access denial or retry-after warning
+    else Authorized Supervisor
+        S->>D: Begin interactive tx, lock Bin, and upsert/lock Stock Quant FOR UPDATE
+        S->>S: Validate active unfrozen physical Bin, SKU/Batch, Reason Code, Quarantine rule, and on-hand >= allocated
+        alt Domain invariant or validation fails
+            S->>D: Rollback transaction
+            D-->>S: Rollback ack
+            S-->>UI: Typed invariant or validation error
+            UI-->>U: Plain-language invariant explanation in SCR-04
+        else Valid adjustment
+            S->>D: Update physical Bin Stock Quant, init earliest_receipt_at if zero, append zero-sum lost_and_found Stock Ledger pair, commit
+            Note over S,D: persists stock_quants and stock_ledger_entries (informs data-model indexes)
+            D-->>S: Commit ack and updated balance
+            S-->>UI: Updated Stock Quant balance
+            UI-->>U: Return to SCR-01 and confirm adjustment
+        end
+    end
+    Note over U,S: Postcondition: Physical Stock Quant and zero-sum lost_and_found ledger pair remain reconciled
+```
+
+### US-04 (UI preview): Preview FEFO / FIFO Lot-Order (`SCR-08`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated warehouse member opens SCR-08 from SCR-01 (read-only Step 5 preview)
+    U->>UI: Select SKU, positive integer Base UoM qty, and mode (all-or-nothing or partial) in SCR-08
+    UI->>S: Request read-only FEFO / FIFO lot-order simulation
+    S->>D: Verify active warehouse membership
+    alt Membership missing
+        D-->>S: Not Found
+        S-->>UI: Hide-existence Not Found
+        UI-->>U: Render Not Found with zero disclosure
+    else Active member
+        S->>D: Read warehouse timezone, SKU flags, Storage Stock Quants, Bins, and Batch statuses
+        D-->>S: Warehouse-scoped lot and Bin snapshot
+        alt Invalid quantity or inactive SKU
+            S-->>UI: Typed validation error
+            UI-->>U: Inline validation error in SCR-08
+        else Valid SKU and quantity
+            S->>S: Compute warehouseLocalToday, filter expired/held/frozen/non-good lots, sort FEFO/FIFO + pick_sequence + Bin
+            alt All-or-nothing mode and eligible stock < requested qty
+                S-->>UI: Would-block shortfall and excluded-lot reasons
+                UI-->>U: Display shortfall and excluded reasons in SCR-08
+            else Full match or partial mode
+                S-->>UI: Ordered (Bin, SKU, Batch, Quality Status, qty) slices, shortfall, and excluded reasons
+                UI-->>U: Display simulation slices in SCR-08 (zero mutations)
+            end
+        end
+    end
+    Note over U,S: Postcondition: Zero Stock Quant or Stock Ledger mutations occur when closing SCR-08 back to SCR-01
+```
+
+### US-05 (backend): Four-tier Putaway Suggestion and Expected Commitment lifecycle
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as <client>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over C,S: Precondition: Authorized Receiver, Picker, Operator, or Step 6 workflow invokes putaway or expected boundary
+    C->>S: Request putaway suggestion, expected commit, or expected release
+    S->>D: Verify active warehouse membership and role or workflow authority
+    alt Membership missing or unauthorized role
+        D-->>S: Denial
+        S-->>C: Typed Not Found or Forbidden error
+    else Authorized caller
+        S->>D: Begin interactive tx and read SKU, Batch, Putaway Rules, Bins, and Stock Quants
+        alt Suggest and commit expected stock
+            S->>S: Run 4-tier cascade (Quarantine, static Bin, dynamic Putaway Rule, dynamic Storage) with Base-UoM capacity checks
+            alt No eligible active unfrozen Bin fits
+                S->>D: Rollback transaction
+                D-->>S: Rollback ack
+                S-->>C: Typed no-eligible-bin or capacity conflict
+            else Target Bin selected
+                S->>D: Lock Bin and Stock Quant FOR UPDATE, increment quantity_expected, write expected_commitments, commit
+                Note over S,D: persists stock_quants and expected_commitments (informs data-model indexes)
+                D-->>S: Commit ack
+                S-->>C: Target Bin and expected commitment reference
+            end
+        else Release expected commitment
+            S->>D: Lock commitment and Stock Quant FOR UPDATE, decrement quantity_expected, mark released, commit
+            Note over S,D: persists stock_quants and expected_commitments (informs data-model indexes)
+            D-->>S: Commit ack
+            S-->>C: Released expected commitment confirmation
+        end
+    end
+    Note over C,S: Postcondition: Expected commitments reflect atomic capacity reservations or clean release
+```
+
+### US-05 (backend): Virtual-location posting primitives (`external_supplier`, `cart_user_<id>`, `shipped`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as <client>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over C,S: Precondition: Step 6/7 workflow or actor invokes receipt, cart pick/putback, or dispatch primitive
+    C->>S: Invoke virtual-location posting (supplier-to-Bin, Bin-to/from-cart, or cart-to-shipped)
+    S->>D: Verify active warehouse membership and role (Receiver, Picker, or Loader)
+    alt Membership missing or wrong operational role
+        D-->>S: Denial
+        S-->>C: Typed Not Found or Forbidden error
+    else Authorized role
+        S->>D: Begin interactive tx and lock Bin and/or cart Stock Quants in canonical order FOR UPDATE
+        S->>S: Validate unfrozen Bin, Quarantine, Batch Hold, Base-UoM capacity, and non-negative balances
+        alt Invariant, capacity, or balance check fails
+            S->>D: Rollback transaction
+            D-->>S: Rollback ack
+            S-->>C: Typed conflict, freeze, or insufficient stock error
+        else Valid posting
+            S->>D: Update Bin and/or cart Stock Quants (FIFO lineage), consume optional expected, append zero-sum Stock Ledger, commit
+            Note over S,D: persists stock_quants, stock_ledger_entries, and expected_commitments (informs data-model indexes)
+            D-->>S: Commit ack
+            S-->>C: Updated physical/cart Stock Quant and Stock Ledger entry id
+        end
+    end
+    Note over C,S: Postcondition: Boundary endpoints external_supplier and shipped remain ledger-only with zero-sum balance
+```
+
+### US-06: Inspect live Stock Quant balances, zero-sum reconciliation, and Stock Ledger history (`SCR-01`, `SCR-02`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated Account Holder navigates to Inventory Stock (SCR-01) or Stock Ledger (SCR-02)
+    U->>UI: Open SCR-01 or SCR-02 and apply search, filters, or cursor pagination
+    UI->>S: Request Stock Quant balances with reconciliation OR Stock Ledger history
+    S->>D: Verify active warehouse membership (any of 9 operational roles)
+    alt Membership missing
+        D-->>S: Not Found
+        S-->>UI: Hide-existence Not Found
+        UI-->>U: Render Not Found with zero warehouse disclosure
+    else Active warehouse member
+        S->>D: Query warehouse-scoped Stock Quants + reconciliation totals OR Stock Ledger entries (cursor <= 100 rows)
+        D-->>S: Paginated rows, boundary offsets, and unplaced flags
+        alt Matching records found
+            S-->>UI: Localized Stock Quant / Stock Ledger page and zero-sum totals
+            UI-->>U: Render SCR-01 or SCR-02 table with reconciliation and next cursor
+        else No matching records
+            S-->>UI: Empty page and zero-sum totals
+            UI-->>U: Render empty state with filter-reset action
+        end
+    end
+    Note over U,S: Postcondition: Warehouse-scoped read completes with zero-sum parity and <= 100 rows per page
+```
+
+### Cross-cutting: Topology and Catalog occupancy and usage guards (`AC-12a`, `AC-12b`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as <client>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over C,S: Precondition: Topology or Catalog mutation starts an interactive tx (Bin edit/delete or SKU/Category/Batch edit/delete)
+    C->>S: Invoke in-tx BinOccupancyPort or CatalogUsagePort guard check
+    S->>D: Inspect Stock Quants (on-hand, allocated, expected), Stock Ledger, Putaway Rules, and physical Bin limits
+    D-->>S: Usage references and current physical Bin load snapshot
+    alt Reference exists, Bin load exceeds proposed capacity, or SKU weight/dimension change overflows physical/frozen Bin
+        S-->>C: Typed occupancy or usage conflict block
+        C->>D: Rollback Topology or Catalog transaction
+    else Safe to proceed with zero conflicting load or references
+        S-->>C: Allow guard ack
+        C->>D: Commit Topology or Catalog mutation
+    end
+    Note over C,S: Postcondition: Topology and Catalog changes never orphan Stock Quants, Putaway Rules, or capacity limits
+```
+
+**Runtime view coverage (`US-01`..`US-06` and `AC-01`..`AC-13`):**
+
+| Spec item | Covered by §6 flow(s) | Notes / error branches |
+|---|---|---|
+| `US-01` (`AC-01`, `AC-02`) | `US-01: Configure Putaway Rules and static-bin bindings` | Static vs dynamic validation, reference-lock delete block, `SCR-05`–`SCR-07` |
+| `US-02` (`AC-03`, `AC-04`) | `US-02: Post Reason-Coded inventory adjustments via lost_and_found` | Active unfrozen physical Bin, Quarantine check, `on-hand >= allocated`, `SCR-01`→`SCR-04` |
+| `US-03` (`AC-05`, `AC-06`) | `Critical flow 1: Manual bin-to-bin stock move` | Available first, unheld `allocated`, FIFO lineage, Zone/static/capacity checks |
+| `US-04` (`AC-07`, `AC-08`) | `Critical flow 2: Warehouse-local FEFO / FIFO Allocation` + `US-04 (UI preview)` | Backend execute/release + read-only `SCR-08` preview, all-or-nothing vs partial |
+| `US-05` (`AC-09`) | `US-05 (backend): Four-tier Putaway Suggestion` + `Critical flow 3: Atomic Soft Freeze` | 4-tier capacity cascade, atomic `expected` commit/release, `Soft Freeze` redirect + `is_unplaced` |
+| `US-05` (`AC-13`) | `US-05 (backend): Virtual-location posting primitives` | `external_supplier -> Bin`, `Bin <-> cart_user_<id>`, `cart_user_<id> -> shipped` |
+| `US-06` (`AC-10`) | `US-06: Inspect live Stock Quant balances, zero-sum reconciliation, and Stock Ledger` | `SCR-01` & `SCR-02`, cursor `<= 100` rows/page, boundary offsets, empty state |
+| `AC-11` (AuthZ/AuthN) | Membership & role `alt` branches in all `US-01`..`US-06` flows | Hide-existence `Not Found` + server-side active role re-verification |
+| `AC-12` (Cross-context) | `Cross-cutting: Topology and Catalog guards` + `Critical flow 3` + `Critical flow 1` | `AC-12(a)` `BinOccupancyPort`, `AC-12(b)` `CatalogUsagePort`, `Soft Freeze` hook, `AC-12(c)` relocation |
+
+> **Runtime notes for `data-model`:** All Step 5 flows run synchronously inside interactive PostgreSQL transactions (no `<message-bus>` or async retry/DLQ needed). Persist notes above flag four primary indexed write tables: `putaway_rules`, `stock_quants`, `stock_ledger_entries`, and `expected_commitments`.
+
 ## 7. Deployment view
 
 `inventory-ledger` deploys inside the existing Vercel Free Next.js `16.5.0` App Router serverless runtime (`src/instrumentation.ts` running cold-start IoC provider registration per Node instance) backed by Neon Free PostgreSQL `18` (`@neondatabase/serverless` WebSocket `Pool`, 1 GB storage cap, 100 CU-hrs/month, 5-minute scale-to-zero) with zero extra services, queues, or external caches under the `$0/mo` ceiling (`docs/adr/0001`). Local development and CI run identically against Docker `postgres:18-alpine` via `pg.Pool`.
