@@ -258,7 +258,7 @@
         "src/modules/inventory/inventory.integration.test.ts"
       ],
       "file": "docs/features/inventory-ledger/tasks/t15-add-pg-concurrency-integration-tests.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T16",

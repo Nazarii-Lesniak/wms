@@ -10,8 +10,8 @@ files_hint:
 owner: "QA / Backend Lead"
 estimate: "L"
 context_budget: "L" # justified: end-to-end PostgreSQL 18 concurrency & cross-context integration suite verifying all 13 ACs
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T15 — Add PostgreSQL 18 integration, concurrency, and cross-context lock test suite

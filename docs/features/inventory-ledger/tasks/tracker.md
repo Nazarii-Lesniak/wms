@@ -22,7 +22,7 @@
 | T12 | Build Inventory Stock & Reconciliation page (SCR-01) and Stock Ledger History page (SCR-02) | ui | Frontend Lead | M | T10, T11 | done | COMMIT |
 | T13 | Build Manual Move (SCR-03), Lost & Found Adjustment (SCR-04), and FEFO Preview (SCR-08) dialogs | ui | Frontend Lead | M | T11 | done | COMMIT |
 | T14 | Build Putaway Rules Directory (SCR-05) and Rule Create/Edit/Lifecycle dialogs (SCR-06, SCR-07) | ui | Frontend Lead | M | T11 | done | COMMIT |
-| T15 | Add PostgreSQL 18 integration, concurrency, and cross-context lock test suite | tests | QA / Backend Lead | L | T10 | todo | — |
+| T15 | Add PostgreSQL 18 integration, concurrency, and cross-context lock test suite | tests | QA / Backend Lead | L | T10 | done | COMMIT |
 | T16 | Add Playwright desktop and mobile (Pixel 7) E2E tests for SCR-01..SCR-08 | tests | QA / Frontend Lead | M | T12, T13, T14 | todo | — |
 
 **Total:** 16 tasks, ~12 person-days.
