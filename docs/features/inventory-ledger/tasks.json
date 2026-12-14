@@ -136,7 +136,7 @@
         "src/modules/inventory/application/putaway-and-virtual.test.ts"
       ],
       "file": "docs/features/inventory-ledger/tasks/t8-implement-putaway-and-virtual-postings.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T9",

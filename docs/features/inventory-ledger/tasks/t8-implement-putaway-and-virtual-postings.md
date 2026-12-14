@@ -12,8 +12,8 @@ files_hint:
 owner: "Backend Lead"
 estimate: "L"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T8 — Implement Putaway Suggestion, Expected Commitment, Soft Freeze Redirect, and Virtual Posting use cases

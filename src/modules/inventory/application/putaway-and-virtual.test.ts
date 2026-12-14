@@ -1,0 +1,424 @@
+import { describe, expect, it } from "vitest";
+import { ok } from "@/shared/errors";
+import {
+  INVENTORY_ERROR_REASONS,
+  type PutawayCandidateBin,
+  type StockQuantLockKey,
+} from "../domain";
+import type {
+  ExpectedCommitmentRecord,
+  InventoryAppPorts,
+  InventoryBinRef,
+  StockLedgerRecord,
+  StockQuantRecord,
+} from "./ports";
+import {
+  redirectExpectedOnSoftFreezeInTx,
+  releaseExpectedCommitmentInTx,
+  suggestAndCommitPutawayInTx,
+} from "./putaway-expected-use-cases";
+import { postVirtualLocationTransferUseCase } from "./virtual-posting-use-cases";
+
+function makePutawayAndVirtualPorts(overrides?: { activeRole?: string; hasFallbackBin?: boolean }) {
+  const quants = new Map<string, StockQuantRecord>();
+  const commitments = new Map<string, ExpectedCommitmentRecord>();
+  const ledger: StockLedgerRecord[] = [];
+
+  const keyStr = (k: StockQuantLockKey) =>
+    `${k.locationType}:${k.locationId}:${k.skuId}:${k.batchId ?? "null"}:${k.qualityStatus}`;
+
+  const candidateBins: PutawayCandidateBin[] = [
+    {
+      id: "bin-1",
+      zoneId: "zone-s",
+      zoneType: "storage",
+      canonicalAddress: "STOR-01-01-1-A",
+      tierLevel: 1,
+      storageMode: "dynamic",
+      pickSequence: 1,
+      maxWeightKg: 100,
+      maxLengthCm: 100,
+      maxWidthCm: 100,
+      maxHeightCm: 100,
+      isActive: true,
+      isFrozen: false,
+      existingWeightKg: 0,
+      existingSkuIds: [],
+      existingBatchIds: [],
+    },
+  ];
+  if (overrides?.hasFallbackBin !== false) {
+    candidateBins.push({
+      id: "bin-2",
+      zoneId: "zone-s",
+      zoneType: "storage",
+      canonicalAddress: "STOR-01-01-1-B",
+      tierLevel: 1,
+      storageMode: "dynamic",
+      pickSequence: 2,
+      maxWeightKg: 100,
+      maxLengthCm: 100,
+      maxWidthCm: 100,
+      maxHeightCm: 100,
+      isActive: true,
+      isFrozen: false,
+      existingWeightKg: 0,
+      existingSkuIds: [],
+      existingBatchIds: [],
+    });
+  }
+
+  const binRefs = new Map<string, InventoryBinRef>(
+    candidateBins.map((b) => [
+      b.id,
+      {
+        ...b,
+        warehouseId: "wh-1",
+      },
+    ]),
+  );
+
+  let seq = 0;
+  const ports: InventoryAppPorts = {
+    generateId: () => `id-${++seq}`,
+    now: () => new Date("2026-12-14T12:00:00Z"),
+    runInTransaction: async (work) => work({}),
+    requireWarehouseMember: async () =>
+      ok({
+        warehouseId: "wh-1",
+        activeRole: overrides?.activeRole ?? "receiver",
+        isSandbox: false,
+        timezone: "Europe/Kyiv",
+      }),
+    lockWarehouseForUpdate: async () => ({
+      id: "wh-1",
+      timezone: "Europe/Kyiv",
+      isSandbox: false,
+    }),
+    writeRateLimit: {
+      consumeWriteAttempt: async () => ({
+        allowed: true,
+        retryAfterSeconds: 0,
+        remainingAttempts: 59,
+      }),
+    },
+    topology: {
+      findZoneByIdInTx: async () => null,
+      findBinByIdInTx: async (_tx, _wh, binId) => binRefs.get(binId) ?? null,
+      findBinByIdInTxForUpdate: async (_tx, _wh, binId) => binRefs.get(binId) ?? null,
+    },
+    catalog: {
+      findSkuByIdInTx: async () => ({
+        id: "sku-1",
+        warehouseId: "wh-1",
+        categoryId: null,
+        skuCode: "SKU-1",
+        name: "SKU 1",
+        baseUom: "piece",
+        weightKg: 2,
+        lengthCm: 10,
+        widthCm: 10,
+        heightCm: 10,
+        trackBatches: false,
+        requiresExpiry: false,
+        isActive: true,
+      }),
+      findCategoryByIdInTx: async () => null,
+      findPackagingByIdInTx: async () => null,
+      findBatchByIdInTx: async () => null,
+    },
+    putawayRules: {
+      findByIdInTxForUpdate: async () => null,
+      findActiveStaticRuleForBinInTx: async () => null,
+      hasActiveStaticRuleForBinAndSkuInTx: async () => false,
+      listActiveForCascadeInTx: async () => [],
+      hasLedgerOrExpectedReferencesInTx: async () => false,
+      insertRule: async () => {
+        throw new Error("unused");
+      },
+      updateRule: async () => null,
+      deleteRule: async () => false,
+    },
+    stockQuants: {
+      ensureAndLockQuantsInTx: async (_tx, _wh, keys) =>
+        keys.map((key) => {
+          const k = keyStr(key);
+          const existing = quants.get(k);
+          if (existing) return existing;
+          const created: StockQuantRecord = {
+            id: `q-${quants.size + 1}`,
+            warehouseId: "wh-1",
+            locationType: key.locationType,
+            locationId: key.locationId,
+            skuId: key.skuId,
+            batchId: key.batchId,
+            qualityStatus: key.qualityStatus,
+            quantityOnHand: 0,
+            quantityAllocated: 0,
+            quantityExpected: 0,
+            earliestReceiptAt: null,
+            createdAt: new Date("2026-12-14T12:00:00Z"),
+            updatedAt: new Date("2026-12-14T12:00:00Z"),
+          };
+          quants.set(k, created);
+          return created;
+        }),
+      lockQuantByNaturalKeyIfExistsInTx: async (_tx, _wh, key) => quants.get(keyStr(key)) ?? null,
+      updateQuantBalancesInTx: async (_tx, _wh, quantId, patch) => {
+        for (const [k, v] of quants.entries()) {
+          if (v.id === quantId) {
+            const updated: StockQuantRecord = { ...v, ...patch };
+            quants.set(k, updated);
+            return updated;
+          }
+        }
+        throw new Error("missing quant");
+      },
+      listFefoCandidatesInTxForUpdate: async () => [],
+      listFefoCandidatesReadOnly: async () => [],
+      listPutawayCandidateBinsInTx: async () => candidateBins.filter((b) => !b.isFrozen),
+      getBinLoadTotalsInTx: async () => ({ existingWeightKg: 0, hasUnweighedStock: false }),
+    },
+    stockLedger: {
+      insertEntryInTx: async (_tx, input) => {
+        const entry: StockLedgerRecord = { ...input, createdAt: new Date("2026-12-14T12:00:00Z") };
+        ledger.push(entry);
+        return entry;
+      },
+    },
+    expectedCommitments: {
+      insertCommitmentInTx: async (_tx, input) => {
+        const rec: ExpectedCommitmentRecord = {
+          ...input,
+          status: "active",
+          isUnplaced: false,
+          createdAt: new Date("2026-12-14T12:00:00Z"),
+          updatedAt: new Date("2026-12-14T12:00:00Z"),
+        };
+        commitments.set(rec.id, rec);
+        return rec;
+      },
+      findByIdInTxForUpdate: async (_tx, _wh, id) => commitments.get(id) ?? null,
+      listActiveByBinInTxForUpdate: async (_tx, _wh, binId) =>
+        [...commitments.values()].filter((c) => c.binId === binId && c.status === "active"),
+      updateCommitmentStatusInTx: async (_tx, _wh, id, status, isUnplaced = false) => {
+        const current = commitments.get(id);
+        if (!current) return null;
+        const updated: ExpectedCommitmentRecord = {
+          ...current,
+          status,
+          isUnplaced: status === "active" ? isUnplaced : false,
+        };
+        commitments.set(id, updated);
+        return updated;
+      },
+      redirectCommitmentBinInTx: async (_tx, _wh, id, patch) => {
+        const current = commitments.get(id);
+        if (!current) return null;
+        const updated: ExpectedCommitmentRecord = {
+          ...current,
+          binId: patch.binId,
+          putawayRuleId: patch.putawayRuleId,
+          isUnplaced: patch.isUnplaced,
+        };
+        commitments.set(id, updated);
+        return updated;
+      },
+    },
+    reservationRelocation: {
+      relocateAllocatedStockInTx: async () => {},
+    },
+  };
+
+  return { ports, quants, commitments, ledger, candidateBins };
+}
+
+describe("T8: putaway commitment, soft freeze redirect, and virtual postings", () => {
+  it("commits expected stock, redirects atomically on Soft Freeze, and flags is_unplaced when no bin fits", async () => {
+    const withFallback = makePutawayAndVirtualPorts({ hasFallbackBin: true });
+    const suggested = await suggestAndCommitPutawayInTx(withFallback.ports, {
+      transaction: {},
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 5,
+      commitExpected: true,
+      sourceReference: "ASN-001",
+    });
+    expect(suggested.ok).toBe(true);
+    if (suggested.ok && suggested.value.expectedCommitmentId) {
+      expect(suggested.value.targetBinId).toBe("bin-1");
+      // Freeze bin-1 -> redirect to bin-2
+      const firstBin = withFallback.candidateBins[0];
+      if (firstBin) {
+        (firstBin as { isFrozen: boolean }).isFrozen = true;
+      }
+      const redirectRes = await redirectExpectedOnSoftFreezeInTx(withFallback.ports, {
+        transaction: {},
+        warehouseId: "wh-1",
+        frozenBinId: "bin-1",
+        actorUserId: "user-1",
+      });
+      expect(redirectRes.ok).toBe(true);
+      if (redirectRes.ok) {
+        expect(redirectRes.value.redirectedCount).toBe(1);
+        expect(redirectRes.value.unplacedCount).toBe(0);
+      }
+      const updated = withFallback.commitments.get(suggested.value.expectedCommitmentId);
+      expect(updated?.binId).toBe("bin-2");
+      expect(updated?.isUnplaced).toBe(false);
+    }
+
+    // No fallback bin -> is_unplaced = true
+    const noFallback = makePutawayAndVirtualPorts({ hasFallbackBin: false });
+    const s2 = await suggestAndCommitPutawayInTx(noFallback.ports, {
+      transaction: {},
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 5,
+      commitExpected: true,
+      sourceReference: "ASN-002",
+    });
+    expect(s2.ok).toBe(true);
+    if (s2.ok && s2.value.expectedCommitmentId) {
+      const firstBin = noFallback.candidateBins[0];
+      if (firstBin) {
+        (firstBin as { isFrozen: boolean }).isFrozen = true;
+      }
+      const r2 = await redirectExpectedOnSoftFreezeInTx(noFallback.ports, {
+        transaction: {},
+        warehouseId: "wh-1",
+        frozenBinId: "bin-1",
+        actorUserId: "user-1",
+      });
+      expect(r2.ok).toBe(true);
+      if (r2.ok) {
+        expect(r2.value.unplacedCount).toBe(1);
+      }
+      expect(noFallback.commitments.get(s2.value.expectedCommitmentId)?.isUnplaced).toBe(true);
+
+      // Release cleans up expected balance
+      const rel = await releaseExpectedCommitmentInTx(noFallback.ports, {
+        transaction: {},
+        warehouseId: "wh-1",
+        commitmentId: s2.value.expectedCommitmentId,
+      });
+      expect(rel.ok).toBe(true);
+      expect(noFallback.commitments.get(s2.value.expectedCommitmentId)?.status).toBe("released");
+    }
+  });
+
+  it("executes virtual transfers (receipt -> pick -> dispatch) with role enforcement and cart bounds", async () => {
+    const receiptPorts = makePutawayAndVirtualPorts({ activeRole: "receiver" });
+    const receiptRes = await postVirtualLocationTransferUseCase(receiptPorts.ports, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      movementKind: "receipt",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 10,
+      fromLocationType: "external_supplier",
+      fromLocationId: null,
+      toLocationType: "bin",
+      toLocationId: "bin-1",
+      operationReference: "ASN-100",
+    });
+    expect(receiptRes.ok).toBe(true);
+    expect(receiptPorts.ledger[0]?.fromLocationType).toBe("external_supplier");
+
+    // Wrong role on dispatch (receiver cannot dispatch)
+    const deniedDispatch = await postVirtualLocationTransferUseCase(receiptPorts.ports, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      movementKind: "dispatch",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 1,
+      fromLocationType: "cart_user",
+      fromLocationId: "user-1",
+      toLocationType: "shipped",
+      toLocationId: null,
+      operationReference: "ORD-1",
+    });
+    expect(deniedDispatch.ok).toBe(false);
+    if (!deniedDispatch.ok) {
+      expect(deniedDispatch.error.code).toBe("FORBIDDEN");
+    }
+
+    // Picker picks 4 units from bin-1 -> cart_user user-1, then loader dispatches 5 -> INSUFFICIENT_STOCK
+    const loaderOrPickerPorts = makePutawayAndVirtualPorts({ activeRole: "picker" });
+    // Seed bin-1 quant via receipt as receiver or directly
+    loaderOrPickerPorts.quants.set("bin:bin-1:sku-1:null:good", {
+      id: "q-seed",
+      warehouseId: "wh-1",
+      locationType: "bin",
+      locationId: "bin-1",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantityOnHand: 8,
+      quantityAllocated: 0,
+      quantityExpected: 0,
+      earliestReceiptAt: new Date("2026-12-01T00:00:00Z"),
+      createdAt: new Date("2026-12-01T00:00:00Z"),
+      updatedAt: new Date("2026-12-01T00:00:00Z"),
+    });
+
+    const pickRes = await postVirtualLocationTransferUseCase(loaderOrPickerPorts.ports, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      movementKind: "pick",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 4,
+      fromLocationType: "bin",
+      fromLocationId: "bin-1",
+      toLocationType: "cart_user",
+      toLocationId: "user-1",
+      operationReference: "PICK-1",
+    });
+    expect(pickRes.ok).toBe(true);
+    expect(loaderOrPickerPorts.quants.get("cart_user:user-1:sku-1:null:good")?.quantityOnHand).toBe(
+      4,
+    );
+
+    // Loader attempts dispatch of 5 (> 4 in cart) -> INSUFFICIENT_STOCK
+    const loaderPorts: InventoryAppPorts = {
+      ...loaderOrPickerPorts.ports,
+      requireWarehouseMember: async () =>
+        ok({
+          warehouseId: "wh-1",
+          activeRole: "loader",
+          isSandbox: false,
+          timezone: "Europe/Kyiv",
+        }),
+    };
+    const overDispatch = await postVirtualLocationTransferUseCase(loaderPorts, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      movementKind: "dispatch",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 5,
+      fromLocationType: "cart_user",
+      fromLocationId: "user-1",
+      toLocationType: "shipped",
+      toLocationId: null,
+      operationReference: "SHIP-1",
+    });
+    expect(overDispatch.ok).toBe(false);
+    if (!overDispatch.ok) {
+      expect(overDispatch.error.code).toBe("INSUFFICIENT_STOCK");
+      expect(overDispatch.error.details?.reason).toBe(INVENTORY_ERROR_REASONS.INSUFFICIENT_ON_HAND);
+    }
+  });
+});
