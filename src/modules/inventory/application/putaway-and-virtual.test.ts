@@ -78,6 +78,8 @@ function makePutawayAndVirtualPorts(overrides?: { activeRole?: string; hasFallba
     ]),
   );
 
+  const lockedBinIds: string[] = [];
+  const ensureLockCalls: number[] = [];
   let seq = 0;
   const ports: InventoryAppPorts = {
     generateId: () => `id-${++seq}`,
@@ -105,7 +107,10 @@ function makePutawayAndVirtualPorts(overrides?: { activeRole?: string; hasFallba
     topology: {
       findZoneByIdInTx: async () => null,
       findBinByIdInTx: async (_tx, _wh, binId) => binRefs.get(binId) ?? null,
-      findBinByIdInTxForUpdate: async (_tx, _wh, binId) => binRefs.get(binId) ?? null,
+      findBinByIdInTxForUpdate: async (_tx, _wh, binId) => {
+        lockedBinIds.push(binId);
+        return binRefs.get(binId) ?? null;
+      },
     },
     catalog: {
       findSkuByIdInTx: async () => ({
@@ -140,8 +145,9 @@ function makePutawayAndVirtualPorts(overrides?: { activeRole?: string; hasFallba
       deleteRule: async () => false,
     },
     stockQuants: {
-      ensureAndLockQuantsInTx: async (_tx, _wh, keys) =>
-        keys.map((key) => {
+      ensureAndLockQuantsInTx: async (_tx, _wh, keys) => {
+        ensureLockCalls.push(keys.length);
+        return keys.map((key) => {
           const k = keyStr(key);
           const existing = quants.get(k);
           if (existing) return existing;
@@ -162,7 +168,8 @@ function makePutawayAndVirtualPorts(overrides?: { activeRole?: string; hasFallba
           };
           quants.set(k, created);
           return created;
-        }),
+        });
+      },
       lockQuantByNaturalKeyIfExistsInTx: async (_tx, _wh, key) => quants.get(keyStr(key)) ?? null,
       updateQuantBalancesInTx: async (_tx, _wh, quantId, patch) => {
         for (const [k, v] of quants.entries()) {
@@ -230,7 +237,16 @@ function makePutawayAndVirtualPorts(overrides?: { activeRole?: string; hasFallba
     },
   };
 
-  return { ports, quants, commitments, ledger, candidateBins };
+  return {
+    ports,
+    quants,
+    commitments,
+    ledger,
+    candidateBins,
+    binRefs,
+    lockedBinIds,
+    ensureLockCalls,
+  };
 }
 
 describe("T8: putaway commitment, soft freeze redirect, and virtual postings", () => {
@@ -420,5 +436,190 @@ describe("T8: putaway commitment, soft freeze redirect, and virtual postings", (
       expect(overDispatch.error.code).toBe("INSUFFICIENT_STOCK");
       expect(overDispatch.error.details?.reason).toBe(INVENTORY_ERROR_REASONS.INSUFFICIENT_ON_HAND);
     }
+  });
+
+  it("locks target bin FOR UPDATE and retries when post-lock bin state or load becomes ineligible (AC-09)", async () => {
+    const scenario = makePutawayAndVirtualPorts({ hasFallbackBin: true });
+    let bin1LockChecks = 0;
+    const baseFindBinForUpdate = scenario.ports.topology.findBinByIdInTxForUpdate;
+    scenario.ports.topology.findBinByIdInTxForUpdate = async (tx, wh, binId) => {
+      const bin = await baseFindBinForUpdate(tx, wh, binId);
+      if (binId === "bin-1" && bin) {
+        bin1LockChecks += 1;
+        return { ...bin, isFrozen: true };
+      }
+      return bin;
+    };
+
+    const result = await suggestAndCommitPutawayInTx(scenario.ports, {
+      transaction: {},
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 5,
+      commitExpected: true,
+      sourceReference: "ASN-RETRY",
+    });
+
+    expect(bin1LockChecks).toBe(1);
+    expect(scenario.lockedBinIds).toEqual(["bin-1", "bin-2"]);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.targetBinId).toBe("bin-2");
+    }
+  });
+
+  it("locks fallback bins in ascending order and all stock_quants in one canonical call during Soft Freeze redirect (AC-09, AC-12)", async () => {
+    const scenario = makePutawayAndVirtualPorts({ hasFallbackBin: false });
+    const binA: PutawayCandidateBin = {
+      id: "bin-a",
+      zoneId: "zone-s",
+      zoneType: "storage",
+      canonicalAddress: "STOR-01-01-1-B",
+      tierLevel: 1,
+      storageMode: "dynamic",
+      pickSequence: 2,
+      maxWeightKg: 10,
+      maxLengthCm: 100,
+      maxWidthCm: 100,
+      maxHeightCm: 100,
+      isActive: true,
+      isFrozen: false,
+      existingWeightKg: 0,
+      existingSkuIds: [],
+      existingBatchIds: [],
+    };
+    const binZ: PutawayCandidateBin = {
+      ...binA,
+      id: "bin-z",
+      canonicalAddress: "STOR-01-01-1-C",
+      pickSequence: 3,
+    };
+    scenario.candidateBins.push(binZ, binA);
+    scenario.binRefs.set("bin-a", { ...binA, warehouseId: "wh-1" });
+    scenario.binRefs.set("bin-z", { ...binZ, warehouseId: "wh-1" });
+
+    // Seed two 5-unit commitments on bin-1; bin-a holds 1 (maxWeight 10 => fits 1 commitment of 5*2kg=10? wait 10kg fits only 1)
+    scenario.commitments.set("comm-1", {
+      id: "comm-1",
+      warehouseId: "wh-1",
+      binId: "bin-1",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 5,
+      putawayRuleId: null,
+      sourceReference: "ASN-1",
+      status: "active",
+      isUnplaced: false,
+      createdByUserId: "user-1",
+      createdAt: new Date("2026-12-14T12:00:00Z"),
+      updatedAt: new Date("2026-12-14T12:00:00Z"),
+    });
+    scenario.commitments.set("comm-2", {
+      id: "comm-2",
+      warehouseId: "wh-1",
+      binId: "bin-1",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 5,
+      putawayRuleId: null,
+      sourceReference: "ASN-2",
+      status: "active",
+      isUnplaced: false,
+      createdByUserId: "user-1",
+      createdAt: new Date("2026-12-14T12:00:00Z"),
+      updatedAt: new Date("2026-12-14T12:00:00Z"),
+    });
+
+    scenario.ensureLockCalls.length = 0;
+    scenario.lockedBinIds.length = 0;
+
+    const redirectRes = await redirectExpectedOnSoftFreezeInTx(scenario.ports, {
+      transaction: {},
+      warehouseId: "wh-1",
+      frozenBinId: "bin-1",
+      actorUserId: "user-1",
+    });
+
+    expect(redirectRes.ok).toBe(true);
+    expect(scenario.lockedBinIds).toEqual(["bin-a", "bin-z"]);
+    expect(scenario.ensureLockCalls).toHaveLength(1);
+  });
+
+  it("rejects mismatched receipt commitment fields and decrements commitment.binId expected stock on alternate-bin receipt (AC-13)", async () => {
+    const scenario = makePutawayAndVirtualPorts({ activeRole: "receiver", hasFallbackBin: true });
+    scenario.commitments.set("comm-1", {
+      id: "comm-1",
+      warehouseId: "wh-1",
+      binId: "bin-1",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 5,
+      putawayRuleId: null,
+      sourceReference: "ASN-1",
+      status: "active",
+      isUnplaced: false,
+      createdByUserId: "user-1",
+      createdAt: new Date("2026-12-14T12:00:00Z"),
+      updatedAt: new Date("2026-12-14T12:00:00Z"),
+    });
+    scenario.quants.set("bin:bin-1:sku-1:null:good", {
+      id: "q-bin1",
+      warehouseId: "wh-1",
+      locationType: "bin",
+      locationId: "bin-1",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantityOnHand: 0,
+      quantityAllocated: 0,
+      quantityExpected: 5,
+      earliestReceiptAt: null,
+      createdAt: new Date("2026-12-14T12:00:00Z"),
+      updatedAt: new Date("2026-12-14T12:00:00Z"),
+    });
+
+    const mismatchRes = await postVirtualLocationTransferUseCase(scenario.ports, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      movementKind: "receipt",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "quarantine",
+      quantity: 5,
+      fromLocationType: "external_supplier",
+      fromLocationId: null,
+      toLocationType: "bin",
+      toLocationId: "bin-1",
+      expectedCommitmentId: "comm-1",
+      operationReference: "ASN-1",
+    });
+    expect(mismatchRes.ok).toBe(false);
+    expect(scenario.commitments.get("comm-1")?.status).toBe("active");
+
+    const altBinRes = await postVirtualLocationTransferUseCase(scenario.ports, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      movementKind: "receipt",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 5,
+      fromLocationType: "external_supplier",
+      fromLocationId: null,
+      toLocationType: "bin",
+      toLocationId: "bin-2",
+      expectedCommitmentId: "comm-1",
+      operationReference: "ASN-1",
+    });
+    expect(altBinRes.ok).toBe(true);
+    expect(scenario.commitments.get("comm-1")?.status).toBe("consumed");
+    expect(scenario.quants.get("bin:bin-1:sku-1:null:good")?.quantityExpected).toBe(0);
+    expect(scenario.quants.get("bin:bin-2:sku-1:null:good")?.quantityOnHand).toBe(5);
   });
 });

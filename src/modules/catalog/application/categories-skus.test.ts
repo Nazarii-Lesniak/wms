@@ -460,6 +460,14 @@ describe("T8: CatalogUsagePort, SKU Category, SKU lifecycle, quota, and thumbnai
           createdAt: new Date(),
           updatedAt: new Date(),
         }),
+        updateCategoryActiveState: async (_tx, _wh, id, isActive) => ({
+          id,
+          warehouseId: WAREHOUSE_ID,
+          name: "Cat 1",
+          isActive,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }),
       },
     });
 
@@ -485,5 +493,12 @@ describe("T8: CatalogUsagePort, SKU Category, SKU lifecycle, quota, and thumbnai
     if (!catDeactivateFail.ok) {
       expect(catDeactivateFail.error.code).toBe("CONFLICT");
     }
+
+    const catReactivateOk = await createCategoryUseCases(ports).reactivateSkuCategory(
+      USER_ID,
+      WAREHOUSE_ID,
+      "cat-1",
+    );
+    expect(catReactivateOk.ok).toBe(true);
   });
 });

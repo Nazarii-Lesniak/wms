@@ -303,7 +303,7 @@
         "src/modules/catalog/application/categories-use-cases.ts",
         "src/modules/catalog/application/categories-skus.test.ts"
       ],
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T19",

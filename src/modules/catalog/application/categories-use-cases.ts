@@ -190,20 +190,6 @@ export function createCategoryUseCases(ports: CatalogAppPorts) {
           return err(createCatalogNotFoundError("SKU Category"));
         }
 
-        const catUsage = await ports.usageProvider.inspectCategoryUsageInTx?.(
-          transaction,
-          warehouseId,
-          categoryId,
-        );
-        if (catUsage?.hasPutawayRuleReferences) {
-          return err(
-            createCatalogConflictError(
-              CATALOG_ERROR_REASONS.CATEGORY_REFERENCED_BY_SKUS,
-              "Cannot deactivate a SKU Category referenced by an active or historical Putaway Rule.",
-            ),
-          );
-        }
-
         const updated = await ports.categories.updateCategoryActiveState(
           transaction,
           warehouseId,

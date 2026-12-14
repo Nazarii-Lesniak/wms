@@ -1,16 +1,19 @@
 import { type AppError, err, ok, type Result } from "@/shared/errors";
 import {
+  checkBinCapacity,
   createInventoryConflictError,
   createInventoryNotFoundError,
   INVENTORY_ERROR_REASONS,
   type PutawayCandidateBin,
+  type PutawaySuggestionMatch,
   type QualityStatus,
+  type StockQuantLockKey,
   suggestPutawayBin,
   validatePositiveIntegerQuantity,
   validationFieldError,
 } from "../domain";
 import { requireRoleOnly, validateActiveSkuAndBatchInTx } from "./guards";
-import type { ExpectedCommitmentRecord, InventoryAppPorts } from "./ports";
+import type { ExpectedCommitmentRecord, InventoryAppPorts, StockQuantRecord } from "./ports";
 
 export interface SuggestAndCommitPutawayInTxInput {
   readonly transaction: unknown;
@@ -102,20 +105,75 @@ export async function suggestAndCommitPutawayInTx(
   }
   const { sku, batch } = skuBatchResult.value;
 
-  const [rules, bins] = await Promise.all([
+  const [rules, initialBins] = await Promise.all([
     ports.putawayRules.listActiveForCascadeInTx(input.transaction, input.warehouseId),
     ports.stockQuants.listPutawayCandidateBinsInTx(input.transaction, input.warehouseId),
   ]);
 
-  const match = suggestPutawayBin({
-    sku,
-    batchId: input.batchId,
-    isBatchHeld: Boolean(batch?.isHeld),
-    qualityStatus: input.qualityStatus,
-    incomingQuantity: input.quantity,
-    bins,
-    rules,
-  });
+  let match: PutawaySuggestionMatch | null = null;
+  if (!input.commitExpected) {
+    match = suggestPutawayBin({
+      sku,
+      batchId: input.batchId,
+      isBatchHeld: Boolean(batch?.isHeld),
+      qualityStatus: input.qualityStatus,
+      incomingQuantity: input.quantity,
+      bins: initialBins,
+      rules,
+    });
+  } else {
+    const excludedBinIds = new Set<string>();
+    const maxAttempts = Math.max(1, initialBins.length);
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const candidateMatch = suggestPutawayBin({
+        sku,
+        batchId: input.batchId,
+        isBatchHeld: Boolean(batch?.isHeld),
+        qualityStatus: input.qualityStatus,
+        incomingQuantity: input.quantity,
+        bins: initialBins,
+        rules,
+        excludedBinIds,
+      });
+      if (!candidateMatch) {
+        break;
+      }
+
+      const lockedBin = await ports.topology.findBinByIdInTxForUpdate(
+        input.transaction,
+        input.warehouseId,
+        candidateMatch.targetBinId,
+      );
+      if (!lockedBin?.isActive || lockedBin.isFrozen) {
+        excludedBinIds.add(candidateMatch.targetBinId);
+        continue;
+      }
+
+      const binLoad = await ports.stockQuants.getBinLoadTotalsInTx(
+        input.transaction,
+        input.warehouseId,
+        lockedBin.id,
+      );
+      if (lockedBin.maxWeightKg !== null && binLoad.hasUnweighedStock) {
+        excludedBinIds.add(candidateMatch.targetBinId);
+        continue;
+      }
+      const capacityCheck = checkBinCapacity({
+        bin: lockedBin,
+        sku,
+        existingWeightKg: binLoad.existingWeightKg,
+        incomingQuantity: input.quantity,
+      });
+      if (!capacityCheck.ok) {
+        excludedBinIds.add(candidateMatch.targetBinId);
+        continue;
+      }
+
+      match = candidateMatch;
+      break;
+    }
+  }
+
   if (!match) {
     return err(
       createInventoryConflictError(
@@ -330,9 +388,11 @@ export async function redirectExpectedOnSoftFreezeInTx(
   }));
 
   const excludedBinIds = new Set([input.frozenBinId]);
-  const updatedCommitments: ExpectedCommitmentRecord[] = [];
-  let redirectedCount = 0;
-  let unplacedCount = 0;
+  const lockedFallbackBins = new Map<string, boolean>();
+  const resolvedPlans: Array<{
+    readonly commitment: ExpectedCommitmentRecord;
+    readonly match: PutawaySuggestionMatch | null;
+  }> = [];
 
   for (const commitment of activeCommitments) {
     const sku = await ports.catalog.findSkuByIdInTx(
@@ -351,7 +411,7 @@ export async function redirectExpectedOnSoftFreezeInTx(
         )
       : null;
 
-    const match = suggestPutawayBin({
+    const selectedMatch = suggestPutawayBin({
       sku,
       batchId: commitment.batchId,
       isBatchHeld: Boolean(batch?.isHeld),
@@ -362,6 +422,163 @@ export async function redirectExpectedOnSoftFreezeInTx(
       excludedBinIds,
     });
 
+    if (selectedMatch) {
+      const targetCandidate = mutableBins.find((b) => b.id === selectedMatch.targetBinId);
+      if (targetCandidate) {
+        if (sku.weightKg !== null) {
+          targetCandidate.existingWeightKg += sku.weightKg * commitment.quantity;
+        }
+        if (!targetCandidate.existingSkuIds.includes(sku.id)) {
+          targetCandidate.existingSkuIds.push(sku.id);
+        }
+        if (commitment.batchId && !targetCandidate.existingBatchIds.includes(commitment.batchId)) {
+          targetCandidate.existingBatchIds.push(commitment.batchId);
+        }
+      }
+    }
+
+    resolvedPlans.push({
+      commitment,
+      match: selectedMatch,
+    });
+  }
+
+  // Lock all candidate fallback bins in ascending binId order before locking stock_quants (ADR-0003).
+  const initialTargetBinIds = [
+    ...new Set(
+      resolvedPlans
+        .map((plan) => plan.match?.targetBinId)
+        .filter((binId): binId is string => Boolean(binId)),
+    ),
+  ].sort();
+
+  for (const targetBinId of initialTargetBinIds) {
+    const lockedBin = await ports.topology.findBinByIdInTxForUpdate(
+      input.transaction,
+      input.warehouseId,
+      targetBinId,
+    );
+    const isEligible = Boolean(lockedBin?.isActive && !lockedBin.isFrozen);
+    lockedFallbackBins.set(targetBinId, isEligible);
+    if (!isEligible) {
+      excludedBinIds.add(targetBinId);
+    }
+  }
+
+  // Re-plan any commitment whose tentative fallback bin became ineligible concurrently.
+  for (let index = 0; index < resolvedPlans.length; index += 1) {
+    const plan = resolvedPlans[index];
+    if (!plan?.match || lockedFallbackBins.get(plan.match.targetBinId) === true) {
+      continue;
+    }
+    const sku = await ports.catalog.findSkuByIdInTx(
+      input.transaction,
+      input.warehouseId,
+      plan.commitment.skuId,
+    );
+    if (!sku) {
+      resolvedPlans[index] = { ...plan, match: null };
+      continue;
+    }
+    const batch = plan.commitment.batchId
+      ? await ports.catalog.findBatchByIdInTx(
+          input.transaction,
+          input.warehouseId,
+          plan.commitment.batchId,
+        )
+      : null;
+
+    let replacementMatch: PutawaySuggestionMatch | null = null;
+    const maxAttempts = Math.max(1, mutableBins.length);
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const candidateMatch = suggestPutawayBin({
+        sku,
+        batchId: plan.commitment.batchId,
+        isBatchHeld: Boolean(batch?.isHeld),
+        qualityStatus: plan.commitment.qualityStatus,
+        incomingQuantity: plan.commitment.quantity,
+        bins: mutableBins,
+        rules,
+        excludedBinIds,
+      });
+      if (!candidateMatch) {
+        break;
+      }
+      if (!lockedFallbackBins.has(candidateMatch.targetBinId)) {
+        const lockedBin = await ports.topology.findBinByIdInTxForUpdate(
+          input.transaction,
+          input.warehouseId,
+          candidateMatch.targetBinId,
+        );
+        const isEligible = Boolean(lockedBin?.isActive && !lockedBin.isFrozen);
+        lockedFallbackBins.set(candidateMatch.targetBinId, isEligible);
+        if (!isEligible) {
+          excludedBinIds.add(candidateMatch.targetBinId);
+          continue;
+        }
+      } else if (!lockedFallbackBins.get(candidateMatch.targetBinId)) {
+        excludedBinIds.add(candidateMatch.targetBinId);
+        continue;
+      }
+      replacementMatch = candidateMatch;
+      break;
+    }
+    resolvedPlans[index] = { ...plan, match: replacementMatch };
+  }
+
+  const allQuantLockKeys: StockQuantLockKey[] = [];
+  for (const plan of resolvedPlans) {
+    if (!plan.match) {
+      continue;
+    }
+    allQuantLockKeys.push(
+      {
+        locationId: plan.commitment.binId,
+        locationType: "bin",
+        skuId: plan.commitment.skuId,
+        batchId: plan.commitment.batchId,
+        qualityStatus: plan.commitment.qualityStatus,
+      },
+      {
+        locationId: plan.match.targetBinId,
+        locationType: "bin",
+        skuId: plan.commitment.skuId,
+        batchId: plan.commitment.batchId,
+        qualityStatus: plan.commitment.qualityStatus,
+      },
+    );
+  }
+
+  const quantByNaturalKey = new Map<string, StockQuantRecord>();
+  const quantKey = (key: StockQuantLockKey) =>
+    `${key.locationType}:${key.locationId}:${key.skuId}:${key.batchId ?? "null"}:${key.qualityStatus}`;
+
+  if (allQuantLockKeys.length > 0) {
+    const lockedQuants = await ports.stockQuants.ensureAndLockQuantsInTx(
+      input.transaction,
+      input.warehouseId,
+      allQuantLockKeys,
+    );
+    for (const quant of lockedQuants) {
+      quantByNaturalKey.set(
+        quantKey({
+          locationType: quant.locationType,
+          locationId: quant.locationId,
+          skuId: quant.skuId,
+          batchId: quant.batchId,
+          qualityStatus: quant.qualityStatus,
+        }),
+        quant,
+      );
+    }
+  }
+
+  const updatedCommitments: ExpectedCommitmentRecord[] = [];
+  let redirectedCount = 0;
+  let unplacedCount = 0;
+
+  for (const plan of resolvedPlans) {
+    const { commitment, match } = plan;
     if (!match) {
       const markedUnplaced = await ports.expectedCommitments.redirectCommitmentBinInTx(
         input.transaction,
@@ -380,32 +597,24 @@ export async function redirectExpectedOnSoftFreezeInTx(
       continue;
     }
 
-    const lockedQuants = await ports.stockQuants.ensureAndLockQuantsInTx(
-      input.transaction,
-      input.warehouseId,
-      [
-        {
-          locationId: commitment.binId,
-          locationType: "bin",
-          skuId: commitment.skuId,
-          batchId: commitment.batchId,
-          qualityStatus: commitment.qualityStatus,
-        },
-        {
-          locationId: match.targetBinId,
-          locationType: "bin",
-          skuId: commitment.skuId,
-          batchId: commitment.batchId,
-          qualityStatus: commitment.qualityStatus,
-        },
-      ],
-    );
+    const sourceKey = quantKey({
+      locationType: "bin",
+      locationId: commitment.binId,
+      skuId: commitment.skuId,
+      batchId: commitment.batchId,
+      qualityStatus: commitment.qualityStatus,
+    });
+    const destinationKey = quantKey({
+      locationType: "bin",
+      locationId: match.targetBinId,
+      skuId: commitment.skuId,
+      batchId: commitment.batchId,
+      qualityStatus: commitment.qualityStatus,
+    });
 
-    const sourceQuant = lockedQuants.find((q) => q.locationId === commitment.binId);
-    const destQuant = lockedQuants.find((q) => q.locationId === match.targetBinId);
-
+    const sourceQuant = quantByNaturalKey.get(sourceKey);
     if (sourceQuant) {
-      await ports.stockQuants.updateQuantBalancesInTx(
+      const nextSource = await ports.stockQuants.updateQuantBalancesInTx(
         input.transaction,
         input.warehouseId,
         sourceQuant.id,
@@ -416,9 +625,12 @@ export async function redirectExpectedOnSoftFreezeInTx(
           earliestReceiptAt: sourceQuant.earliestReceiptAt,
         },
       );
+      quantByNaturalKey.set(sourceKey, nextSource);
     }
+
+    const destQuant = quantByNaturalKey.get(destinationKey);
     if (destQuant) {
-      await ports.stockQuants.updateQuantBalancesInTx(
+      const nextDest = await ports.stockQuants.updateQuantBalancesInTx(
         input.transaction,
         input.warehouseId,
         destQuant.id,
@@ -429,19 +641,7 @@ export async function redirectExpectedOnSoftFreezeInTx(
           earliestReceiptAt: destQuant.earliestReceiptAt,
         },
       );
-    }
-
-    const targetCandidate = mutableBins.find((b) => b.id === match.targetBinId);
-    if (targetCandidate) {
-      if (sku.weightKg !== null) {
-        targetCandidate.existingWeightKg += sku.weightKg * commitment.quantity;
-      }
-      if (!targetCandidate.existingSkuIds.includes(sku.id)) {
-        targetCandidate.existingSkuIds.push(sku.id);
-      }
-      if (commitment.batchId && !targetCandidate.existingBatchIds.includes(commitment.batchId)) {
-        targetCandidate.existingBatchIds.push(commitment.batchId);
-      }
+      quantByNaturalKey.set(destinationKey, nextDest);
     }
 
     const redirected = await ports.expectedCommitments.redirectCommitmentBinInTx(

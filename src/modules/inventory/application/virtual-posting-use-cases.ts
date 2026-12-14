@@ -212,6 +212,7 @@ export async function postVirtualLocationTransferInTx(
     }
 
     let expectedCreditWeightKg = 0;
+    let activeCommitmentBinId: string | null = null;
     if (input.movementKind === "receipt" && input.expectedCommitmentId) {
       const commitment = await ports.expectedCommitments.findByIdInTxForUpdate(
         input.transaction,
@@ -226,7 +227,20 @@ export async function postVirtualLocationTransferInTx(
           ),
         );
       }
+      if (
+        commitment.skuId !== sku.id ||
+        commitment.batchId !== input.batchId ||
+        commitment.qualityStatus !== input.qualityStatus
+      ) {
+        return err(
+          createInventoryConflictError(
+            INVENTORY_ERROR_REASONS.EXPECTED_COMMITMENT_NOT_ACTIVE,
+            "Expected commitment does not match the receipt SKU, batch, or quality status.",
+          ),
+        );
+      }
       putawayRuleId = commitment.putawayRuleId;
+      activeCommitmentBinId = commitment.binId;
       if (commitment.binId === targetBin.id && sku.weightKg !== null) {
         expectedCreditWeightKg = sku.weightKg * Math.min(commitment.quantity, input.quantity);
       }
@@ -249,6 +263,15 @@ export async function postVirtualLocationTransferInTx(
       batchId: input.batchId,
       qualityStatus: input.qualityStatus,
     });
+    if (activeCommitmentBinId && activeCommitmentBinId !== targetBin.id) {
+      lockKeys.push({
+        locationId: activeCommitmentBinId,
+        locationType: "bin",
+        skuId: sku.id,
+        batchId: input.batchId,
+        qualityStatus: input.qualityStatus,
+      });
+    }
     if (input.movementKind === "putback" && input.fromLocationId) {
       lockKeys.push({
         locationId: input.fromLocationId,
@@ -348,6 +371,26 @@ export async function postVirtualLocationTransferInTx(
       if (commitment && commitment.status === "active") {
         if (commitment.binId === binQuant.locationId) {
           nextExpected = Math.max(0, binQuant.quantityExpected - commitment.quantity);
+        } else {
+          const commitmentQuant = findQuant("bin", commitment.binId);
+          if (commitmentQuant) {
+            updatedQuants.push(
+              await ports.stockQuants.updateQuantBalancesInTx(
+                input.transaction,
+                input.warehouseId,
+                commitmentQuant.id,
+                {
+                  quantityOnHand: commitmentQuant.quantityOnHand,
+                  quantityAllocated: commitmentQuant.quantityAllocated,
+                  quantityExpected: Math.max(
+                    0,
+                    commitmentQuant.quantityExpected - commitment.quantity,
+                  ),
+                  earliestReceiptAt: commitmentQuant.earliestReceiptAt,
+                },
+              ),
+            );
+          }
         }
         await ports.expectedCommitments.updateCommitmentStatusInTx(
           input.transaction,
