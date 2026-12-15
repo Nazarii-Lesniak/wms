@@ -223,7 +223,7 @@
         "messages/en.json"
       ],
       "file": "docs/features/inbound-receiving/tasks/t11-build-receiving-discrepancy-quarantine-ui.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T12",

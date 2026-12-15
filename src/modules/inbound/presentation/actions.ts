@@ -26,9 +26,9 @@ export interface InboundActionResult<TData = undefined> {
   readonly errorMessage?: string;
 }
 
-function toFailure<TData>(error: AppError): InboundActionResult<TData> {
+function toFailure(error: AppError) {
   return {
-    ok: false,
+    ok: false as const,
     errorCode: error.code,
     errorMessage: error.message,
   };

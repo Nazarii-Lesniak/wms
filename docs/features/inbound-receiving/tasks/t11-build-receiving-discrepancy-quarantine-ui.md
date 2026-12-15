@@ -17,8 +17,8 @@ files_hint:
 owner: "Frontend Lead"
 estimate: "L"
 context_budget: "L"   # justified: groups the three tightly coupled dock-receiving & supervisor resolution views (SCR-03, SCR-05, SCR-06) sharing receiving/quarantine i18n keys
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T11 — Build Dock Receiving (SCR-03), Discrepancy (SCR-05), and Quarantine (SCR-06)
