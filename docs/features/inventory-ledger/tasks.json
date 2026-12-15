@@ -657,6 +657,19 @@
         "docs/features/inventory-ledger/tasks/tracker.md"
       ],
       "status": "done"
+    },
+    {
+      "id": "T39",
+      "title": "Reject year 0000 in parseStrictUtcIsoTimestamp to prevent PostgreSQL SQLSTATE 22008",
+      "layer": "infra",
+      "deps": ["T36"],
+      "acs": ["AC-10"],
+      "dod": "parseStrictUtcIsoTimestamp rejects year < 1 so decodeLedgerCursor and decodePutawayRuleCursor reject year 0000 cursors; unit test in rate-limit-and-queries.test.ts verifies year 0000 rejection and year 0001 acceptance.",
+      "files_hint": [
+        "src/modules/inventory/infrastructure/inventory-query-repository.ts",
+        "src/modules/inventory/infrastructure/rate-limit-and-queries.test.ts"
+      ],
+      "status": "done"
     }
   ]
 }

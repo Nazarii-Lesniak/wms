@@ -46,5 +46,6 @@
 | T36 | Bound priorityRank to MAX_POSTGRES_INT4 in decodePutawayRuleCursor | infra | Backend Lead | S | T35 | done | COMMIT |
 | T37 | Remove unguarded conditional assertions and fix Playwright strict-mode locator | tests | QA / Fullstack Lead | S | T35, T36 | done | COMMIT |
 | T38 | Rename residual abbreviated TypeScript identifiers and repair tracker.md table | wiring | Tech Lead | S | T37 | done | COMMIT |
+| T39 | Reject year 0000 in parseStrictUtcIsoTimestamp to prevent PostgreSQL SQLSTATE 22008 | infra | Backend Lead | S | T36 | done | COMMIT |
 
-**Total:** 38 tasks.
+**Total:** 39 tasks.

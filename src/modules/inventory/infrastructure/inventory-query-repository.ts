@@ -66,6 +66,10 @@ function parseStrictUtcIsoTimestamp(iso: string): Date | null {
     return null;
   }
   const year = Number(match[1]);
+  // PostgreSQL timestamptz calendars have no year 0 (year 0000 raises SQLSTATE 22008).
+  if (year < 1) {
+    return null;
+  }
   const month = Number(match[2]);
   const day = Number(match[3]);
   const hour = Number(match[4]);

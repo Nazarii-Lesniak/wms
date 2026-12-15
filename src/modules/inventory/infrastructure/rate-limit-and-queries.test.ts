@@ -158,10 +158,13 @@ describe("T4: inventory write rate limiter and read/query repositories", () => {
     expect(queryRepoSource).toContain("ilike(batches.batchNumber, pattern)");
   });
 
-  it("rejects calendar-invalid ISO rollover dates in both keyset cursor decoders and accepts valid leap dates", () => {
+  it("rejects calendar-invalid ISO rollover dates and year 0000 in both keyset cursor decoders and accepts valid dates", () => {
     const validId = "01940000-0000-7000-8000-000000000020";
     expect(decodeLedgerCursor(`2026-02-31T00:00:00.000000Z|${validId}`)).toBeNull();
     expect(decodePutawayRuleCursor(`10|2026-02-31T00:00:00.000000Z|${validId}`)).toBeNull();
+    expect(decodeLedgerCursor(`0000-01-01T00:00:00Z|${validId}`)).toBeNull();
+    expect(decodePutawayRuleCursor(`10|0000-01-01T00:00:00.000000Z|${validId}`)).toBeNull();
+    expect(decodeLedgerCursor(`0001-01-01T00:00:00Z|${validId}`)).not.toBeNull();
     expect(decodeLedgerCursor(`2024-02-29T23:59:59.123456Z|${validId}`)).not.toBeNull();
     expect(decodePutawayRuleCursor(`10|2024-02-29T23:59:59.123456Z|${validId}`)).not.toBeNull();
   });
