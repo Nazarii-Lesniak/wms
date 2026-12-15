@@ -635,7 +635,7 @@
         "src/modules/inventory/inventory.integration.test.ts",
         "tests/e2e/inventory-ledger.spec.ts"
       ],
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": "T38",
@@ -656,7 +656,7 @@
         "src/modules/inventory/presentation/putaway-rules-client.tsx",
         "docs/features/inventory-ledger/tasks/tracker.md"
       ],
-      "status": "todo"
+      "status": "in_progress"
     }
   ]
 }

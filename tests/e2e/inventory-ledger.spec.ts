@@ -22,9 +22,8 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
     await page.goto("/uk/sign-in");
     const submitButton = page.getByRole("button").first();
     const box = await submitButton.boundingBox();
-    if (box) {
-      expect(box.height).toBeGreaterThanOrEqual(44);
-    }
+    expect(box).not.toBeNull();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
   });
 
   test("authenticated SCR-01..SCR-08 lifecycle across desktop & mobile (uk/en, roles, CLS <= 0.1, >=44px targets)", async ({
@@ -176,7 +175,9 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
     const createRuleDialog = page.getByRole("dialog", { name: "Create Putaway Rule" });
     await createRuleDialog.getByLabel(/Priority Rank/i).fill("0");
     await createRuleDialog.getByRole("button", { name: "Save" }).click();
-    await expect(createRuleDialog.locator('[role="alert"]')).toBeVisible({ timeout: 5_000 });
+    await expect(createRuleDialog.locator('[role="alert"]').first()).toBeVisible({
+      timeout: 5_000,
+    });
 
     await createRuleDialog.getByLabel(/Priority Rank/i).fill("1");
     await createRuleDialog.getByRole("button", { name: "Save" }).click();

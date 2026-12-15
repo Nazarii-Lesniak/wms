@@ -1113,6 +1113,7 @@ describe.skipIf(!hasDatabase)(
         ),
       ]);
       expect(concurrentFreeze.ok).toBe(true);
+      expect(concurrentPutaway.ok).toBe(true);
       if (concurrentPutaway.ok) {
         expect(concurrentPutaway.value.targetBinId).toBe(binA.id);
       }
