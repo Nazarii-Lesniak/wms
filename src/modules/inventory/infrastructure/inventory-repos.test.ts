@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import {
@@ -97,5 +99,14 @@ describe("T3: inventory Drizzle repositories", () => {
       shippedNet: -10,
       netBoundaryOffset: 17,
     });
+  });
+
+  it("checks expected_commitments in inspectBinOccupancy and inspectBatchUsage", async () => {
+    const adapterSource = readFileSync(
+      path.join(import.meta.dirname, "cross-module-adapters.ts"),
+      "utf8",
+    );
+    expect(adapterSource).toContain("expectedCommitments.binId");
+    expect(adapterSource).toContain("expectedCommitments.batchId");
   });
 });

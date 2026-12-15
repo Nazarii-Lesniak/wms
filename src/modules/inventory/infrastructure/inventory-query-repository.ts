@@ -56,7 +56,34 @@ export function buildReconciliationSummary(params: {
   };
 }
 
-const UTC_ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
+const UTC_ISO_TIMESTAMP_PATTERN =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?Z$/;
+
+function parseStrictUtcIsoTimestamp(iso: string): Date | null {
+  const match = UTC_ISO_TIMESTAMP_PATTERN.exec(iso);
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  const parsed = new Date(iso);
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() + 1 !== month ||
+    parsed.getUTCDate() !== day ||
+    parsed.getUTCHours() !== hour ||
+    parsed.getUTCMinutes() !== minute ||
+    parsed.getUTCSeconds() !== second
+  ) {
+    return null;
+  }
+  return parsed;
+}
 
 function toUtcIsoString(value: Date | string): string {
   return typeof value === "string" ? value : value.toISOString();
@@ -94,11 +121,8 @@ export function decodeLedgerCursor(
   }
   const iso = cursor.slice(0, separator);
   const id = cursor.slice(separator + 1);
-  if (!UTC_ISO_TIMESTAMP_PATTERN.test(iso)) {
-    return null;
-  }
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime()) || !isValidUuid(id)) {
+  const parsed = parseStrictUtcIsoTimestamp(iso);
+  if (!parsed || !isValidUuid(id)) {
     return null;
   }
   return { createdAt: parsed, createdAtIso: iso, id };
@@ -123,17 +147,12 @@ export function decodePutawayRuleCursor(cursor: string): {
     return null;
   }
   const [rawRank, rawIso, rawId] = parts;
-  if (!rawRank || !rawIso || !rawId || !UTC_ISO_TIMESTAMP_PATTERN.test(rawIso)) {
+  if (!rawRank || !rawIso || !rawId) {
     return null;
   }
   const priorityRank = Number(rawRank);
-  const createdAt = new Date(rawIso);
-  if (
-    !Number.isInteger(priorityRank) ||
-    priorityRank <= 0 ||
-    Number.isNaN(createdAt.getTime()) ||
-    !isValidUuid(rawId)
-  ) {
+  const createdAt = parseStrictUtcIsoTimestamp(rawIso);
+  if (!Number.isInteger(priorityRank) || priorityRank <= 0 || !createdAt || !isValidUuid(rawId)) {
     return null;
   }
   return { priorityRank, createdAt, createdAtIso: rawIso, id: rawId };
@@ -459,6 +478,7 @@ export class InventoryQueryRepository {
         or(
           ilike(skus.skuCode, pattern),
           ilike(skus.name, pattern),
+          ilike(batches.batchNumber, pattern),
           ilike(fromBins.canonicalAddress, pattern),
           ilike(toBins.canonicalAddress, pattern),
           ilike(stockLedgerEntries.operationReference, pattern),
@@ -466,8 +486,7 @@ export class InventoryQueryRepository {
       );
     }
     const afterAnchor = filters.after ? decodeLedgerCursor(filters.after) : null;
-    const beforeAnchor =
-      !afterAnchor && filters.before ? decodeLedgerCursor(filters.before) : null;
+    const beforeAnchor = !afterAnchor && filters.before ? decodeLedgerCursor(filters.before) : null;
     if (afterAnchor) {
       conditions.push(buildLedgerCursorCondition(afterAnchor, "after"));
     } else if (beforeAnchor) {

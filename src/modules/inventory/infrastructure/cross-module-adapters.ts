@@ -308,15 +308,27 @@ export const liveBinOccupancyProvider: ExtendedBinOccupancyPort = {
     warehouseId: string,
     binId: string,
   ): Promise<BinOccupancySnapshot> {
-    const [hasCurrentStock, hasLedgerHistory, hasPutawayRuleRef] = await Promise.all([
+    const tx = toDrizzleTransaction(transaction);
+    const [hasCurrentStock, hasLedgerHistory, hasPutawayRuleRef, expectedRows] = await Promise.all([
       quantRepo.hasActiveStockForBinInTx(transaction, warehouseId, binId),
       ledgerRepo.hasEntriesForBinInTx(transaction, warehouseId, binId),
       putawayRuleRepo.hasAnyRuleForBinInTx(transaction, warehouseId, binId),
+      tx
+        .select({ id: expectedCommitments.id })
+        .from(expectedCommitments)
+        .where(
+          and(
+            eq(expectedCommitments.warehouseId, warehouseId),
+            eq(expectedCommitments.binId, binId),
+          ),
+        )
+        .limit(1),
     ]);
     return {
       hasCurrentStock,
       hasOpenTasks: false,
-      hasHistoricalMovementsOrTasks: hasLedgerHistory || hasPutawayRuleRef,
+      hasHistoricalMovementsOrTasks:
+        hasLedgerHistory || hasPutawayRuleRef || expectedRows.length > 0,
     };
   },
 
@@ -423,12 +435,24 @@ export const liveCatalogUsageProvider: ExtendedCatalogUsagePort = {
     warehouseId: string,
     batchId: string,
   ): Promise<BatchUsageSnapshot> {
-    const [quantSummary, hasLedger] = await Promise.all([
+    const tx = toDrizzleTransaction(transaction);
+    const [quantSummary, hasLedger, expectedRows] = await Promise.all([
       quantRepo.getBatchAllocationAndStockCountsInTx(transaction, warehouseId, batchId),
       ledgerRepo.hasEntriesForBatchInTx(transaction, warehouseId, batchId),
+      tx
+        .select({ id: expectedCommitments.id })
+        .from(expectedCommitments)
+        .where(
+          and(
+            eq(expectedCommitments.warehouseId, warehouseId),
+            eq(expectedCommitments.batchId, batchId),
+          ),
+        )
+        .limit(1),
     ]);
     return {
-      hasStockOrLedgerReferences: quantSummary.hasStockOrExpected || hasLedger,
+      hasStockOrLedgerReferences:
+        quantSummary.hasStockOrExpected || hasLedger || expectedRows.length > 0,
       hasDocumentReferences: false,
       activeAllocationsCount: quantSummary.activeAllocationsCount,
       openPickingTasksCount: 0,

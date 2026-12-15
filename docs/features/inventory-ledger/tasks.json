@@ -542,7 +542,7 @@
         "src/modules/inventory/infrastructure/rate-limit-and-queries.test.ts",
         "src/modules/inventory/infrastructure/inventory-repos.test.ts"
       ],
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": "T32",
@@ -563,7 +563,7 @@
         "src/modules/inventory/presentation/inventory-pages.test.tsx",
         "src/modules/inventory/presentation/putaway-rules-ui.test.tsx"
       ],
-      "status": "todo"
+      "status": "in_progress"
     },
     {
       "id": "T33",
