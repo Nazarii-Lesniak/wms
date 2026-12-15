@@ -298,9 +298,9 @@ export interface InventoryFreezeRedirectPort {
   ): Promise<{ readonly redirectedCount: number; readonly unplacedCount: number }>;
 }
 
-const quantRepo = new StockQuantRepository();
-const ledgerRepo = new StockLedgerRepository();
-const putawayRuleRepo = new PutawayRuleRepository();
+const quantRepository = new StockQuantRepository();
+const ledgerRepository = new StockLedgerRepository();
+const putawayRuleRepository = new PutawayRuleRepository();
 
 export const liveBinOccupancyProvider: ExtendedBinOccupancyPort = {
   async inspectBinOccupancy(
@@ -310,9 +310,9 @@ export const liveBinOccupancyProvider: ExtendedBinOccupancyPort = {
   ): Promise<BinOccupancySnapshot> {
     const tx = toDrizzleTransaction(transaction);
     const [hasCurrentStock, hasLedgerHistory, hasPutawayRuleRef, expectedRows] = await Promise.all([
-      quantRepo.hasActiveStockForBinInTx(transaction, warehouseId, binId),
-      ledgerRepo.hasEntriesForBinInTx(transaction, warehouseId, binId),
-      putawayRuleRepo.hasAnyRuleForBinInTx(transaction, warehouseId, binId),
+      quantRepository.hasActiveStockForBinInTx(transaction, warehouseId, binId),
+      ledgerRepository.hasEntriesForBinInTx(transaction, warehouseId, binId),
+      putawayRuleRepository.hasAnyRuleForBinInTx(transaction, warehouseId, binId),
       tx
         .select({ id: expectedCommitments.id })
         .from(expectedCommitments)
@@ -338,9 +338,9 @@ export const liveBinOccupancyProvider: ExtendedBinOccupancyPort = {
     binId: string,
   ): Promise<BinUpdateConstraintSnapshot> {
     const tx = toDrizzleTransaction(transaction);
-    const [occupancy, load, dimRows] = await Promise.all([
+    const [occupancy, load, dimensionRows] = await Promise.all([
       this.inspectBinOccupancy(transaction, warehouseId, binId),
-      quantRepo.getBinLoadTotalsInTx(transaction, warehouseId, binId),
+      quantRepository.getBinLoadTotalsInTx(transaction, warehouseId, binId),
       tx
         .select({
           maxLength: sql<string | null>`MAX(${skus.lengthCm})`,
@@ -362,15 +362,15 @@ export const liveBinOccupancyProvider: ExtendedBinOccupancyPort = {
         ),
     ]);
 
-    const dim = dimRows[0];
+    const dimensionBounds = dimensionRows[0];
     return {
       hasCurrentStock: occupancy.hasCurrentStock,
       hasHistoricalMovementsOrRules: occupancy.hasHistoricalMovementsOrTasks,
       currentWeightKg: load.existingWeightKg,
       hasUnweighedStock: load.hasUnweighedStock,
-      maxUnitLengthCm: parseNullableNumber(dim?.maxLength),
-      maxUnitWidthCm: parseNullableNumber(dim?.maxWidth),
-      maxUnitHeightCm: parseNullableNumber(dim?.maxHeight),
+      maxUnitLengthCm: parseNullableNumber(dimensionBounds?.maxLength),
+      maxUnitWidthCm: parseNullableNumber(dimensionBounds?.maxWidth),
+      maxUnitHeightCm: parseNullableNumber(dimensionBounds?.maxHeight),
     };
   },
 };
@@ -383,9 +383,9 @@ export const liveCatalogUsageProvider: ExtendedCatalogUsagePort = {
   ): Promise<SkuUsageSnapshot> {
     const tx = toDrizzleTransaction(transaction);
     const [hasActiveStock, hasLedger, hasRule, expectedRows] = await Promise.all([
-      quantRepo.hasActiveStockForSkuInTx(transaction, warehouseId, skuId),
-      ledgerRepo.hasEntriesForSkuInTx(transaction, warehouseId, skuId),
-      putawayRuleRepo.hasAnyRuleForSkuInTx(transaction, warehouseId, skuId),
+      quantRepository.hasActiveStockForSkuInTx(transaction, warehouseId, skuId),
+      ledgerRepository.hasEntriesForSkuInTx(transaction, warehouseId, skuId),
+      putawayRuleRepository.hasAnyRuleForSkuInTx(transaction, warehouseId, skuId),
       tx
         .select({ id: expectedCommitments.id })
         .from(expectedCommitments)
@@ -398,11 +398,11 @@ export const liveCatalogUsageProvider: ExtendedCatalogUsagePort = {
         .limit(1),
     ]);
 
-    const hasRefs = hasActiveStock || hasLedger || hasRule || expectedRows.length > 0;
+    const hasReferences = hasActiveStock || hasLedger || hasRule || expectedRows.length > 0;
     return {
       hasActiveStock,
       hasOpenDocuments: false,
-      hasStockOrLedgerReferences: hasRefs,
+      hasStockOrLedgerReferences: hasReferences,
       hasDocumentReferences: false,
       hasPutawayRuleReferences: hasRule,
     };
@@ -437,8 +437,8 @@ export const liveCatalogUsageProvider: ExtendedCatalogUsagePort = {
   ): Promise<BatchUsageSnapshot> {
     const tx = toDrizzleTransaction(transaction);
     const [quantSummary, hasLedger, expectedRows] = await Promise.all([
-      quantRepo.getBatchAllocationAndStockCountsInTx(transaction, warehouseId, batchId),
-      ledgerRepo.hasEntriesForBatchInTx(transaction, warehouseId, batchId),
+      quantRepository.getBatchAllocationAndStockCountsInTx(transaction, warehouseId, batchId),
+      ledgerRepository.hasEntriesForBatchInTx(transaction, warehouseId, batchId),
       tx
         .select({ id: expectedCommitments.id })
         .from(expectedCommitments)
@@ -471,7 +471,7 @@ export const liveCatalogUsageProvider: ExtendedCatalogUsagePort = {
     warehouseId: string,
     categoryId: string,
   ): Promise<{ readonly hasPutawayRuleReferences: boolean }> {
-    const hasPutawayRuleReferences = await putawayRuleRepo.hasAnyRuleForCategoryInTx(
+    const hasPutawayRuleReferences = await putawayRuleRepository.hasAnyRuleForCategoryInTx(
       transaction,
       warehouseId,
       categoryId,
@@ -502,7 +502,7 @@ export const liveCatalogUsageProvider: ExtendedCatalogUsagePort = {
       .limit(1);
     const currentSkuWeightKg = parseNullableNumber(currentSkuRows[0]?.weightKg);
 
-    const occupiedBins = await quantRepo.listPhysicalBinsHoldingSkuInTx(
+    const occupiedBins = await quantRepository.listPhysicalBinsHoldingSkuInTx(
       transaction,
       warehouseId,
       skuId,
@@ -517,7 +517,11 @@ export const liveCatalogUsageProvider: ExtendedCatalogUsagePort = {
             reason: `Bin ${bin.canonicalAddress} enforces a weight limit and holds positive stock for this SKU.`,
           };
         }
-        const binLoad = await quantRepo.getBinLoadTotalsInTx(transaction, warehouseId, bin.binId);
+        const binLoad = await quantRepository.getBinLoadTotalsInTx(
+          transaction,
+          warehouseId,
+          bin.binId,
+        );
         const currentSkuWeightContribution =
           currentSkuWeightKg === null ? 0 : currentSkuWeightKg * bin.skuQuantityInBin;
         const otherStockWeight = Math.max(

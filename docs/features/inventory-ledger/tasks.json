@@ -594,7 +594,7 @@
         "src/modules/catalog/application/categories-use-cases.ts",
         "src/app/[locale]/w/[warehouseId]/inventory/page.tsx"
       ],
-      "status": "in_progress"
+      "status": "done"
     }
   ]
 }

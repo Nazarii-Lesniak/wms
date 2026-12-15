@@ -44,4 +44,4 @@
 | T31 | Check expected_commitments in occupancy/batch guards, add ledger batch search, and reject rollover cursor dates | infra | Backend Lead | M | T30 | done | COMMIT |
 | T32 | Fix SCR-08 excluded-lots error DataTable, SCR-02 batch/location filters, SCR-06 edit SKU default, and SCR-07 fallback reset | ui | Frontend Lead | M | T31 | done | COMMIT |
 | T33 | Make Soft Freeze/cursor integration assertions unconditional, expand PG 18 coverage, and scope E2E SCR-02 locators | tests | QA / Fullstack Lead | M | T30, T31, T32 | done | COMMIT |
-| T34 | Rename abbreviated TypeScript identifiers and apply Biome check formatting | wiring | Tech Lead | S | T33 | in_progress | RED |
+| T34 | Rename abbreviated TypeScript identifiers and apply Biome check formatting | wiring | Tech Lead | S | T33 | done | COMMIT |

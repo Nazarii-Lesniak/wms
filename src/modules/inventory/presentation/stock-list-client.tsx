@@ -47,11 +47,11 @@ export function parseStockSearchParams(
     ? (rawQuality as QualityStatus)
     : undefined;
 
-  const rawLocType = first("location_type");
+  const rawLocationType = first("location_type");
   const locationType: QuantLocationType | undefined = QUANT_LOCATION_TYPES.includes(
-    rawLocType as QuantLocationType,
+    rawLocationType as QuantLocationType,
   )
-    ? (rawLocType as QuantLocationType)
+    ? (rawLocationType as QuantLocationType)
     : undefined;
 
   const rawZoneId = first("zone_id")?.trim();

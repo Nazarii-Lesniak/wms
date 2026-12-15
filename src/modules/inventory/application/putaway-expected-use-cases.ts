@@ -734,32 +734,32 @@ export async function redirectExpectedOnSoftFreezeInTx(
     if (!plan.match) {
       continue;
     }
-    const sourceKeyStr = quantKey({
+    const sourceNaturalKey = quantKey({
       locationType: "bin",
       locationId: plan.commitment.binId,
       skuId: plan.commitment.skuId,
       batchId: plan.commitment.batchId,
       qualityStatus: plan.commitment.qualityStatus,
     });
-    const destinationKeyStr = quantKey({
+    const destinationNaturalKey = quantKey({
       locationType: "bin",
       locationId: plan.match.targetBinId,
       skuId: plan.commitment.skuId,
       batchId: plan.commitment.batchId,
       qualityStatus: plan.commitment.qualityStatus,
     });
-    const currentSourceExpected = projectedExpectedByKey.get(sourceKeyStr) ?? 0;
+    const currentSourceExpected = projectedExpectedByKey.get(sourceNaturalKey) ?? 0;
     projectedExpectedByKey.set(
-      sourceKeyStr,
+      sourceNaturalKey,
       Math.max(0, currentSourceExpected - plan.commitment.quantity),
     );
     const nextDestExpected =
-      (projectedExpectedByKey.get(destinationKeyStr) ?? 0) + plan.commitment.quantity;
+      (projectedExpectedByKey.get(destinationNaturalKey) ?? 0) + plan.commitment.quantity;
     const int4Check = validateQuantBalanceWithinInt4(nextDestExpected, "quantity");
     if (!int4Check.ok) {
       return int4Check;
     }
-    projectedExpectedByKey.set(destinationKeyStr, nextDestExpected);
+    projectedExpectedByKey.set(destinationNaturalKey, nextDestExpected);
   }
 
   const missingDestinationKeys = sortAndDeduplicateLockKeys(destinationKeys).filter(

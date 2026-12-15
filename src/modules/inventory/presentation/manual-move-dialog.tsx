@@ -53,9 +53,8 @@ export function ManualMoveDialog({
   const [quantity, setQuantity] = useState("1");
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
-  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, readonly string[]>>>(
-    initialFieldErrors,
-  );
+  const [fieldErrors, setFieldErrors] =
+    useState<Readonly<Record<string, readonly string[]>>>(initialFieldErrors);
 
   const skuBatches = batches.filter((b) => !b.skuId || b.skuId === skuId);
   const skuPackagings = packagings.filter((p) => !p.skuId || p.skuId === skuId);

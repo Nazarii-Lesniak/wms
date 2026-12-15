@@ -77,13 +77,13 @@ export default async function WarehouseInventoryPage({
           expiryDate: batchRow.batch.expiryDate,
         });
       }
-      for (const pkg of detail.value.packagingTiers) {
-        if (!pkg.isActive) continue;
+      for (const packagingTier of detail.value.packagingTiers) {
+        if (!packagingTier.isActive) continue;
         packagings.push({
-          id: pkg.id,
-          label: `${pkg.tierName} (${pkg.baseUomMultiplier}×)`,
+          id: packagingTier.id,
+          label: `${packagingTier.tierName} (${packagingTier.baseUomMultiplier}×)`,
           skuId: detail.value.sku.id,
-          multiplier: pkg.baseUomMultiplier,
+          multiplier: packagingTier.baseUomMultiplier,
         });
       }
     }

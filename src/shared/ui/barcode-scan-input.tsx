@@ -46,7 +46,12 @@ export function pickSimulateScanCandidate(
   currentValue: string,
   fallbackIndex = 0,
 ): BarcodeScanOption | null {
-  return options.find((option) => option.id !== currentValue) ?? options[fallbackIndex] ?? options[0] ?? null;
+  return (
+    options.find((option) => option.id !== currentValue) ??
+    options[fallbackIndex] ??
+    options[0] ??
+    null
+  );
 }
 
 export function BarcodeScanInput({
@@ -65,9 +70,10 @@ export function BarcodeScanInput({
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [scanText, setScanText] = useState("");
-  const [feedback, setFeedback] = useState<{ readonly matched: boolean; readonly text: string } | null>(
-    null,
-  );
+  const [feedback, setFeedback] = useState<{
+    readonly matched: boolean;
+    readonly text: string;
+  } | null>(null);
 
   function resolveScanText(rawCode: string) {
     if (rawCode.trim().length === 0) {
@@ -116,10 +122,7 @@ export function BarcodeScanInput({
 
   return (
     <div className="space-y-1.5">
-      <label
-        htmlFor={inputId}
-        className="block text-xs font-medium text-[var(--color-ink-muted)]"
-      >
+      <label htmlFor={inputId} className="block text-xs font-medium text-[var(--color-ink-muted)]">
         {label}
       </label>
       <div className="flex flex-wrap items-center gap-1.5">

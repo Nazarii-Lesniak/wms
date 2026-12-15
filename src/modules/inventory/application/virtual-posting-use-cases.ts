@@ -10,8 +10,8 @@ import {
   INVENTORY_ERROR_REASONS,
   type LedgerLocationType,
   type QualityStatus,
-  sortAndDeduplicateLockKeys,
   type StockQuantLockKey,
+  sortAndDeduplicateLockKeys,
   validatePositiveIntegerQuantity,
   validateQuantBalanceWithinInt4,
   validationFieldError,
@@ -351,13 +351,19 @@ export async function postVirtualLocationTransferInTx(
   const lockedExistingQuants = (
     await Promise.all(
       orderedLockKeys.map((key) =>
-        ports.stockQuants.lockQuantByNaturalKeyIfExistsInTx(input.transaction, input.warehouseId, key),
+        ports.stockQuants.lockQuantByNaturalKeyIfExistsInTx(
+          input.transaction,
+          input.warehouseId,
+          key,
+        ),
       ),
     )
   ).filter((quant): quant is StockQuantRecord => quant !== null);
 
   const findQuant = (locationType: "bin" | "cart_user", locationId: string | null) =>
-    lockedExistingQuants.find((q) => q.locationType === locationType && q.locationId === locationId);
+    lockedExistingQuants.find(
+      (q) => q.locationType === locationType && q.locationId === locationId,
+    );
 
   const updatedQuants: StockQuantRecord[] = [];
   const now = ports.now();
@@ -391,7 +397,10 @@ export async function postVirtualLocationTransferInTx(
           const commitmentQuant = findQuant("bin", commitment.binId);
           if (commitmentQuant) {
             commitmentQuantToDecrement = commitmentQuant;
-            nextCommitmentExpected = Math.max(0, commitmentQuant.quantityExpected - commitment.quantity);
+            nextCommitmentExpected = Math.max(
+              0,
+              commitmentQuant.quantityExpected - commitment.quantity,
+            );
           }
         }
       }

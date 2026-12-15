@@ -43,9 +43,8 @@ export function LostAndFoundDialog({
   const [reasonExplanation, setReasonExplanation] = useState("");
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
-  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, readonly string[]>>>(
-    initialFieldErrors,
-  );
+  const [fieldErrors, setFieldErrors] =
+    useState<Readonly<Record<string, readonly string[]>>>(initialFieldErrors);
 
   const skuBatches = batches.filter((b) => !b.skuId || b.skuId === skuId);
 

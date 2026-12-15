@@ -9,9 +9,9 @@ import {
   INVENTORY_ERROR_REASONS,
   type LedgerLocationType,
   type QualityStatus,
-  splitManualMoveQuantities,
-  sortAndDeduplicateLockKeys,
   type StockQuantLockKey,
+  sortAndDeduplicateLockKeys,
+  splitManualMoveQuantities,
   validatePositiveIntegerQuantity,
   validateQuantBalanceWithinInt4,
   validationFieldError,
@@ -282,9 +282,9 @@ export async function createManualStockMoveUseCase(
     if (!onHandOverflowCheck.ok) {
       return onHandOverflowCheck;
     }
-    const allocOverflowCheck = validateQuantBalanceWithinInt4(nextDestAllocated, "quantity");
-    if (!allocOverflowCheck.ok) {
-      return allocOverflowCheck;
+    const allocatedOverflowCheck = validateQuantBalanceWithinInt4(nextDestAllocated, "quantity");
+    if (!allocatedOverflowCheck.ok) {
+      return allocatedOverflowCheck;
     }
 
     if (!sourceQuant) {

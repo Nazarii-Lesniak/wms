@@ -94,13 +94,13 @@ export function setReservationRelocationProvider(provider: ReservationRelocation
 }
 
 export function buildDefaultInventoryPorts(): InventoryAppPorts {
-  const lookupRepo = new InventoryCrossModuleLookupRepository();
-  const putawayRepo = new PutawayRuleRepository();
-  const quantRepo = new StockQuantRepository();
-  const ledgerRepo = new StockLedgerRepository();
-  const expectedRepo = new ExpectedCommitmentRepository();
-  const rateLimitRepo = new WriteRateLimitRepository();
-  const queryRepo = new InventoryQueryRepository();
+  const lookupRepository = new InventoryCrossModuleLookupRepository();
+  const putawayRepository = new PutawayRuleRepository();
+  const quantRepository = new StockQuantRepository();
+  const ledgerRepository = new StockLedgerRepository();
+  const expectedRepository = new ExpectedCommitmentRepository();
+  const rateLimitRepository = new WriteRateLimitRepository();
+  const queryRepository = new InventoryQueryRepository();
 
   return {
     generateId: () => generateUuidV7(),
@@ -123,7 +123,7 @@ export function buildDefaultInventoryPorts(): InventoryAppPorts {
       if (!locked) {
         return null;
       }
-      const timezone = await lookupRepo.findWarehouseTimezoneInTx(transaction, warehouseId);
+      const timezone = await lookupRepository.findWarehouseTimezoneInTx(transaction, warehouseId);
       return {
         id: locked.id,
         timezone: timezone ?? "Europe/Kyiv",
@@ -132,71 +132,81 @@ export function buildDefaultInventoryPorts(): InventoryAppPorts {
     },
     writeRateLimit: {
       consumeWriteAttempt: (warehouseId, userId, now) =>
-        rateLimitRepo.consumeWriteAttempt(warehouseId, userId, now),
+        rateLimitRepository.consumeWriteAttempt(warehouseId, userId, now),
     },
     topology: {
       findZoneByIdInTx: (transaction, warehouseId, zoneId) =>
-        lookupRepo.findZoneByIdInTx(transaction, warehouseId, zoneId),
+        lookupRepository.findZoneByIdInTx(transaction, warehouseId, zoneId),
       findBinByIdInTx: (transaction, warehouseId, binId) =>
-        lookupRepo.findBinByIdInTx(transaction, warehouseId, binId),
+        lookupRepository.findBinByIdInTx(transaction, warehouseId, binId),
       findBinByIdInTxForUpdate: (transaction, warehouseId, binId) =>
-        lookupRepo.findBinByIdInTxForUpdate(transaction, warehouseId, binId),
+        lookupRepository.findBinByIdInTxForUpdate(transaction, warehouseId, binId),
     },
     catalog: {
       findSkuByIdInTx: (transaction, warehouseId, skuId) =>
-        lookupRepo.findSkuByIdInTx(transaction, warehouseId, skuId),
+        lookupRepository.findSkuByIdInTx(transaction, warehouseId, skuId),
       findCategoryByIdInTx: (transaction, warehouseId, categoryId) =>
-        lookupRepo.findCategoryByIdInTx(transaction, warehouseId, categoryId),
+        lookupRepository.findCategoryByIdInTx(transaction, warehouseId, categoryId),
       findPackagingByIdInTx: (transaction, warehouseId, packagingId) =>
-        lookupRepo.findPackagingByIdInTx(transaction, warehouseId, packagingId),
+        lookupRepository.findPackagingByIdInTx(transaction, warehouseId, packagingId),
       findBatchByIdInTx: (transaction, warehouseId, batchId) =>
-        lookupRepo.findBatchByIdInTx(transaction, warehouseId, batchId),
+        lookupRepository.findBatchByIdInTx(transaction, warehouseId, batchId),
     },
     putawayRules: {
       findByIdInTxForUpdate: (transaction, warehouseId, ruleId) =>
-        putawayRepo.findByIdInTxForUpdate(transaction, warehouseId, ruleId),
+        putawayRepository.findByIdInTxForUpdate(transaction, warehouseId, ruleId),
       findActiveStaticRuleForBinInTx: (transaction, warehouseId, binId, excludeRuleId) =>
-        putawayRepo.findActiveStaticRuleForBinInTx(transaction, warehouseId, binId, excludeRuleId),
+        putawayRepository.findActiveStaticRuleForBinInTx(
+          transaction,
+          warehouseId,
+          binId,
+          excludeRuleId,
+        ),
       hasActiveStaticRuleForBinAndSkuInTx: (transaction, warehouseId, binId, skuId) =>
-        putawayRepo.hasActiveStaticRuleForBinAndSkuInTx(transaction, warehouseId, binId, skuId),
+        putawayRepository.hasActiveStaticRuleForBinAndSkuInTx(
+          transaction,
+          warehouseId,
+          binId,
+          skuId,
+        ),
       listActiveForCascadeInTx: (transaction, warehouseId) =>
-        putawayRepo.listActiveForCascadeInTx(transaction, warehouseId),
+        putawayRepository.listActiveForCascadeInTx(transaction, warehouseId),
       hasLedgerOrExpectedReferencesInTx: (transaction, warehouseId, ruleId) =>
-        putawayRepo.hasLedgerOrExpectedReferencesInTx(transaction, warehouseId, ruleId),
-      insertRule: (transaction, input) => putawayRepo.insertRule(transaction, input),
+        putawayRepository.hasLedgerOrExpectedReferencesInTx(transaction, warehouseId, ruleId),
+      insertRule: (transaction, input) => putawayRepository.insertRule(transaction, input),
       updateRule: (transaction, warehouseId, ruleId, patch) =>
-        putawayRepo.updateRule(transaction, warehouseId, ruleId, patch),
+        putawayRepository.updateRule(transaction, warehouseId, ruleId, patch),
       deleteRule: (transaction, warehouseId, ruleId) =>
-        putawayRepo.deleteRule(transaction, warehouseId, ruleId),
+        putawayRepository.deleteRule(transaction, warehouseId, ruleId),
     },
     stockQuants: {
       ensureAndLockQuantsInTx: (transaction, warehouseId, keys) =>
-        quantRepo.ensureAndLockQuantsInTx(transaction, warehouseId, keys),
+        quantRepository.ensureAndLockQuantsInTx(transaction, warehouseId, keys),
       lockQuantByNaturalKeyIfExistsInTx: (transaction, warehouseId, key) =>
-        quantRepo.lockQuantByNaturalKeyIfExistsInTx(transaction, warehouseId, key),
+        quantRepository.lockQuantByNaturalKeyIfExistsInTx(transaction, warehouseId, key),
       updateQuantBalancesInTx: (transaction, warehouseId, quantId, patch) =>
-        quantRepo.updateQuantBalancesInTx(transaction, warehouseId, quantId, patch),
+        quantRepository.updateQuantBalancesInTx(transaction, warehouseId, quantId, patch),
       listFefoCandidatesInTxForUpdate: (transaction, warehouseId, skuId) =>
-        quantRepo.listFefoCandidatesInTxForUpdate(transaction, warehouseId, skuId),
+        quantRepository.listFefoCandidatesInTxForUpdate(transaction, warehouseId, skuId),
       listFefoCandidatesReadOnly: (transaction, warehouseId, skuId) =>
-        quantRepo.listFefoCandidatesReadOnly(transaction, warehouseId, skuId),
+        quantRepository.listFefoCandidatesReadOnly(transaction, warehouseId, skuId),
       listPutawayCandidateBinsInTx: (transaction, warehouseId) =>
-        quantRepo.listPutawayCandidateBinsInTx(transaction, warehouseId),
+        quantRepository.listPutawayCandidateBinsInTx(transaction, warehouseId),
       getBinLoadTotalsInTx: (transaction, warehouseId, binId) =>
-        quantRepo.getBinLoadTotalsInTx(transaction, warehouseId, binId),
+        quantRepository.getBinLoadTotalsInTx(transaction, warehouseId, binId),
     },
     stockLedger: {
-      insertEntryInTx: (transaction, input) => ledgerRepo.insertEntryInTx(transaction, input),
+      insertEntryInTx: (transaction, input) => ledgerRepository.insertEntryInTx(transaction, input),
     },
     expectedCommitments: {
       insertCommitmentInTx: (transaction, input) =>
-        expectedRepo.insertCommitmentInTx(transaction, input),
+        expectedRepository.insertCommitmentInTx(transaction, input),
       findByIdInTxForUpdate: (transaction, warehouseId, commitmentId) =>
-        expectedRepo.findByIdInTxForUpdate(transaction, warehouseId, commitmentId),
+        expectedRepository.findByIdInTxForUpdate(transaction, warehouseId, commitmentId),
       listActiveByBinInTxForUpdate: (transaction, warehouseId, binId) =>
-        expectedRepo.listActiveByBinInTxForUpdate(transaction, warehouseId, binId),
+        expectedRepository.listActiveByBinInTxForUpdate(transaction, warehouseId, binId),
       updateCommitmentStatusInTx: (transaction, warehouseId, commitmentId, status, isUnplaced) =>
-        expectedRepo.updateCommitmentStatusInTx(
+        expectedRepository.updateCommitmentStatusInTx(
           transaction,
           warehouseId,
           commitmentId,
@@ -204,19 +214,25 @@ export function buildDefaultInventoryPorts(): InventoryAppPorts {
           isUnplaced,
         ),
       redirectCommitmentBinInTx: (transaction, warehouseId, commitmentId, patch) =>
-        expectedRepo.redirectCommitmentBinInTx(transaction, warehouseId, commitmentId, patch),
+        expectedRepository.redirectCommitmentBinInTx(transaction, warehouseId, commitmentId, patch),
     },
     reservationRelocation: reservationRelocationProvider,
     queries: {
       listStockQuants: (warehouseId, queryFilters) =>
-        queryRepo.listStockQuants(warehouseId, queryFilters as unknown as StockQuantListFilters),
+        queryRepository.listStockQuants(
+          warehouseId,
+          queryFilters as unknown as StockQuantListFilters,
+        ),
       listStockLedgerEntries: (warehouseId, queryFilters) =>
-        queryRepo.listStockLedgerEntries(
+        queryRepository.listStockLedgerEntries(
           warehouseId,
           queryFilters as unknown as StockLedgerListFilters,
         ),
       listPutawayRules: (warehouseId, queryFilters) =>
-        queryRepo.listPutawayRules(warehouseId, queryFilters as unknown as PutawayRuleListFilters),
+        queryRepository.listPutawayRules(
+          warehouseId,
+          queryFilters as unknown as PutawayRuleListFilters,
+        ),
     },
   };
 }
@@ -315,14 +331,14 @@ export async function listStockQuants(
     return err(createInventoryNotFoundError("Warehouse"));
   }
   const ports = buildDefaultInventoryPorts();
-  const queryRepo = new InventoryQueryRepository();
+  const queryRepository = new InventoryQueryRepository();
   return withInventoryAuditLog("listStockQuants", warehouseId, actorUserId, () =>
     executeAuthorizedWarehouseReadQuery({
       ports,
       warehouseId,
       actorUserId,
       runQuery: (scopedWarehouseId, queryFilters) =>
-        queryRepo.listStockQuants(scopedWarehouseId, queryFilters),
+        queryRepository.listStockQuants(scopedWarehouseId, queryFilters),
       filters,
     }),
   );
@@ -344,14 +360,14 @@ export async function listStockLedgerEntries(
     return err(createInventoryNotFoundError("Warehouse"));
   }
   const ports = buildDefaultInventoryPorts();
-  const queryRepo = new InventoryQueryRepository();
+  const queryRepository = new InventoryQueryRepository();
   return withInventoryAuditLog("listStockLedgerEntries", warehouseId, actorUserId, () =>
     executeAuthorizedWarehouseReadQuery({
       ports,
       warehouseId,
       actorUserId,
       runQuery: (scopedWarehouseId, queryFilters) =>
-        queryRepo.listStockLedgerEntries(scopedWarehouseId, queryFilters),
+        queryRepository.listStockLedgerEntries(scopedWarehouseId, queryFilters),
       filters,
     }),
   );
@@ -366,14 +382,14 @@ export async function listPutawayRules(
     return err(createInventoryNotFoundError("Warehouse"));
   }
   const ports = buildDefaultInventoryPorts();
-  const queryRepo = new InventoryQueryRepository();
+  const queryRepository = new InventoryQueryRepository();
   return withInventoryAuditLog("listPutawayRules", warehouseId, actorUserId, () =>
     executeAuthorizedWarehouseReadQuery({
       ports,
       warehouseId,
       actorUserId,
       runQuery: (scopedWarehouseId, queryFilters) =>
-        queryRepo.listPutawayRules(scopedWarehouseId, queryFilters),
+        queryRepository.listPutawayRules(scopedWarehouseId, queryFilters),
       filters,
     }),
   );

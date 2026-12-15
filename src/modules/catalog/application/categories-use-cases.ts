@@ -146,12 +146,12 @@ export function createCategoryUseCases(ports: CatalogAppPorts) {
           return err(createCatalogNotFoundError("SKU Category"));
         }
 
-        const catUsage = await ports.usageProvider.inspectCategoryUsageInTx?.(
+        const categoryUsage = await ports.usageProvider.inspectCategoryUsageInTx?.(
           transaction,
           warehouseId,
           categoryId,
         );
-        if (catUsage?.hasPutawayRuleReferences) {
+        if (categoryUsage?.hasPutawayRuleReferences) {
           return err(
             createCatalogConflictError(
               CATALOG_ERROR_REASONS.CATEGORY_REFERENCED_BY_SKUS,
@@ -235,12 +235,12 @@ export function createCategoryUseCases(ports: CatalogAppPorts) {
           );
         }
 
-        const catUsage = await ports.usageProvider.inspectCategoryUsageInTx?.(
+        const categoryUsage = await ports.usageProvider.inspectCategoryUsageInTx?.(
           transaction,
           warehouseId,
           categoryId,
         );
-        if (catUsage?.hasPutawayRuleReferences) {
+        if (categoryUsage?.hasPutawayRuleReferences) {
           return err(
             createCatalogConflictError(
               CATALOG_ERROR_REASONS.CATEGORY_REFERENCED_BY_SKUS,

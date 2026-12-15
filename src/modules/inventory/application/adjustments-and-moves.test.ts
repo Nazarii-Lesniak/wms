@@ -43,7 +43,10 @@ function makeMoveAndAdjustPorts(overrides?: {
     qualityStatus: "good",
     quantityOnHand: overrides?.sourceOnHand ?? 10,
     quantityAllocated: overrides?.sourceAllocated ?? 4,
-    quantityAvailable: Math.max(0, (overrides?.sourceOnHand ?? 10) - (overrides?.sourceAllocated ?? 4)),
+    quantityAvailable: Math.max(
+      0,
+      (overrides?.sourceOnHand ?? 10) - (overrides?.sourceAllocated ?? 4),
+    ),
     quantityExpected: 0,
     earliestReceiptAt: new Date("2026-12-01T00:00:00Z"),
     createdAt: new Date("2026-12-01T00:00:00Z"),
@@ -234,8 +237,7 @@ function makeMoveAndAdjustPorts(overrides?: {
           quants.set(keyStr(key), created);
           return created;
         }),
-      lockQuantByNaturalKeyIfExistsInTx: async (_tx, _wh, key) =>
-        quants.get(keyStr(key)) ?? null,
+      lockQuantByNaturalKeyIfExistsInTx: async (_tx, _wh, key) => quants.get(keyStr(key)) ?? null,
       updateQuantBalancesInTx: async (_tx, _wh, quantId, patch) => {
         for (const [k, v] of quants.entries()) {
           if (v.id === quantId) {

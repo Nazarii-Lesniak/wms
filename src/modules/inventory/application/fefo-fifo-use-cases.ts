@@ -130,18 +130,19 @@ export async function allocateStockFefoFifoInTx(
     }> = [];
 
     for (const slice of selection.value.slices) {
-      const keyStr = quantNaturalKey({
+      const naturalKeyString = quantNaturalKey({
         locationId: slice.binId,
         locationType: "bin",
         skuId: slice.skuId,
         batchId: slice.batchId,
         qualityStatus: slice.qualityStatus,
       });
-      const quant = quantByKey.get(keyStr);
+      const quant = quantByKey.get(naturalKeyString);
       if (!quant) {
         return err(createInventoryNotFoundError("Stock quant"));
       }
-      const currentAllocated = projectedAllocatedByKey.get(keyStr) ?? quant.quantityAllocated;
+      const currentAllocated =
+        projectedAllocatedByKey.get(naturalKeyString) ?? quant.quantityAllocated;
       const nextAllocated = currentAllocated + slice.quantity;
       if (nextAllocated > quant.quantityOnHand) {
         return err(
@@ -151,8 +152,8 @@ export async function allocateStockFefoFifoInTx(
           ),
         );
       }
-      projectedAllocatedByKey.set(keyStr, nextAllocated);
-      pendingUpdates.push({ naturalKey: keyStr, quant, nextAllocated });
+      projectedAllocatedByKey.set(naturalKeyString, nextAllocated);
+      pendingUpdates.push({ naturalKey: naturalKeyString, quant, nextAllocated });
     }
 
     for (const update of pendingUpdates) {
