@@ -30,7 +30,15 @@ export interface InventoryFreezeRedirectPort {
     warehouseId: string,
     frozenBinId: string,
     actorUserId: string,
-  ): Promise<{ readonly redirectedCount: number; readonly unplacedCount: number }>;
+  ): Promise<{
+    readonly redirectedCount: number;
+    readonly unplacedCount: number;
+    readonly commitments?: readonly {
+      readonly id: string;
+      readonly binId: string;
+      readonly isUnplaced: boolean;
+    }[];
+  }>;
 }
 
 export const noopInventoryFreezeRedirectProvider: InventoryFreezeRedirectPort = {

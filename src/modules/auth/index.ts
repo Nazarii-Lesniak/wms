@@ -1,3 +1,4 @@
+export { RATE_LIMIT_POLICIES, type RateLimitScope } from "./domain";
 export { AccountSettingsClient } from "./presentation/account-settings-client";
 export {
   resolveAccountOAuthErrorKey,

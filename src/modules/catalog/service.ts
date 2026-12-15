@@ -791,6 +791,56 @@ export async function deletePartner(userId: string, warehouseId: string, partner
   );
 }
 
+export async function ensureOrCreateBatchInTx(
+  transaction: DatabaseTransaction,
+  input: {
+    readonly warehouseId: string;
+    readonly skuId: string;
+    readonly batchNumber: string;
+    readonly expiryDate: string | null;
+  },
+): Promise<Result<BatchDto, AppError>> {
+  const normalizedBatch = input.batchNumber.trim();
+  if (!normalizedBatch) {
+    return err({
+      code: "VALIDATION_ERROR",
+      message: "Batch code is required.",
+      details: { field: "batchCode" },
+    });
+  }
+  const batchRepository = new BatchRepository();
+  const existing = await batchRepository.findByBatchNumberInTxForUpdate(
+    transaction,
+    input.warehouseId,
+    input.skuId,
+    normalizedBatch,
+  );
+  if (existing) {
+    if ((existing.expiryDate ?? null) !== (input.expiryDate ?? null)) {
+      return err({
+        code: "CONFLICT",
+        message: "Batch already exists in this warehouse with a different expiry date.",
+        details: {
+          field: "expiryDate",
+          existingExpiryDate: existing.expiryDate,
+          submittedExpiryDate: input.expiryDate,
+        },
+      });
+    }
+    return { ok: true, value: existing };
+  }
+
+  const created = await batchRepository.insertBatch(transaction, {
+    id: generateUuidV7(),
+    warehouseId: input.warehouseId,
+    skuId: input.skuId,
+    batchNumber: normalizedBatch,
+    manufacturedDate: null,
+    expiryDate: input.expiryDate,
+  });
+  return { ok: true, value: created };
+}
+
 export type {
   ActiveSkuQuotaSummary,
   BatchDto,

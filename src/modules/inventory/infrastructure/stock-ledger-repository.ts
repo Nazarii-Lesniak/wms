@@ -83,6 +83,7 @@ export class StockLedgerRepository {
       readonly skuId: string;
       readonly batchId: string | null;
       readonly qualityStatus: QualityStatus;
+      readonly sourceQualityStatus?: QualityStatus | null;
       readonly quantity: number;
       readonly fromLocationType: LedgerLocationType;
       readonly fromLocationId: string | null;
@@ -105,6 +106,7 @@ export class StockLedgerRepository {
         skuId: input.skuId,
         batchId: input.batchId,
         qualityStatus: input.qualityStatus,
+        sourceQualityStatus: input.sourceQualityStatus ?? null,
         quantity: input.quantity,
         fromLocationType: input.fromLocationType,
         fromLocationId: input.fromLocationId,

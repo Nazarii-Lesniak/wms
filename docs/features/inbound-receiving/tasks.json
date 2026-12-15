@@ -96,7 +96,7 @@
         "src/modules/inventory/infrastructure/"
       ],
       "file": "docs/features/inbound-receiving/tasks/t4-extend-cross-module-facades.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T5",

@@ -27,6 +27,7 @@ export const MOVEMENT_KINDS = [
   "pick",
   "putback",
   "dispatch",
+  "quality_conversion",
 ] as const;
 export type MovementKind = (typeof MOVEMENT_KINDS)[number];
 
@@ -36,6 +37,11 @@ export const REASON_CODES = [
   "damage_write_off",
   "missing_write_off",
   "cycle_count_variance",
+  "quarantine_release_to_good",
+  "quarantine_scrap",
+  "quarantine_return_to_supplier",
+  "putaway_reclaim",
+  "putaway_override",
   "other",
 ] as const;
 export type ReasonCode = (typeof REASON_CODES)[number];
@@ -76,6 +82,7 @@ export const INVENTORY_ERROR_REASONS = {
   INSUFFICIENT_AVAILABLE_FOR_WRITE_OFF: "inventory.insufficient_available_for_write_off",
   INSUFFICIENT_ALLOCATED_FOR_RELEASE: "inventory.insufficient_allocated_for_release",
   INSUFFICIENT_ELIGIBLE_STOCK: "inventory.insufficient_eligible_stock",
+  STAGED_PUTAWAY_PROTECTED: "inventory.staged_putaway_protected",
   OTHER_REASON_EXPLANATION_REQUIRED: "inventory.other_reason_explanation_required",
   SKU_WEIGHT_REQUIRED_FOR_BIN: "inventory.sku_weight_required_for_bin",
   BIN_WEIGHT_CAPACITY_EXCEEDED: "inventory.bin_weight_capacity_exceeded",
