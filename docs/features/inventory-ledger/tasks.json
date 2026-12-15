@@ -595,6 +595,68 @@
         "src/app/[locale]/w/[warehouseId]/inventory/page.tsx"
       ],
       "status": "done"
+    },
+    {
+      "id": "T35",
+      "title": "Fix Soft Freeze Pass 2 Tier 4 mixing re-check and add lockWarehouseForUpdate in updateBin",
+      "layer": "app",
+      "deps": [],
+      "acs": ["AC-02", "AC-09", "AC-12"],
+      "dod": "redirectExpectedOnSoftFreezeInTx applies matchedRule mixing flags only for dynamic rules and re-evaluates Tier 4 dynamic-rule mixing restrictions on Pass 2; updateBin acquires lockWarehouseForUpdate before lockBinForUpdate.",
+      "files_hint": [
+        "src/modules/inventory/application/putaway-expected-use-cases.ts",
+        "src/modules/inventory/application/putaway-and-virtual.test.ts",
+        "src/modules/topology/application/bins-use-cases.ts",
+        "src/modules/topology/application/bulk-lifecycle-freeze.test.ts"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T36",
+      "title": "Bound priorityRank to MAX_POSTGRES_INT4 in decodePutawayRuleCursor",
+      "layer": "infra",
+      "deps": ["T35"],
+      "acs": ["AC-10"],
+      "dod": "decodePutawayRuleCursor rejects priorityRank > MAX_POSTGRES_INT4 and returns null with unit test coverage in rate-limit-and-queries.test.ts.",
+      "files_hint": [
+        "src/modules/inventory/infrastructure/inventory-query-repository.ts",
+        "src/modules/inventory/infrastructure/rate-limit-and-queries.test.ts"
+      ],
+      "status": "in_progress"
+    },
+    {
+      "id": "T37",
+      "title": "Remove unguarded conditional assertions and fix Playwright strict-mode locator",
+      "layer": "tests",
+      "deps": ["T35", "T36"],
+      "acs": ["AC-02", "AC-09", "AC-12"],
+      "dod": "inventory.integration.test.ts asserts concurrentPutaway.ok unconditionally; tests/e2e/inventory-ledger.spec.ts asserts boundingBox non-null unconditionally and scopes [role=alert] with .first().",
+      "files_hint": [
+        "src/modules/inventory/inventory.integration.test.ts",
+        "tests/e2e/inventory-ledger.spec.ts"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T38",
+      "title": "Rename residual abbreviated TypeScript identifiers and repair tracker.md table",
+      "layer": "wiring",
+      "deps": ["T37"],
+      "acs": ["AC-01", "AC-03", "AC-06", "AC-08", "AC-09", "AC-10", "AC-12"],
+      "dod": "All residual abbreviated TS identifiers across inventory domain/application/infra/presentation and shared UI are renamed to full camelCase; tracker.md is a single contiguous table with accurate total; biome check and typecheck pass.",
+      "files_hint": [
+        "src/modules/inventory/application/putaway-expected-use-cases.ts",
+        "src/modules/inventory/application/manual-move-use-cases.ts",
+        "src/modules/inventory/domain/putaway-cascade.ts",
+        "src/modules/inventory/domain/fefo-fifo-selector.ts",
+        "src/modules/inventory/infrastructure/cross-module-adapters.ts",
+        "src/shared/ui/barcode-scan-input.tsx",
+        "src/modules/inventory/presentation/stock-list-client.tsx",
+        "src/modules/inventory/presentation/ledger-list-client.tsx",
+        "src/modules/inventory/presentation/putaway-rules-client.tsx",
+        "docs/features/inventory-ledger/tasks/tracker.md"
+      ],
+      "status": "todo"
     }
   ]
 }

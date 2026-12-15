@@ -874,4 +874,132 @@ describe("T8: putaway commitment, soft freeze redirect, and virtual postings", (
     expect(scenario.ensureLockCalls).toHaveLength(0);
     expect(scenario.quants.has("bin:bin-1:sku-1:null:good")).toBe(false);
   });
+
+  it("re-validates Tier 4 dynamic-rule mixing restrictions on Pass 2 of redirectExpectedOnSoftFreezeInTx (AC-09)", async () => {
+    const scenario = makePutawayAndVirtualPorts({
+      activeRole: "warehouse_manager",
+      hasFallbackBin: true,
+    });
+    // Add a third bin (bin-0, lower pickSequence) that passes Pass 1 for sku-2,
+    // then becomes frozen on lock in Pass 2 so sku-2 falls back to bin-2 first.
+    const bin0: PutawayCandidateBin = {
+      id: "bin-0",
+      zoneId: "zone-s",
+      zoneType: "storage",
+      canonicalAddress: "STOR-01-01-1-0",
+      tierLevel: 1,
+      storageMode: "dynamic",
+      pickSequence: 0,
+      maxWeightKg: 100,
+      maxLengthCm: 100,
+      maxWidthCm: 100,
+      maxHeightCm: 100,
+      isActive: true,
+      isFrozen: false,
+      existingWeightKg: 0,
+      existingSkuIds: [],
+      existingBatchIds: [],
+    };
+    scenario.candidateBins.unshift(bin0);
+    scenario.binRefs.set(bin0.id, { ...bin0, warehouseId: "wh-1" });
+
+    // sku-1 has an active dynamic rule for an empty/unmatched zone with allowMixedSku: false.
+    // Because no bin exists in zone-other, sku-1 falls back to Tier 4 (putawayRuleId: null),
+    // which must still honor allowMixedSku: false from sku-1's matching dynamic rule.
+    scenario.ports.putawayRules.listActiveForCascadeInTx = async () => [
+      {
+        id: "rule-sku1-nomix",
+        warehouseId: "wh-1",
+        ruleKind: "dynamic",
+        staticBinId: null,
+        skuId: "sku-1",
+        skuCategoryId: null,
+        targetZoneId: "zone-other",
+        minTierLevel: null,
+        maxTierLevel: null,
+        priorityRank: 1,
+        allowMixedSku: false,
+        allowMixedBatch: true,
+        isActive: true,
+        createdAt: new Date("2026-12-14T10:00:00Z"),
+        updatedAt: new Date("2026-12-14T10:00:00Z"),
+      },
+    ];
+
+    scenario.ports.catalog.findSkuByIdInTx = async (_tx, _wh, skuId) => ({
+      id: skuId,
+      warehouseId: "wh-1",
+      categoryId: null,
+      skuCode: skuId.toUpperCase(),
+      name: skuId.toUpperCase(),
+      baseUom: "piece",
+      weightKg: 2,
+      lengthCm: 10,
+      widthCm: 10,
+      heightCm: 10,
+      trackBatches: false,
+      requiresExpiry: false,
+      isActive: true,
+    });
+
+    // When Pass 2 locks bin-0, simulate bin-0 having just been frozen concurrently.
+    const originalLockBin = scenario.ports.topology.findBinByIdInTxForUpdate;
+    scenario.ports.topology.findBinByIdInTxForUpdate = async (tx, wh, binId) => {
+      if (binId === "bin-0") {
+        const ref = scenario.binRefs.get("bin-0");
+        return ref ? { ...ref, isFrozen: true } : null;
+      }
+      return originalLockBin(tx, wh, binId);
+    };
+
+    // Commitment 1 (sku-2): Pass 1 picks bin-0; Pass 2 sees bin-0 frozen and re-plans to bin-2.
+    scenario.commitments.set("comm-1", {
+      id: "comm-1",
+      warehouseId: "wh-1",
+      binId: "bin-1",
+      skuId: "sku-2",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 5,
+      putawayRuleId: null,
+      sourceReference: "ASN-MIX-1",
+      status: "active",
+      isUnplaced: false,
+      createdByUserId: "user-1",
+      createdAt: new Date("2026-12-14T12:00:00Z"),
+      updatedAt: new Date("2026-12-14T12:00:00Z"),
+    });
+    // Commitment 2 (sku-1): Pass 1 picks bin-2 (Tier 4, putawayRuleId: null) because bin-0 already has sku-2.
+    // In Pass 2, bin-2 now holds sku-2, so sku-1 MUST NOT be mixed into bin-2 and must become unplaced.
+    scenario.commitments.set("comm-2", {
+      id: "comm-2",
+      warehouseId: "wh-1",
+      binId: "bin-1",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 5,
+      putawayRuleId: null,
+      sourceReference: "ASN-MIX-2",
+      status: "active",
+      isUnplaced: false,
+      createdByUserId: "user-1",
+      createdAt: new Date("2026-12-14T12:00:01Z"),
+      updatedAt: new Date("2026-12-14T12:00:01Z"),
+    });
+
+    const redirectRes = await redirectExpectedOnSoftFreezeInTx(scenario.ports, {
+      transaction: {},
+      warehouseId: "wh-1",
+      frozenBinId: "bin-1",
+      actorUserId: "user-1",
+    });
+    expect(redirectRes.ok).toBe(true);
+    if (!redirectRes.ok) return;
+    expect(redirectRes.value.redirectedCount).toBe(1);
+    expect(redirectRes.value.unplacedCount).toBe(1);
+    expect(scenario.commitments.get("comm-1")?.binId).toBe("bin-2");
+    expect(scenario.commitments.get("comm-2")?.isUnplaced).toBe(true);
+    expect(scenario.commitments.get("comm-2")?.binId).toBe("bin-1");
+  });
 });

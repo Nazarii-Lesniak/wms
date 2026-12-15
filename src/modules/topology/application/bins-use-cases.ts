@@ -196,6 +196,11 @@ export function createBinsUseCases(
       if (!metricsResult.ok) return metricsResult;
 
       return ports.runInTransaction(async (transaction) => {
+        const lockedWarehouse = await ports.lockWarehouseForUpdate(transaction, warehouseId);
+        if (!lockedWarehouse) {
+          return err(createResourceNotFoundError());
+        }
+
         const lockedBin = await ports.bins.lockBinForUpdate(transaction, warehouseId, binId);
         if (!lockedBin) {
           return err(createResourceNotFoundError());

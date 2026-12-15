@@ -443,6 +443,57 @@ describe("T6: Zone CRUD, individual Bin CRUD, and read-only topology queries", (
     });
   });
 
+  it("acquires lockWarehouseForUpdate before lockBinForUpdate in updateBin (AC-02, AC-12)", async () => {
+    const { ports } = makeMockPorts();
+    const binsUc = createBinsUseCases(ports);
+
+    const created = await binsUc.createBin("u-1", "wh-1", {
+      zoneId: "z-stg",
+      aisle: "2",
+      rack: "1",
+      tier: 1,
+      slot: "A",
+      storageMode: "static",
+      pickSequence: 10,
+      maxWeightKg: 100,
+      maxLengthCm: null,
+      maxWidthCm: null,
+      maxHeightCm: null,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) throw new Error("Expected bin create");
+
+    const lockOrder: string[] = [];
+    const originalWarehouseLock = ports.lockWarehouseForUpdate;
+    const originalBinLock = ports.bins.lockBinForUpdate;
+    const instrumentedPorts = {
+      ...ports,
+      lockWarehouseForUpdate: async (tx: unknown, warehouseId: string) => {
+        lockOrder.push("lockWarehouseForUpdate");
+        return originalWarehouseLock(tx, warehouseId);
+      },
+      bins: {
+        ...ports.bins,
+        lockBinForUpdate: async (tx: unknown, warehouseId: string, binId: string) => {
+          lockOrder.push("lockBinForUpdate");
+          return originalBinLock(tx, warehouseId, binId);
+        },
+      },
+    };
+
+    const instrumentedBinsUc = createBinsUseCases(instrumentedPorts);
+    const updated = await instrumentedBinsUc.updateBin("u-1", "wh-1", created.value.id, {
+      storageMode: "dynamic",
+      pickSequence: 10,
+      maxWeightKg: 100,
+      maxLengthCm: null,
+      maxWidthCm: null,
+      maxHeightCm: null,
+    });
+    expect(updated.ok).toBe(true);
+    expect(lockOrder).toEqual(["lockWarehouseForUpdate", "lockBinForUpdate"]);
+  });
+
   it("enforces role checks, 9-role read queries, and hide-existence 404 for non-members (AC-12, AC-13, AC-14)", async () => {
     const { ports, state } = makeMockPorts();
     const zonesUc = createZonesUseCases(ports);

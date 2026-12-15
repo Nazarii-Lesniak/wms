@@ -24,8 +24,6 @@
 | T14 | Build Putaway Rules Directory (SCR-05) and Rule Create/Edit/Lifecycle dialogs (SCR-06, SCR-07) | ui | Frontend Lead | M | T11 | done | COMMIT |
 | T15 | Add PostgreSQL 18 integration, concurrency, and cross-context lock test suite | tests | QA / Backend Lead | L | T10 | done | COMMIT |
 | T16 | Add Playwright desktop and mobile (Pixel 7) E2E tests for SCR-01..SCR-08 | tests | QA / Frontend Lead | M | T12, T13, T14 | done | COMMIT |
-
-**Total:** 16 tasks, ~12 person-days.
 | T17 | Fix FEFO equal-expiry tie-break and enforce PostgreSQL INT4 bounds in domain | domain | Backend Lead | S | — | done | COMMIT |
 | T18 | Fix putaway FOR UPDATE locking, Soft Freeze batch locks, receipt commitment validation, and category reactivation | app | Backend Lead | M | T17 | done | COMMIT |
 | T19 | Fix query cursors, UUID param validation, OpenAPI DTO alignment, and non-abbreviated names | infra | Backend Lead | M | T18 | done | COMMIT |
@@ -38,10 +36,15 @@
 | T26 | Translate domain fieldErrors in error-mapping and complete uk/en i18n keys | ports | Fullstack Lead | S | T25 | done | COMMIT |
 | T27 | Add FormDialog noValidate, PutawayRuleFormDialog Number() parsing, localized loadingLabel, and missing component tests | ui | Frontend Lead | M | T26 | done | COMMIT |
 | T28 | Fix softFreezeBin role and E2E dynamic rule steps, and expand PG 18 integration coverage | tests | QA / Fullstack Lead | M | T24, T25, T27 | done | COMMIT |
-
 | T29 | Rename chk_stock_quants_cart_user_no_alloc_expected SQL CHECK constraint | migration | Backend Lead | S | — | done | COMMIT |
 | T30 | Harden Soft Freeze mixing/INT4/rollback, unweighed putaway candidates, FEFO/expected atomicity, and SKU warehouse locks | app | Backend Lead | M | T29 | done | COMMIT |
 | T31 | Check expected_commitments in occupancy/batch guards, add ledger batch search, and reject rollover cursor dates | infra | Backend Lead | M | T30 | done | COMMIT |
 | T32 | Fix SCR-08 excluded-lots error DataTable, SCR-02 batch/location filters, SCR-06 edit SKU default, and SCR-07 fallback reset | ui | Frontend Lead | M | T31 | done | COMMIT |
 | T33 | Make Soft Freeze/cursor integration assertions unconditional, expand PG 18 coverage, and scope E2E SCR-02 locators | tests | QA / Fullstack Lead | M | T30, T31, T32 | done | COMMIT |
 | T34 | Rename abbreviated TypeScript identifiers and apply Biome check formatting | wiring | Tech Lead | S | T33 | done | COMMIT |
+| T35 | Fix Soft Freeze Pass 2 Tier 4 mixing re-check and add lockWarehouseForUpdate in updateBin | app | Backend Lead | S | — | done | COMMIT |
+| T36 | Bound priorityRank to MAX_POSTGRES_INT4 in decodePutawayRuleCursor | infra | Backend Lead | S | T35 | in_progress | RED |
+| T37 | Remove unguarded conditional assertions and fix Playwright strict-mode locator | tests | QA / Fullstack Lead | S | T35, T36 | todo | — |
+| T38 | Rename residual abbreviated TypeScript identifiers and repair tracker.md table | wiring | Tech Lead | S | T37 | todo | — |
+
+**Total:** 38 tasks.

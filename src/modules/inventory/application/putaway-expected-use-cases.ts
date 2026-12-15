@@ -608,15 +608,35 @@ export async function redirectExpectedOnSoftFreezeInTx(
         const matchedRule = plan.match.putawayRuleId
           ? rules.find((rule) => rule.id === plan.match?.putawayRuleId)
           : undefined;
-        const mixingAllowed = matchedRule
-          ? satisfiesMixingRules({
-              bin: liveCandidate,
-              skuId: sku.id,
-              batchId: plan.commitment.batchId,
-              allowMixedSku: matchedRule.allowMixedSku,
-              allowMixedBatch: matchedRule.allowMixedBatch,
-            })
-          : true;
+        let mixingAllowed = true;
+        if (matchedRule?.ruleKind === "dynamic") {
+          mixingAllowed = satisfiesMixingRules({
+            bin: liveCandidate,
+            skuId: sku.id,
+            batchId: plan.commitment.batchId,
+            allowMixedSku: matchedRule.allowMixedSku,
+            allowMixedBatch: matchedRule.allowMixedBatch,
+          });
+        } else if (plan.match.tierMatched === 4) {
+          const matchingDynamicRules = rules.filter(
+            (rule) =>
+              rule.isActive &&
+              rule.ruleKind === "dynamic" &&
+              (rule.skuId === sku.id ||
+                (sku.categoryId !== null &&
+                  rule.skuId === null &&
+                  rule.skuCategoryId === sku.categoryId)),
+          );
+          const disallowMixedSku = matchingDynamicRules.some((rule) => !rule.allowMixedSku);
+          const disallowMixedBatch = matchingDynamicRules.some((rule) => !rule.allowMixedBatch);
+          mixingAllowed = satisfiesMixingRules({
+            bin: liveCandidate,
+            skuId: sku.id,
+            batchId: plan.commitment.batchId,
+            allowMixedSku: !disallowMixedSku,
+            allowMixedBatch: !disallowMixedBatch,
+          });
+        }
         const unweighedBlocked =
           lockedState.lockedBin.maxWeightKg !== null && liveCandidate.hasUnweighedStock;
         const capCheck = checkBinCapacity({
