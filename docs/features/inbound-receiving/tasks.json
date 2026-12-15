@@ -135,7 +135,7 @@
         "src/modules/inbound/index.ts"
       ],
       "file": "docs/features/inbound-receiving/tasks/t6-implement-inbound-use-cases.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T7",
