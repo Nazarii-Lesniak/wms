@@ -9,7 +9,7 @@
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
 | T1 | Promote inbound-receiving SQL migrations and Drizzle schemas | migration | Backend Lead | M | — | done | COMMIT |
-| T2 | Implement inbound and tasks domain state machines and invariants | domain | Backend Lead | M | — | todo | — |
+| T2 | Implement inbound and tasks domain state machines and invariants | domain | Backend Lead | M | — | done | COMMIT |
 | T3 | Build shared browser-local label generator and idle/visibility polling hook | ui | Frontend Lead | M | — | todo | — |
 | T4 | Extend auth, catalog, topology, and inventory cross-module facades | infra | Backend Lead | M | T1, T2 | todo | — |
 | T5 | Build inbound and tasks Drizzle repositories with SKIP LOCKED | infra | Backend Lead | M | T1, T2 | todo | — |

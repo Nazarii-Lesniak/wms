@@ -18,8 +18,8 @@ files_hint:
 owner: "Backend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T2 — Implement inbound and tasks domain state machines and invariants

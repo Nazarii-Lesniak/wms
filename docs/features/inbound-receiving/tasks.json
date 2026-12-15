@@ -53,7 +53,7 @@
         "src/modules/tasks/domain/tasks-domain.test.ts"
       ],
       "file": "docs/features/inbound-receiving/tasks/t2-implement-domain-engine.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T3",
