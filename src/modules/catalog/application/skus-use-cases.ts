@@ -365,6 +365,7 @@ export function createSkuUseCases(ports: CatalogAppPorts) {
       let dbResult: Result<SkuDto, AppError>;
       try {
         dbResult = await ports.runInTransaction(async (transaction) => {
+          await ports.lockWarehouseForUpdate(transaction, warehouseId);
           const existing = await ports.skus.findByIdInTxForUpdate(transaction, warehouseId, skuId);
           if (!existing) {
             return err(createCatalogNotFoundError("SKU"));
@@ -545,6 +546,7 @@ export function createSkuUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const existing = await ports.skus.findByIdInTxForUpdate(transaction, warehouseId, skuId);
         if (!existing) {
           return err(createCatalogNotFoundError("SKU"));

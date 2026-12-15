@@ -501,4 +501,68 @@ describe("T8: CatalogUsagePort, SKU Category, SKU lifecycle, quota, and thumbnai
     );
     expect(catReactivateOk.ok).toBe(true);
   });
+
+  it("acquires lockWarehouseForUpdate in updateSku and deactivateSku", async () => {
+    let lockCalls = 0;
+    const { ports } = buildMockPorts({
+      lockWarehouseForUpdate: async () => {
+        lockCalls += 1;
+        return { id: WAREHOUSE_ID, isSandbox: false };
+      },
+      skus: {
+        listDirectory: async () => ({
+          items: [],
+          hasNext: false,
+          hasPrev: false,
+          nextCursor: null,
+        }),
+        findByIdReadOnly: async () => null,
+        findByIdInTx: async () => null,
+        findByIdInTxForUpdate: async () => ({
+          id: "sku-1",
+          warehouseId: WAREHOUSE_ID,
+          categoryId: null,
+          skuCode: "SKU-1",
+          name: "Widget",
+          description: null,
+          baseUom: "piece",
+          barcode: null,
+          weightKg: 1,
+          lengthCm: 10,
+          widthCm: 10,
+          heightCm: 10,
+          trackBatches: false,
+          requiresExpiry: false,
+          thumbnailKey: null,
+          isActive: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }),
+        countActiveSkusReadOnly: async () => 0,
+        countActiveSkusInTx: async () => 0,
+        existsBySkuCodeInTx: async () => false,
+        existsCatalogBarcodeInTx: async () => false,
+        getChildCountsInTx: async () => ({ packagingCount: 0, batchCount: 0 }),
+        insertSku: async () => {
+          throw new Error("unused");
+        },
+        updateSku: async () => null,
+        updateSkuActiveState: async () => null,
+        deleteSku: async () => false,
+      },
+    });
+
+    await createSkuUseCases(ports).updateSku(USER_ID, WAREHOUSE_ID, "sku-1", {
+      categoryId: null,
+      name: "Widget 2",
+      baseUom: "piece",
+      weightKg: 1,
+      trackBatches: false,
+      requiresExpiry: false,
+    });
+    expect(lockCalls).toBe(1);
+
+    await createSkuUseCases(ports).deactivateSku(USER_ID, WAREHOUSE_ID, "sku-1");
+    expect(lockCalls).toBe(2);
+  });
 });

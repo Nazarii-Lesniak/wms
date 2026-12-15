@@ -571,4 +571,63 @@ describe("T2: inventory domain invariants, capacity, putaway, FEFO/FIFO", () => 
     });
     expect(ruleOverInt4.ok).toBe(false);
   });
+
+  it("skips weight-capped candidate bins that already hold unweighed stock (AC-09, AC-12)", () => {
+    const match = suggestPutawayBin({
+      sku: {
+        id: "sku-weighed",
+        categoryId: null,
+        weightKg: 2,
+        lengthCm: 10,
+        widthCm: 10,
+        heightCm: 10,
+      },
+      batchId: null,
+      isBatchHeld: false,
+      qualityStatus: "good",
+      incomingQuantity: 1,
+      bins: [
+        {
+          id: "bin-unweighed",
+          zoneId: "zone-s",
+          zoneType: "storage",
+          canonicalAddress: "STOR-01-01-1-A",
+          tierLevel: 1,
+          storageMode: "dynamic",
+          pickSequence: 1,
+          maxWeightKg: 50,
+          maxLengthCm: 100,
+          maxWidthCm: 100,
+          maxHeightCm: 100,
+          isActive: true,
+          isFrozen: false,
+          existingWeightKg: 0,
+          hasUnweighedStock: true,
+          existingSkuIds: ["sku-unweighed"],
+          existingBatchIds: [],
+        },
+        {
+          id: "bin-clean",
+          zoneId: "zone-s",
+          zoneType: "storage",
+          canonicalAddress: "STOR-01-01-1-B",
+          tierLevel: 1,
+          storageMode: "dynamic",
+          pickSequence: 2,
+          maxWeightKg: 50,
+          maxLengthCm: 100,
+          maxWidthCm: 100,
+          maxHeightCm: 100,
+          isActive: true,
+          isFrozen: false,
+          existingWeightKg: 0,
+          hasUnweighedStock: false,
+          existingSkuIds: [],
+          existingBatchIds: [],
+        },
+      ],
+      rules: [],
+    });
+    expect(match?.targetBinId).toBe("bin-clean");
+  });
 });

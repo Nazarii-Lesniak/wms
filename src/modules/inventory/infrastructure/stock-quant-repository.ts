@@ -355,6 +355,7 @@ export class StockQuantRepository {
       string,
       {
         readonly existingWeightKg: number;
+        readonly hasUnweighedStock: boolean;
         readonly existingSkuIds: readonly string[];
         readonly existingBatchIds: readonly string[];
       }
@@ -394,6 +395,7 @@ export class StockQuantRepository {
       string,
       {
         weightMicroGrams: number;
+        hasUnweighedStock: boolean;
         skuIds: Set<string>;
         batchIds: Set<string>;
       }
@@ -402,6 +404,7 @@ export class StockQuantRepository {
     for (const row of rows) {
       const entry = summary.get(row.locationId) ?? {
         weightMicroGrams: 0,
+        hasUnweighedStock: false,
         skuIds: new Set<string>(),
         batchIds: new Set<string>(),
       };
@@ -414,6 +417,8 @@ export class StockQuantRepository {
         const weight = parseNullableNumber(row.skuWeightKg);
         if (weight !== null) {
           entry.weightMicroGrams += Math.round(weight * 1_000_000) * units;
+        } else {
+          entry.hasUnweighedStock = true;
         }
       }
       summary.set(row.locationId, entry);
@@ -423,6 +428,7 @@ export class StockQuantRepository {
       string,
       {
         readonly existingWeightKg: number;
+        readonly hasUnweighedStock: boolean;
         readonly existingSkuIds: readonly string[];
         readonly existingBatchIds: readonly string[];
       }
@@ -430,6 +436,7 @@ export class StockQuantRepository {
     for (const [binId, value] of summary.entries()) {
       result.set(binId, {
         existingWeightKg: value.weightMicroGrams / 1_000_000,
+        hasUnweighedStock: value.hasUnweighedStock,
         existingSkuIds: [...value.skuIds],
         existingBatchIds: [...value.batchIds],
       });
@@ -487,6 +494,7 @@ export class StockQuantRepository {
         isActive: row.isActive,
         isFrozen: row.isFrozen,
         existingWeightKg: binOccupancy?.existingWeightKg ?? 0,
+        hasUnweighedStock: binOccupancy?.hasUnweighedStock ?? false,
         existingSkuIds: binOccupancy?.existingSkuIds ?? [],
         existingBatchIds: binOccupancy?.existingBatchIds ?? [],
       };

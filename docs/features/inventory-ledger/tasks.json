@@ -527,7 +527,7 @@
         "src/modules/inventory/service.ts",
         "src/modules/catalog/application/skus-use-cases.ts"
       ],
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": "T31",
@@ -542,7 +542,7 @@
         "src/modules/inventory/infrastructure/rate-limit-and-queries.test.ts",
         "src/modules/inventory/infrastructure/inventory-repos.test.ts"
       ],
-      "status": "todo"
+      "status": "in_progress"
     },
     {
       "id": "T32",

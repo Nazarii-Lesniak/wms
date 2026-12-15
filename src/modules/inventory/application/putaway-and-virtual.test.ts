@@ -788,7 +788,10 @@ describe("T8: putaway commitment, soft freeze redirect, and virtual postings", (
     expect(scenario.ensureLockCalls).toHaveLength(0);
 
     // Failed pick on bin-2 -> no phantom cart quant inserted
-    const pickerScenario = makePutawayAndVirtualPorts({ activeRole: "picker", hasFallbackBin: true });
+    const pickerScenario = makePutawayAndVirtualPorts({
+      activeRole: "picker",
+      hasFallbackBin: true,
+    });
     pickerScenario.ensureLockCalls.length = 0;
     const emptyPick = await postVirtualLocationTransferUseCase(pickerScenario.ports, {
       warehouseId: "wh-1",
@@ -807,5 +810,68 @@ describe("T8: putaway commitment, soft freeze redirect, and virtual postings", (
     expect(emptyPick.ok).toBe(false);
     expect(pickerScenario.ensureLockCalls).toHaveLength(0);
     expect(pickerScenario.quants.size).toBe(0);
+  });
+
+  it("pre-validates INT4 overflow before Soft Freeze DB writes and skips ensureAndLockQuantsInTx on releaseExpectedCommitmentInTx", async () => {
+    const scenario = makePutawayAndVirtualPorts({
+      activeRole: "warehouse_manager",
+      hasFallbackBin: true,
+    });
+    scenario.commitments.set("comm-overflow", {
+      id: "comm-overflow",
+      warehouseId: "wh-1",
+      binId: "bin-1",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantity: 10,
+      putawayRuleId: null,
+      sourceReference: "ASN-INT4",
+      status: "active",
+      isUnplaced: false,
+      createdByUserId: "user-1",
+      createdAt: new Date("2026-12-14T12:00:00Z"),
+      updatedAt: new Date("2026-12-14T12:00:00Z"),
+    });
+    scenario.quants.set("bin:bin-2:sku-1:null:good", {
+      id: "q-bin2",
+      warehouseId: "wh-1",
+      locationType: "bin",
+      locationId: "bin-2",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good",
+      quantityOnHand: 0,
+      quantityAllocated: 0,
+      quantityAvailable: 0,
+      quantityExpected: 2_147_483_640,
+      earliestReceiptAt: null,
+      createdAt: new Date("2026-12-14T12:00:00Z"),
+      updatedAt: new Date("2026-12-14T12:00:00Z"),
+    });
+    scenario.ensureLockCalls.length = 0;
+
+    const redirectOverflow = await redirectExpectedOnSoftFreezeInTx(scenario.ports, {
+      transaction: {},
+      warehouseId: "wh-1",
+      frozenBinId: "bin-1",
+      actorUserId: "user-1",
+    });
+    expect(redirectOverflow.ok).toBe(false);
+    if (!redirectOverflow.ok) {
+      expect(redirectOverflow.error.code).toBe("VALIDATION_ERROR");
+    }
+    expect(scenario.ensureLockCalls).toHaveLength(0);
+    expect(scenario.commitments.get("comm-overflow")?.binId).toBe("bin-1");
+
+    // releaseExpectedCommitmentInTx with no quant row should not insert a phantom 0/0/0 quant
+    const releaseRes = await releaseExpectedCommitmentInTx(scenario.ports, {
+      transaction: {},
+      warehouseId: "wh-1",
+      commitmentId: "comm-overflow",
+    });
+    expect(releaseRes.ok).toBe(true);
+    expect(scenario.ensureLockCalls).toHaveLength(0);
+    expect(scenario.quants.has("bin:bin-1:sku-1:null:good")).toBe(false);
   });
 });

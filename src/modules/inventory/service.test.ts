@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { register } from "@/instrumentation";
+import { createAppError } from "@/shared/errors";
 import * as inventoryFacade from "./index";
+import { createInventoryFreezeRedirectProvider } from "./service";
 
 describe("T9: inventory dual-tier facade, IoC adapters, and cold-start instrumentation", () => {
   it("exposes external UI operations, trusted *InTx primitives, and IoC registration on index.ts", () => {
@@ -86,5 +88,21 @@ describe("T9: inventory dual-tier facade, IoC adapters, and cold-start instrumen
     if (!releaseRes.ok) {
       expect(releaseRes.error.code).toBe("VALIDATION_ERROR");
     }
+  });
+
+  it("throws from createInventoryFreezeRedirectProvider when redirectExpectedOnSoftFreezeInTx fails", async () => {
+    const provider = createInventoryFreezeRedirectProvider({
+      lockWarehouseForUpdate: async () => {
+        throw createAppError("VALIDATION_ERROR", "Expected balance exceeds INT4.");
+      },
+    } as never);
+    await expect(
+      provider.redirectExpectedOnSoftFreezeInTx(
+        {},
+        "01940000-0000-7000-8000-000000000001",
+        "01940000-0000-7000-8000-000000000002",
+        "01940000-0000-7000-8000-000000000003",
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
   });
 });

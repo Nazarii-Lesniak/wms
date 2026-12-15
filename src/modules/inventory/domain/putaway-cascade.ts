@@ -15,6 +15,7 @@ export interface PutawayCandidateBin extends BinCapacityLimits {
   readonly isActive: boolean;
   readonly isFrozen: boolean;
   readonly existingWeightKg: number;
+  readonly hasUnweighedStock?: boolean;
   readonly existingSkuIds: readonly string[];
   readonly existingBatchIds: readonly string[];
 }
@@ -96,7 +97,7 @@ function compareDynamicRuleOrder(left: PutawayRuleCandidate, right: PutawayRuleC
   return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
 }
 
-function satisfiesMixingRules(params: {
+export function satisfiesMixingRules(params: {
   readonly bin: PutawayCandidateBin;
   readonly skuId: string;
   readonly batchId: string | null;
@@ -123,6 +124,9 @@ function binFitsCapacity(
   sku: PutawaySkuContext,
   incomingQuantity: number,
 ): boolean {
+  if (bin.maxWeightKg !== null && bin.hasUnweighedStock) {
+    return false;
+  }
   return checkBinCapacity({
     bin,
     sku,

@@ -8,6 +8,8 @@ import {
   type PutawaySuggestionMatch,
   type QualityStatus,
   type StockQuantLockKey,
+  satisfiesMixingRules,
+  sortAndDeduplicateLockKeys,
   suggestPutawayBin,
   validatePositiveIntegerQuantity,
   validateQuantBalanceWithinInt4,
@@ -317,20 +319,17 @@ export async function releaseExpectedCommitmentInTx(
     );
   }
 
-  const lockedQuants = await ports.stockQuants.ensureAndLockQuantsInTx(
+  const quant = await ports.stockQuants.lockQuantByNaturalKeyIfExistsInTx(
     input.transaction,
     input.warehouseId,
-    [
-      {
-        locationId: commitment.binId,
-        locationType: "bin",
-        skuId: commitment.skuId,
-        batchId: commitment.batchId,
-        qualityStatus: commitment.qualityStatus,
-      },
-    ],
+    {
+      locationId: commitment.binId,
+      locationType: "bin",
+      skuId: commitment.skuId,
+      batchId: commitment.batchId,
+      qualityStatus: commitment.qualityStatus,
+    },
   );
-  const quant = lockedQuants[0];
   if (quant) {
     await ports.stockQuants.updateQuantBalancesInTx(
       input.transaction,
@@ -423,6 +422,7 @@ export async function redirectExpectedOnSoftFreezeInTx(
     maxWidthCm: number | null;
     maxHeightCm: number | null;
     existingWeightKg: number;
+    hasUnweighedStock: boolean;
     existingSkuIds: string[];
     existingBatchIds: string[];
   };
@@ -430,6 +430,7 @@ export async function redirectExpectedOnSoftFreezeInTx(
   const cloneCandidateBins = (): MutablePutawayCandidateBin[] =>
     rawBins.map((bin) => ({
       ...bin,
+      hasUnweighedStock: Boolean(bin.hasUnweighedStock),
       existingSkuIds: [...bin.existingSkuIds],
       existingBatchIds: [...bin.existingBatchIds],
     }));
@@ -443,7 +444,10 @@ export async function redirectExpectedOnSoftFreezeInTx(
 
   const getSku = async (skuId: string): Promise<InventorySkuRef | null> => {
     if (!skuById.has(skuId)) {
-      skuById.set(skuId, await ports.catalog.findSkuByIdInTx(input.transaction, input.warehouseId, skuId));
+      skuById.set(
+        skuId,
+        await ports.catalog.findSkuByIdInTx(input.transaction, input.warehouseId, skuId),
+      );
     }
     return skuById.get(skuId) ?? null;
   };
@@ -471,6 +475,8 @@ export async function redirectExpectedOnSoftFreezeInTx(
     }
     if (sku.weightKg !== null) {
       targetCandidate.existingWeightKg += sku.weightKg * quantity;
+    } else {
+      targetCandidate.hasUnweighedStock = true;
     }
     if (!targetCandidate.existingSkuIds.includes(sku.id)) {
       targetCandidate.existingSkuIds.push(sku.id);
@@ -552,6 +558,7 @@ export async function redirectExpectedOnSoftFreezeInTx(
       liveCandidate.maxWidthCm = lockedBin.maxWidthCm;
       liveCandidate.maxHeightCm = lockedBin.maxHeightCm;
       liveCandidate.existingWeightKg = binLoad.existingWeightKg;
+      liveCandidate.hasUnweighedStock = binLoad.hasUnweighedStock;
     }
     const ineligibleForUnweighed = lockedBin.maxWeightKg !== null && binLoad.hasUnweighedStock;
     lockedFallbackBins.set(binId, {
@@ -598,13 +605,27 @@ export async function redirectExpectedOnSoftFreezeInTx(
       const lockedState = lockedFallbackBins.get(plan.match.targetBinId);
       const liveCandidate = liveMutableBins.find((c) => c.id === plan.match?.targetBinId);
       if (lockedState?.lockedBin && liveCandidate) {
+        const matchedRule = plan.match.putawayRuleId
+          ? rules.find((rule) => rule.id === plan.match?.putawayRuleId)
+          : undefined;
+        const mixingAllowed = matchedRule
+          ? satisfiesMixingRules({
+              bin: liveCandidate,
+              skuId: sku.id,
+              batchId: plan.commitment.batchId,
+              allowMixedSku: matchedRule.allowMixedSku,
+              allowMixedBatch: matchedRule.allowMixedBatch,
+            })
+          : true;
+        const unweighedBlocked =
+          lockedState.lockedBin.maxWeightKg !== null && liveCandidate.hasUnweighedStock;
         const capCheck = checkBinCapacity({
           bin: lockedState.lockedBin,
           sku,
           existingWeightKg: liveCandidate.existingWeightKg,
           incomingQuantity: plan.commitment.quantity,
         });
-        if (capCheck.ok) {
+        if (mixingAllowed && !unweighedBlocked && capCheck.ok) {
           chosenMatch = plan.match;
         }
       }
@@ -666,39 +687,91 @@ export async function redirectExpectedOnSoftFreezeInTx(
   }
 
   const allQuantLockKeys: StockQuantLockKey[] = [];
+  const destinationKeys: StockQuantLockKey[] = [];
   for (const plan of resolvedPlans) {
     if (!plan.match) {
       continue;
     }
-    allQuantLockKeys.push(
-      {
-        locationId: plan.commitment.binId,
-        locationType: "bin",
-        skuId: plan.commitment.skuId,
-        batchId: plan.commitment.batchId,
-        qualityStatus: plan.commitment.qualityStatus,
-      },
-      {
-        locationId: plan.match.targetBinId,
-        locationType: "bin",
-        skuId: plan.commitment.skuId,
-        batchId: plan.commitment.batchId,
-        qualityStatus: plan.commitment.qualityStatus,
-      },
-    );
+    const sourceKeySpec: StockQuantLockKey = {
+      locationId: plan.commitment.binId,
+      locationType: "bin",
+      skuId: plan.commitment.skuId,
+      batchId: plan.commitment.batchId,
+      qualityStatus: plan.commitment.qualityStatus,
+    };
+    const destinationKeySpec: StockQuantLockKey = {
+      locationId: plan.match.targetBinId,
+      locationType: "bin",
+      skuId: plan.commitment.skuId,
+      batchId: plan.commitment.batchId,
+      qualityStatus: plan.commitment.qualityStatus,
+    };
+    allQuantLockKeys.push(sourceKeySpec, destinationKeySpec);
+    destinationKeys.push(destinationKeySpec);
   }
 
   const quantByNaturalKey = new Map<string, StockQuantRecord>();
   const quantKey = (key: StockQuantLockKey) =>
     `${key.locationType}:${key.locationId}:${key.skuId}:${key.batchId ?? "null"}:${key.qualityStatus}`;
 
-  if (allQuantLockKeys.length > 0) {
-    const lockedQuants = await ports.stockQuants.ensureAndLockQuantsInTx(
+  for (const key of sortAndDeduplicateLockKeys(allQuantLockKeys)) {
+    const existingQuant = await ports.stockQuants.lockQuantByNaturalKeyIfExistsInTx(
       input.transaction,
       input.warehouseId,
-      allQuantLockKeys,
+      key,
     );
-    for (const quant of lockedQuants) {
+    if (existingQuant) {
+      quantByNaturalKey.set(quantKey(key), existingQuant);
+    }
+  }
+
+  // Validate projected destination quantityExpected <= MAX_POSTGRES_INT4 before inserting or mutating any row.
+  const projectedExpectedByKey = new Map<string, number>();
+  for (const [key, quant] of quantByNaturalKey.entries()) {
+    projectedExpectedByKey.set(key, quant.quantityExpected);
+  }
+  for (const plan of resolvedPlans) {
+    if (!plan.match) {
+      continue;
+    }
+    const sourceKeyStr = quantKey({
+      locationType: "bin",
+      locationId: plan.commitment.binId,
+      skuId: plan.commitment.skuId,
+      batchId: plan.commitment.batchId,
+      qualityStatus: plan.commitment.qualityStatus,
+    });
+    const destinationKeyStr = quantKey({
+      locationType: "bin",
+      locationId: plan.match.targetBinId,
+      skuId: plan.commitment.skuId,
+      batchId: plan.commitment.batchId,
+      qualityStatus: plan.commitment.qualityStatus,
+    });
+    const currentSourceExpected = projectedExpectedByKey.get(sourceKeyStr) ?? 0;
+    projectedExpectedByKey.set(
+      sourceKeyStr,
+      Math.max(0, currentSourceExpected - plan.commitment.quantity),
+    );
+    const nextDestExpected =
+      (projectedExpectedByKey.get(destinationKeyStr) ?? 0) + plan.commitment.quantity;
+    const int4Check = validateQuantBalanceWithinInt4(nextDestExpected, "quantity");
+    if (!int4Check.ok) {
+      return int4Check;
+    }
+    projectedExpectedByKey.set(destinationKeyStr, nextDestExpected);
+  }
+
+  const missingDestinationKeys = sortAndDeduplicateLockKeys(destinationKeys).filter(
+    (key) => !quantByNaturalKey.has(quantKey(key)),
+  );
+  if (missingDestinationKeys.length > 0) {
+    const ensuredQuants = await ports.stockQuants.ensureAndLockQuantsInTx(
+      input.transaction,
+      input.warehouseId,
+      missingDestinationKeys,
+    );
+    for (const quant of ensuredQuants) {
       quantByNaturalKey.set(
         quantKey({
           locationType: quant.locationType,

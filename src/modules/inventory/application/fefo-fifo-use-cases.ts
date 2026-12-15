@@ -122,6 +122,13 @@ export async function allocateStockFefoFifoInTx(
       }
     }
 
+    const projectedAllocatedByKey = new Map<string, number>();
+    const pendingUpdates: Array<{
+      readonly naturalKey: string;
+      readonly quant: StockQuantRecord;
+      readonly nextAllocated: number;
+    }> = [];
+
     for (const slice of selection.value.slices) {
       const keyStr = quantNaturalKey({
         locationId: slice.binId,
@@ -134,7 +141,8 @@ export async function allocateStockFefoFifoInTx(
       if (!quant) {
         return err(createInventoryNotFoundError("Stock quant"));
       }
-      const nextAllocated = quant.quantityAllocated + slice.quantity;
+      const currentAllocated = projectedAllocatedByKey.get(keyStr) ?? quant.quantityAllocated;
+      const nextAllocated = currentAllocated + slice.quantity;
       if (nextAllocated > quant.quantityOnHand) {
         return err(
           createInventoryInsufficientStockError(
@@ -143,18 +151,24 @@ export async function allocateStockFefoFifoInTx(
           ),
         );
       }
+      projectedAllocatedByKey.set(keyStr, nextAllocated);
+      pendingUpdates.push({ naturalKey: keyStr, quant, nextAllocated });
+    }
+
+    for (const update of pendingUpdates) {
+      const latestQuant = quantByKey.get(update.naturalKey) ?? update.quant;
       const updated = await ports.stockQuants.updateQuantBalancesInTx(
         input.transaction,
         input.warehouseId,
-        quant.id,
+        latestQuant.id,
         {
-          quantityOnHand: quant.quantityOnHand,
-          quantityAllocated: nextAllocated,
-          quantityExpected: quant.quantityExpected,
-          earliestReceiptAt: quant.earliestReceiptAt,
+          quantityOnHand: latestQuant.quantityOnHand,
+          quantityAllocated: update.nextAllocated,
+          quantityExpected: latestQuant.quantityExpected,
+          earliestReceiptAt: latestQuant.earliestReceiptAt,
         },
       );
-      quantByKey.set(keyStr, updated);
+      quantByKey.set(update.naturalKey, updated);
     }
   }
 

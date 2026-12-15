@@ -308,4 +308,76 @@ describe("T7: FEFO/FIFO allocation, release, and read-only preview", () => {
       expect(preview.error.details?.shortfall).toBe(2);
     }
   });
+
+  it("validates all allocation slices before mutating any stock quant", async () => {
+    const scenario = makeFefoPorts({ allocatedInitial: 0 });
+    let updateCount = 0;
+    const origUpdate = scenario.ports.stockQuants.updateQuantBalancesInTx;
+    scenario.ports.stockQuants.updateQuantBalancesInTx = async (...args) => {
+      updateCount += 1;
+      return origUpdate(...args);
+    };
+    scenario.ports.stockQuants.listFefoCandidatesInTxForUpdate = async () => [
+      {
+        binId: "bin-1",
+        canonicalAddress: "STOR-01-01-1-A",
+        pickSequence: 1,
+        zoneType: "storage",
+        isBinActive: true,
+        isBinFrozen: false,
+        skuId: "sku-1",
+        batchId: "batch-1",
+        qualityStatus: "good",
+        quantityOnHand: 5,
+        quantityAllocated: 0,
+        earliestReceiptAt: new Date("2026-12-01T00:00:00Z"),
+        batchExpiryDate: "2026-12-20",
+        isBatchHeld: false,
+      },
+      {
+        binId: "bin-2",
+        canonicalAddress: "STOR-01-01-1-B",
+        pickSequence: 2,
+        zoneType: "storage",
+        isBinActive: true,
+        isBinFrozen: false,
+        skuId: "sku-1",
+        batchId: "batch-2",
+        qualityStatus: "good",
+        quantityOnHand: 5,
+        quantityAllocated: 0,
+        earliestReceiptAt: new Date("2026-12-02T00:00:00Z"),
+        batchExpiryDate: "2026-12-21",
+        isBatchHeld: false,
+      },
+    ];
+    // bin-2 quant in DB has only 2 on-hand left concurrently
+    scenario.quants.set("bin-2:batch-2", {
+      id: "q-2",
+      warehouseId: "wh-1",
+      locationType: "bin",
+      locationId: "bin-2",
+      skuId: "sku-1",
+      batchId: "batch-2",
+      qualityStatus: "good",
+      quantityOnHand: 2,
+      quantityAllocated: 0,
+      quantityAvailable: 2,
+      quantityExpected: 0,
+      earliestReceiptAt: new Date("2026-12-02T00:00:00Z"),
+      createdAt: new Date("2026-12-02T00:00:00Z"),
+      updatedAt: new Date("2026-12-02T00:00:00Z"),
+    });
+
+    const result = await allocateStockFefoFifoUseCase(scenario.ports, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      skuId: "sku-1",
+      quantity: 8,
+      mode: "all_or_nothing",
+    });
+    expect(result.ok).toBe(false);
+    expect(updateCount).toBe(0);
+    expect(scenario.quants.get("bin-1:batch-1")?.quantityAllocated).toBe(0);
+  });
 });

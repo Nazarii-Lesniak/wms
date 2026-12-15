@@ -216,36 +216,40 @@ export function buildDefaultInventoryPorts(): InventoryAppPorts {
           queryFilters as unknown as StockLedgerListFilters,
         ),
       listPutawayRules: (warehouseId, queryFilters) =>
-        queryRepo.listPutawayRules(
-          warehouseId,
-          queryFilters as unknown as PutawayRuleListFilters,
-        ),
+        queryRepo.listPutawayRules(warehouseId, queryFilters as unknown as PutawayRuleListFilters),
     },
   };
 }
 
-export const liveInventoryFreezeRedirectProvider: InventoryFreezeRedirectPort = {
-  async redirectExpectedOnSoftFreezeInTx(
-    transaction: unknown,
-    warehouseId: string,
-    frozenBinId: string,
-    actorUserId: string,
-  ) {
-    const result = await redirectExpectedOnSoftFreezeInTxUseCase(buildDefaultInventoryPorts(), {
-      transaction,
-      warehouseId,
-      frozenBinId,
-      actorUserId,
-    });
-    if (!result.ok) {
-      return { redirectedCount: 0, unplacedCount: 0 };
-    }
-    return {
-      redirectedCount: result.value.redirectedCount,
-      unplacedCount: result.value.unplacedCount,
-    };
-  },
-};
+export function createInventoryFreezeRedirectProvider(
+  ports: InventoryAppPorts,
+): InventoryFreezeRedirectPort {
+  return {
+    async redirectExpectedOnSoftFreezeInTx(
+      transaction: unknown,
+      warehouseId: string,
+      frozenBinId: string,
+      actorUserId: string,
+    ) {
+      const result = await redirectExpectedOnSoftFreezeInTxUseCase(ports, {
+        transaction,
+        warehouseId,
+        frozenBinId,
+        actorUserId,
+      });
+      if (!result.ok) {
+        throw result.error;
+      }
+      return {
+        redirectedCount: result.value.redirectedCount,
+        unplacedCount: result.value.unplacedCount,
+      };
+    },
+  };
+}
+
+export const liveInventoryFreezeRedirectProvider: InventoryFreezeRedirectPort =
+  createInventoryFreezeRedirectProvider(buildDefaultInventoryPorts());
 
 export function registerInventoryCrossModuleProviders(): void {
   if (crossModuleProvidersRegistered) {

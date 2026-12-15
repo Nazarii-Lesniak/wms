@@ -66,5 +66,6 @@ export {
   type PutawayStorageMode,
   type PutawaySuggestionMatch,
   type PutawayZoneType,
+  satisfiesMixingRules,
   suggestPutawayBin,
 } from "./putaway-cascade";
