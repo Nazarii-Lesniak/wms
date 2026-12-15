@@ -14,8 +14,8 @@ files_hint:
 owner: "Frontend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T10 — Build Inbound ASNs Directory (SCR-01) and ASN Create/Edit Form (SCR-02)

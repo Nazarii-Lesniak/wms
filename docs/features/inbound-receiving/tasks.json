@@ -203,7 +203,7 @@
         "messages/en.json"
       ],
       "file": "docs/features/inbound-receiving/tasks/t10-build-asn-directory-and-form-ui.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T11",
