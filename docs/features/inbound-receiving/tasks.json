@@ -150,7 +150,7 @@
         "src/modules/tasks/index.ts"
       ],
       "file": "docs/features/inbound-receiving/tasks/t7-implement-tasks-use-cases.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T8",

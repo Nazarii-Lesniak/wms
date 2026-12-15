@@ -14,7 +14,7 @@
 | T4 | Extend auth, catalog, topology, and inventory cross-module facades | infra | Backend Lead | M | T1, T2 | done | COMMIT |
 | T5 | Build inbound and tasks Drizzle repositories with SKIP LOCKED | infra | Backend Lead | M | T1, T2 | done | COMMIT |
 | T6 | Implement inbound application use cases and public barrel | app | Backend Lead | M | T4, T5 | done | COMMIT |
-| T7 | Implement tasks application use cases and public barrel | app | Backend Lead | M | T4, T5 | todo | — |
+| T7 | Implement tasks application use cases and public barrel | app | Backend Lead | M | T4, T5 | done | COMMIT |
 | T8 | Wire Composition Root in src/instrumentation.ts and warehouses guards | wiring | Tech Lead | S | T6, T7 | todo | — |
 | T9 | Implement inbound, tasks, and label-metadata Route Handlers and Server Actions | ports | Backend Lead | M | T6, T7 | todo | — |
 | T10 | Build Inbound ASNs Directory (SCR-01) and ASN Create/Edit Form (SCR-02) | ui | Frontend Lead | M | T3, T8, T9 | todo | — |
