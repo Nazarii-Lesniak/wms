@@ -594,7 +594,7 @@ describe.skipIf(!hasDatabase)(
           fromLocationType: "external_supplier",
           fromLocationId: null,
           toLocationType: "bin",
-          toLocationId: binA.id,
+          toLocationId: binB.id,
           movementKind: "receipt",
           operationReference: "ASN-INTERNAL-1",
         });
@@ -1086,7 +1086,7 @@ describe.skipIf(!hasDatabase)(
           fromLocationType: "external_supplier",
           fromLocationId: null,
           toLocationType: "bin",
-          toLocationId: binA.id,
+          toLocationId: binB.id,
           movementKind: "receipt",
           reasonCode: null,
           reasonExplanation: null,
