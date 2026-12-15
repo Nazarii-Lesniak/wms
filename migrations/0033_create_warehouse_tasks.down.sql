@@ -1,0 +1,13 @@
+DROP INDEX IF EXISTS idx_warehouse_tasks_created_by;
+DROP INDEX IF EXISTS idx_warehouse_tasks_last_reclaimed_by;
+DROP INDEX IF EXISTS idx_warehouse_tasks_assigned_to_user;
+DROP INDEX IF EXISTS idx_warehouse_tasks_warehouse_source_disposition;
+DROP INDEX IF EXISTS idx_warehouse_tasks_warehouse_source_receipt_batch;
+DROP INDEX IF EXISTS idx_warehouse_tasks_warehouse_batch;
+DROP INDEX IF EXISTS idx_warehouse_tasks_warehouse_sku;
+DROP INDEX IF EXISTS idx_warehouse_tasks_warehouse_expected_commitment;
+DROP INDEX IF EXISTS idx_warehouse_tasks_warehouse_target_bin;
+DROP INDEX IF EXISTS idx_warehouse_tasks_warehouse_source_bin;
+DROP INDEX IF EXISTS idx_warehouse_tasks_warehouse_status_created;
+DROP INDEX IF EXISTS uq_warehouse_tasks_single_active_per_worker;
+DROP TABLE IF EXISTS warehouse_tasks;

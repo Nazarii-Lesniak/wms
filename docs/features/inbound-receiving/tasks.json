@@ -32,7 +32,7 @@
         "src/shared/db/schema/index.ts"
       ],
       "file": "docs/features/inbound-receiving/tasks/t1-promote-migrations-and-schemas.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T2",

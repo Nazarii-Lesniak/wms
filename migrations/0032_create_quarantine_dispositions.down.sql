@@ -1,0 +1,6 @@
+DROP INDEX IF EXISTS idx_quarantine_dispositions_actor_user;
+DROP INDEX IF EXISTS idx_quarantine_dispositions_warehouse_batch;
+DROP INDEX IF EXISTS idx_quarantine_dispositions_warehouse_sku;
+DROP INDEX IF EXISTS idx_quarantine_dispositions_warehouse_bin;
+DROP INDEX IF EXISTS idx_quarantine_dispositions_warehouse_created;
+DROP TABLE IF EXISTS quarantine_dispositions;
