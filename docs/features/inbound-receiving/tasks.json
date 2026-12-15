@@ -118,7 +118,7 @@
         "src/modules/tasks/infrastructure/index.ts"
       ],
       "file": "docs/features/inbound-receiving/tasks/t5-build-inbound-and-tasks-repositories.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T6",

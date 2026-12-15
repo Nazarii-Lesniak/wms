@@ -1,0 +1,130 @@
+import { and, desc, eq, lt, or } from "drizzle-orm";
+import { getDatabase } from "@/shared/db/client";
+import { batches, bins, skus, users, warehouseTasks } from "@/shared/db/schema";
+import type { WarehouseTaskStatus } from "../domain";
+import { clampTaskCursorLimit, type TaskCursorPage } from "./types";
+
+export interface WarehouseTaskDirectoryItem {
+  readonly id: string;
+  readonly warehouseId: string;
+  readonly taskType: "putaway";
+  readonly status: WarehouseTaskStatus;
+  readonly needsTargetBin: boolean;
+  readonly sourceOrigin: string;
+  readonly sourceBinId: string;
+  readonly sourceBinAddress: string;
+  readonly targetBinId: string | null;
+  readonly targetBinAddress: string | null;
+  readonly skuId: string;
+  readonly skuCode: string;
+  readonly skuName: string;
+  readonly batchId: string | null;
+  readonly batchNumber: string | null;
+  readonly quantity: number;
+  readonly assignedToUserId: string | null;
+  readonly assignedToDisplayName: string | null;
+  readonly pickedUpAt: Date | null;
+  readonly createdAt: Date;
+}
+
+export class TaskQueryRepository {
+  async listTasks(
+    warehouseId: string,
+    filters: {
+      readonly status?: WarehouseTaskStatus;
+      readonly cursor?: string;
+      readonly limit?: number;
+    },
+  ): Promise<TaskCursorPage<WarehouseTaskDirectoryItem>> {
+    const database = getDatabase();
+    const limit = clampTaskCursorLimit(filters.limit);
+    const conditions = [eq(warehouseTasks.warehouseId, warehouseId)];
+
+    if (filters.status) {
+      conditions.push(eq(warehouseTasks.status, filters.status));
+    }
+    if (filters.cursor) {
+      const [createdIso, cursorId] = filters.cursor.split("|");
+      if (createdIso && cursorId) {
+        const cursorDate = new Date(createdIso);
+        const cursorCond = or(
+          lt(warehouseTasks.createdAt, cursorDate),
+          and(eq(warehouseTasks.createdAt, cursorDate), lt(warehouseTasks.id, cursorId)),
+        );
+        if (cursorCond) {
+          conditions.push(cursorCond);
+        }
+      }
+    }
+
+    const rows = await database
+      .select({
+        id: warehouseTasks.id,
+        warehouseId: warehouseTasks.warehouseId,
+        taskType: warehouseTasks.taskType,
+        status: warehouseTasks.status,
+        needsTargetBin: warehouseTasks.needsTargetBin,
+        sourceOrigin: warehouseTasks.sourceOrigin,
+        sourceBinId: warehouseTasks.sourceBinId,
+        targetBinId: warehouseTasks.targetBinId,
+        skuId: warehouseTasks.skuId,
+        skuCode: skus.skuCode,
+        skuName: skus.name,
+        batchId: warehouseTasks.batchId,
+        batchNumber: batches.batchNumber,
+        quantity: warehouseTasks.quantity,
+        assignedToUserId: warehouseTasks.assignedToUserId,
+        assignedToDisplayName: users.displayName,
+        pickedUpAt: warehouseTasks.pickedUpAt,
+        createdAt: warehouseTasks.createdAt,
+      })
+      .from(warehouseTasks)
+      .innerJoin(
+        skus,
+        and(eq(skus.warehouseId, warehouseTasks.warehouseId), eq(skus.id, warehouseTasks.skuId)),
+      )
+      .leftJoin(
+        batches,
+        and(
+          eq(batches.warehouseId, warehouseTasks.warehouseId),
+          eq(batches.id, warehouseTasks.batchId),
+        ),
+      )
+      .leftJoin(users, eq(users.id, warehouseTasks.assignedToUserId))
+      .where(and(...conditions))
+      .orderBy(desc(warehouseTasks.createdAt), desc(warehouseTasks.id))
+      .limit(limit + 1);
+
+    const hasNext = rows.length > limit;
+    const sliced = hasNext ? rows.slice(0, limit) : rows;
+    const last = sliced[sliced.length - 1];
+
+    const binRows = await database
+      .select({ id: bins.id, canonicalAddress: bins.canonicalAddress })
+      .from(bins)
+      .where(eq(bins.warehouseId, warehouseId));
+    const binAddressMap = new Map(binRows.map((row) => [row.id, row.canonicalAddress]));
+
+    return {
+      items: sliced.map((row) => ({
+        ...row,
+        taskType: "putaway" as const,
+        status: row.status as WarehouseTaskStatus,
+        sourceBinAddress: binAddressMap.get(row.sourceBinId) ?? row.sourceBinId,
+        targetBinAddress: row.targetBinId
+          ? (binAddressMap.get(row.targetBinId) ?? row.targetBinId)
+          : null,
+      })),
+      hasNext,
+      nextCursor: hasNext && last ? `${last.createdAt.toISOString()}|${last.id}` : null,
+    };
+  }
+
+  async getTaskDetail(
+    warehouseId: string,
+    taskId: string,
+  ): Promise<WarehouseTaskDirectoryItem | null> {
+    const page = await this.listTasks(warehouseId, { limit: 100 });
+    return page.items.find((item) => item.id === taskId) ?? null;
+  }
+}
