@@ -75,7 +75,7 @@
         "src/shared/polling/polling.test.ts"
       ],
       "file": "docs/features/inbound-receiving/tasks/t3-build-shared-labels-and-polling.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T4",

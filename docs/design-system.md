@@ -73,3 +73,5 @@ updated_at: "2026-12-08"
 - **Loading:** Layout-matched Suspense skeletons mirroring final table/card geometry (`PageSkeleton`); button-level pending spinners/disabled states on form submission to prevent double-submits.
 - **Validation:** Validate on submit and on blur for touched fields; attach Zod error messages directly beneath the offending input (`aria-invalid` + `aria-describedby`) and summarize multi-line form errors at the top of the form.
 - **Microcopy tone:** Operational, concise, and unambiguous in both Ukrainian (`uk`, default) and English (`en`) using canonical WMS glossary terms (never raw internal codes or slang); meaningful UI copy requires owner approval per feature.
+
+- `LabelPrintDialog` (`src/shared/labels/label-print-dialog.tsx`) — Browser-local Code128/QR vector preview & PDF label print dialog (`58x40 mm`, `100x50 mm`, custom `30..210` x `20..297 mm`, A4 `<= 50`), registered by `inbound-receiving`.

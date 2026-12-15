@@ -1,0 +1,299 @@
+import { PDFDocument, type PDFFont, type PDFPage, rgb, StandardFonts } from "pdf-lib";
+import {
+  type LabelItemInput,
+  type LabelPrintRequest,
+  renderLabelSvg,
+  validateLabelPrintRequest,
+} from "./barcode-svg";
+
+const MM_TO_POINTS = 72 / 25.4;
+const A4_WIDTH_MM = 210;
+const A4_HEIGHT_MM = 297;
+
+const UKRAINIAN_TO_LATIN: Record<string, string> = {
+  А: "A",
+  Б: "B",
+  В: "V",
+  Г: "H",
+  Ґ: "G",
+  Д: "D",
+  Е: "E",
+  Є: "Ye",
+  Ж: "Zh",
+  З: "Z",
+  И: "Y",
+  І: "I",
+  Ї: "Yi",
+  Й: "Y",
+  К: "K",
+  Л: "L",
+  М: "M",
+  Н: "N",
+  О: "O",
+  П: "P",
+  Р: "R",
+  С: "S",
+  Т: "T",
+  У: "U",
+  Ф: "F",
+  Х: "Kh",
+  Ц: "Ts",
+  Ч: "Ch",
+  Ш: "Sh",
+  Щ: "Shch",
+  Ь: "",
+  Ю: "Yu",
+  Я: "Ya",
+  а: "a",
+  б: "b",
+  в: "v",
+  г: "h",
+  ґ: "g",
+  д: "d",
+  е: "e",
+  є: "ie",
+  ж: "zh",
+  з: "z",
+  и: "y",
+  і: "i",
+  ї: "i",
+  й: "i",
+  к: "k",
+  л: "l",
+  м: "m",
+  н: "n",
+  о: "o",
+  п: "p",
+  р: "r",
+  с: "s",
+  т: "t",
+  у: "u",
+  ф: "f",
+  х: "kh",
+  ц: "ts",
+  ч: "ch",
+  ш: "sh",
+  щ: "shch",
+  ь: "",
+  ю: "iu",
+  я: "ia",
+};
+
+function toWinAnsiSafeText(value: string, maxLength: number): string {
+  let mapped = "";
+  for (const ch of value.trim()) {
+    const replacement = UKRAINIAN_TO_LATIN[ch];
+    if (replacement !== undefined) {
+      mapped += replacement;
+    } else if (ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) <= 126) {
+      mapped += ch;
+    } else if (ch === "·") {
+      mapped += " - ";
+    }
+  }
+  const normalized = mapped.trim();
+  if (normalized.length <= maxLength) {
+    return normalized;
+  }
+  return `${normalized.slice(0, Math.max(1, maxLength - 3))}...`;
+}
+
+function expandCopies(items: readonly LabelItemInput[]): LabelItemInput[] {
+  const expanded: LabelItemInput[] = [];
+  for (const item of items) {
+    for (let copy = 0; copy < item.copies; copy += 1) {
+      expanded.push(item);
+    }
+  }
+  return expanded;
+}
+
+function drawLabelInBox(input: {
+  page: PDFPage;
+  font: PDFFont;
+  boldFont: PDFFont;
+  item: LabelItemInput;
+  xPt: number;
+  yPt: number;
+  widthPt: number;
+  heightPt: number;
+}): void {
+  const { page, font, boldFont, item, xPt, yPt, widthPt, heightPt } = input;
+  const matrix = renderLabelSvg(item);
+  const pad = Math.min(8, widthPt * 0.06, heightPt * 0.08);
+  const innerW = Math.max(10, widthPt - pad * 2);
+  const innerH = Math.max(10, heightPt - pad * 2);
+
+  page.drawRectangle({
+    x: xPt,
+    y: yPt,
+    width: widthPt,
+    height: heightPt,
+    borderWidth: 0.4,
+    borderColor: rgb(0.82, 0.84, 0.88),
+  });
+
+  const codeText = toWinAnsiSafeText(item.code, 26);
+  const titleText = toWinAnsiSafeText(item.title, 30);
+
+  if (matrix.format === "qr" && matrix.qrSize && matrix.qrModules) {
+    const qrSide = Math.min(innerH * 0.85, innerW * 0.42);
+    const cell = qrSide / matrix.qrSize;
+    const qrOriginX = xPt + pad;
+    const qrOriginY = yPt + (heightPt - qrSide) / 2;
+
+    for (let row = 0; row < matrix.qrSize; row += 1) {
+      for (let col = 0; col < matrix.qrSize; col += 1) {
+        if (matrix.qrModules[row * matrix.qrSize + col]) {
+          page.drawRectangle({
+            x: qrOriginX + col * cell,
+            y: qrOriginY + (matrix.qrSize - 1 - row) * cell,
+            width: cell,
+            height: cell,
+            color: rgb(0.05, 0.05, 0.05),
+          });
+        }
+      }
+    }
+
+    const textX = qrOriginX + qrSide + 6;
+    page.drawText(codeText, {
+      x: textX,
+      y: yPt + heightPt - pad - 10,
+      size: 8,
+      font: boldFont,
+      color: rgb(0.06, 0.06, 0.06),
+    });
+    page.drawText(titleText, {
+      x: textX,
+      y: yPt + heightPt - pad - 21,
+      size: 6.5,
+      font,
+      color: rgb(0.25, 0.25, 0.25),
+    });
+    if (item.batchCode) {
+      const batchLine = toWinAnsiSafeText(
+        item.expiryDate ? `${item.batchCode} | ${item.expiryDate}` : item.batchCode,
+        26,
+      );
+      page.drawText(batchLine, {
+        x: textX,
+        y: yPt + heightPt - pad - 32,
+        size: 6,
+        font,
+        color: rgb(0.35, 0.35, 0.35),
+      });
+    }
+    return;
+  }
+
+  page.drawText(codeText, {
+    x: xPt + pad,
+    y: yPt + heightPt - pad - 9,
+    size: 8,
+    font: boldFont,
+    color: rgb(0.06, 0.06, 0.06),
+  });
+  page.drawText(titleText, {
+    x: xPt + pad,
+    y: yPt + heightPt - pad - 18,
+    size: 6.5,
+    font,
+    color: rgb(0.28, 0.28, 0.28),
+  });
+
+  const bits = matrix.code128Bits ?? "1101001000011";
+  const barWidth = innerW / (bits.length + 12);
+  const barcodeStartX = xPt + pad + 6 * barWidth;
+  const barHeight = Math.max(10, innerH * 0.45);
+  const barY = yPt + pad + 10;
+
+  for (let index = 0; index < bits.length; index += 1) {
+    if (bits[index] === "1") {
+      page.drawRectangle({
+        x: barcodeStartX + index * barWidth,
+        y: barY,
+        width: barWidth,
+        height: barHeight,
+        color: rgb(0.05, 0.05, 0.05),
+      });
+    }
+  }
+
+  page.drawText(toWinAnsiSafeText(matrix.encodedValue, 28), {
+    x: xPt + pad,
+    y: yPt + pad + 1,
+    size: 6,
+    font,
+    color: rgb(0.1, 0.1, 0.1),
+  });
+}
+
+export async function generateLabelsPdf(request: LabelPrintRequest): Promise<Uint8Array> {
+  const validated = validateLabelPrintRequest(request);
+  if (!validated.ok) {
+    throw new Error(validated.error.message);
+  }
+
+  const pdfDoc = await PDFDocument.create();
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const expanded = expandCopies(request.items);
+
+  if (request.layout === "a4_sheet") {
+    const a4W = A4_WIDTH_MM * MM_TO_POINTS;
+    const a4H = A4_HEIGHT_MM * MM_TO_POINTS;
+    const marginPt = 10 * MM_TO_POINTS;
+    const gapPt = 4 * MM_TO_POINTS;
+    const cellW = request.widthMm * MM_TO_POINTS;
+    const cellH = request.heightMm * MM_TO_POINTS;
+    const cols = Math.max(1, Math.floor((a4W - marginPt * 2 + gapPt) / (cellW + gapPt)));
+    const rows = Math.max(1, Math.floor((a4H - marginPt * 2 + gapPt) / (cellH + gapPt)));
+    const perPage = cols * rows;
+
+    let page = pdfDoc.addPage([a4W, a4H]);
+    for (let index = 0; index < expanded.length; index += 1) {
+      const item = expanded[index];
+      if (!item) {
+        continue;
+      }
+      if (index > 0 && index % perPage === 0) {
+        page = pdfDoc.addPage([a4W, a4H]);
+      }
+      const slot = index % perPage;
+      const col = slot % cols;
+      const row = Math.floor(slot / cols);
+      const xPt = marginPt + col * (cellW + gapPt);
+      const yPt = a4H - marginPt - (row + 1) * cellH - row * gapPt;
+      drawLabelInBox({
+        page,
+        font,
+        boldFont,
+        item,
+        xPt,
+        yPt,
+        widthPt: cellW,
+        heightPt: cellH,
+      });
+    }
+    return pdfDoc.save();
+  }
+
+  const pageW = request.widthMm * MM_TO_POINTS;
+  const pageH = request.heightMm * MM_TO_POINTS;
+  for (const item of expanded) {
+    const page = pdfDoc.addPage([pageW, pageH]);
+    drawLabelInBox({
+      page,
+      font,
+      boldFont,
+      item,
+      xPt: 0,
+      yPt: 0,
+      widthPt: pageW,
+      heightPt: pageH,
+    });
+  }
+
+  return pdfDoc.save();
+}
