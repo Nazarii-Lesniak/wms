@@ -62,6 +62,12 @@ export function createSoftFreezeUseCases(ports: TopologyExtendedPorts) {
       if (!validated.ok) return validated;
 
       return ports.runInTransaction(async (transaction) => {
+        // Lock warehouse before bins so soft-freeze redirects cannot AB-BA deadlock against putaway.
+        const lockedWarehouse = await ports.lockWarehouseForUpdate(transaction, warehouseId);
+        if (!lockedWarehouse) {
+          return err(createResourceNotFoundError());
+        }
+
         const lockedBin = await ports.bins.lockBinForUpdate(transaction, warehouseId, binId);
         if (!lockedBin) {
           return err(createResourceNotFoundError());
@@ -108,6 +114,13 @@ export function createSoftFreezeUseCases(ports: TopologyExtendedPorts) {
           note: validated.value.note,
         });
 
+        await ports.inventoryFreezeRedirectProvider?.redirectExpectedOnSoftFreezeInTx(
+          transaction,
+          warehouseId,
+          binId,
+          userId,
+        );
+
         const remainingActiveUnfrozen = await ports.bins.countActiveUnfrozenInZoneTypeInTx(
           transaction,
           warehouseId,
@@ -140,6 +153,12 @@ export function createSoftFreezeUseCases(ports: TopologyExtendedPorts) {
       if (!validated.ok) return validated;
 
       return ports.runInTransaction(async (transaction) => {
+        // Lock warehouse before bins so soft-freeze redirects cannot AB-BA deadlock against putaway.
+        const lockedWarehouse = await ports.lockWarehouseForUpdate(transaction, warehouseId);
+        if (!lockedWarehouse) {
+          return err(createResourceNotFoundError());
+        }
+
         const lockedBin = await ports.bins.lockBinForUpdate(transaction, warehouseId, binId);
         if (!lockedBin) {
           return err(createResourceNotFoundError());
@@ -205,6 +224,11 @@ export function createSoftFreezeUseCases(ports: TopologyExtendedPorts) {
       const noteResult = validateFreezeNote(AUTOMATIC_FREEZE_REASON_CODE, input.note);
       if (!noteResult.ok) return noteResult;
 
+      const lockedWarehouse = await ports.lockWarehouseForUpdate(transaction, input.warehouseId);
+      if (!lockedWarehouse) {
+        return err(createResourceNotFoundError());
+      }
+
       const lockedBin = await ports.bins.lockBinForUpdate(
         transaction,
         input.warehouseId,
@@ -260,6 +284,13 @@ export function createSoftFreezeUseCases(ports: TopologyExtendedPorts) {
         reasonCode: AUTOMATIC_FREEZE_REASON_CODE,
         note: noteResult.value,
       });
+
+      await ports.inventoryFreezeRedirectProvider?.redirectExpectedOnSoftFreezeInTx(
+        transaction,
+        input.warehouseId,
+        input.binId,
+        input.actorUserId,
+      );
 
       const remaining = await ports.bins.countActiveUnfrozenInZoneTypeInTx(
         transaction,

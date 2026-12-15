@@ -4,6 +4,13 @@ export {
   type ActiveCartBannerProps,
 } from "./active-cart-banner";
 export { AuthCard, type AuthCardProps } from "./auth-card";
+export {
+  BarcodeScanInput,
+  type BarcodeScanInputProps,
+  type BarcodeScanOption,
+  matchBarcodeScanOption,
+  pickSimulateScanCandidate,
+} from "./barcode-scan-input";
 export { Button, type ButtonProps, type ButtonVariant } from "./button";
 export { CheckboxField, type CheckboxFieldProps } from "./checkbox-field";
 export {

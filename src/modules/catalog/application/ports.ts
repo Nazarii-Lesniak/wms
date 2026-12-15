@@ -7,6 +7,7 @@ export interface SkuUsageSnapshot {
   readonly hasOpenDocuments: boolean;
   readonly hasStockOrLedgerReferences: boolean;
   readonly hasDocumentReferences: boolean;
+  readonly hasPutawayRuleReferences?: boolean;
 }
 
 export interface PackagingUsageSnapshot {
@@ -47,6 +48,26 @@ export interface CatalogUsagePort {
     warehouseId: string,
     partnerId: string,
   ): Promise<PartnerUsageSnapshot>;
+  inspectCategoryUsageInTx?(
+    transaction: unknown,
+    warehouseId: string,
+    categoryId: string,
+  ): Promise<{ readonly hasPutawayRuleReferences: boolean }>;
+  validateSkuMetricsUpdateInTx?(
+    transaction: unknown,
+    warehouseId: string,
+    skuId: string,
+    proposedMetrics: {
+      readonly weightKg: number | null;
+      readonly lengthCm: number | null;
+      readonly widthCm: number | null;
+      readonly heightCm: number | null;
+    },
+  ): Promise<{
+    readonly valid: boolean;
+    readonly conflictingBinAddress?: string;
+    readonly reason?: string;
+  }>;
 }
 
 /**

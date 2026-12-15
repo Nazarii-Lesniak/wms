@@ -1,13 +1,43 @@
 import type { BinOccupancySnapshot, FreezeAction, StorageMode, ZoneType } from "../domain";
 import type { BinDto, BinFreezeEventDto, TopologyCorePorts } from "./queries";
 
+export interface BinUpdateConstraintSnapshot {
+  readonly hasCurrentStock: boolean;
+  readonly hasHistoricalMovementsOrRules: boolean;
+  readonly currentWeightKg: number;
+  readonly hasUnweighedStock: boolean;
+  readonly maxUnitLengthCm: number | null;
+  readonly maxUnitWidthCm: number | null;
+  readonly maxUnitHeightCm: number | null;
+}
+
 export interface BinOccupancyPort {
   inspectBinOccupancy(
     transaction: unknown,
     warehouseId: string,
     binId: string,
   ): Promise<BinOccupancySnapshot>;
+  inspectBinUpdateConstraintsInTx?(
+    transaction: unknown,
+    warehouseId: string,
+    binId: string,
+  ): Promise<BinUpdateConstraintSnapshot>;
 }
+
+export interface InventoryFreezeRedirectPort {
+  redirectExpectedOnSoftFreezeInTx(
+    transaction: unknown,
+    warehouseId: string,
+    frozenBinId: string,
+    actorUserId: string,
+  ): Promise<{ readonly redirectedCount: number; readonly unplacedCount: number }>;
+}
+
+export const noopInventoryFreezeRedirectProvider: InventoryFreezeRedirectPort = {
+  async redirectExpectedOnSoftFreezeInTx() {
+    return { redirectedCount: 0, unplacedCount: 0 };
+  },
+};
 
 /**
  * Default Wave 3 occupancy adapter (ADR-0004): reports zero downstream stock or task
@@ -25,6 +55,7 @@ export const noopBinOccupancyProvider: BinOccupancyPort = {
 
 export interface TopologyExtendedPorts extends TopologyCorePorts {
   readonly occupancyProvider: BinOccupancyPort;
+  readonly inventoryFreezeRedirectProvider?: InventoryFreezeRedirectPort;
   readonly bulkRateLimit: {
     consumeBulkAttempt(
       userId: string,

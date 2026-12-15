@@ -413,4 +413,156 @@ describe("T8: CatalogUsagePort, SKU Category, SKU lifecycle, quota, and thumbnai
     ).rejects.toThrow("Connection reset by peer");
     expect(storage.storedObjects.size).toBe(0);
   });
+
+  it("blocks SKU metric increase exceeding occupied bin limits and Category deactivate/delete when Putaway Rule references exist (AC-12b)", async () => {
+    const baseSku = {
+      id: "sku-1",
+      warehouseId: WAREHOUSE_ID,
+      categoryId: "cat-1",
+      skuCode: "SKU-001",
+      name: "Widget",
+      description: null,
+      baseUom: "piece" as const,
+      barcode: null,
+      weightKg: 2,
+      lengthCm: 10,
+      widthCm: 10,
+      heightCm: 10,
+      trackBatches: false,
+      requiresExpiry: false,
+      thumbnailKey: null,
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    const { ports } = buildMockPorts({
+      usageProvider: {
+        ...noopCatalogUsageProvider,
+        inspectCategoryUsageInTx: async () => ({ hasPutawayRuleReferences: true }),
+        validateSkuMetricsUpdateInTx: async () => ({
+          valid: false,
+          conflictingBinAddress: "STOR-01-01-1-A",
+          reason: "Exceeds occupied bin limit",
+        }),
+      },
+      skus: {
+        ...buildMockPorts().ports.skus,
+        findByIdInTxForUpdate: async () => baseSku,
+      },
+      categories: {
+        ...buildMockPorts().ports.categories,
+        findByIdInTxForUpdate: async () => ({
+          id: "cat-1",
+          warehouseId: WAREHOUSE_ID,
+          name: "Cat 1",
+          isActive: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }),
+        updateCategoryActiveState: async (_tx, _wh, id, isActive) => ({
+          id,
+          warehouseId: WAREHOUSE_ID,
+          name: "Cat 1",
+          isActive,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }),
+      },
+    });
+
+    const skuUpdateFail = await createSkuUseCases(ports).updateSku(USER_ID, WAREHOUSE_ID, "sku-1", {
+      categoryId: "cat-1",
+      name: "Widget",
+      baseUom: "piece",
+      weightKg: 50,
+      trackBatches: false,
+      requiresExpiry: false,
+    });
+    expect(skuUpdateFail.ok).toBe(false);
+    if (!skuUpdateFail.ok) {
+      expect(skuUpdateFail.error.code).toBe("CONFLICT");
+    }
+
+    const catDeactivateFail = await createCategoryUseCases(ports).deactivateSkuCategory(
+      USER_ID,
+      WAREHOUSE_ID,
+      "cat-1",
+    );
+    expect(catDeactivateFail.ok).toBe(false);
+    if (!catDeactivateFail.ok) {
+      expect(catDeactivateFail.error.code).toBe("CONFLICT");
+    }
+
+    const catReactivateOk = await createCategoryUseCases(ports).reactivateSkuCategory(
+      USER_ID,
+      WAREHOUSE_ID,
+      "cat-1",
+    );
+    expect(catReactivateOk.ok).toBe(true);
+  });
+
+  it("acquires lockWarehouseForUpdate in updateSku and deactivateSku", async () => {
+    let lockCalls = 0;
+    const { ports } = buildMockPorts({
+      lockWarehouseForUpdate: async () => {
+        lockCalls += 1;
+        return { id: WAREHOUSE_ID, isSandbox: false };
+      },
+      skus: {
+        listDirectory: async () => ({
+          items: [],
+          hasNext: false,
+          hasPrev: false,
+          nextCursor: null,
+        }),
+        findByIdReadOnly: async () => null,
+        findByIdInTx: async () => null,
+        findByIdInTxForUpdate: async () => ({
+          id: "sku-1",
+          warehouseId: WAREHOUSE_ID,
+          categoryId: null,
+          skuCode: "SKU-1",
+          name: "Widget",
+          description: null,
+          baseUom: "piece",
+          barcode: null,
+          weightKg: 1,
+          lengthCm: 10,
+          widthCm: 10,
+          heightCm: 10,
+          trackBatches: false,
+          requiresExpiry: false,
+          thumbnailKey: null,
+          isActive: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }),
+        countActiveSkusReadOnly: async () => 0,
+        countActiveSkusInTx: async () => 0,
+        existsBySkuCodeInTx: async () => false,
+        existsCatalogBarcodeInTx: async () => false,
+        getChildCountsInTx: async () => ({ packagingCount: 0, batchCount: 0 }),
+        insertSku: async () => {
+          throw new Error("unused");
+        },
+        updateSku: async () => null,
+        updateSkuActiveState: async () => null,
+        deleteSku: async () => false,
+      },
+    });
+
+    await createSkuUseCases(ports).updateSku(USER_ID, WAREHOUSE_ID, "sku-1", {
+      categoryId: null,
+      name: "Widget 2",
+      baseUom: "piece",
+      weightKg: 1,
+      trackBatches: false,
+      requiresExpiry: false,
+    });
+    expect(lockCalls).toBe(1);
+
+    await createSkuUseCases(ports).deactivateSku(USER_ID, WAREHOUSE_ID, "sku-1");
+    expect(lockCalls).toBe(2);
+  });
 });

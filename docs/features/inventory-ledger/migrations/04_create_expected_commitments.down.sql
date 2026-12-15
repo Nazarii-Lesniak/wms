@@ -1,0 +1,6 @@
+DROP INDEX IF EXISTS idx_expected_commitments_created_by;
+DROP INDEX IF EXISTS idx_expected_commitments_warehouse_batch;
+DROP INDEX IF EXISTS idx_expected_commitments_warehouse_putaway_rule;
+DROP INDEX IF EXISTS idx_expected_commitments_warehouse_sku_active;
+DROP INDEX IF EXISTS idx_expected_commitments_warehouse_bin_active;
+DROP TABLE IF EXISTS expected_commitments;

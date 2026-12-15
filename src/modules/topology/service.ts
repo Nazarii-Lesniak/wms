@@ -16,7 +16,9 @@ import {
 } from "./application/bulk-generate-use-case";
 import {
   type BinOccupancyPort,
+  type InventoryFreezeRedirectPort,
   noopBinOccupancyProvider,
+  noopInventoryFreezeRedirectProvider,
   type TopologyExtendedPorts,
 } from "./application/ports";
 import {
@@ -48,11 +50,17 @@ import {
 } from "./infrastructure";
 
 let occupancyProvider: BinOccupancyPort = noopBinOccupancyProvider;
+let inventoryFreezeRedirectProvider: InventoryFreezeRedirectPort =
+  noopInventoryFreezeRedirectProvider;
 
-export { noopBinOccupancyProvider };
+export { noopBinOccupancyProvider, noopInventoryFreezeRedirectProvider };
 
 export function setBinOccupancyProvider(provider: BinOccupancyPort): void {
   occupancyProvider = provider;
+}
+
+export function setInventoryFreezeRedirectProvider(provider: InventoryFreezeRedirectPort): void {
+  inventoryFreezeRedirectProvider = provider;
 }
 
 export function buildDefaultTopologyPorts(): TopologyExtendedPorts {
@@ -81,6 +89,7 @@ export function buildDefaultTopologyPorts(): TopologyExtendedPorts {
     lockWarehouseForUpdate: (transaction, warehouseId) =>
       lockWarehouseForUpdate(transaction as DatabaseTransaction, warehouseId),
     occupancyProvider,
+    inventoryFreezeRedirectProvider,
     bulkRateLimit: {
       consumeBulkAttempt: (userId, now) => bulkRateLimitRepository.consumeBulkAttempt(userId, now),
     },
@@ -551,6 +560,7 @@ export type {
   BulkGenerateBinsInput,
   BulkGenerateBinsResult,
   DeleteBinResult,
+  InventoryFreezeRedirectPort,
   ZoneDto,
   ZonePageDto,
   ZoneSummaryDto,

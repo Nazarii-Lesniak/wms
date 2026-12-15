@@ -14,6 +14,7 @@ import {
   validatePickSequence,
   validationFieldError,
 } from "../domain";
+import type { BinOccupancyPort } from "./ports";
 import {
   assertSystemAdministrator,
   type BinDto,
@@ -21,7 +22,9 @@ import {
   type TopologyCorePorts,
 } from "./queries";
 
-export function createBinsUseCases(ports: TopologyCorePorts) {
+export function createBinsUseCases(
+  ports: TopologyCorePorts & { readonly occupancyProvider?: BinOccupancyPort },
+) {
   return {
     async createBin(
       userId: string,
@@ -193,6 +196,11 @@ export function createBinsUseCases(ports: TopologyCorePorts) {
       if (!metricsResult.ok) return metricsResult;
 
       return ports.runInTransaction(async (transaction) => {
+        const lockedWarehouse = await ports.lockWarehouseForUpdate(transaction, warehouseId);
+        if (!lockedWarehouse) {
+          return err(createResourceNotFoundError());
+        }
+
         const lockedBin = await ports.bins.lockBinForUpdate(transaction, warehouseId, binId);
         if (!lockedBin) {
           return err(createResourceNotFoundError());
@@ -216,6 +224,73 @@ export function createBinsUseCases(ports: TopologyCorePorts) {
               { reason: TOPOLOGY_ERROR_REASONS.BIN_INACTIVE_EDIT_BLOCKED },
             ),
           );
+        }
+
+        const updateConstraints = await ports.occupancyProvider?.inspectBinUpdateConstraintsInTx?.(
+          transaction,
+          warehouseId,
+          binId,
+        );
+        if (updateConstraints) {
+          if (
+            storageMode !== lockedBin.storageMode &&
+            (updateConstraints.hasCurrentStock || updateConstraints.hasHistoricalMovementsOrRules)
+          ) {
+            return err(
+              createAppError(
+                "CONFLICT",
+                "Cannot switch bin storage mode while stock balances, ledger history, or putaway rules reference this bin.",
+                { reason: TOPOLOGY_ERROR_REASONS.BIN_HAS_HISTORY_USE_DEACTIVATE },
+              ),
+            );
+          }
+
+          if (metricsResult.value.maxWeightKg !== null) {
+            const proposedMaxWeight = Number(metricsResult.value.maxWeightKg);
+            if (
+              updateConstraints.hasUnweighedStock ||
+              updateConstraints.currentWeightKg > proposedMaxWeight
+            ) {
+              return err(
+                createAppError(
+                  "CONFLICT",
+                  "Cannot tighten bin weight limit below current on-hand and expected stock weight.",
+                  { reason: TOPOLOGY_ERROR_REASONS.BIN_HAS_ACTIVE_STOCK },
+                ),
+              );
+            }
+          }
+
+          const maxLength =
+            metricsResult.value.maxLengthCm !== null
+              ? Number(metricsResult.value.maxLengthCm)
+              : null;
+          const maxWidth =
+            metricsResult.value.maxWidthCm !== null ? Number(metricsResult.value.maxWidthCm) : null;
+          const maxHeight =
+            metricsResult.value.maxHeightCm !== null
+              ? Number(metricsResult.value.maxHeightCm)
+              : null;
+
+          if (
+            (maxLength !== null &&
+              updateConstraints.maxUnitLengthCm !== null &&
+              updateConstraints.maxUnitLengthCm > maxLength) ||
+            (maxWidth !== null &&
+              updateConstraints.maxUnitWidthCm !== null &&
+              updateConstraints.maxUnitWidthCm > maxWidth) ||
+            (maxHeight !== null &&
+              updateConstraints.maxUnitHeightCm !== null &&
+              updateConstraints.maxUnitHeightCm > maxHeight)
+          ) {
+            return err(
+              createAppError(
+                "CONFLICT",
+                "Cannot tighten bin dimension limits below existing stocked SKU unit dimensions.",
+                { reason: TOPOLOGY_ERROR_REASONS.BIN_HAS_ACTIVE_STOCK },
+              ),
+            );
+          }
         }
 
         const updated = await ports.bins.updateMutableAttributes(transaction, warehouseId, binId, {

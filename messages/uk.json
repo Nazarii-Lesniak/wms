@@ -647,5 +647,242 @@
       "partnerReferenced": "Контрагента з документами не можна видалити — скористайтеся деактивацією.",
       "roleNarrowingBlocked": "Неможливо прибрати роль контрагента, на яку посилаються вхідні або вихідні документи."
     }
+  },
+  "inventory": {
+    "pages": {
+      "stockTitle": "Залишки товару та звірка",
+      "stockSubtitle": "Оперативні баланси Stock Quant (на складі, зарезервовано, доступно, очікується) та підсумкова нульова звірка.",
+      "ledgerTitle": "Історія руху товару (Stock Ledger)",
+      "ledgerSubtitle": "Незмінний подвійний аудит переміщень між фізичними комірками та віртуальними локаціями.",
+      "putawayRulesTitle": "Правила розміщення (Putaway Rules)",
+      "putawayRulesSubtitle": "Статичні закріплення SKU за комірками та динамічні правила розміщення у зонах зберігання."
+    },
+    "actions": {
+      "manualMove": "Перемістити між комірками",
+      "lostAndFoundAdjustment": "Коригування (Lost & Found)",
+      "fefoPreview": "Попередній перегляд FEFO / FIFO",
+      "viewLedger": "Журнал руху",
+      "viewPutawayRules": "Правила розміщення",
+      "viewStock": "До залишків",
+      "createPutawayRule": "Створити правило",
+      "editPutawayRule": "Редагувати",
+      "deactivateRule": "Деактивувати",
+      "reactivateRule": "Активувати",
+      "deleteRule": "Видалити назавжди",
+      "runSimulation": "Симулювати розподіл",
+      "applyFilters": "Застосувати",
+      "resetFilters": "Скинути"
+    },
+    "fields": {
+      "sku": "SKU",
+      "batch": "Партія",
+      "zone": "Зона",
+      "bin": "Комірка",
+      "sourceBin": "Комірка-джерело",
+      "destinationBin": "Комірка-призначення",
+      "location": "Локація",
+      "qualityStatus": "Статус якості",
+      "onHand": "На складі",
+      "allocated": "Зарезервовано",
+      "available": "Доступно",
+      "expected": "Очікується",
+      "quantity": "Кількість (од. обліку)",
+      "quantityDelta": "Зміна кількості (+/-)",
+      "packaging": "Пакування (необов'язково)",
+      "reasonCode": "Код причини",
+      "reasonExplanation": "Пояснення причини",
+      "movementKind": "Тип руху",
+      "fromLocation": "Звідки",
+      "toLocation": "Куди",
+      "actor": "Виконавець",
+      "createdAt": "Час",
+      "operationReference": "Посилання на операцію",
+      "ruleKind": "Тип правила",
+      "staticBin": "Статична комірка",
+      "skuCategory": "Категорія SKU",
+      "targetZone": "Цільова зона зберігання",
+      "minTierLevel": "Мін. ярус",
+      "maxTierLevel": "Макс. ярус",
+      "allowMixedSku": "Дозволити змішані SKU",
+      "allowMixedBatch": "Дозволити змішані партії",
+      "priorityRank": "Пріоритет",
+      "status": "Статус",
+      "allocationMode": "Режим розподілу",
+      "search": "Пошук за SKU, коміркою або партією",
+      "searchRules": "Пошук правил за SKU, категорією, коміркою або зоною",
+      "locationType": "Тип локації",
+      "unplacedOnly": "Лише нерозміщені",
+      "mixing": "Змішування (SKU / партія)",
+      "expiry": "Термін придатності",
+      "flag": "Позначка",
+      "baseUomOption": "1× базова од. обліку",
+      "baseUomHint": "Усі кількості фіксуються в цілих базових одиницях обліку ({quantity} од.).",
+      "tierLabel": "Ярус {min}–{max}",
+      "storageScope": "Зберігання"
+    },
+    "flags": {
+      "softFreeze": "М'яке заморожування",
+      "unplaced": "Нерозміщено",
+      "batchHold": "Утримання партії"
+    },
+    "mixingLabels": {
+      "skuYes": "SKU: Так",
+      "skuNo": "SKU: Ні",
+      "batchYes": "Партія: Так",
+      "batchNo": "Партія: Ні"
+    },
+    "pagination": {
+      "previous": "Назад",
+      "next": "Далі"
+    },
+    "scan": {
+      "button": "Сканувати",
+      "placeholder": "Скануйте або введіть адресу комірки...",
+      "camera": "Сканер камери",
+      "simulate": "Імітувати скан",
+      "matched": "Знайдено комірку: {address}",
+      "notFound": "Активну комірку за цим кодом не знайдено."
+    },
+    "preview": {
+      "shortfallLabel": "Нестача: {shortfall}",
+      "allocatedSlicesTitle": "Симульовані партії відбору",
+      "excludedLotsTitle": "Виключені партії"
+    },
+    "exclusionReasons": {
+      "expired": "Протерміновано",
+      "batch_hold": "Утримання партії",
+      "location_frozen": "М'яке заморожування",
+      "non_good_quality": "Непридатна якість"
+    },
+    "qualityStatuses": {
+      "good": "Придатний",
+      "defect": "Брак",
+      "quarantine": "Карантин"
+    },
+    "reasonCodes": {
+      "opening_balance": "Початковий залишок",
+      "found_stock": "Знайдений товар",
+      "damage_write_off": "Списання пошкодження",
+      "missing_write_off": "Списання нестачі",
+      "cycle_count_variance": "Розбіжність інвентаризації",
+      "other": "Інше (потрібне пояснення)"
+    },
+    "movementKinds": {
+      "manual_move": "Ручне переміщення",
+      "adjustment": "Коригування",
+      "receipt": "Приймання",
+      "pick": "Відбір",
+      "putback": "Повернення",
+      "dispatch": "Відвантаження"
+    },
+    "locationTypes": {
+      "bin": "Комірка",
+      "cart_user": "Візок працівника",
+      "external_supplier": "Зовнішній постачальник",
+      "shipped": "Відвантажено",
+      "lost_and_found": "Lost & Found"
+    },
+    "ruleKinds": {
+      "static_bin": "Статична комірка (Primary SKU)",
+      "dynamic": "Динамічне правило"
+    },
+    "allocationModes": {
+      "all_or_nothing": "Все або нічого",
+      "partial": "Частковий розподіл"
+    },
+    "statusLabels": {
+      "all": "Усі",
+      "active": "Активне",
+      "inactive": "Неактивне"
+    },
+    "reconciliation": {
+      "title": "Нульова звірка балансу",
+      "physicalAndCartTotal": "Фактичний залишок (комірки + візки)",
+      "netBoundaryOffset": "Нетто-баланс граничних локацій",
+      "discrepancy": "Розбіжність",
+      "externalSupplierNet": "Зовнішній постачальник (нетто)",
+      "lostAndFoundNet": "Lost & Found (нетто)",
+      "shippedNet": "Відвантажено (нетто)"
+    },
+    "unplacedAlert": {
+      "title": "Виявлено нерозміщені очікувані надходження ({count})",
+      "description": "Після м'якого заморожування комірок не знайдено придатної альтернативної комірки для частини очікуваного товару."
+    },
+    "dialogs": {
+      "manualMoveTitle": "Ручне переміщення між комірками",
+      "lostAndFoundTitle": "Коригування залишку (Lost & Found)",
+      "fefoPreviewTitle": "Попередній перегляд розподілу FEFO / FIFO",
+      "createRuleTitle": "Нове правило розміщення",
+      "editRuleTitle": "Редагувати правило розміщення",
+      "deactivateRuleTitle": "Деактивувати правило розміщення",
+      "reactivateRuleTitle": "Активувати правило розміщення",
+      "deleteRuleTitle": "Видалити правило назавжди",
+      "deleteRuleFallbackNotice": "Це правило має історичні посилання, тому жорстке видалення заблоковано — ви можете м'яко деактивувати його."
+    },
+    "emptyStates": {
+      "quantsTitle": "Залишків не знайдено",
+      "quantsDescription": "Виконайте коригування початкового залишку або змініть параметри фільтрації.",
+      "ledgerTitle": "Записів у журналі ще немає",
+      "ledgerDescription": "Операції руху товару з'являться тут після перших переміщень або коригувань.",
+      "rulesTitle": "Правила розміщення не налаштовані",
+      "rulesDescription": "Створіть правило статичного закріплення або динамічного розміщення в зоні зберігання.",
+      "previewEmptyTitle": "Придатних залишків не знайдено",
+      "previewEmptyDescription": "Для обраного SKU наразі немає доступного до розподілу придатного товару."
+    },
+    "notices": {
+      "manualMoveSaved": "Переміщення виконано та зафіксовано в журналі.",
+      "adjustmentSaved": "Коригування балансу успішно збережено.",
+      "ruleCreated": "Правило розміщення створено.",
+      "ruleUpdated": "Правило розміщення оновлено.",
+      "ruleDeactivated": "Правило розміщення деактивовано.",
+      "ruleReactivated": "Правило розміщення активовано.",
+      "ruleDeleted": "Правило розміщення видалено назавжди."
+    },
+    "validation": {
+      "priorityRankInvalid": "Пріоритет має бути додатним цілим числом.",
+      "tierRangeInvalid": "Рівні ярусів мають бути в межах 1..99, і мінімум не може перевищувати максимум.",
+      "staticBinRequired": "Для статичного правила потрібно обрати активну статичну комірку.",
+      "skuRequired": "Оберіть активний SKU.",
+      "placementCriterionRequired": "Динамічне правило має містити хоча б один критерій розміщення.",
+      "quantityInvalid": "Кількість має бути додатним цілим числом.",
+      "quantityDeltaInvalid": "Зміна кількості має бути ненульовим цілим числом.",
+      "destinationBinInvalid": "Комірка призначення має відрізнятися від комірки джерела.",
+      "genericInvalid": "Перевірте коректність заповнення поля."
+    },
+    "errors": {
+      "validationFailed": "Перевірте правильність введених даних.",
+      "resourceNotFound": "Запитуваний ресурс інвентарю не знайдено.",
+      "roleForbidden": "Ваша поточна активна роль не має прав для цієї операції.",
+      "rateLimited": "Перевищено ліміт записів інвентарю (60/хв). Повторіть через {seconds} с.",
+      "locationFrozen": "Комірка перебуває на м'якому заморожуванні (Soft Freeze).",
+      "locationInactive": "Комірка деактивована.",
+      "virtualLocationRejected": "Ця операція підтримує лише фізичні комірки, а не віртуальні локації.",
+      "sameSourceAndDestination": "Комірка-джерело та комірка-призначення не можуть збігатися.",
+      "destinationZoneForbidden": "Цільова зона не підтримує цю операцію переміщення.",
+      "quarantineZoneRequired": "Брак, карантин або заблоковані партії дозволено розміщувати лише в зоні карантину.",
+      "staticBinRuleMismatch": "Статична комірка призначення не має активного правила для цього SKU.",
+      "staticBinAlreadyBound": "Ця статична комірка вже має активне правило для основного SKU.",
+      "putawayRuleBinMustBeStatic": "Статичне правило може посилатися лише на комірку в режимі static.",
+      "putawayRuleTargetZoneMustBeStorage": "Цільовою зоною динамічного правила може бути лише зона зберігання (Storage).",
+      "putawayRuleReferenced": "Правило вже використовується в очікуваннях або журналі — скористайтеся деактивацією.",
+      "skuInactive": "Обраний SKU деактивовано.",
+      "categoryInactive": "Обрану категорію SKU деактивовано.",
+      "packagingInvalid": "Обране пакування неактивне або не належить цьому SKU.",
+      "batchRequired": "Цей SKU вимагає вибору партії.",
+      "batchForbidden": "Цей SKU не веде облік за партіями.",
+      "batchNotFound": "Партію для обраного SKU не знайдено.",
+      "batchHeld": "Операція заблокована: партія перебуває на утриманні (Batch Hold).",
+      "insufficientOnHand": "Недостатньо фактичного залишку в комірці.",
+      "insufficientAvailableForWriteOff": "Списання зменшило б залишок нижче вже зарезервованої кількості.",
+      "insufficientAllocatedForRelease": "Кількість для зняття резерву перевищує поточний резерв.",
+      "insufficientEligibleStock": "Недостатньо придатного доступного товару (нестача: {shortfall}).",
+      "otherReasonExplanationRequired": "Для причини «Інше» потрібно вказати непорожнє пояснення.",
+      "skuWeightRequiredForBin": "Комірка має обмеження ваги, але для SKU не вказано метричну вагу.",
+      "binWeightCapacityExceeded": "Перевищено ліміт ваги цільової комірки.",
+      "binDimensionCapacityExceeded": "Габарити одиниці SKU перевищують розміри цільової комірки.",
+      "noEligiblePutawayBin": "Не знайдено придатної вільної комірки з достатньою місткістю.",
+      "expectedCommitmentNotActive": "Очікуване надходження вже не активне.",
+      "invalidVirtualTransfer": "Некоректна комбінація локацій для віртуального переміщення."
+    }
   }
 }

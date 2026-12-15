@@ -647,5 +647,242 @@
       "partnerReferenced": "Referenced partners cannot be hard-deleted. Softly deactivate instead.",
       "roleNarrowingBlocked": "Cannot remove a partner role referenced by existing inbound or outbound documents."
     }
+  },
+  "inventory": {
+    "pages": {
+      "stockTitle": "Stock Balances & Reconciliation",
+      "stockSubtitle": "Live Stock Quant balances (on-hand, allocated, available, expected) and zero-sum ledger reconciliation.",
+      "ledgerTitle": "Stock Ledger History",
+      "ledgerSubtitle": "Immutable double-entry movement log across physical Bins and Virtual Locations.",
+      "putawayRulesTitle": "Putaway Rules",
+      "putawayRulesSubtitle": "Static primary-SKU bin bindings and dynamic Storage placement rules."
+    },
+    "actions": {
+      "manualMove": "Manual Move",
+      "lostAndFoundAdjustment": "Lost & Found Adjustment",
+      "fefoPreview": "FEFO / FIFO Preview",
+      "viewLedger": "Ledger History",
+      "viewPutawayRules": "Putaway Rules",
+      "viewStock": "Back to Stock",
+      "createPutawayRule": "New Putaway Rule",
+      "editPutawayRule": "Edit",
+      "deactivateRule": "Deactivate",
+      "reactivateRule": "Reactivate",
+      "deleteRule": "Delete Permanently",
+      "runSimulation": "Simulate Allocation",
+      "applyFilters": "Apply",
+      "resetFilters": "Reset"
+    },
+    "fields": {
+      "sku": "SKU",
+      "batch": "Batch",
+      "zone": "Zone",
+      "bin": "Bin",
+      "sourceBin": "Source Bin",
+      "destinationBin": "Destination Bin",
+      "location": "Location",
+      "qualityStatus": "Quality Status",
+      "onHand": "On-Hand",
+      "allocated": "Allocated",
+      "available": "Available",
+      "expected": "Expected",
+      "quantity": "Quantity (Base UoM)",
+      "quantityDelta": "Quantity Delta (+/-)",
+      "packaging": "Packaging (optional)",
+      "reasonCode": "Reason Code",
+      "reasonExplanation": "Reason Explanation",
+      "movementKind": "Movement Kind",
+      "fromLocation": "From",
+      "toLocation": "To",
+      "actor": "Actor",
+      "createdAt": "Timestamp",
+      "operationReference": "Operation Reference",
+      "ruleKind": "Rule Kind",
+      "staticBin": "Static Bin",
+      "skuCategory": "SKU Category",
+      "targetZone": "Target Storage Zone",
+      "minTierLevel": "Min Tier",
+      "maxTierLevel": "Max Tier",
+      "allowMixedSku": "Allow Mixed SKU",
+      "allowMixedBatch": "Allow Mixed Batch",
+      "priorityRank": "Priority Rank",
+      "status": "Status",
+      "allocationMode": "Allocation Mode",
+      "search": "Search by SKU, Bin, or Batch",
+      "searchRules": "Search rules by SKU, Category, Bin, or Zone",
+      "locationType": "Location Type",
+      "unplacedOnly": "Unplaced Only",
+      "mixing": "Mixing (SKU / Batch)",
+      "expiry": "Expiry",
+      "flag": "Flag",
+      "baseUomOption": "1× Base UoM",
+      "baseUomHint": "All quantities are posted in integer Base UoM ({quantity} Base UoM).",
+      "tierLabel": "Tier {min}–{max}",
+      "storageScope": "Storage"
+    },
+    "flags": {
+      "softFreeze": "Soft Freeze",
+      "unplaced": "Unplaced",
+      "batchHold": "Batch Hold"
+    },
+    "mixingLabels": {
+      "skuYes": "SKU: Yes",
+      "skuNo": "SKU: No",
+      "batchYes": "Batch: Yes",
+      "batchNo": "Batch: No"
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next"
+    },
+    "scan": {
+      "button": "Scan",
+      "placeholder": "Scan or enter bin address...",
+      "camera": "Camera Scan",
+      "simulate": "Simulate Scan",
+      "matched": "Matched bin: {address}",
+      "notFound": "No active bin matches scanned code."
+    },
+    "preview": {
+      "shortfallLabel": "Shortfall: {shortfall}",
+      "allocatedSlicesTitle": "Simulated Slices",
+      "excludedLotsTitle": "Excluded Lots"
+    },
+    "exclusionReasons": {
+      "expired": "Expired",
+      "batch_hold": "Batch Hold",
+      "location_frozen": "Soft Freeze",
+      "non_good_quality": "Non-good Quality"
+    },
+    "qualityStatuses": {
+      "good": "Good",
+      "defect": "Defect",
+      "quarantine": "Quarantine"
+    },
+    "reasonCodes": {
+      "opening_balance": "Opening Balance",
+      "found_stock": "Found Stock",
+      "damage_write_off": "Damage Write-Off",
+      "missing_write_off": "Missing Write-Off",
+      "cycle_count_variance": "Cycle Count Variance",
+      "other": "Other (explanation required)"
+    },
+    "movementKinds": {
+      "manual_move": "Manual Move",
+      "adjustment": "Adjustment",
+      "receipt": "Receipt",
+      "pick": "Pick",
+      "putback": "Putback",
+      "dispatch": "Dispatch"
+    },
+    "locationTypes": {
+      "bin": "Bin",
+      "cart_user": "Picker Cart",
+      "external_supplier": "External Supplier",
+      "shipped": "Shipped",
+      "lost_and_found": "Lost & Found"
+    },
+    "ruleKinds": {
+      "static_bin": "Static Bin (Primary SKU)",
+      "dynamic": "Dynamic Rule"
+    },
+    "allocationModes": {
+      "all_or_nothing": "All or Nothing",
+      "partial": "Partial"
+    },
+    "statusLabels": {
+      "all": "All",
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "reconciliation": {
+      "title": "Zero-Sum Ledger Reconciliation",
+      "physicalAndCartTotal": "Physical & Cart On-Hand",
+      "netBoundaryOffset": "Net Boundary Offset",
+      "discrepancy": "Discrepancy",
+      "externalSupplierNet": "External Supplier (net)",
+      "lostAndFoundNet": "Lost & Found (net)",
+      "shippedNet": "Shipped (net)"
+    },
+    "unplacedAlert": {
+      "title": "Unplaced Expected Commitments ({count})",
+      "description": "Some expected putaway commitments could not be redirected after a Soft Freeze and require manual reassignment or release."
+    },
+    "dialogs": {
+      "manualMoveTitle": "Manual Bin-to-Bin Move",
+      "lostAndFoundTitle": "Lost & Found Stock Adjustment",
+      "fefoPreviewTitle": "FEFO / FIFO Allocation Preview",
+      "createRuleTitle": "Create Putaway Rule",
+      "editRuleTitle": "Edit Putaway Rule",
+      "deactivateRuleTitle": "Deactivate Putaway Rule",
+      "reactivateRuleTitle": "Reactivate Putaway Rule",
+      "deleteRuleTitle": "Delete Putaway Rule",
+      "deleteRuleFallbackNotice": "This rule has historical references, so permanent deletion is blocked — you can softly deactivate it instead."
+    },
+    "emptyStates": {
+      "quantsTitle": "No stock balances found",
+      "quantsDescription": "Post an opening balance adjustment or adjust your active filters.",
+      "ledgerTitle": "No stock ledger entries yet",
+      "ledgerDescription": "Stock movements will appear here after the first adjustments or transfers.",
+      "rulesTitle": "No putaway rules configured",
+      "rulesDescription": "Create a static primary-SKU binding or a dynamic Storage placement rule.",
+      "previewEmptyTitle": "No eligible stock available",
+      "previewEmptyDescription": "No unheld, unexpired good-quality stock is currently available for allocation."
+    },
+    "notices": {
+      "manualMoveSaved": "Manual bin-to-bin move recorded.",
+      "adjustmentSaved": "Lost & Found adjustment saved.",
+      "ruleCreated": "Putaway rule created.",
+      "ruleUpdated": "Putaway rule updated.",
+      "ruleDeactivated": "Putaway rule softly deactivated.",
+      "ruleReactivated": "Putaway rule reactivated.",
+      "ruleDeleted": "Putaway rule permanently deleted."
+    },
+    "validation": {
+      "priorityRankInvalid": "Priority rank must be a positive integer.",
+      "tierRangeInvalid": "Tier levels must be between 1 and 99, with min <= max.",
+      "staticBinRequired": "Select an active static Bin for a static-bin rule.",
+      "skuRequired": "Select an active SKU.",
+      "placementCriterionRequired": "Dynamic rules require at least one placement criterion.",
+      "quantityInvalid": "Quantity must be a positive integer.",
+      "quantityDeltaInvalid": "Quantity delta must be a non-zero integer.",
+      "destinationBinInvalid": "Destination Bin must differ from Source Bin.",
+      "genericInvalid": "Check the entered field value."
+    },
+    "errors": {
+      "validationFailed": "Please verify the submitted fields.",
+      "resourceNotFound": "Requested inventory resource was not found.",
+      "roleForbidden": "Your current active role is not authorized for this operation.",
+      "rateLimited": "Inventory write rate limit exceeded (60/min). Retry in {seconds}s.",
+      "locationFrozen": "Target or source Bin is under Soft Freeze.",
+      "locationInactive": "Bin is inactive.",
+      "virtualLocationRejected": "This operation supports physical Bins only, never Virtual Locations.",
+      "sameSourceAndDestination": "Source and destination Bins must be different.",
+      "destinationZoneForbidden": "Destination Zone does not permit this transfer.",
+      "quarantineZoneRequired": "Defect, quarantine, or held-batch stock may only enter a Quarantine Zone Bin.",
+      "staticBinRuleMismatch": "Destination static Bin has no active primary-SKU rule for this SKU.",
+      "staticBinAlreadyBound": "This static Bin already has an active primary-SKU rule.",
+      "putawayRuleBinMustBeStatic": "Static-bin rules may only target a static-mode Bin.",
+      "putawayRuleTargetZoneMustBeStorage": "Dynamic putaway rules may only target a Storage Zone.",
+      "putawayRuleReferenced": "This rule is referenced by expected commitments or ledger history — deactivate it instead.",
+      "skuInactive": "Selected SKU is inactive.",
+      "categoryInactive": "Selected SKU Category is inactive.",
+      "packagingInvalid": "Selected packaging tier is inactive or does not belong to this SKU.",
+      "batchRequired": "This SKU tracks batches and requires a Batch selection.",
+      "batchForbidden": "This SKU does not track batches.",
+      "batchNotFound": "Batch not found for the selected SKU.",
+      "batchHeld": "Operation blocked: selected Batch is on Batch Hold.",
+      "insufficientOnHand": "Insufficient on-hand stock in the source location.",
+      "insufficientAvailableForWriteOff": "Write-off would reduce on-hand stock below active allocated reservations.",
+      "insufficientAllocatedForRelease": "Requested release exceeds current allocated quantity.",
+      "insufficientEligibleStock": "Insufficient eligible stock available (shortfall: {shortfall}).",
+      "otherReasonExplanationRequired": "An explanation is required when Reason Code is other.",
+      "skuWeightRequiredForBin": "Destination Bin enforces a weight limit, but this SKU lacks metric weight.",
+      "binWeightCapacityExceeded": "Projected weight exceeds destination Bin weight limit.",
+      "binDimensionCapacityExceeded": "SKU unit dimensions exceed destination Bin dimension limits.",
+      "noEligiblePutawayBin": "No eligible active, unfrozen Bin with sufficient capacity was found.",
+      "expectedCommitmentNotActive": "Expected commitment is no longer active.",
+      "invalidVirtualTransfer": "Invalid endpoint combination for virtual location transfer."
+    }
   }
 }
