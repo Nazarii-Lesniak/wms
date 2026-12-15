@@ -1,0 +1,1471 @@
+openapi: 3.1.0
+
+info:
+  title: Inbound Receiving & Putaway Tasks API
+  version: 0.1.0
+  description: |
+    Multi-tenant bilingual (uk default, en) Warehouse Management System contract for Step 6
+    (inbound-receiving): ASN lifecycle management (Draft -> Expected -> In Receiving -> Received /
+    Discrepancy -> Closed or Cancelled), idempotent 3-way barcode dock receiving with Batch/expiry
+    and auto-quarantine routing, browser-local Code128/QR label metadata, Supervisor discrepancy
+    review and partial-quantity Quarantine Disposition (Release to Good, Write-off / Scrap,
+    Return to Supplier), and concurrency-safe Putaway Task queue execution (FOR UPDATE SKIP LOCKED
+    claiming, virtual-cart pickup/placement, manual override, abort, and supervisor reclaim).
+
+servers:
+  - url: https://api.example.com
+    description: Production
+  - url: http://localhost:3000
+    description: Local
+
+security:
+  - BearerAuth: []
+
+paths:
+  /api/v1/warehouses/{warehouseId}/asns:
+    get:
+      summary: List ASNs in the active warehouse
+      operationId: listAsns
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/AsnStatus"
+        - in: query
+          name: partnerId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: skuId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: search
+          schema:
+            type: string
+            maxLength: 120
+      responses:
+        "200":
+          description: Paginated ASN directory for the active warehouse
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsnPage"
+              example:
+                items:
+                  - id: "01940000-0000-7000-8000-000000001001"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    asnNumber: "ASN-2026-0001"
+                    partnerId: "01940000-0000-7000-8000-000000000201"
+                    status: "expected"
+                    expectedArrivalDate: "2026-12-16"
+                    notes: "Morning dock delivery"
+                    discrepancyReasonCode: null
+                    discrepancyReasonExplanation: null
+                    closureReasonCode: null
+                    closureReasonExplanation: null
+                    createdByUserId: "01940000-0000-7000-8000-000000000010"
+                    releasedByUserId: "01940000-0000-7000-8000-000000000010"
+                    releasedAt: "2026-12-15T10:00:00Z"
+                    receivingStartedAt: null
+                    receivingFinishedAt: null
+                    closedByUserId: null
+                    closedAt: null
+                    cancelledByUserId: null
+                    cancelledAt: null
+                    createdAt: "2026-12-15T09:30:00Z"
+                    updatedAt: "2026-12-15T10:00:00Z"
+                has_next: false
+                has_prev: false
+                next_cursor: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    post:
+      summary: Create a Draft ASN with expected SKU lines (WMS Operator / Dispatcher)
+      operationId: createAsn
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AsnCreate"
+            example:
+              asnNumber: "ASN-2026-0002"
+              partnerId: "01940000-0000-7000-8000-000000000201"
+              expectedArrivalDate: "2026-12-17"
+              notes: "Supplier pallet shipment"
+              lines:
+                - skuId: "01940000-0000-7000-8000-000000000301"
+                  skuPackagingId: null
+                  expectedQuantity: 100
+      responses:
+        "201":
+          description: Draft ASN created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsnDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/asns/{asnId}:
+    get:
+      summary: Get ASN detail with lines and receipt batches
+      operationId: getAsn
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/AsnId"
+      responses:
+        "200":
+          description: ASN detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsnDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    patch:
+      summary: Update a Draft ASN header and expected SKU lines (WMS Operator / Dispatcher)
+      operationId: updateDraftAsn
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/AsnId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AsnUpdate"
+            example:
+              partnerId: "01940000-0000-7000-8000-000000000201"
+              expectedArrivalDate: "2026-12-18"
+              notes: "Updated arrival date"
+              lines:
+                - skuId: "01940000-0000-7000-8000-000000000301"
+                  skuPackagingId: null
+                  expectedQuantity: 120
+      responses:
+        "200":
+          description: Draft ASN updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AsnDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+    delete:
+      summary: Delete a Draft ASN (WMS Operator / Dispatcher)
+      operationId: deleteDraftAsn
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/AsnId"
+      responses:
+        "204":
+          description: Draft ASN deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/asns/{asnId}/release:
+    post:
+      summary: Release a Draft ASN to Expected (WMS Operator / Dispatcher)
+      operationId: releaseAsn
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/AsnId"
+      responses:
+        "200":
+          description: ASN transitioned to Expected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Asn"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/asns/{asnId}/cancel:
+    post:
+      summary: Cancel an Expected ASN before receiving starts (WMS Operator / Dispatcher)
+      operationId: cancelAsn
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/AsnId"
+      responses:
+        "200":
+          description: ASN transitioned to terminal Cancelled state (no Reason Code required)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Asn"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/asns/{asnId}/start-receiving:
+    post:
+      summary: Start receiving an Expected ASN (Receiver)
+      operationId: startReceivingAsn
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/AsnId"
+      responses:
+        "200":
+          description: ASN transitioned to In Receiving
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Asn"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/asns/{asnId}/receipt-batches:
+    post:
+      summary: Idempotently confirm a single-tuple dock receipt batch (Receiver)
+      operationId: confirmReceiptBatch
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/AsnId"
+        - in: header
+          name: Idempotency-Key
+          required: true
+          description: Client-generated RFC 9562 UUIDv7; deduplicated permanently per (warehouse_id, idempotency_key)
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReceiptBatchCreate"
+            example:
+              asnLineId: "01940000-0000-7000-8000-000000001101"
+              skuPackagingId: null
+              batchCode: "LOT-2026-A"
+              expiryDate: "2027-06-30"
+              qualityStatus: "good"
+              targetBinId: "01940000-0000-7000-8000-000000000501"
+              quantity: 50
+              reasonCode: null
+              reasonExplanation: null
+      responses:
+        "201":
+          description: Receipt batch persisted (or idempotent replay returned) with optional spawned Putaway Task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceiptBatchResult"
+              example:
+                receiptBatch:
+                  id: "01940000-0000-7000-8000-000000002001"
+                  warehouseId: "01940000-0000-7000-8000-000000000001"
+                  asnId: "01940000-0000-7000-8000-000000001001"
+                  asnLineId: "01940000-0000-7000-8000-000000001101"
+                  idempotencyKey: "01940000-0000-7000-8000-000000009001"
+                  skuId: "01940000-0000-7000-8000-000000000301"
+                  skuPackagingId: null
+                  batchId: "01940000-0000-7000-8000-000000000401"
+                  qualityStatus: "good"
+                  autoQuarantinedReason: null
+                  targetBinId: "01940000-0000-7000-8000-000000000501"
+                  quantity: 50
+                  reasonCode: null
+                  reasonExplanation: null
+                  receivedByUserId: "01940000-0000-7000-8000-000000000011"
+                  createdAt: "2026-12-15T11:00:00Z"
+                spawnedTask:
+                  id: "01940000-0000-7000-8000-000000003001"
+                  status: "open"
+                  needsTargetBin: false
+                  targetBinId: "01940000-0000-7000-8000-000000000601"
+                idempotentReplay: false
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/asns/{asnId}/finish-receiving:
+    post:
+      summary: Finish receiving an In Receiving ASN (Receiver)
+      operationId: finishReceivingAsn
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/AsnId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinishReceivingInput"
+            example:
+              discrepancyReasonCode: "supplier_shortage"
+              discrepancyReasonExplanation: null
+      responses:
+        "200":
+          description: ASN transitioned to Closed (exact 1:1 good) or Discrepancy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Asn"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/asns/{asnId}/reopen:
+    post:
+      summary: Reopen a Discrepancy ASN back to In Receiving (Warehouse Manager / Supervisor)
+      operationId: reopenDiscrepancyAsn
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/AsnId"
+      responses:
+        "200":
+          description: ASN reopened to In Receiving in append-only mode
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Asn"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/asns/{asnId}/close:
+    post:
+      summary: Approve and close a Discrepancy ASN with mandatory Reason Code (Warehouse Manager / Supervisor)
+      operationId: closeDiscrepancyAsn
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/AsnId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloseDiscrepancyInput"
+            example:
+              closureReasonCode: "approved_shortage"
+              closureReasonExplanation: null
+      responses:
+        "200":
+          description: ASN closed; already-spawned Putaway Tasks remain intact
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Asn"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/labels/metadata:
+    get:
+      summary: Fetch sanitized SKU/Batch or Bin metadata for browser-local barcode/QR PDF rendering
+      operationId: getLabelMetadata
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - in: query
+          name: entityType
+          required: true
+          schema:
+            type: string
+            enum: [sku, bin]
+        - in: query
+          name: entityIds
+          required: true
+          description: Comma-separated UUIDs (1..50 items per sheet)
+          schema:
+            type: string
+            maxLength: 2000
+        - in: query
+          name: batchId
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Sanitized label payloads for client-side Code128/QR rendering
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LabelMetadataResponse"
+              example:
+                items:
+                  - entityType: "sku"
+                    entityId: "01940000-0000-7000-8000-000000000301"
+                    primaryCode: "SKU-001"
+                    barcodeValue: "SKU-001"
+                    barcodeKind: "code128"
+                    displayName: "Widget Alpha"
+                    batchCode: null
+                    expiryDate: null
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/warehouses/{warehouseId}/quarantine/dispositions:
+    get:
+      summary: List Quarantine Disposition history in the active warehouse
+      operationId: listQuarantineDispositions
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+        - in: query
+          name: skuId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: quarantineBinId
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Paginated Quarantine Disposition audit history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuarantineDispositionPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    post:
+      summary: Execute partial or full Quarantine Disposition (Warehouse Manager / Supervisor)
+      operationId: createQuarantineDisposition
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuarantineDispositionCreate"
+            example:
+              quarantineBinId: "01940000-0000-7000-8000-000000000502"
+              skuId: "01940000-0000-7000-8000-000000000301"
+              batchId: "01940000-0000-7000-8000-000000000401"
+              sourceQualityStatus: "quarantine"
+              action: "release_to_good"
+              quantity: 10
+              reasonCode: "qa_passed"
+              reasonExplanation: null
+      responses:
+        "201":
+          description: Quarantine Disposition recorded with optional spawned Putaway Task (for release_to_good)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuarantineDispositionResult"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/tasks:
+    get:
+      summary: List Putaway Tasks in the active warehouse (idle/visibility-gated live queue polling)
+      operationId: listWarehouseTasks
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/TaskStatus"
+        - in: query
+          name: skuId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: assignedToUserId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: needsTargetBin
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Paginated Putaway Task queue for the active warehouse
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseTaskPage"
+              example:
+                items:
+                  - id: "01940000-0000-7000-8000-000000003001"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    taskType: "putaway"
+                    status: "open"
+                    needsTargetBin: false
+                    sourceOrigin: "inbound_receipt"
+                    sourceReceiptBatchId: "01940000-0000-7000-8000-000000002001"
+                    sourceDispositionId: null
+                    sourceBinId: "01940000-0000-7000-8000-000000000501"
+                    targetBinId: "01940000-0000-7000-8000-000000000601"
+                    expectedCommitmentId: "01940000-0000-7000-8000-000000004001"
+                    skuId: "01940000-0000-7000-8000-000000000301"
+                    batchId: "01940000-0000-7000-8000-000000000401"
+                    qualityStatus: "good"
+                    quantity: 50
+                    assignedToUserId: null
+                    claimedAt: null
+                    pickedUpAt: null
+                    completedAt: null
+                    overrideReasonCode: null
+                    overrideReasonExplanation: null
+                    lastReclaimedByUserId: null
+                    lastReclaimedAt: null
+                    lastReclaimReasonCode: null
+                    lastReclaimReasonExplanation: null
+                    createdByUserId: "01940000-0000-7000-8000-000000000011"
+                    createdAt: "2026-12-15T11:00:00Z"
+                    updatedAt: "2026-12-15T11:00:00Z"
+                has_next: false
+                has_prev: false
+                next_cursor: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/warehouses/{warehouseId}/tasks/{taskId}/claim:
+    post:
+      summary: Atomically claim an open Putaway Task via FOR UPDATE SKIP LOCKED (Picker / Storekeeper)
+      operationId: claimPutawayTask
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: Putaway Task claimed and transitioned to In Progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseTask"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/tasks/{taskId}/pickup:
+    post:
+      summary: Confirm source Bin scan and move staged stock into cart_user_<id> (Picker / Storekeeper)
+      operationId: pickupPutawayTask
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskPickupInput"
+            example:
+              scannedSourceBinId: "01940000-0000-7000-8000-000000000501"
+      responses:
+        "200":
+          description: Stock transferred to cart_user_<id> and pickedUpAt recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseTask"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/tasks/{taskId}/complete:
+    post:
+      summary: Confirm placement into suggested or manually overridden Storage Bin (Picker / Storekeeper)
+      operationId: completePutawayTask
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskCompleteInput"
+            example:
+              targetBinId: "01940000-0000-7000-8000-000000000601"
+              overrideReasonCode: null
+              overrideReasonExplanation: null
+      responses:
+        "200":
+          description: Stock placed into Storage Bin, commitment consumed, task completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseTask"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/tasks/{taskId}/abort:
+    post:
+      summary: Abort an In Progress Putaway Task and return any cart stock to source zone (Picker / Storekeeper)
+      operationId: abortPutawayTask
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: Task re-queued as Open and any cart stock returned to source zone
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseTask"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/warehouses/{warehouseId}/tasks/{taskId}/reclaim:
+    post:
+      summary: Reclaim a stalled In Progress Putaway Task with mandatory Reason Code (Warehouse Manager / Supervisor)
+      operationId: reclaimPutawayTask
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskReclaimInput"
+            example:
+              reasonCode: "worker_off_shift"
+              reasonExplanation: null
+      responses:
+        "200":
+          description: Stalled task reclaimed, virtual cart cleared, and task re-queued as Open
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseTask"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    WarehouseId:
+      in: path
+      name: warehouseId
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AsnId:
+      in: path
+      name: asnId
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TaskId:
+      in: path
+      name: taskId
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CursorAfter:
+      in: query
+      name: after
+      description: Cursor UUID of the last item seen; page starts after it
+      schema:
+        type: string
+        format: uuid
+    CursorBefore:
+      in: query
+      name: before
+      schema:
+        type: string
+        format: uuid
+    CursorLimit:
+      in: query
+      name: limit
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+  responses:
+    ValidationError:
+      description: Input or domain validation failure
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "VALIDATION_ERROR"
+            message: "Reason code is required for defect or quarantine receipts."
+    Unauthorized:
+      description: Missing or expired session
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "UNAUTHORIZED"
+            message: "Authentication is required."
+    Forbidden:
+      description: Active operational role lacks authority for this mutation
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "FORBIDDEN"
+            message: "Active role does not have permission for this action."
+    NotFound:
+      description: Resource not found or caller lacks active membership in target warehouse (hide-existence)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "NOT_FOUND"
+            message: "Resource not found."
+    Conflict:
+      description: Concurrency, lifecycle, freeze, stock, or capacity invariant violation
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "TASK_ALREADY_CLAIMED"
+            message: "This Putaway Task has already been claimed by another worker."
+    RateLimited:
+      description: Exceeded 60 write requests per minute per (Account Holder, warehouse)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "RATE_LIMITED"
+            message: "Too many write requests. Please retry shortly."
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          enum:
+            - INSUFFICIENT_STOCK
+            - LOCATION_FROZEN
+            - TASK_ALREADY_CLAIMED
+            - QUOTA_EXCEEDED
+            - VALIDATION_ERROR
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - NOT_FOUND
+            - CONFLICT
+            - RATE_LIMITED
+            - INTERNAL_ERROR
+        message:
+          type: string
+        details:
+          type: object
+
+    AsnStatus:
+      type: string
+      enum: [draft, expected, in_receiving, received, discrepancy, closed, cancelled]
+
+    QualityStatus:
+      type: string
+      enum: [good, defect, quarantine]
+
+    QuarantineSourceQualityStatus:
+      type: string
+      enum: [defect, quarantine]
+
+    AsnDiscrepancyReasonCode:
+      type: string
+      enum: [supplier_shortage, supplier_surplus, damaged_in_transit, quality_hold, other]
+
+    AsnClosureReasonCode:
+      type: string
+      enum: [approved_shortage, approved_surplus, approved_quarantine_variance, supplier_claim_opened, other]
+
+    ReceiptExceptionReasonCode:
+      type: string
+      enum: [damaged_in_transit, expired_on_arrival, batch_hold_on_arrival, quality_defect, packaging_damaged, other]
+
+    AutoQuarantinedReason:
+      type: string
+      enum: [expired_batch, batch_hold]
+
+    QuarantineDispositionAction:
+      type: string
+      enum: [release_to_good, write_off_scrap, return_to_supplier]
+
+    QuarantineDispositionReasonCode:
+      type: string
+      enum: [qa_passed, repackaged_ok, damaged_beyond_repair, expired_stock, supplier_rma_approved, other]
+
+    TaskType:
+      type: string
+      enum: [putaway]
+
+    TaskStatus:
+      type: string
+      enum: [open, in_progress, completed, cancelled]
+
+    TaskSourceOrigin:
+      type: string
+      enum: [inbound_receipt, quarantine_release]
+
+    TaskOverrideReasonCode:
+      type: string
+      enum: [bin_physically_full, bin_obstructed, damaged_rack, closer_slot, other]
+
+    TaskReclaimReasonCode:
+      type: string
+      enum: [worker_off_shift, lost_device, role_changed, stalled_cart, other]
+
+    AsnLineInput:
+      type: object
+      required: [skuId, expectedQuantity]
+      additionalProperties: false
+      properties:
+        skuId:
+          type: string
+          format: uuid
+        skuPackagingId:
+          type: [string, "null"]
+          format: uuid
+        expectedQuantity:
+          type: integer
+          minimum: 1
+
+    AsnLine:
+      type: object
+      required: [id, warehouseId, asnId, skuId, skuPackagingId, expectedQuantity, createdAt, updatedAt]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        asnId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        skuPackagingId: { type: [string, "null"], format: uuid }
+        expectedQuantity: { type: integer, minimum: 1 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AsnCreate:
+      type: object
+      required: [asnNumber, partnerId, lines]
+      additionalProperties: false
+      properties:
+        asnNumber:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: "^[A-Z0-9_-]{1,40}$"
+        partnerId:
+          type: string
+          format: uuid
+        expectedArrivalDate:
+          type: [string, "null"]
+          format: date
+        notes:
+          type: [string, "null"]
+          maxLength: 1000
+        lines:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/AsnLineInput"
+
+    AsnUpdate:
+      type: object
+      required: [partnerId, lines]
+      additionalProperties: false
+      properties:
+        partnerId:
+          type: string
+          format: uuid
+        expectedArrivalDate:
+          type: [string, "null"]
+          format: date
+        notes:
+          type: [string, "null"]
+          maxLength: 1000
+        lines:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/AsnLineInput"
+
+    Asn:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - asnNumber
+        - partnerId
+        - status
+        - expectedArrivalDate
+        - notes
+        - discrepancyReasonCode
+        - discrepancyReasonExplanation
+        - closureReasonCode
+        - closureReasonExplanation
+        - createdByUserId
+        - releasedByUserId
+        - releasedAt
+        - receivingStartedAt
+        - receivingFinishedAt
+        - closedByUserId
+        - closedAt
+        - cancelledByUserId
+        - cancelledAt
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        asnNumber: { type: string, maxLength: 40, pattern: "^[A-Z0-9_-]{1,40}$" }
+        partnerId: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/AsnStatus" }
+        expectedArrivalDate: { type: [string, "null"], format: date }
+        notes: { type: [string, "null"], maxLength: 1000 }
+        discrepancyReasonCode:
+          oneOf:
+            - $ref: "#/components/schemas/AsnDiscrepancyReasonCode"
+            - type: "null"
+        discrepancyReasonExplanation: { type: [string, "null"] }
+        closureReasonCode:
+          oneOf:
+            - $ref: "#/components/schemas/AsnClosureReasonCode"
+            - type: "null"
+        closureReasonExplanation: { type: [string, "null"] }
+        createdByUserId: { type: string, format: uuid }
+        releasedByUserId: { type: [string, "null"], format: uuid }
+        releasedAt: { type: [string, "null"], format: date-time }
+        receivingStartedAt: { type: [string, "null"], format: date-time }
+        receivingFinishedAt: { type: [string, "null"], format: date-time }
+        closedByUserId: { type: [string, "null"], format: uuid }
+        closedAt: { type: [string, "null"], format: date-time }
+        cancelledByUserId: { type: [string, "null"], format: uuid }
+        cancelledAt: { type: [string, "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    AsnDetail:
+      type: object
+      required: [asn, lines, receiptBatches]
+      additionalProperties: false
+      properties:
+        asn:
+          $ref: "#/components/schemas/Asn"
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/AsnLine"
+        receiptBatches:
+          type: array
+          items:
+            $ref: "#/components/schemas/InboundReceiptBatch"
+
+    AsnPage:
+      type: object
+      required: [items, has_next, has_prev]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Asn"
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+
+    ReceiptBatchCreate:
+      type: object
+      required: [asnLineId, qualityStatus, targetBinId, quantity]
+      additionalProperties: false
+      properties:
+        asnLineId: { type: string, format: uuid }
+        skuPackagingId: { type: [string, "null"], format: uuid }
+        batchCode: { type: [string, "null"], maxLength: 64 }
+        expiryDate: { type: [string, "null"], format: date }
+        qualityStatus: { $ref: "#/components/schemas/QualityStatus" }
+        targetBinId: { type: string, format: uuid }
+        quantity: { type: integer, minimum: 1 }
+        reasonCode:
+          oneOf:
+            - $ref: "#/components/schemas/ReceiptExceptionReasonCode"
+            - type: "null"
+        reasonExplanation: { type: [string, "null"] }
+
+    InboundReceiptBatch:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - asnId
+        - asnLineId
+        - idempotencyKey
+        - skuId
+        - skuPackagingId
+        - batchId
+        - qualityStatus
+        - autoQuarantinedReason
+        - targetBinId
+        - quantity
+        - reasonCode
+        - reasonExplanation
+        - receivedByUserId
+        - createdAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        asnId: { type: string, format: uuid }
+        asnLineId: { type: string, format: uuid }
+        idempotencyKey: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        skuPackagingId: { type: [string, "null"], format: uuid }
+        batchId: { type: [string, "null"], format: uuid }
+        qualityStatus: { $ref: "#/components/schemas/QualityStatus" }
+        autoQuarantinedReason:
+          oneOf:
+            - $ref: "#/components/schemas/AutoQuarantinedReason"
+            - type: "null"
+        targetBinId: { type: string, format: uuid }
+        quantity: { type: integer, minimum: 1 }
+        reasonCode:
+          oneOf:
+            - $ref: "#/components/schemas/ReceiptExceptionReasonCode"
+            - type: "null"
+        reasonExplanation: { type: [string, "null"] }
+        receivedByUserId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+
+    SpawnedPutawayTaskSummary:
+      type: object
+      required: [id, status, needsTargetBin, targetBinId]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/TaskStatus" }
+        needsTargetBin: { type: boolean }
+        targetBinId: { type: [string, "null"], format: uuid }
+
+    ReceiptBatchResult:
+      type: object
+      required: [receiptBatch, spawnedTask, idempotentReplay]
+      additionalProperties: false
+      properties:
+        receiptBatch:
+          $ref: "#/components/schemas/InboundReceiptBatch"
+        spawnedTask:
+          oneOf:
+            - $ref: "#/components/schemas/SpawnedPutawayTaskSummary"
+            - type: "null"
+        idempotentReplay:
+          type: boolean
+
+    FinishReceivingInput:
+      type: object
+      additionalProperties: false
+      properties:
+        discrepancyReasonCode:
+          oneOf:
+            - $ref: "#/components/schemas/AsnDiscrepancyReasonCode"
+            - type: "null"
+        discrepancyReasonExplanation:
+          type: [string, "null"]
+
+    CloseDiscrepancyInput:
+      type: object
+      required: [closureReasonCode]
+      additionalProperties: false
+      properties:
+        closureReasonCode:
+          $ref: "#/components/schemas/AsnClosureReasonCode"
+        closureReasonExplanation:
+          type: [string, "null"]
+
+    LabelMetadataItem:
+      type: object
+      required: [entityType, entityId, primaryCode, barcodeValue, barcodeKind, displayName, batchCode, expiryDate]
+      additionalProperties: false
+      properties:
+        entityType: { type: string, enum: [sku, bin] }
+        entityId: { type: string, format: uuid }
+        primaryCode: { type: string, maxLength: 64 }
+        barcodeValue: { type: string, maxLength: 256 }
+        barcodeKind: { type: string, enum: [code128, qr] }
+        displayName: { type: string, maxLength: 160 }
+        batchCode: { type: [string, "null"], maxLength: 64 }
+        expiryDate: { type: [string, "null"], format: date }
+
+    LabelMetadataResponse:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/LabelMetadataItem"
+
+    QuarantineDispositionCreate:
+      type: object
+      required: [quarantineBinId, skuId, sourceQualityStatus, action, quantity, reasonCode]
+      additionalProperties: false
+      properties:
+        quarantineBinId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        batchId: { type: [string, "null"], format: uuid }
+        sourceQualityStatus: { $ref: "#/components/schemas/QuarantineSourceQualityStatus" }
+        action: { $ref: "#/components/schemas/QuarantineDispositionAction" }
+        quantity: { type: integer, minimum: 1 }
+        reasonCode: { $ref: "#/components/schemas/QuarantineDispositionReasonCode" }
+        reasonExplanation: { type: [string, "null"] }
+
+    QuarantineDisposition:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - quarantineBinId
+        - skuId
+        - batchId
+        - sourceQualityStatus
+        - action
+        - quantity
+        - reasonCode
+        - reasonExplanation
+        - actorUserId
+        - createdAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        quarantineBinId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        batchId: { type: [string, "null"], format: uuid }
+        sourceQualityStatus: { $ref: "#/components/schemas/QuarantineSourceQualityStatus" }
+        action: { $ref: "#/components/schemas/QuarantineDispositionAction" }
+        quantity: { type: integer, minimum: 1 }
+        reasonCode: { $ref: "#/components/schemas/QuarantineDispositionReasonCode" }
+        reasonExplanation: { type: [string, "null"] }
+        actorUserId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+
+    QuarantineDispositionResult:
+      type: object
+      required: [disposition, spawnedTask]
+      additionalProperties: false
+      properties:
+        disposition:
+          $ref: "#/components/schemas/QuarantineDisposition"
+        spawnedTask:
+          oneOf:
+            - $ref: "#/components/schemas/SpawnedPutawayTaskSummary"
+            - type: "null"
+
+    QuarantineDispositionPage:
+      type: object
+      required: [items, has_next, has_prev]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/QuarantineDisposition"
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+
+    WarehouseTask:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - taskType
+        - status
+        - needsTargetBin
+        - sourceOrigin
+        - sourceReceiptBatchId
+        - sourceDispositionId
+        - sourceBinId
+        - targetBinId
+        - expectedCommitmentId
+        - skuId
+        - batchId
+        - qualityStatus
+        - quantity
+        - assignedToUserId
+        - claimedAt
+        - pickedUpAt
+        - completedAt
+        - overrideReasonCode
+        - overrideReasonExplanation
+        - lastReclaimedByUserId
+        - lastReclaimedAt
+        - lastReclaimReasonCode
+        - lastReclaimReasonExplanation
+        - createdByUserId
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        taskType: { $ref: "#/components/schemas/TaskType" }
+        status: { $ref: "#/components/schemas/TaskStatus" }
+        needsTargetBin: { type: boolean }
+        sourceOrigin: { $ref: "#/components/schemas/TaskSourceOrigin" }
+        sourceReceiptBatchId: { type: [string, "null"], format: uuid }
+        sourceDispositionId: { type: [string, "null"], format: uuid }
+        sourceBinId: { type: string, format: uuid }
+        targetBinId: { type: [string, "null"], format: uuid }
+        expectedCommitmentId: { type: [string, "null"], format: uuid }
+        skuId: { type: string, format: uuid }
+        batchId: { type: [string, "null"], format: uuid }
+        qualityStatus: { type: string, enum: [good] }
+        quantity: { type: integer, minimum: 1 }
+        assignedToUserId: { type: [string, "null"], format: uuid }
+        claimedAt: { type: [string, "null"], format: date-time }
+        pickedUpAt: { type: [string, "null"], format: date-time }
+        completedAt: { type: [string, "null"], format: date-time }
+        overrideReasonCode:
+          oneOf:
+            - $ref: "#/components/schemas/TaskOverrideReasonCode"
+            - type: "null"
+        overrideReasonExplanation: { type: [string, "null"] }
+        lastReclaimedByUserId: { type: [string, "null"], format: uuid }
+        lastReclaimedAt: { type: [string, "null"], format: date-time }
+        lastReclaimReasonCode:
+          oneOf:
+            - $ref: "#/components/schemas/TaskReclaimReasonCode"
+            - type: "null"
+        lastReclaimReasonExplanation: { type: [string, "null"] }
+        createdByUserId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    WarehouseTaskPage:
+      type: object
+      required: [items, has_next, has_prev]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WarehouseTask"
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+
+    TaskPickupInput:
+      type: object
+      required: [scannedSourceBinId]
+      additionalProperties: false
+      properties:
+        scannedSourceBinId:
+          type: string
+          format: uuid
+
+    TaskCompleteInput:
+      type: object
+      required: [targetBinId]
+      additionalProperties: false
+      properties:
+        targetBinId:
+          type: string
+          format: uuid
+        overrideReasonCode:
+          oneOf:
+            - $ref: "#/components/schemas/TaskOverrideReasonCode"
+            - type: "null"
+        overrideReasonExplanation:
+          type: [string, "null"]
+
+    TaskReclaimInput:
+      type: object
+      required: [reasonCode]
+      additionalProperties: false
+      properties:
+        reasonCode:
+          $ref: "#/components/schemas/TaskReclaimReasonCode"
+        reasonExplanation:
+          type: [string, "null"]
