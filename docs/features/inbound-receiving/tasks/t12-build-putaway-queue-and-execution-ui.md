@@ -16,8 +16,8 @@ files_hint:
 owner: "Frontend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T12 — Build Putaway Queue (SCR-07), Execution (SCR-08), and Reclaim Dialog (SCR-09)
