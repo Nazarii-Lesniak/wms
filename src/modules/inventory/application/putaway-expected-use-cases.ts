@@ -89,14 +89,14 @@ export async function suggestAndCommitPutawayInTx(
     return quantityResult;
   }
 
-  const trimmedSourceRef = input.sourceReference?.trim() ?? "";
-  if (input.commitExpected && trimmedSourceRef.length === 0) {
+  const trimmedSourceReference = input.sourceReference?.trim() ?? "";
+  if (input.commitExpected && trimmedSourceReference.length === 0) {
     return validationFieldError(
       "sourceReference",
       "sourceReference is required when committing expected putaway stock.",
     );
   }
-  if (trimmedSourceRef.length > 120) {
+  if (trimmedSourceReference.length > 120) {
     return validationFieldError(
       "sourceReference",
       "sourceReference must be 120 characters or fewer.",
@@ -253,7 +253,7 @@ export async function suggestAndCommitPutawayInTx(
       qualityStatus: input.qualityStatus,
       quantity: input.quantity,
       putawayRuleId: match.putawayRuleId,
-      sourceReference: trimmedSourceRef,
+      sourceReference: trimmedSourceReference,
       createdByUserId: input.actorUserId,
     });
     expectedCommitmentId = commitment.id;
@@ -639,13 +639,13 @@ export async function redirectExpectedOnSoftFreezeInTx(
         }
         const unweighedBlocked =
           lockedState.lockedBin.maxWeightKg !== null && liveCandidate.hasUnweighedStock;
-        const capCheck = checkBinCapacity({
+        const capacityCheck = checkBinCapacity({
           bin: lockedState.lockedBin,
           sku,
           existingWeightKg: liveCandidate.existingWeightKg,
           incomingQuantity: plan.commitment.quantity,
         });
-        if (mixingAllowed && !unweighedBlocked && capCheck.ok) {
+        if (mixingAllowed && !unweighedBlocked && capacityCheck.ok) {
           chosenMatch = plan.match;
         }
       }
@@ -679,13 +679,13 @@ export async function redirectExpectedOnSoftFreezeInTx(
           attemptExcluded.add(candidateMatch.targetBinId);
           continue;
         }
-        const capCheck = checkBinCapacity({
+        const capacityCheck = checkBinCapacity({
           bin: lockedState.lockedBin,
           sku,
           existingWeightKg: liveCandidate.existingWeightKg,
           incomingQuantity: plan.commitment.quantity,
         });
-        if (!capCheck.ok) {
+        if (!capacityCheck.ok) {
           attemptExcluded.add(candidateMatch.targetBinId);
           continue;
         }
@@ -773,13 +773,13 @@ export async function redirectExpectedOnSoftFreezeInTx(
       sourceNaturalKey,
       Math.max(0, currentSourceExpected - plan.commitment.quantity),
     );
-    const nextDestExpected =
+    const nextDestinationExpected =
       (projectedExpectedByKey.get(destinationNaturalKey) ?? 0) + plan.commitment.quantity;
-    const int4Check = validateQuantBalanceWithinInt4(nextDestExpected, "quantity");
+    const int4Check = validateQuantBalanceWithinInt4(nextDestinationExpected, "quantity");
     if (!int4Check.ok) {
       return int4Check;
     }
-    projectedExpectedByKey.set(destinationNaturalKey, nextDestExpected);
+    projectedExpectedByKey.set(destinationNaturalKey, nextDestinationExpected);
   }
 
   const missingDestinationKeys = sortAndDeduplicateLockKeys(destinationKeys).filter(
@@ -860,25 +860,25 @@ export async function redirectExpectedOnSoftFreezeInTx(
       quantByNaturalKey.set(sourceKey, nextSource);
     }
 
-    const destQuant = quantByNaturalKey.get(destinationKey);
-    if (destQuant) {
-      const nextDestExpected = destQuant.quantityExpected + commitment.quantity;
-      const int4Check = validateQuantBalanceWithinInt4(nextDestExpected, "quantity");
+    const destinationQuant = quantByNaturalKey.get(destinationKey);
+    if (destinationQuant) {
+      const nextDestinationExpected = destinationQuant.quantityExpected + commitment.quantity;
+      const int4Check = validateQuantBalanceWithinInt4(nextDestinationExpected, "quantity");
       if (!int4Check.ok) {
         return int4Check;
       }
-      const nextDest = await ports.stockQuants.updateQuantBalancesInTx(
+      const nextDestinationQuant = await ports.stockQuants.updateQuantBalancesInTx(
         input.transaction,
         input.warehouseId,
-        destQuant.id,
+        destinationQuant.id,
         {
-          quantityOnHand: destQuant.quantityOnHand,
-          quantityAllocated: destQuant.quantityAllocated,
-          quantityExpected: nextDestExpected,
-          earliestReceiptAt: destQuant.earliestReceiptAt,
+          quantityOnHand: destinationQuant.quantityOnHand,
+          quantityAllocated: destinationQuant.quantityAllocated,
+          quantityExpected: nextDestinationExpected,
+          earliestReceiptAt: destinationQuant.earliestReceiptAt,
         },
       );
-      quantByNaturalKey.set(destinationKey, nextDest);
+      quantByNaturalKey.set(destinationKey, nextDestinationQuant);
     }
 
     const redirected = await ports.expectedCommitments.redirectCommitmentBinInTx(

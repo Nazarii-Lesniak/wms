@@ -45,6 +45,6 @@
 | T35 | Fix Soft Freeze Pass 2 Tier 4 mixing re-check and add lockWarehouseForUpdate in updateBin | app | Backend Lead | S | — | done | COMMIT |
 | T36 | Bound priorityRank to MAX_POSTGRES_INT4 in decodePutawayRuleCursor | infra | Backend Lead | S | T35 | done | COMMIT |
 | T37 | Remove unguarded conditional assertions and fix Playwright strict-mode locator | tests | QA / Fullstack Lead | S | T35, T36 | done | COMMIT |
-| T38 | Rename residual abbreviated TypeScript identifiers and repair tracker.md table | wiring | Tech Lead | S | T37 | in_progress | REFACTOR |
+| T38 | Rename residual abbreviated TypeScript identifiers and repair tracker.md table | wiring | Tech Lead | S | T37 | done | COMMIT |
 
 **Total:** 38 tasks.

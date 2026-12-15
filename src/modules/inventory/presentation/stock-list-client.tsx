@@ -36,8 +36,8 @@ export function parseStockSearchParams(
   raw: Record<string, string | string[] | undefined>,
 ): Omit<StockQuantListFilters, "limit"> {
   const first = (key: string): string | undefined => {
-    const val = raw[key];
-    return typeof val === "string" ? val : Array.isArray(val) ? val[0] : undefined;
+    const value = raw[key];
+    return typeof value === "string" ? value : Array.isArray(value) ? value[0] : undefined;
   };
 
   const rawQuality = first("quality_status");
@@ -142,8 +142,8 @@ export function StockListClient({
     if (next.search && next.search.trim().length > 0) params.set("search", next.search.trim());
     if (next.after) params.set("after", next.after);
     if (next.before) params.set("before", next.before);
-    const qs = params.toString();
-    router.push(`/${locale}/w/${warehouseId}/inventory${qs ? `?${qs}` : ""}`);
+    const queryString = params.toString();
+    router.push(`/${locale}/w/${warehouseId}/inventory${queryString ? `?${queryString}` : ""}`);
   }
 
   function handleMutationSuccess(message: string) {
@@ -245,11 +245,11 @@ export function StockListClient({
         searchValue={searchInput}
         searchPlaceholder={t("inventory.fields.search")}
         searchAriaLabel={t("inventory.fields.search")}
-        onSearchChange={(val) => {
-          setSearchInput(val);
+        onSearchChange={(value) => {
+          setSearchInput(value);
           pushFilters({
             ...activeFilters,
-            search: val || undefined,
+            search: value || undefined,
             after: undefined,
             before: undefined,
           });
@@ -293,9 +293,9 @@ export function StockListClient({
                 })
               }
               placeholderOption={t("inventory.statusLabels.all")}
-              options={QUANT_LOCATION_TYPES.map((lt) => ({
-                value: lt,
-                label: t(`inventory.locationTypes.${lt}`),
+              options={QUANT_LOCATION_TYPES.map((locationType) => ({
+                value: locationType,
+                label: t(`inventory.locationTypes.${locationType}`),
               }))}
             />
             <SelectField

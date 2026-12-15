@@ -230,7 +230,7 @@ export async function createManualStockMoveUseCase(
       ),
     );
     const sourceQuant = lockedExisting[orderedKeys[0]?.locationId === sourceBin.id ? 0 : 1] ?? null;
-    const existingDestQuant =
+    const existingDestinationQuant =
       lockedExisting[orderedKeys[0]?.locationId === destinationBin.id ? 0 : 1] ?? null;
 
     const splitResult = splitManualMoveQuantities({
@@ -276,13 +276,18 @@ export async function createManualStockMoveUseCase(
       );
     }
 
-    const nextDestOnHand = (existingDestQuant?.quantityOnHand ?? 0) + effectiveBaseQuantity;
-    const nextDestAllocated = (existingDestQuant?.quantityAllocated ?? 0) + movedAllocated;
-    const onHandOverflowCheck = validateQuantBalanceWithinInt4(nextDestOnHand, "quantity");
+    const nextDestinationOnHand =
+      (existingDestinationQuant?.quantityOnHand ?? 0) + effectiveBaseQuantity;
+    const nextDestinationAllocated =
+      (existingDestinationQuant?.quantityAllocated ?? 0) + movedAllocated;
+    const onHandOverflowCheck = validateQuantBalanceWithinInt4(nextDestinationOnHand, "quantity");
     if (!onHandOverflowCheck.ok) {
       return onHandOverflowCheck;
     }
-    const allocatedOverflowCheck = validateQuantBalanceWithinInt4(nextDestAllocated, "quantity");
+    const allocatedOverflowCheck = validateQuantBalanceWithinInt4(
+      nextDestinationAllocated,
+      "quantity",
+    );
     if (!allocatedOverflowCheck.ok) {
       return allocatedOverflowCheck;
     }
@@ -292,7 +297,7 @@ export async function createManualStockMoveUseCase(
     }
 
     const destinationQuant =
-      existingDestQuant ??
+      existingDestinationQuant ??
       (
         await ports.stockQuants.ensureAndLockQuantsInTx(transaction, input.warehouseId, [
           destinationKey,

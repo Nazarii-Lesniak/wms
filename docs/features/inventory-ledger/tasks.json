@@ -656,7 +656,7 @@
         "src/modules/inventory/presentation/putaway-rules-client.tsx",
         "docs/features/inventory-ledger/tasks/tracker.md"
       ],
-      "status": "in_progress"
+      "status": "done"
     }
   ]
 }

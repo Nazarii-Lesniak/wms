@@ -26,8 +26,8 @@ export function parseLedgerSearchParams(
   raw: Record<string, string | string[] | undefined>,
 ): Omit<StockLedgerListFilters, "limit"> {
   const first = (key: string): string | undefined => {
-    const val = raw[key];
-    return typeof val === "string" ? val : Array.isArray(val) ? val[0] : undefined;
+    const value = raw[key];
+    return typeof value === "string" ? value : Array.isArray(value) ? value[0] : undefined;
   };
 
   const rawMovement = first("movement_kind");
@@ -127,8 +127,10 @@ export function LedgerListClient({
     if (next.search && next.search.trim().length > 0) params.set("search", next.search.trim());
     if (next.after) params.set("after", next.after);
     if (next.before) params.set("before", next.before);
-    const qs = params.toString();
-    router.push(`/${locale}/w/${warehouseId}/inventory/ledger${qs ? `?${qs}` : ""}`);
+    const queryString = params.toString();
+    router.push(
+      `/${locale}/w/${warehouseId}/inventory/ledger${queryString ? `?${queryString}` : ""}`,
+    );
   }
 
   function formatEndpoint(
@@ -218,11 +220,11 @@ export function LedgerListClient({
         searchValue={searchInput}
         searchPlaceholder={t("inventory.fields.search")}
         searchAriaLabel={t("inventory.fields.search")}
-        onSearchChange={(val) => {
-          setSearchInput(val);
+        onSearchChange={(value) => {
+          setSearchInput(value);
           pushFilters({
             ...activeFilters,
-            search: val || undefined,
+            search: value || undefined,
             after: undefined,
             before: undefined,
           });
@@ -249,9 +251,9 @@ export function LedgerListClient({
                 })
               }
               placeholderOption={t("inventory.statusLabels.all")}
-              options={LEDGER_LOCATION_TYPES.map((lt) => ({
-                value: lt,
-                label: t(`inventory.locationTypes.${lt}`),
+              options={LEDGER_LOCATION_TYPES.map((locationType) => ({
+                value: locationType,
+                label: t(`inventory.locationTypes.${locationType}`),
               }))}
             />
             <SelectField

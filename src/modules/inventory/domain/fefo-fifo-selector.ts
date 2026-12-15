@@ -77,10 +77,10 @@ function compareEligibleFefoFifo(
     }
   }
 
-  const leftSeq = left.pickSequence ?? Number.MAX_SAFE_INTEGER;
-  const rightSeq = right.pickSequence ?? Number.MAX_SAFE_INTEGER;
-  if (leftSeq !== rightSeq) {
-    return leftSeq - rightSeq;
+  const leftSequence = left.pickSequence ?? Number.MAX_SAFE_INTEGER;
+  const rightSequence = right.pickSequence ?? Number.MAX_SAFE_INTEGER;
+  if (leftSequence !== rightSequence) {
+    return leftSequence - rightSequence;
   }
 
   if (left.canonicalAddress < right.canonicalAddress) {

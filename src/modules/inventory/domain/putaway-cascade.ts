@@ -51,10 +51,10 @@ function compareBinPlacementOrder(left: PutawayCandidateBin, right: PutawayCandi
   if (left.tierLevel !== right.tierLevel) {
     return left.tierLevel - right.tierLevel;
   }
-  const leftSeq = left.pickSequence ?? Number.MAX_SAFE_INTEGER;
-  const rightSeq = right.pickSequence ?? Number.MAX_SAFE_INTEGER;
-  if (leftSeq !== rightSeq) {
-    return leftSeq - rightSeq;
+  const leftSequence = left.pickSequence ?? Number.MAX_SAFE_INTEGER;
+  const rightSequence = right.pickSequence ?? Number.MAX_SAFE_INTEGER;
+  if (leftSequence !== rightSequence) {
+    return leftSequence - rightSequence;
   }
   if (left.canonicalAddress < right.canonicalAddress) {
     return -1;
@@ -72,10 +72,10 @@ function compareStaticBinOrder(
   if (left.rule.priorityRank !== right.rule.priorityRank) {
     return left.rule.priorityRank - right.rule.priorityRank;
   }
-  const leftSeq = left.bin.pickSequence ?? Number.MAX_SAFE_INTEGER;
-  const rightSeq = right.bin.pickSequence ?? Number.MAX_SAFE_INTEGER;
-  if (leftSeq !== rightSeq) {
-    return leftSeq - rightSeq;
+  const leftSequence = left.bin.pickSequence ?? Number.MAX_SAFE_INTEGER;
+  const rightSequence = right.bin.pickSequence ?? Number.MAX_SAFE_INTEGER;
+  if (leftSequence !== rightSequence) {
+    return leftSequence - rightSequence;
   }
   if (left.bin.canonicalAddress < right.bin.canonicalAddress) {
     return -1;

@@ -104,8 +104,10 @@ export function PutawayRulesClient({
     if (next.search && next.search.trim().length > 0) params.set("search", next.search.trim());
     if (next.after) params.set("after", next.after);
     if (next.before) params.set("before", next.before);
-    const qs = params.toString();
-    router.push(`/${locale}/w/${warehouseId}/inventory/putaway-rules${qs ? `?${qs}` : ""}`);
+    const queryString = params.toString();
+    router.push(
+      `/${locale}/w/${warehouseId}/inventory/putaway-rules${queryString ? `?${queryString}` : ""}`,
+    );
   }
 
   function handleActionSuccess(message: string) {
@@ -173,11 +175,11 @@ export function PutawayRulesClient({
         searchValue={searchInput}
         searchPlaceholder={t("inventory.fields.searchRules")}
         searchAriaLabel={t("inventory.fields.searchRules")}
-        onSearchChange={(val) => {
-          setSearchInput(val);
+        onSearchChange={(value) => {
+          setSearchInput(value);
           pushFilters({
             ...activeFilters,
-            search: val || undefined,
+            search: value || undefined,
             after: undefined,
             before: undefined,
           });

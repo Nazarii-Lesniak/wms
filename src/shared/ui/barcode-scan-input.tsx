@@ -107,14 +107,14 @@ export function BarcodeScanInput({
 
   function handleCameraTrigger() {
     inputRef.current?.focus();
-    const BarcodeDetectorCtor = (
+    const BarcodeDetectorConstructor = (
       globalThis as unknown as {
         readonly BarcodeDetector?: new () => {
           detect: (source: unknown) => Promise<readonly { readonly rawValue?: string }[]>;
         };
       }
     ).BarcodeDetector;
-    if (!BarcodeDetectorCtor) {
+    if (!BarcodeDetectorConstructor) {
       // Focus USB keyboard-wedge input when browser BarcodeDetector is unavailable.
       return;
     }

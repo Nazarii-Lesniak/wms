@@ -309,26 +309,27 @@ export const liveBinOccupancyProvider: ExtendedBinOccupancyPort = {
     binId: string,
   ): Promise<BinOccupancySnapshot> {
     const tx = toDrizzleTransaction(transaction);
-    const [hasCurrentStock, hasLedgerHistory, hasPutawayRuleRef, expectedRows] = await Promise.all([
-      quantRepository.hasActiveStockForBinInTx(transaction, warehouseId, binId),
-      ledgerRepository.hasEntriesForBinInTx(transaction, warehouseId, binId),
-      putawayRuleRepository.hasAnyRuleForBinInTx(transaction, warehouseId, binId),
-      tx
-        .select({ id: expectedCommitments.id })
-        .from(expectedCommitments)
-        .where(
-          and(
-            eq(expectedCommitments.warehouseId, warehouseId),
-            eq(expectedCommitments.binId, binId),
-          ),
-        )
-        .limit(1),
-    ]);
+    const [hasCurrentStock, hasLedgerHistory, hasPutawayRuleReference, expectedRows] =
+      await Promise.all([
+        quantRepository.hasActiveStockForBinInTx(transaction, warehouseId, binId),
+        ledgerRepository.hasEntriesForBinInTx(transaction, warehouseId, binId),
+        putawayRuleRepository.hasAnyRuleForBinInTx(transaction, warehouseId, binId),
+        tx
+          .select({ id: expectedCommitments.id })
+          .from(expectedCommitments)
+          .where(
+            and(
+              eq(expectedCommitments.warehouseId, warehouseId),
+              eq(expectedCommitments.binId, binId),
+            ),
+          )
+          .limit(1),
+      ]);
     return {
       hasCurrentStock,
       hasOpenTasks: false,
       hasHistoricalMovementsOrTasks:
-        hasLedgerHistory || hasPutawayRuleRef || expectedRows.length > 0,
+        hasLedgerHistory || hasPutawayRuleReference || expectedRows.length > 0,
     };
   },
 
