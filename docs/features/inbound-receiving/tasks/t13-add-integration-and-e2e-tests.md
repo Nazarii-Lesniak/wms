@@ -12,8 +12,8 @@ files_hint:
 owner: "QA / Tech Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T13 — Add PostgreSQL 18 concurrency integration suite and Playwright E2E tests

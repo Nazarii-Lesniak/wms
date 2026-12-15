@@ -257,7 +257,7 @@
         "tests/e2e/inbound-receiving.spec.ts"
       ],
       "file": "docs/features/inbound-receiving/tasks/t13-add-integration-and-e2e-tests.md",
-      "status": "todo"
+      "status": "done"
     }
   ]
 }

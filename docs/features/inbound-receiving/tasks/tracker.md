@@ -20,6 +20,6 @@
 | T10 | Build Inbound ASNs Directory (SCR-01) and ASN Create/Edit Form (SCR-02) | ui | Frontend Lead | M | T3, T8, T9 | done | COMMIT |
 | T11 | Build Dock Receiving (SCR-03), Discrepancy (SCR-05), and Quarantine (SCR-06) | ui | Frontend Lead | L | T3, T8, T9 | done | COMMIT |
 | T12 | Build Putaway Queue (SCR-07), Execution (SCR-08), and Reclaim Dialog (SCR-09) | ui | Frontend Lead | M | T3, T8, T9 | done | COMMIT |
-| T13 | Add PostgreSQL 18 concurrency integration suite and Playwright E2E tests | tests | QA / Tech Lead | M | T8, T9, T10, T11, T12 | todo | — |
+| T13 | Add PostgreSQL 18 concurrency integration suite and Playwright E2E tests | tests | QA / Tech Lead | M | T8, T9, T10, T11, T12 | done | COMMIT |
 
 **Total:** 13 tasks, ~8.5 person-days.
