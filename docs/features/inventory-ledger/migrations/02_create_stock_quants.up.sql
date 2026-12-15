@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS stock_quants (
   CONSTRAINT chk_stock_quants_quantity_allocated_non_negative CHECK (quantity_allocated >= 0),
   CONSTRAINT chk_stock_quants_quantity_expected_non_negative CHECK (quantity_expected >= 0),
   CONSTRAINT chk_stock_quants_allocated_within_on_hand CHECK (quantity_allocated <= quantity_on_hand),
-  CONSTRAINT chk_stock_quants_cart_user_no_alloc_expected CHECK (
+  CONSTRAINT chk_stock_quants_cart_user_no_allocated_expected CHECK (
     location_type <> 'cart_user' OR (quantity_allocated = 0 AND quantity_expected = 0)
   ),
   CONSTRAINT chk_stock_quants_earliest_receipt_lineage CHECK (

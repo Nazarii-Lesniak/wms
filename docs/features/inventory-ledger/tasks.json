@@ -495,6 +495,106 @@
         "tests/e2e/inventory-ledger.spec.ts"
       ],
       "status": "done"
+    },
+    {
+      "id": "T29",
+      "title": "Rename chk_stock_quants_cart_user_no_alloc_expected SQL CHECK constraint",
+      "layer": "migration",
+      "deps": [],
+      "acs": ["AC-03", "AC-10"],
+      "dod": "migrations/0022*, staged 02_create_stock_quants*, src/shared/db/schema/inventory.ts, and inventory.test.ts use chk_stock_quants_cart_user_no_allocated_expected without alloc abbreviation.",
+      "files_hint": [
+        "migrations/0022_create_stock_quants.up.sql",
+        "docs/features/inventory-ledger/migrations/02_create_stock_quants.up.sql",
+        "src/shared/db/schema/inventory.ts",
+        "src/shared/db/schema/inventory.test.ts"
+      ],
+      "status": "done"
+    },
+    {
+      "id": "T30",
+      "title": "Harden Soft Freeze mixing/INT4/rollback, unweighed putaway candidates, FEFO/expected atomicity, and SKU warehouse locks",
+      "layer": "app",
+      "deps": ["T29"],
+      "acs": ["AC-07", "AC-08", "AC-09", "AC-12"],
+      "dod": "redirectExpectedOnSoftFreezeInTx re-validates mixing rules & pre-validates INT4 before DB writes; liveInventoryFreezeRedirectProvider throws on !result.ok; listPutawayCandidateBinsInTx tracks hasUnweighedStock; releaseExpectedCommitmentInTx avoids phantom 0/0/0 inserts; allocateStockFefoFifoInTx validates all slices before mutation; updateSku/deactivateSku acquire lockWarehouseForUpdate.",
+      "files_hint": [
+        "src/modules/inventory/domain/putaway-cascade.ts",
+        "src/modules/inventory/domain/index.ts",
+        "src/modules/inventory/infrastructure/stock-quant-repository.ts",
+        "src/modules/inventory/application/putaway-expected-use-cases.ts",
+        "src/modules/inventory/application/fefo-fifo-use-cases.ts",
+        "src/modules/inventory/service.ts",
+        "src/modules/catalog/application/skus-use-cases.ts"
+      ],
+      "status": "in_progress"
+    },
+    {
+      "id": "T31",
+      "title": "Check expected_commitments in occupancy/batch guards, add ledger batch search, and reject rollover cursor dates",
+      "layer": "infra",
+      "deps": ["T30"],
+      "acs": ["AC-01", "AC-09", "AC-10", "AC-12"],
+      "dod": "inspectBinOccupancy and inspectBatchUsage query expected_commitments; listStockLedgerEntries searches batches.batchNumber; decodeLedgerCursor and decodePutawayRuleCursor reject calendar-invalid rollover dates.",
+      "files_hint": [
+        "src/modules/inventory/infrastructure/cross-module-adapters.ts",
+        "src/modules/inventory/infrastructure/inventory-query-repository.ts",
+        "src/modules/inventory/infrastructure/rate-limit-and-queries.test.ts",
+        "src/modules/inventory/infrastructure/inventory-repos.test.ts"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T32",
+      "title": "Fix SCR-08 excluded-lots error DataTable, SCR-02 batch/location filters, SCR-06 edit SKU default, and SCR-07 fallback reset",
+      "layer": "ui",
+      "deps": ["T31"],
+      "acs": ["AC-01", "AC-02", "AC-07", "AC-08", "AC-10"],
+      "dod": "error-mapping/actions/FefoPreviewDrawer forward and render excludedReasons DataTable in both partial and error states; LedgerListClient parses/counts locationId, skuId, and batchId; PutawayRuleFormDialog keeps blank skuId on category-only edit; PutawayRuleLifecycleDialog clears stale error/fallback on deactivate switch.",
+      "files_hint": [
+        "src/modules/inventory/presentation/error-mapping.ts",
+        "src/modules/inventory/presentation/actions.ts",
+        "src/modules/inventory/presentation/fefo-preview-drawer.tsx",
+        "src/modules/inventory/presentation/ledger-list-client.tsx",
+        "src/modules/inventory/presentation/putaway-rule-form-dialog.tsx",
+        "src/modules/inventory/presentation/putaway-rule-lifecycle-dialog.tsx",
+        "src/modules/inventory/presentation/schemas-actions-error-mapping.test.ts",
+        "src/modules/inventory/presentation/inventory-dialogs.test.tsx",
+        "src/modules/inventory/presentation/inventory-pages.test.tsx",
+        "src/modules/inventory/presentation/putaway-rules-ui.test.tsx"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T33",
+      "title": "Make Soft Freeze/cursor integration assertions unconditional, expand PG 18 coverage, and scope E2E SCR-02 locators",
+      "layer": "tests",
+      "deps": ["T30", "T31", "T32"],
+      "acs": ["AC-01", "AC-02", "AC-09", "AC-10", "AC-12"],
+      "dod": "inventory.integration.test.ts deactivates staticRule before fallback redirect, removes conditional if guards, and covers DB constraints, Promise.all concurrency, and query filters/cursors; E2E SCR-02 assertions are scoped for Playwright strict mode.",
+      "files_hint": [
+        "src/modules/inventory/inventory.integration.test.ts",
+        "tests/e2e/inventory-ledger.spec.ts"
+      ],
+      "status": "todo"
+    },
+    {
+      "id": "T34",
+      "title": "Rename abbreviated TypeScript identifiers and apply Biome check formatting",
+      "layer": "wiring",
+      "deps": ["T33"],
+      "acs": ["AC-01", "AC-03", "AC-06", "AC-08", "AC-10", "AC-12"],
+      "dod": "All abbreviated TS identifiers in changed inventory-ledger files are renamed to full camelCase names and biome check passes with 0 errors across all changed files.",
+      "files_hint": [
+        "src/modules/inventory/presentation/stock-list-client.tsx",
+        "src/modules/inventory/application/manual-move-use-cases.ts",
+        "src/modules/inventory/application/fefo-fifo-use-cases.ts",
+        "src/modules/inventory/infrastructure/cross-module-adapters.ts",
+        "src/modules/inventory/service.ts",
+        "src/modules/catalog/application/categories-use-cases.ts",
+        "src/app/[locale]/w/[warehouseId]/inventory/page.tsx"
+      ],
+      "status": "todo"
     }
   ]
 }

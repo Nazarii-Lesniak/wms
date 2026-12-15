@@ -170,7 +170,7 @@ export const stockQuants = pgTable(
       sql`${table.quantityAllocated} <= ${table.quantityOnHand}`,
     ),
     check(
-      "chk_stock_quants_cart_user_no_alloc_expected",
+      "chk_stock_quants_cart_user_no_allocated_expected",
       sql`${table.locationType} <> 'cart_user' OR (${table.quantityAllocated} = 0 AND ${table.quantityExpected} = 0)`,
     ),
     check(

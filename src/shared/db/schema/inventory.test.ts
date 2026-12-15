@@ -164,8 +164,39 @@ describe("T1: inventory SQL migrations and Drizzle schema", () => {
       "idx_inventory_write_rate_limit_events_warehouse_user_attempted",
     );
 
-    for (const text of [schemaSource, ledgerUpSql, ledgerDownSql, rateLimitUpSql, rateLimitDownSql]) {
+    for (const text of [
+      schemaSource,
+      ledgerUpSql,
+      ledgerDownSql,
+      rateLimitUpSql,
+      rateLimitDownSql,
+    ]) {
       expect(text).not.toMatch(/(_from_loc\b|_to_loc\b|_wh_)/);
+    }
+  });
+
+  it("uses full non-abbreviated chk_stock_quants_cart_user_no_allocated_expected CHECK constraint", () => {
+    const schemaSource = readFileSync(
+      path.join(REPO_ROOT, "src/shared/db/schema/inventory.ts"),
+      "utf8",
+    );
+    const quantsUpSql = readFileSync(
+      path.join(REPO_ROOT, "migrations/0022_create_stock_quants.up.sql"),
+      "utf8",
+    );
+    const stagedQuantsUpSql = readFileSync(
+      path.join(
+        REPO_ROOT,
+        "docs/features/inventory-ledger/migrations/02_create_stock_quants.up.sql",
+      ),
+      "utf8",
+    );
+
+    const expectedConstraint = "chk_stock_quants_cart_user_no_allocated_expected";
+    expect(Buffer.byteLength(expectedConstraint, "utf8")).toBeLessThanOrEqual(63);
+    for (const text of [schemaSource, quantsUpSql, stagedQuantsUpSql]) {
+      expect(text).toContain(expectedConstraint);
+      expect(text).not.toContain("_no_alloc_");
     }
   });
 });
