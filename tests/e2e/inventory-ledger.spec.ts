@@ -249,8 +249,9 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
     await page.getByRole("link", { name: "Ledger History" }).first().click();
     await page.waitForURL("**/inventory/ledger", { timeout: 15_000 });
     await expect(page.locator("h1")).toContainText("Stock Ledger History");
-    await expect(page.getByText("Manual Move")).toBeVisible();
-    await expect(page.getByText("Adjustment")).toBeVisible();
+    const ledgerScope = isMobileProject ? page.locator("div.md\\:hidden") : page.locator("table");
+    await expect(ledgerScope.getByText("Manual Move").first()).toBeVisible();
+    await expect(ledgerScope.getByText("Adjustment").first()).toBeVisible();
     await assertLayoutAndTouchTargets();
 
     // 9. Switch to Inventory Auditor (read-only) and verify mutation buttons are hidden (AC-11).

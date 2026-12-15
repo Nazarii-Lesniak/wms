@@ -11,7 +11,14 @@ import {
   reactivateSkuCategory,
   updateSku,
 } from "@/modules/catalog";
-import { createBin, createZone, deleteBin, softFreezeBin, unblockBin, updateBin } from "@/modules/topology";
+import {
+  createBin,
+  createZone,
+  deleteBin,
+  softFreezeBin,
+  unblockBin,
+  updateBin,
+} from "@/modules/topology";
 import {
   createCustomWarehouse,
   directAddWarehouseMember,
@@ -59,6 +66,7 @@ import {
   releaseStockAllocationInTx,
   setReservationRelocationProvider,
   suggestAndCommitPutawayInTx,
+  updatePutawayRule,
 } from "./index";
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
@@ -822,15 +830,36 @@ describe.skipIf(!hasDatabase)(
       expect(categoryRule.ok).toBe(true);
 
       // Category deactivation is blocked while referenced by rule, reactivation stays allowed.
-      const catDeactivateBlocked = await deactivateSkuCategory(operatorId, warehouseId, category.id);
+      const catDeactivateBlocked = await deactivateSkuCategory(
+        operatorId,
+        warehouseId,
+        category.id,
+      );
       expect(catDeactivateBlocked.ok).toBe(false);
-      const catReactivateAllowed = await reactivateSkuCategory(operatorId, warehouseId, category.id);
+      const catReactivateAllowed = await reactivateSkuCategory(
+        operatorId,
+        warehouseId,
+        category.id,
+      );
       expect(catReactivateAllowed.ok).toBe(true);
 
-      // Clean up category rule before testing fallback redirect on dynamic binA -> binB.
+      // Clean up category rule & deactivate staticRule before testing fallback redirect on dynamic binA -> binB.
       if (categoryRule.ok) {
-        const deletedCatRule = await deletePutawayRule(supervisorId, warehouseId, categoryRule.value.id);
+        const deletedCatRule = await deletePutawayRule(
+          supervisorId,
+          warehouseId,
+          categoryRule.value.id,
+        );
         expect(deletedCatRule.ok).toBe(true);
+      }
+      if (staticRule.ok) {
+        const deactivatedStatic = await updatePutawayRule(
+          supervisorId,
+          warehouseId,
+          staticRule.value.id,
+          { isActive: false },
+        );
+        expect(deactivatedStatic.ok).toBe(true);
       }
 
       // 2. Soft Freeze fallback redirect (binA -> binB)
@@ -848,22 +877,25 @@ describe.skipIf(!hasDatabase)(
         }),
       );
       expect(commitRes.ok).toBe(true);
-      if (commitRes.ok && commitRes.value.targetBinId === binA.id) {
-        const freezeA = await softFreezeBin(supervisorId, warehouseId, binA.id, {
-          reasonCode: "blocked_access_maintenance",
-        });
-        expect(freezeA.ok).toBe(true);
-        const redirectedRows = await getDatabase()
-          .select()
-          .from(expectedCommitments)
-          .where(eq(expectedCommitments.id, commitRes.value.expectedCommitmentId ?? ""));
-        expect(redirectedRows[0]?.binId).toBe(binB.id);
-        expect(redirectedRows[0]?.isUnplaced).toBe(false);
-        const unblockA = await unblockBin(supervisorId, warehouseId, binA.id, {
-          reasonCode: "issue_resolved",
-        });
-        expect(unblockA.ok).toBe(true);
+      if (!commitRes.ok) {
+        throw new Error("Expected suggestAndCommitPutawayInTx to succeed");
       }
+      expect(commitRes.value.targetBinId).toBe(binA.id);
+
+      const freezeA = await softFreezeBin(supervisorId, warehouseId, binA.id, {
+        reasonCode: "blocked_access_maintenance",
+      });
+      expect(freezeA.ok).toBe(true);
+      const redirectedRows = await getDatabase()
+        .select()
+        .from(expectedCommitments)
+        .where(eq(expectedCommitments.id, commitRes.value.expectedCommitmentId ?? ""));
+      expect(redirectedRows[0]?.binId).toBe(binB.id);
+      expect(redirectedRows[0]?.isUnplaced).toBe(false);
+      const unblockA = await unblockBin(supervisorId, warehouseId, binA.id, {
+        reasonCode: "issue_resolved",
+      });
+      expect(unblockA.ok).toBe(true);
 
       // 3. Pick -> putback -> dispatch virtual transfers + zero-sum reconciliation + locationId/cursor query pagination
       const adj = await createLostAndFoundAdjustment(supervisorId, warehouseId, {
@@ -945,33 +977,174 @@ describe.skipIf(!hasDatabase)(
 
       const ledgerPage1 = await listStockLedgerEntries(operatorId, warehouseId, { limit: 2 });
       expect(ledgerPage1.ok).toBe(true);
-      if (ledgerPage1.ok && ledgerPage1.value.nextCursor) {
-        const ledgerPage2 = await listStockLedgerEntries(operatorId, warehouseId, {
-          after: ledgerPage1.value.nextCursor,
-          limit: 2,
+      if (!ledgerPage1.ok) {
+        throw new Error("Expected ledgerPage1 to succeed");
+      }
+      expect(ledgerPage1.value.nextCursor).toBeTruthy();
+      const ledgerPage2 = await listStockLedgerEntries(operatorId, warehouseId, {
+        after: ledgerPage1.value.nextCursor ?? undefined,
+        limit: 2,
+      });
+      expect(ledgerPage2.ok).toBe(true);
+      if (!ledgerPage2.ok) {
+        throw new Error("Expected ledgerPage2 to succeed");
+      }
+      expect(ledgerPage2.value.prevCursor).toBeTruthy();
+      const backToPage1 = await listStockLedgerEntries(operatorId, warehouseId, {
+        before: ledgerPage2.value.prevCursor ?? undefined,
+        limit: 2,
+      });
+      expect(backToPage1.ok).toBe(true);
+      if (backToPage1.ok) {
+        expect(backToPage1.value.items.map((item) => item.id)).toEqual(
+          ledgerPage1.value.items.map((item) => item.id),
+        );
+      }
+
+      // 4. listStockQuants & listPutawayRules filters + keyset cursor pagination
+      const filteredQuants = await listStockQuants(operatorId, warehouseId, {
+        zoneId: storageZoneId,
+        qualityStatus: "good",
+        unplacedOnly: false,
+        search: skuRegular.skuCode,
+        limit: 1,
+      });
+      expect(filteredQuants.ok).toBe(true);
+      if (filteredQuants.ok) {
+        expect(filteredQuants.value.items.length).toBeGreaterThanOrEqual(1);
+      }
+
+      await switchActiveRole(supervisorId, warehouseId, { targetRole: "system_administrator" });
+      const ruleB = await createPutawayRule(supervisorId, warehouseId, {
+        ruleKind: "dynamic",
+        staticBinId: null,
+        skuId: skuRegular.id,
+        skuCategoryId: null,
+        targetZoneId: storageZoneId,
+        minTierLevel: 1,
+        maxTierLevel: 2,
+        allowMixedSku: true,
+        allowMixedBatch: true,
+        priorityRank: 20,
+      });
+      expect(ruleB.ok).toBe(true);
+
+      const rulesPage1 = await listPutawayRules(operatorId, warehouseId, {
+        limit: 1,
+      });
+      expect(rulesPage1.ok).toBe(true);
+      if (rulesPage1.ok) {
+        expect(rulesPage1.value.items.length).toBe(1);
+        expect(rulesPage1.value.nextCursor).toBeTruthy();
+        const rulesPage2 = await listPutawayRules(operatorId, warehouseId, {
+          after: rulesPage1.value.nextCursor ?? undefined,
+          limit: 1,
         });
-        expect(ledgerPage2.ok).toBe(true);
-        if (ledgerPage2.ok && ledgerPage2.value.prevCursor) {
-          const backToPage1 = await listStockLedgerEntries(operatorId, warehouseId, {
-            before: ledgerPage2.value.prevCursor,
-            limit: 2,
+        expect(rulesPage2.ok).toBe(true);
+        if (rulesPage2.ok) {
+          expect(rulesPage2.value.items.length).toBe(1);
+          expect(rulesPage2.value.prevCursor).toBeTruthy();
+          const backToRules1 = await listPutawayRules(operatorId, warehouseId, {
+            before: rulesPage2.value.prevCursor ?? undefined,
+            limit: 1,
           });
-          expect(backToPage1.ok).toBe(true);
-          if (backToPage1.ok) {
-            expect(backToPage1.value.items.map((item) => item.id)).toEqual(
-              ledgerPage1.value.items.map((item) => item.id),
-            );
+          expect(backToRules1.ok).toBe(true);
+          if (backToRules1.ok) {
+            expect(backToRules1.value.items[0]?.id).toBe(rulesPage1.value.items[0]?.id);
           }
         }
       }
 
-      const rulesPage = await listPutawayRules(operatorId, warehouseId, {
+      // 5. Direct PG 18 DB constraint rejections (CHECK + partial UNIQUE)
+      await expect(
+        getDatabase().insert(stockQuants).values({
+          id: generateUuidV7(),
+          warehouseId,
+          locationType: "bin",
+          locationId: binA.id,
+          skuId: skuRegular.id,
+          batchId: null,
+          qualityStatus: "good",
+          quantityOnHand: 2,
+          quantityAllocated: 5,
+          quantityExpected: 0,
+          earliestReceiptAt: new Date(),
+        }),
+      ).rejects.toThrow();
+
+      await expect(
+        getDatabase().insert(stockLedgerEntries).values({
+          id: generateUuidV7(),
+          warehouseId,
+          skuId: skuRegular.id,
+          batchId: null,
+          qualityStatus: "good",
+          quantity: 0,
+          fromLocationType: "external_supplier",
+          fromLocationId: null,
+          toLocationType: "bin",
+          toLocationId: binA.id,
+          movementKind: "receipt",
+          reasonCode: null,
+          reasonExplanation: null,
+          putawayRuleId: null,
+          operationReference: "BAD-ZERO",
+          actorUserId: operatorId,
+        }),
+      ).rejects.toThrow();
+
+      // 6. Promise.all concurrency: softFreezeBin vs suggestAndCommitPutawayInTx & static-bin reactivation race
+      await switchActiveRole(supervisorId, warehouseId, { targetRole: "warehouse_manager" });
+      const [concurrentFreeze, concurrentPutaway] = await Promise.all([
+        softFreezeBin(supervisorId, warehouseId, binB.id, {
+          reasonCode: "blocked_access_maintenance",
+        }),
+        withTransaction((tx) =>
+          suggestAndCommitPutawayInTx(tx, {
+            warehouseId,
+            actorUserId: operatorId,
+            skuId: skuRegular.id,
+            batchId: null,
+            qualityStatus: "good",
+            quantity: 2,
+            commitExpected: true,
+            sourceReference: "ASN-RACE-1",
+          }),
+        ),
+      ]);
+      expect(concurrentFreeze.ok).toBe(true);
+      if (concurrentPutaway.ok) {
+        expect(concurrentPutaway.value.targetBinId).toBe(binA.id);
+      }
+
+      await switchActiveRole(supervisorId, warehouseId, { targetRole: "system_administrator" });
+      const secondStaticRule = await createPutawayRule(supervisorId, warehouseId, {
         ruleKind: "static_bin",
-        limit: 10,
+        staticBinId: binStatic.id,
+        skuId: skuRegular.id,
+        skuCategoryId: null,
+        targetZoneId: null,
+        minTierLevel: null,
+        maxTierLevel: null,
+        allowMixedSku: false,
+        allowMixedBatch: true,
+        priorityRank: 2,
       });
-      expect(rulesPage.ok).toBe(true);
-      if (rulesPage.ok) {
-        expect(rulesPage.value.items.length).toBeGreaterThanOrEqual(1);
+      expect(secondStaticRule.ok).toBe(true);
+      if (secondStaticRule.ok) {
+        await updatePutawayRule(supervisorId, warehouseId, secondStaticRule.value.id, {
+          isActive: false,
+        });
+      }
+      if (staticRule.ok && secondStaticRule.ok) {
+        const [reactivateOne, reactivateTwo] = await Promise.all([
+          updatePutawayRule(supervisorId, warehouseId, staticRule.value.id, { isActive: true }),
+          updatePutawayRule(supervisorId, warehouseId, secondStaticRule.value.id, {
+            isActive: true,
+          }),
+        ]);
+        const succeeded = [reactivateOne.ok, reactivateTwo.ok].filter(Boolean);
+        expect(succeeded.length).toBe(1);
       }
     });
   },
