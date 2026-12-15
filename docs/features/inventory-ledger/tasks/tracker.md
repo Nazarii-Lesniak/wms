@@ -43,8 +43,8 @@
 | T33 | Make Soft Freeze/cursor integration assertions unconditional, expand PG 18 coverage, and scope E2E SCR-02 locators | tests | QA / Fullstack Lead | M | T30, T31, T32 | done | COMMIT |
 | T34 | Rename abbreviated TypeScript identifiers and apply Biome check formatting | wiring | Tech Lead | S | T33 | done | COMMIT |
 | T35 | Fix Soft Freeze Pass 2 Tier 4 mixing re-check and add lockWarehouseForUpdate in updateBin | app | Backend Lead | S | — | done | COMMIT |
-| T36 | Bound priorityRank to MAX_POSTGRES_INT4 in decodePutawayRuleCursor | infra | Backend Lead | S | T35 | in_progress | RED |
-| T37 | Remove unguarded conditional assertions and fix Playwright strict-mode locator | tests | QA / Fullstack Lead | S | T35, T36 | todo | — |
+| T36 | Bound priorityRank to MAX_POSTGRES_INT4 in decodePutawayRuleCursor | infra | Backend Lead | S | T35 | done | COMMIT |
+| T37 | Remove unguarded conditional assertions and fix Playwright strict-mode locator | tests | QA / Fullstack Lead | S | T35, T36 | in_progress | GREEN |
 | T38 | Rename residual abbreviated TypeScript identifiers and repair tracker.md table | wiring | Tech Lead | S | T37 | todo | — |
 
 **Total:** 38 tasks.

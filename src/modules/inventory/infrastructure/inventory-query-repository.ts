@@ -18,6 +18,7 @@ import {
   INVENTORY_CURSOR_DEFAULT_LIMIT,
   INVENTORY_CURSOR_MAX_LIMIT,
   type LedgerLocationType,
+  MAX_POSTGRES_INT4,
   type MovementKind,
   type PutawayRuleKind,
   type QualityStatus,
@@ -152,7 +153,13 @@ export function decodePutawayRuleCursor(cursor: string): {
   }
   const priorityRank = Number(rawRank);
   const createdAt = parseStrictUtcIsoTimestamp(rawIso);
-  if (!Number.isInteger(priorityRank) || priorityRank <= 0 || !createdAt || !isValidUuid(rawId)) {
+  if (
+    !Number.isInteger(priorityRank) ||
+    priorityRank <= 0 ||
+    priorityRank > MAX_POSTGRES_INT4 ||
+    !createdAt ||
+    !isValidUuid(rawId)
+  ) {
     return null;
   }
   return { priorityRank, createdAt, createdAtIso: rawIso, id: rawId };

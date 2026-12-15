@@ -165,4 +165,13 @@ describe("T4: inventory write rate limiter and read/query repositories", () => {
     expect(decodeLedgerCursor(`2024-02-29T23:59:59.123456Z|${validId}`)).not.toBeNull();
     expect(decodePutawayRuleCursor(`10|2024-02-29T23:59:59.123456Z|${validId}`)).not.toBeNull();
   });
+
+  it("rejects priorityRank values above MAX_POSTGRES_INT4 in decodePutawayRuleCursor", () => {
+    const validId = "01940000-0000-7000-8000-000000000020";
+    expect(decodePutawayRuleCursor(`2147483648|2026-12-14T12:00:00.000Z|${validId}`)).toBeNull();
+    expect(decodePutawayRuleCursor(`9999999999999|2026-12-14T12:00:00.000Z|${validId}`)).toBeNull();
+    expect(
+      decodePutawayRuleCursor(`2147483647|2026-12-14T12:00:00.000Z|${validId}`),
+    ).not.toBeNull();
+  });
 });

@@ -622,7 +622,7 @@
         "src/modules/inventory/infrastructure/inventory-query-repository.ts",
         "src/modules/inventory/infrastructure/rate-limit-and-queries.test.ts"
       ],
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": "T37",
@@ -635,7 +635,7 @@
         "src/modules/inventory/inventory.integration.test.ts",
         "tests/e2e/inventory-ledger.spec.ts"
       ],
-      "status": "todo"
+      "status": "in_progress"
     },
     {
       "id": "T38",
