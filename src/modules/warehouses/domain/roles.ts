@@ -50,8 +50,8 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "inbound",
         segment: "inbound",
         messageKey: "shell.nav.items.inbound",
-        availableInStep2: false,
-        allowedRoles: ["system_administrator", "warehouse_manager", "wms_operator", "receiver"],
+        availableInStep2: true,
+        allowedRoles: ALL_ROLES,
       },
       {
         key: "outbound",
@@ -72,7 +72,7 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "tasks",
         segment: "tasks",
         messageKey: "shell.nav.items.tasks",
-        availableInStep2: false,
+        availableInStep2: true,
         allowedRoles: [
           "system_administrator",
           "warehouse_manager",

@@ -14,7 +14,7 @@ import {
 import type { TasksAppPorts, WarehouseTaskSnapshot } from "./ports";
 
 const PICKER_ROLES = new Set(["picker"]);
-const SUPERVISOR_ROLES = new Set(["owner", "manager"]);
+const SUPERVISOR_ROLES = new Set(["system_administrator", "warehouse_manager"]);
 
 async function requireTaskRoleAndRateLimit(
   ports: TasksAppPorts,

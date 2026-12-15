@@ -41,7 +41,7 @@ function buildMockPorts(overrides?: {
     requireWarehouseMember: async () =>
       ok({
         warehouseId: "wh-1",
-        activeRole: overrides?.activeRole ?? "dispatcher",
+        activeRole: overrides?.activeRole ?? "wms_operator",
         timezone: "Europe/Kyiv",
       }),
     lockWarehouseForUpdate: async () => ({ id: "wh-1", timezone: "Europe/Kyiv" }),
@@ -160,7 +160,7 @@ describe("T6: inbound application use cases", () => {
     });
     expect(forbidden.ok).toBe(false);
 
-    const created = await createAsnUseCase(buildMockPorts({ activeRole: "dispatcher" }), {
+    const created = await createAsnUseCase(buildMockPorts({ activeRole: "wms_operator" }), {
       warehouseId: "wh-1",
       actorUserId: "user-1",
       asnNumber: "ASN-2026-01",
@@ -289,7 +289,7 @@ describe("T6: inbound application use cases", () => {
     }
 
     const closed = await closeDiscrepancyAsnUseCase(
-      buildMockPorts({ activeRole: "manager", asnStatus: "discrepancy" }),
+      buildMockPorts({ activeRole: "warehouse_manager", asnStatus: "discrepancy" }),
       {
         warehouseId: "wh-1",
         actorUserId: "user-1",
@@ -300,7 +300,7 @@ describe("T6: inbound application use cases", () => {
     expect(closed.ok).toBe(true);
 
     const releasedToGood = await createQuarantineDispositionUseCase(
-      buildMockPorts({ activeRole: "manager" }),
+      buildMockPorts({ activeRole: "warehouse_manager" }),
       {
         warehouseId: "wh-1",
         actorUserId: "user-1",

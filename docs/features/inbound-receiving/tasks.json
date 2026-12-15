@@ -167,7 +167,7 @@
         "src/modules/warehouses/index.ts"
       ],
       "file": "docs/features/inbound-receiving/tasks/t8-wire-composition-root-and-guards.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T9",

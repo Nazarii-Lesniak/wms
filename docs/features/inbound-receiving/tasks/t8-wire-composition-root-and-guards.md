@@ -14,8 +14,8 @@ files_hint:
 owner: "Tech Lead"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T8 — Wire Composition Root in src/instrumentation.ts and warehouses guards

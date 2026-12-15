@@ -180,7 +180,7 @@ describe("T7: tasks application use cases", () => {
   it("blocks supervisor reclaim when cart holds stock and zero source-zone bins are active/unfrozen (AC-11)", async () => {
     const blocked = await reclaimPutawayTaskUseCase(
       buildMockPorts({
-        activeRole: "manager",
+        activeRole: "warehouse_manager",
         taskStatus: "in_progress",
         assignedToUserId: "worker-1",
         pickedUpAt: new Date("2026-12-15T10:02:00Z"),
@@ -197,7 +197,7 @@ describe("T7: tasks application use cases", () => {
 
     const reclaimed = await reclaimPutawayTaskUseCase(
       buildMockPorts({
-        activeRole: "manager",
+        activeRole: "warehouse_manager",
         taskStatus: "in_progress",
         assignedToUserId: "worker-1",
         pickedUpAt: null,

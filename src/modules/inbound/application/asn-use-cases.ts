@@ -24,7 +24,7 @@ export interface CreateOrUpdateAsnInput {
   }[];
 }
 
-const ASN_MANAGER_ROLES = new Set(["owner", "manager", "dispatcher"]);
+const ASN_MANAGER_ROLES = new Set(["system_administrator", "warehouse_manager", "wms_operator"]);
 
 async function requireInboundRoleAndRateLimit(
   ports: InboundAppPorts,

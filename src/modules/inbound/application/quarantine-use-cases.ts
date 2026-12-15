@@ -13,7 +13,7 @@ import type {
   InboundQuarantineDispositionRecord,
 } from "./ports";
 
-const SUPERVISOR_ROLES = new Set(["owner", "manager"]);
+const SUPERVISOR_ROLES = new Set(["system_administrator", "warehouse_manager"]);
 
 async function requireSupervisorAndRateLimit(
   ports: InboundAppPorts,
