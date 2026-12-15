@@ -552,7 +552,7 @@ describe.skipIf(!hasDatabase)(
     });
 
     it("enforces 60/min external write rate limiting while keeping internal *InTx primitives unthrottled (AC-13)", async () => {
-      const { supervisorId, operatorId, warehouseId, binA, skuRegular } =
+      const { supervisorId, operatorId, warehouseId, binA, binB, skuRegular } =
         await seedInventoryWorkspace();
 
       for (let attempt = 1; attempt <= 60; attempt += 1) {
