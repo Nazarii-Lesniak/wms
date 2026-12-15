@@ -634,6 +634,9 @@ describe.skipIf(!hasDatabase)(
         });
       });
 
+      if (!inTxOutcome.ok) {
+        throw new Error(`inTxOutcome failed: ${JSON.stringify(inTxOutcome.error)}`);
+      }
       expect(inTxOutcome.ok).toBe(true);
     });
 
@@ -893,7 +896,7 @@ describe.skipIf(!hasDatabase)(
       expect(redirectedRows[0]?.binId).toBe(binB.id);
       expect(redirectedRows[0]?.isUnplaced).toBe(false);
       const unblockA = await unblockBin(supervisorId, warehouseId, binA.id, {
-        reasonCode: "issue_resolved",
+        reasonCode: "issue_resolved_repaired",
       });
       expect(unblockA.ok).toBe(true);
 
