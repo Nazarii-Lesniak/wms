@@ -42,7 +42,7 @@ export function PutawayRuleFormDialog({
 
   const [ruleKind, setRuleKind] = useState<PutawayRuleKind>(rule?.ruleKind ?? "static_bin");
   const [staticBinId, setStaticBinId] = useState(rule?.staticBinId ?? staticBins[0]?.id ?? "");
-  const [skuId, setSkuId] = useState(rule?.skuId ?? skus[0]?.id ?? "");
+  const [skuId, setSkuId] = useState(rule ? (rule.skuId ?? "") : (skus[0]?.id ?? ""));
   const [skuCategoryId, setSkuCategoryId] = useState(rule?.skuCategoryId ?? "");
   const [targetZoneId, setTargetZoneId] = useState(rule?.targetZoneId ?? "");
   const [minTierLevel, setMinTierLevel] = useState(
@@ -60,9 +60,8 @@ export function PutawayRuleFormDialog({
   const [priorityRank, setPriorityRank] = useState(String(rule?.priorityRank ?? 1));
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
-  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, readonly string[]>>>(
-    initialFieldErrors,
-  );
+  const [fieldErrors, setFieldErrors] =
+    useState<Readonly<Record<string, readonly string[]>>>(initialFieldErrors);
 
   function handleRuleKindChange(nextKind: PutawayRuleKind) {
     setRuleKind(nextKind);

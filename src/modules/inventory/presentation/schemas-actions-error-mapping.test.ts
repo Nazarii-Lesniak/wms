@@ -148,6 +148,21 @@ describe("T11: inventory Zod schemas, error mapping, Server Actions, and uk/en i
     expect(domainGenericOverflow.fieldErrors?.quantity).toEqual([
       "inventory.validation.quantityInvalid",
     ]);
+
+    const insufficientFefo = resolveInventoryError(
+      createAppError("INSUFFICIENT_STOCK", "Shortfall", {
+        reason: INVENTORY_ERROR_REASONS.INSUFFICIENT_ELIGIBLE_STOCK,
+        shortfall: 4,
+        excludedReasons: [
+          { binId: "bin-1", batchId: "batch-1", reason: "expired" },
+          { binId: "bin-2", batchId: null, reason: "location_frozen" },
+        ],
+      }),
+    );
+    expect(insufficientFefo.excludedReasons).toEqual([
+      { binId: "bin-1", batchId: "batch-1", reason: "expired" },
+      { binId: "bin-2", batchId: null, reason: "location_frozen" },
+    ]);
   });
 
   it("exposes all 6 Server Actions and provides uk/en inventory message catalogs", () => {

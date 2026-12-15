@@ -15,6 +15,7 @@ import {
   ALLOCATION_MODES,
   type AllocationMode,
   type AllocationSlice,
+  type ExcludedAllocationLot,
   type FefoFifoSelectionOutcome,
 } from "../domain";
 import { previewFefoFifoAllocationAction } from "./actions";
@@ -29,6 +30,7 @@ export interface FefoPreviewDrawerProps {
   readonly batches?: readonly InventorySelectItem[];
   readonly binLabels?: Readonly<Record<string, string>>;
   readonly initialOutcome?: FefoFifoSelectionOutcome | null;
+  readonly initialExcludedReasons?: readonly ExcludedAllocationLot[];
   readonly initialError?: string | null;
   readonly initialFieldErrors?: Readonly<Record<string, readonly string[]>>;
 }
@@ -42,6 +44,7 @@ export function FefoPreviewDrawer({
   batches = [],
   binLabels = {},
   initialOutcome = null,
+  initialExcludedReasons = [],
   initialError = null,
   initialFieldErrors = {},
 }: FefoPreviewDrawerProps) {
@@ -52,10 +55,11 @@ export function FefoPreviewDrawer({
   const [mode, setMode] = useState<AllocationMode>("all_or_nothing");
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
-  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, readonly string[]>>>(
-    initialFieldErrors,
-  );
+  const [fieldErrors, setFieldErrors] =
+    useState<Readonly<Record<string, readonly string[]>>>(initialFieldErrors);
   const [outcome, setOutcome] = useState<FefoFifoSelectionOutcome | null>(initialOutcome);
+  const [excludedReasonsOnError, setExcludedReasonsOnError] =
+    useState<readonly ExcludedAllocationLot[]>(initialExcludedReasons);
 
   const batchById = new Map<string, InventorySelectItem>();
   for (const batch of batches) {
@@ -67,6 +71,7 @@ export function FefoPreviewDrawer({
     setPending(true);
     setErrorMessage(null);
     setFieldErrors({});
+    setExcludedReasonsOnError([]);
     try {
       const result = await previewFefoFifoAllocationAction({
         locale,
@@ -79,6 +84,7 @@ export function FefoPreviewDrawer({
       });
       if (!result.ok) {
         setOutcome(null);
+        setExcludedReasonsOnError(result.excludedReasons ?? []);
         setErrorMessage(
           result.errorKey ? t(result.errorKey, result.errorParams) : t("errors.INTERNAL_ERROR"),
         );
@@ -86,6 +92,7 @@ export function FefoPreviewDrawer({
         return;
       }
       setOutcome(result.data ?? null);
+      setExcludedReasonsOnError([]);
     } finally {
       setPending(false);
     }
@@ -133,99 +140,128 @@ export function FefoPreviewDrawer({
 
       {pending ? (
         <PageSkeleton variant="table" loadingLabel={t("common.loading")} />
-      ) : outcome ? (
+      ) : outcome || excludedReasonsOnError.length > 0 ? (
         <div className="space-y-3 pt-2">
-          <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums text-[var(--color-ink-muted)]">
-            <span>
-              {t("inventory.fields.allocated")}:{" "}
-              <strong className="text-[var(--color-ink)]">{outcome.allocatedQuantity}</strong>
-            </span>
-            <span>
-              {t("inventory.preview.shortfallLabel", { shortfall: outcome.shortfall })}
-            </span>
-          </div>
+          {outcome ? (
+            <>
+              <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums text-[var(--color-ink-muted)]">
+                <span>
+                  {t("inventory.fields.allocated")}:{" "}
+                  <strong className="text-[var(--color-ink)]">{outcome.allocatedQuantity}</strong>
+                </span>
+                <span>
+                  {t("inventory.preview.shortfallLabel", { shortfall: outcome.shortfall })}
+                </span>
+              </div>
 
-          <DataTable<AllocationSlice>
-            rows={outcome.slices}
-            getRowKey={(row) => `${row.binId}:${row.batchId ?? "none"}:${row.qualityStatus}`}
-            columns={[
-              {
-                key: "bin",
-                header: t("inventory.fields.bin"),
-                renderCell: (row) => binLabels[row.binId] ?? row.binId,
-              },
-              {
-                key: "batch",
-                header: t("inventory.fields.batch"),
-                renderCell: (row) =>
-                  row.batchId ? (batchById.get(row.batchId)?.label ?? "—") : "—",
-              },
-              {
-                key: "expiry",
-                header: t("inventory.fields.expiry"),
-                renderCell: (row) =>
-                  row.batchId ? (batchById.get(row.batchId)?.expiryDate ?? "—") : "—",
-              },
-              {
-                key: "quality",
-                header: t("inventory.fields.qualityStatus"),
-                renderCell: (row) => (
-                  <StatusBadge variant="success">
-                    {t(`inventory.qualityStatuses.${row.qualityStatus}`)}
-                  </StatusBadge>
-                ),
-              },
-              {
-                key: "quantity",
-                header: t("inventory.fields.quantity"),
-                align: "right",
-                renderCell: (row) => <span className="tabular-nums">{row.quantity}</span>,
-              },
-            ]}
-            renderMobileCard={(row) => {
-              const batch = row.batchId ? batchById.get(row.batchId) : undefined;
-              return (
-                <div className="space-y-1 text-sm">
-                  <div className="flex items-center justify-between">
-                    <span>{binLabels[row.binId] ?? row.binId}</span>
-                    <span className="font-semibold tabular-nums">{row.quantity}</span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-ink-muted)]">
-                    <span>
-                      {t("inventory.fields.batch")}: {batch?.label ?? "—"}
-                    </span>
-                    <span>
-                      {t("inventory.fields.expiry")}: {batch?.expiryDate ?? "—"}
-                    </span>
-                    <StatusBadge variant="success">
-                      {t(`inventory.qualityStatuses.${row.qualityStatus}`)}
-                    </StatusBadge>
-                  </div>
-                </div>
-              );
-            }}
-            emptyState={
-              <EmptyState
-                title={t("inventory.emptyStates.previewEmptyTitle")}
-                description={t("inventory.emptyStates.previewEmptyDescription")}
+              <DataTable<AllocationSlice>
+                rows={outcome.slices}
+                getRowKey={(row) => `${row.binId}:${row.batchId ?? "none"}:${row.qualityStatus}`}
+                columns={[
+                  {
+                    key: "bin",
+                    header: t("inventory.fields.bin"),
+                    renderCell: (row) => binLabels[row.binId] ?? row.binId,
+                  },
+                  {
+                    key: "batch",
+                    header: t("inventory.fields.batch"),
+                    renderCell: (row) =>
+                      row.batchId ? (batchById.get(row.batchId)?.label ?? "—") : "—",
+                  },
+                  {
+                    key: "expiry",
+                    header: t("inventory.fields.expiry"),
+                    renderCell: (row) =>
+                      row.batchId ? (batchById.get(row.batchId)?.expiryDate ?? "—") : "—",
+                  },
+                  {
+                    key: "quality",
+                    header: t("inventory.fields.qualityStatus"),
+                    renderCell: (row) => (
+                      <StatusBadge variant="success">
+                        {t(`inventory.qualityStatuses.${row.qualityStatus}`)}
+                      </StatusBadge>
+                    ),
+                  },
+                  {
+                    key: "quantity",
+                    header: t("inventory.fields.quantity"),
+                    align: "right",
+                    renderCell: (row) => <span className="tabular-nums">{row.quantity}</span>,
+                  },
+                ]}
+                renderMobileCard={(row) => {
+                  const batch = row.batchId ? batchById.get(row.batchId) : undefined;
+                  return (
+                    <div className="space-y-1 text-sm">
+                      <div className="flex items-center justify-between">
+                        <span>{binLabels[row.binId] ?? row.binId}</span>
+                        <span className="font-semibold tabular-nums">{row.quantity}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-ink-muted)]">
+                        <span>
+                          {t("inventory.fields.batch")}: {batch?.label ?? "—"}
+                        </span>
+                        <span>
+                          {t("inventory.fields.expiry")}: {batch?.expiryDate ?? "—"}
+                        </span>
+                        <StatusBadge variant="success">
+                          {t(`inventory.qualityStatuses.${row.qualityStatus}`)}
+                        </StatusBadge>
+                      </div>
+                    </div>
+                  );
+                }}
+                emptyState={
+                  <EmptyState
+                    title={t("inventory.emptyStates.previewEmptyTitle")}
+                    description={t("inventory.emptyStates.previewEmptyDescription")}
+                  />
+                }
               />
-            }
-          />
+            </>
+          ) : null}
 
-          {outcome.excludedReasons.length > 0 ? (
-            <div className="space-y-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] p-3">
-              {outcome.excludedReasons.map((excluded) => (
-                <div
-                  key={`${excluded.binId}:${excluded.batchId ?? "none"}:${excluded.reason}`}
-                  className="flex items-center justify-between gap-2 text-xs"
-                >
-                  <span>{binLabels[excluded.binId] ?? excluded.binId}</span>
+          {(outcome ? outcome.excludedReasons : excludedReasonsOnError).length > 0 ? (
+            <DataTable<ExcludedAllocationLot>
+              rows={outcome ? outcome.excludedReasons : excludedReasonsOnError}
+              getRowKey={(row) => `${row.binId}:${row.batchId ?? "none"}:${row.reason}`}
+              columns={[
+                {
+                  key: "bin",
+                  header: t("inventory.fields.bin"),
+                  renderCell: (row) => binLabels[row.binId] ?? row.binId,
+                },
+                {
+                  key: "batch",
+                  header: t("inventory.fields.batch"),
+                  renderCell: (row) =>
+                    row.batchId ? (batchById.get(row.batchId)?.label ?? "—") : "—",
+                },
+                {
+                  key: "reason",
+                  header: t("inventory.fields.reasonCode"),
+                  renderCell: (row) => (
+                    <StatusBadge variant="warning">
+                      {t(`inventory.exclusionReasons.${row.reason}`)}
+                    </StatusBadge>
+                  ),
+                },
+              ]}
+              renderMobileCard={(row) => (
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span>
+                    {binLabels[row.binId] ?? row.binId} (
+                    {row.batchId ? (batchById.get(row.batchId)?.label ?? "—") : "—"})
+                  </span>
                   <StatusBadge variant="warning">
-                    {t(`inventory.exclusionReasons.${excluded.reason}`)}
+                    {t(`inventory.exclusionReasons.${row.reason}`)}
                   </StatusBadge>
                 </div>
-              ))}
-            </div>
+              )}
+              emptyState={null}
+            />
           ) : null}
         </div>
       ) : null}

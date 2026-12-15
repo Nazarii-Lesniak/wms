@@ -330,8 +330,36 @@ describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", (
     const parsedLedger = parseLedgerSearchParams({
       location_id: "01940000-0000-7000-8000-000000000101",
       location_type: "cart_user",
+      sku_id: "01940000-0000-7000-8000-000000000201",
+      batch_id: "01940000-0000-7000-8000-000000000301",
     });
     expect(parsedLedger.locationId).toBe("01940000-0000-7000-8000-000000000101");
+    expect(parsedLedger.skuId).toBe("01940000-0000-7000-8000-000000000201");
+    expect(parsedLedger.batchId).toBe("01940000-0000-7000-8000-000000000301");
+
+    const ledgerFilteredHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" timeZone="Europe/Kyiv" messages={enMessages}>
+        <LedgerListClient
+          locale="en"
+          warehouseId="wh-1"
+          entries={[]}
+          boundaryTotals={{
+            externalSupplierNet: 0,
+            lostAndFoundNet: 0,
+            shippedNet: 0,
+            netBoundaryOffset: 0,
+          }}
+          activeFilters={{
+            locationId: "01940000-0000-7000-8000-000000000101",
+          }}
+          hasNext={false}
+          nextCursor={null}
+          hasPrev={false}
+          prevCursor={null}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(ledgerFilteredHtml.match(/>Reset</g) ?? []).toHaveLength(3);
 
     for (const relPath of [
       "src/app/[locale]/w/[warehouseId]/inventory/loading.tsx",

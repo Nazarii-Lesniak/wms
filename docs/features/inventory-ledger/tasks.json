@@ -563,7 +563,7 @@
         "src/modules/inventory/presentation/inventory-pages.test.tsx",
         "src/modules/inventory/presentation/putaway-rules-ui.test.tsx"
       ],
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": "T33",
@@ -576,7 +576,7 @@
         "src/modules/inventory/inventory.integration.test.ts",
         "tests/e2e/inventory-ledger.spec.ts"
       ],
-      "status": "todo"
+      "status": "in_progress"
     },
     {
       "id": "T34",

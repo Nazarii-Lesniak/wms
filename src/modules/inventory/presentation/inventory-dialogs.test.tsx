@@ -234,14 +234,34 @@ describe("T13: SCR-03, SCR-04, SCR-08 stock operation dialogs", () => {
           locale="en"
           warehouseId="01940000-0000-7000-8000-000000000001"
           skus={sampleSkus}
-          initialError="Your current active role is not authorized for this operation."
+          batches={[
+            {
+              id: "01940000-0000-7000-8000-000000000301",
+              label: "LOT-001",
+              expiryDate: "2026-12-20",
+            },
+          ]}
+          binLabels={{
+            "01940000-0000-7000-8000-000000000102": "STOR-01-01-1-B",
+          }}
+          initialError="Insufficient eligible stock for all-or-nothing allocation."
+          initialExcludedReasons={[
+            {
+              binId: "01940000-0000-7000-8000-000000000102",
+              batchId: "01940000-0000-7000-8000-000000000301",
+              reason: "expired",
+            },
+          ]}
         />
       </NextIntlClientProvider>,
     );
     expect(previewErrorHtml).toContain('role="alert"');
     expect(previewErrorHtml).toContain(
-      "Your current active role is not authorized for this operation.",
+      "Insufficient eligible stock for all-or-nothing allocation.",
     );
+    expect(previewErrorHtml).toContain("STOR-01-01-1-B");
+    expect(previewErrorHtml).toContain("LOT-001");
+    expect(previewErrorHtml).toContain("Expired");
 
     const drawerSource = readFileSync(
       path.join(import.meta.dirname, "fefo-preview-drawer.tsx"),

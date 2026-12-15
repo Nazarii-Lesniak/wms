@@ -220,13 +220,14 @@ describe("T14: SCR-05, SCR-06, SCR-07 putaway rules directory and dialogs", () =
             ...sampleRule,
             ruleKind: "dynamic",
             staticBinId: null,
+            skuId: null,
             skuCategoryId: "01940000-0000-7000-8000-000000000401",
             targetZoneId: "01940000-0000-7000-8000-000000000501",
             minTierLevel: 1,
             maxTierLevel: 3,
           }}
           staticBins={[]}
-          skus={[]}
+          skus={[{ id: "01940000-0000-7000-8000-000000000201", label: "SKU-001" }]}
           categories={[{ id: "01940000-0000-7000-8000-000000000401", label: "General" }]}
           storageZones={[{ id: "01940000-0000-7000-8000-000000000501", label: "STG" }]}
           initialError="This rule failed validation."
@@ -243,6 +244,26 @@ describe("T14: SCR-05, SCR-06, SCR-07 putaway rules directory and dialogs", () =
     expect(editDynamicHtml).toContain("This rule failed validation.");
     expect(editDynamicHtml).toContain("Priority rank must be a positive integer.");
     expect(editDynamicHtml).toContain("Dynamic rules require at least one placement criterion.");
+    expect(editDynamicHtml).not.toContain('value="01940000-0000-7000-8000-000000000201" selected');
+
+    const switchedDeactivateHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" timeZone="Europe/Kyiv" messages={enMessages}>
+        <PutawayRuleLifecycleDialog
+          open={true}
+          onOpenChange={() => undefined}
+          locale="en"
+          warehouseId="01940000-0000-7000-8000-000000000001"
+          rule={sampleRule}
+          mode="deactivate"
+          initialConflictFallback={true}
+          onSwitchToDeactivate={() => undefined}
+          onSuccess={() => undefined}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(switchedDeactivateHtml).not.toContain(
+      "This rule is referenced by ledger entries or expected commitments",
+    );
 
     const formDialogSource = readFileSync(
       path.join(import.meta.dirname, "putaway-rule-form-dialog.tsx"),

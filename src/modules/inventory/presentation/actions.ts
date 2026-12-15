@@ -8,7 +8,7 @@ import { requireAuth } from "@/modules/auth";
 import type { AppError } from "@/shared/errors";
 import { normalizeLocale } from "@/shared/i18n/routing";
 import { isValidUuid } from "@/shared/ids";
-import type { FefoFifoSelectionOutcome } from "../domain";
+import type { ExcludedAllocationLot, FefoFifoSelectionOutcome } from "../domain";
 import {
   createLostAndFoundAdjustment,
   createManualStockMove,
@@ -34,6 +34,7 @@ export interface InventoryActionResult<TData = undefined> {
   readonly errorKey?: string;
   readonly errorParams?: Readonly<Record<string, string | number>>;
   readonly fieldErrors?: Readonly<Record<string, readonly string[]>>;
+  readonly excludedReasons?: readonly ExcludedAllocationLot[];
 }
 
 function invalidUuidFailure<TData>(): InventoryActionResult<TData> {
@@ -70,7 +71,12 @@ async function domainErrorToActionFailure<TData>(
 ): Promise<InventoryActionResult<TData>> {
   const resolved = resolveInventoryError(error);
   if (!resolved.fieldErrors) {
-    return { ok: false, ...resolved };
+    return {
+      ok: false,
+      errorKey: resolved.errorKey,
+      errorParams: resolved.errorParams,
+      excludedReasons: resolved.excludedReasons,
+    };
   }
   const safeLocale = normalizeLocale(locale);
   const t = await getTranslations({ locale: safeLocale });
@@ -83,6 +89,7 @@ async function domainErrorToActionFailure<TData>(
     errorKey: resolved.errorKey,
     errorParams: resolved.errorParams,
     fieldErrors: localizedFieldErrors,
+    excludedReasons: resolved.excludedReasons,
   };
 }
 

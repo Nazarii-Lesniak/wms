@@ -56,6 +56,12 @@ export function parseLedgerSearchParams(
     ? (rawReasonCode as ReasonCode)
     : undefined;
 
+  const rawSkuId = first("sku_id")?.trim();
+  const skuId = rawSkuId && isValidUuid(rawSkuId) ? rawSkuId : undefined;
+
+  const rawBatchId = first("batch_id")?.trim();
+  const batchId = rawBatchId && isValidUuid(rawBatchId) ? rawBatchId : undefined;
+
   const rawLocationId = first("location_id")?.trim();
   const locationId = rawLocationId && isValidUuid(rawLocationId) ? rawLocationId : undefined;
 
@@ -64,6 +70,8 @@ export function parseLedgerSearchParams(
   const before = !after ? first("before")?.trim() || undefined : undefined;
 
   return {
+    skuId,
+    batchId,
     locationId,
     locationType,
     movementKind,
@@ -109,6 +117,8 @@ export function LedgerListClient({
 
   function pushFilters(next: Omit<StockLedgerListFilters, "limit">) {
     const params = new URLSearchParams();
+    if (next.skuId) params.set("sku_id", next.skuId);
+    if (next.batchId) params.set("batch_id", next.batchId);
     if (next.locationId) params.set("location_id", next.locationId);
     if (next.locationType) params.set("location_type", next.locationType);
     if (next.movementKind) params.set("movement_kind", next.movementKind);
@@ -136,6 +146,9 @@ export function LedgerListClient({
   }
 
   const activeFilterCount =
+    (activeFilters.skuId ? 1 : 0) +
+    (activeFilters.batchId ? 1 : 0) +
+    (activeFilters.locationId ? 1 : 0) +
     (activeFilters.locationType ? 1 : 0) +
     (activeFilters.movementKind ? 1 : 0) +
     (activeFilters.qualityStatus ? 1 : 0) +
@@ -144,7 +157,9 @@ export function LedgerListClient({
 
   function formatTimestamp(dateValue: Date | string): string {
     const parsed = dateValue instanceof Date ? dateValue : new Date(dateValue);
-    return Number.isNaN(parsed.getTime()) ? "—" : parsed.toISOString().slice(0, 16).replace("T", " ");
+    return Number.isNaN(parsed.getTime())
+      ? "—"
+      : parsed.toISOString().slice(0, 16).replace("T", " ");
   }
 
   function formatReason(row: StockLedgerDirectoryItem): string {

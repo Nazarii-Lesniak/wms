@@ -125,12 +125,20 @@ export function PutawayRuleLifecycleDialog({
 
         {errorMessage ? <ErrorAlert variant="error" message={errorMessage} /> : null}
 
-        {conflictFallback && onSwitchToDeactivate ? (
+        {mode === "delete" && conflictFallback && onSwitchToDeactivate ? (
           <div className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] p-3">
             <p className="text-xs text-[var(--color-ink-muted)]">
               {t("inventory.dialogs.deleteRuleFallbackNotice")}
             </p>
-            <Button type="button" variant="secondary" onClick={onSwitchToDeactivate}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setErrorMessage(null);
+                setConflictFallback(false);
+                onSwitchToDeactivate();
+              }}
+            >
               {t("inventory.actions.deactivateRule")}
             </Button>
           </div>

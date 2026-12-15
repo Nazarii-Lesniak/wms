@@ -1,5 +1,9 @@
 import type { AppError } from "@/shared/errors";
-import { INVENTORY_ERROR_REASONS } from "../domain";
+import {
+  type ExcludedAllocationLot,
+  type FefoExclusionReason,
+  INVENTORY_ERROR_REASONS,
+} from "../domain";
 
 const REASON_TO_MESSAGE_KEY: Readonly<Record<string, string>> = {
   [INVENTORY_ERROR_REASONS.VALIDATION_FAILED]: "inventory.errors.validationFailed",
@@ -47,10 +51,44 @@ const REASON_TO_MESSAGE_KEY: Readonly<Record<string, string>> = {
   [INVENTORY_ERROR_REASONS.INVALID_VIRTUAL_TRANSFER]: "inventory.errors.invalidVirtualTransfer",
 };
 
+const VALID_FEFO_EXCLUSION_REASONS = new Set<FefoExclusionReason>([
+  "expired",
+  "batch_hold",
+  "location_frozen",
+  "non_good_quality",
+]);
+
+function extractExcludedReasons(raw: unknown): readonly ExcludedAllocationLot[] | undefined {
+  if (!Array.isArray(raw)) {
+    return undefined;
+  }
+  const items: ExcludedAllocationLot[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") {
+      continue;
+    }
+    const candidate = entry as Record<string, unknown>;
+    if (
+      typeof candidate.binId === "string" &&
+      (candidate.batchId === null || typeof candidate.batchId === "string") &&
+      typeof candidate.reason === "string" &&
+      VALID_FEFO_EXCLUSION_REASONS.has(candidate.reason as FefoExclusionReason)
+    ) {
+      items.push({
+        binId: candidate.binId,
+        batchId: candidate.batchId,
+        reason: candidate.reason as FefoExclusionReason,
+      });
+    }
+  }
+  return items.length > 0 ? items : undefined;
+}
+
 export interface ResolvedInventoryError {
   readonly errorKey: string;
   readonly errorParams?: Readonly<Record<string, string | number>>;
   readonly fieldErrors?: Readonly<Record<string, readonly string[]>>;
+  readonly excludedReasons?: readonly ExcludedAllocationLot[];
 }
 
 export function resolveInventoryError(error: AppError): ResolvedInventoryError {
@@ -93,10 +131,13 @@ export function resolveInventoryError(error: AppError): ResolvedInventoryError {
     }
   }
 
+  const excludedReasons = extractExcludedReasons(details?.excludedReasons);
+
   return {
     errorKey,
     errorParams: Object.keys(errorParams).length > 0 ? errorParams : undefined,
     fieldErrors,
+    excludedReasons,
   };
 }
 
