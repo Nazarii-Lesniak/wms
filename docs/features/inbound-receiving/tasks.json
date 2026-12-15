@@ -186,7 +186,7 @@
         "src/modules/tasks/presentation/actions.ts"
       ],
       "file": "docs/features/inbound-receiving/tasks/t9-implement-ports-and-actions.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T10",
