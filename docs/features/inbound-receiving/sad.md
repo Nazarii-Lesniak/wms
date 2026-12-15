@@ -256,6 +256,465 @@ sequenceDiagram
     WebUI-->>Picker: Return to Putaway Task queue
 ```
 
+### Flow 1 (US-01): Manage inbound ASN lifecycle (create, edit, delete, release, cancel)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated WMS Operator / Dispatcher in active warehouse (SCR-01 / SCR-02)
+    U->>UI: Create or edit Draft ASN (Partner + SKU lines), delete Draft, release Draft to Expected, or cancel Expected
+    UI->>S: Submit ASN lifecycle command
+    S->>D: Verify active warehouse membership, WMS Operator / Dispatcher role, and write rate limit
+    D-->>S: Authorization and rate-limit result
+    alt Non-member warehouse
+        S-->>UI: Hide-existence Not Found denial (AC-13)
+    else Stale or unauthorized role, or rate limit exceeded
+        S-->>UI: Plain-language authorization or retry-later denial without mutation (AC-13)
+    else Authorized within rate limit
+        S->>D: Begin transaction, lock warehouse row, and load/lock ASN (if existing)
+        D-->>S: Current ASN state (if existing)
+        alt Create or edit Draft ASN
+            S->>D: Validate active supplier/both Partner, unique active SKUs, positive integer Base UoM / valid SKU Packaging
+            D-->>S: Validation result
+            alt Invalid Partner, zero/duplicate SKU lines, inactive SKU, bad quantity/packaging, or ASN not in Draft
+                S-->>UI: Plain-language validation or lifecycle error (AC-02)
+            else Valid Draft
+                S->>D: Insert or update ASN header and expected SKU lines (zero Stock Quant mutation)
+                Note over S,D: persists asns and asn_lines (informs data-model indexes on warehouse_id, status, partner_id)
+                D-->>S: Saved Draft ASN
+                S-->>UI: Draft ASN confirmation (AC-01)
+            end
+        else Delete Draft ASN
+            alt ASN not in Draft
+                S-->>UI: Lifecycle block: only Draft ASNs can be deleted (AC-02)
+            else ASN is Draft
+                S->>D: Delete Draft ASN and its lines
+                Note over S,D: deletes Draft asns and asn_lines
+                D-->>S: Deleted
+                S-->>UI: Deletion confirmation (AC-01)
+            end
+        else Release Draft to Expected
+            alt ASN not in Draft or missing valid lines
+                S-->>UI: Lifecycle block: cannot release invalid or non-Draft ASN (AC-02)
+            else Valid Draft
+                S->>D: Transition ASN status from Draft to Expected
+                Note over S,D: persists asns status = Expected
+                D-->>S: Updated ASN
+                S-->>UI: Expected ASN confirmation visible for receiving (AC-01)
+            end
+        else Cancel Expected ASN
+            alt ASN not in Expected (receiving already started or terminal)
+                S-->>UI: Lifecycle block: cannot cancel once receiving started (AC-02)
+            else ASN is Expected
+                S->>D: Transition ASN status from Expected to Cancelled (no Reason Code required)
+                Note over S,D: persists asns status = Cancelled
+                D-->>S: Updated ASN
+                S-->>UI: Terminal Cancelled confirmation visible in history (AC-01)
+            end
+        end
+    end
+    UI-->>U: Display updated ASN directory (SCR-01) or inline error (SCR-02)
+    Note over U,S: Postcondition: ASN lifecycle persisted in active warehouse with zero Stock Quant mutation
+```
+
+### Flow 2 (US-02): Execute dock receiving & finish ASN (good, defect/quarantine, shortage/surplus)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authorized Receiver opens Expected or In Receiving ASN (SCR-01 -> SCR-03)
+    U->>UI: Start receiving (Expected -> In Receiving) or scan SKU / SKU Packaging / Bin (USB wedge, camera, or Simulate Scan)
+    alt USB keyboard-wedge scan while non-scan input is focused
+        UI-->>U: Ignore stray scan without corrupting focused field (AC-05)
+    else Scan in scan input or unfocused page
+        UI->>S: Resolve scanned entity against active warehouse and ASN lines
+        S->>D: Look up SKU / SKU Packaging / Bin in active warehouse
+        D-->>S: Lookup result
+        alt Malformed scan, wrong entity type, or SKU not on ASN
+            S-->>UI: Reject scan with plain-language error (AC-05)
+        else Valid entity
+            S-->>UI: Pre-fill SKU, Base UoM packaging multiple, or target Bin (AC-03)
+        end
+    end
+
+    U->>UI: Confirm single-tuple receipt batch (ASN line, optional Batch/expiry, Quality Status, target Bin, quantity, client UUIDv7 idempotency key)
+    UI->>S: Submit receipt batch confirmation
+    S->>D: Verify active Receiver role, warehouse membership, and shared write rate limit
+    D-->>S: AuthZ and rate-limit result
+    alt Unauthorized/stale role or rate limit exceeded
+        S-->>UI: Plain-language denial without mutating stock or ASN (AC-13)
+    else Authorized
+        S->>D: Begin transaction, lock warehouse row, lock ASN, check inbound_receipt_batches by (warehouse_id, idempotency_key)
+        D-->>S: ASN status & idempotency lookup
+        alt ASN no longer In Receiving (late submission)
+            S-->>UI: Block late receipt submission with lifecycle error (AC-05)
+        else Duplicate idempotency_key hit
+            S-->>UI: Return idempotent acknowledgment without duplicate posting (AC-05)
+        else New receipt batch
+            S->>D: Validate Batch/expiry rules (no untracked fields, required Batch/expiry, no expiry conflict) & check warehouse-TZ expiry / Batch Hold
+            D-->>S: Batch validation & hold/expiry flags
+            alt Invalid Batch/expiry, missing Reason Code (for defect/quarantine or other), or invalid/frozen/full/wrong-zone/wrong-SKU static Bin
+                S-->>UI: Block receipt with plain-language validation or bin error (AC-05)
+            else Batch expired (warehouse TZ) or under Batch Hold, or Receiver selected defect/quarantine
+                S->>D: Require confirmed active unfrozen Quarantine Zone Bin, ensure/create Batch, post receipt to Quarantine Bin, record inbound_receipt_batches
+                Note over S,D: persists batches, inbound_receipt_batches, stock_quants, stock_ledger_entries (informs indexes on warehouse_id, asn_id, idempotency_key)
+                D-->>S: Persisted quarantine receipt
+                S-->>UI: Quarantine receipt confirmation with auto-quarantine warning if expired/held (AC-04)
+            else Good stock into active unfrozen Receiving Zone Bin
+                S->>D: Ensure/create Batch, post external_supplier -> Receiving Bin receipt, suggest Storage Bin & reserve expected commitment (or flag Needs Target Bin), insert Putaway Task
+                Note over S,D: persists batches, inbound_receipt_batches, stock_quants, stock_ledger_entries, expected_commitments, warehouse_tasks
+                D-->>S: Persisted receipt & spawned Putaway Task
+                S-->>UI: Receipt confirmation + Putaway Task summary; rotate client idempotency key (AC-03)
+            end
+        end
+    end
+
+    U->>UI: Click Finish Receiving (with mandatory Reason Code if shortage or surplus on total good+defect+quarantine vs expected)
+    UI->>S: Submit Finish Receiving command
+    S->>D: Lock warehouse row & ASN, compare received totals and quality statuses against expected lines
+    D-->>S: Variance summary
+    alt Shortage/surplus without valid Reason Code
+        S-->>UI: Block Finish Receiving and request Reason Code (AC-05)
+    else All lines 1:1 good with zero defect/quarantine
+        S->>D: Transition ASN In Receiving -> Received -> Closed (no Reason Code)
+        Note over S,D: persists asns status = Closed
+        D-->>S: Closed ASN
+        S-->>UI: ASN Received and Closed confirmation (AC-03)
+    else Any defect/quarantine, shortage, or surplus
+        S->>D: Transition ASN In Receiving -> Discrepancy and lock further dock scans
+        Note over S,D: persists asns status = Discrepancy
+        D-->>S: Discrepancy ASN
+        S-->>UI: ASN locked in Discrepancy pending supervisor review (AC-04)
+    end
+    UI-->>U: Update SCR-03 progress or return to SCR-01
+    Note over U,S: Postcondition: Every confirmed receipt batch is idempotently posted to Stock Ledger; ASN is Closed or locked in Discrepancy
+```
+
+### Flow 3 (US-03): Preview and generate on-demand vector barcode/QR PDF labels
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated Receiver, WMS Operator / Dispatcher, or Picker / Storekeeper opens SCR-04 from SCR-01, SCR-03, or SCR-07
+    U->>UI: Launch label printing for active SKU (with optional Batch/expiry) or active physical Bin
+    UI->>S: Request label metadata for selected SKU/Batch or Bin in active warehouse
+    S->>D: Verify active warehouse membership, permitted role, and active entity existence
+    D-->>S: Authorization and entity metadata
+    alt Unauthorized role or non-member warehouse
+        S-->>UI: Plain-language authorization denial or hide-existence Not Found (AC-13)
+    else Authorized
+        S-->>UI: Sanitized SKU/Batch/Bin label payload (Code128 fallback to SKU code if barcode unset; structured QR payload if batch-bearing)
+        U->>UI: Choose thermal preset (58x40 mm / 100x50 mm), custom mm width/height, or A4 sheet (up to 50 labels) and trigger preview or PDF download
+        alt Custom width or height non-numeric, zero, negative, or outside scannable millimeter bounds
+            UI-->>U: Block label generation and explain allowed millimeter bounds without discarding caller form state (AC-07)
+        else Valid layout and dimensions
+            UI->>UI: Sanitize/truncate uk/en text, enforce barcode quiet zones, render vector Code128/QR SVG preview and PDF locally in browser
+            UI-->>U: Display crisp vector preview / trigger local PDF download or OS print dialog; preserve unsaved caller form state (AC-06)
+        end
+    end
+    Note over U,UI: Postcondition: Zero server-side print calls or state mutations; caller screen (SCR-01 / SCR-03 / SCR-07) state remains intact
+```
+
+### Flow 4 (US-04): Review Discrepancy ASN & execute Quarantine Disposition
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated Warehouse Manager / Supervisor in SCR-05 (Discrepancy ASN) or SCR-06 (Quarantine Stock)
+    U->>UI: Reopen Discrepancy ASN, Close Discrepancy ASN (with Reason Code), or execute Quarantine Disposition (partial/full Base UoM + Reason Code)
+    UI->>S: Submit supervisor review or Quarantine Disposition command
+    S->>D: Verify active warehouse membership, Warehouse Manager / Supervisor role, and shared write rate limit
+    D-->>S: AuthZ and rate-limit result
+    alt Unauthorized/stale role, non-member warehouse, or rate limit exceeded
+        S-->>UI: Hide-existence Not Found or plain-language authorization/rate-limit denial (AC-13)
+    else Authorized
+        S->>D: Begin transaction and lock warehouse row
+        alt Reopen Discrepancy ASN
+            S->>D: Lock ASN, verify status = Discrepancy, transition Discrepancy -> In Receiving (append-only; prior receipts/ledger untouched)
+            Note over S,D: persists asns status = In Receiving
+            D-->>S: Reopened ASN
+            S-->>UI: ASN reopened for append-only dock scanning (AC-08)
+        else Close Discrepancy ASN
+            alt Missing valid Reason Code (or missing explanation for other)
+                S-->>UI: Block closure and request Reason Code (AC-08)
+            else Valid Reason Code
+                S->>D: Lock ASN, transition Discrepancy -> Closed; leave all already-spawned Putaway Tasks and commitments untouched
+                Note over S,D: persists asns status = Closed (informs audit/reason columns)
+                D-->>S: Closed ASN
+                S-->>UI: ASN closed without disturbing spawned Putaway Tasks (AC-08, AC-14e)
+            end
+        else Quarantine Disposition (Release to Good / Write-off / Return to Supplier)
+            S->>D: Lock Quarantine Bin, Stock Quant, and Batch (if batch-tracked); validate integer quantity (1..quantityOnHand) and Reason Code
+            D-->>S: Quant balance, Batch Hold flag, and expiry date (evaluated in warehouse IANA timezone)
+            alt Missing Reason Code, invalid quantity, frozen/inactive Quarantine Bin, or Release to Good on Batch Hold / expired lot
+                S-->>UI: Block disposition with plain-language invariant error (e.g. lift Batch Hold first or use Scrap/Return for expired lot) (AC-08, AC-14c)
+            else Release to Good (eligible lot)
+                S->>D: Atomically convert selected Base UoM Quality Status to good via single-owner inventory boundary, suggest Storage Bin + reserve expected commitment (or Needs Target Bin), insert Putaway Task from Quarantine Bin, record quarantine_dispositions
+                Note over S,D: persists quarantine_dispositions, stock_quants, stock_ledger_entries (quality_conversion), expected_commitments, warehouse_tasks
+                D-->>S: Converted stock & spawned Putaway Task
+                S-->>UI: Release to Good confirmation + Putaway Task summary (AC-08, AC-14c)
+            else Write-off / Scrap
+                S->>D: Post compensating outflow to lost_and_found via inventory boundary and record quarantine_dispositions
+                Note over S,D: persists quarantine_dispositions, stock_quants, stock_ledger_entries (bin -> lost_and_found)
+                D-->>S: Written off
+                S-->>UI: Write-off confirmation (AC-08)
+            else Return to Supplier
+                S->>D: Post compensating outflow to external_supplier via inventory boundary and record quarantine_dispositions
+                Note over S,D: persists quarantine_dispositions, stock_quants, stock_ledger_entries (bin -> external_supplier)
+                D-->>S: Returned to supplier
+                S-->>UI: Return to Supplier confirmation (AC-08)
+            end
+        end
+    end
+    UI-->>U: Refresh SCR-05 / SCR-06 or show inline error
+    Note over U,S: Postcondition: ASN/quarantine action is atomically audited; remaining partial quarantine balance stays in Quarantine Bin
+```
+
+### Flow 5 (US-05): Claim, pick up, override, complete, or abort Putaway Task
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated Picker / Storekeeper in SCR-07 (Putaway Task Queue) or SCR-08 (Execution View)
+    U->>UI: Claim open task, pick up from source Bin, place into target Storage Bin, override target Bin (with Reason Code), or abort task
+    UI->>S: Submit Putaway Task transition command
+    S->>D: Verify active warehouse membership, Picker / Storekeeper role, and shared write rate limit
+    D-->>S: AuthZ and rate-limit result
+    alt Unauthorized/stale role, non-member warehouse, or rate limit exceeded
+        S-->>UI: Hide-existence Not Found or plain-language authorization/rate-limit denial (AC-13)
+    else Authorized
+        alt Claim open Putaway Task
+            S->>D: Lock open task FOR UPDATE SKIP LOCKED; enforce partial unique index (at most 1 In Progress task per worker per warehouse)
+            D-->>S: Claim result
+            alt Task already claimed by another worker or worker already holds an In Progress task
+                S-->>UI: Block claim atomically with plain-language invariant error (AC-10)
+            else Claimed
+                S->>D: Set status = In Progress (if Needs Target Bin, lazily re-evaluate Putaway Rule to attach eligible Storage Bin & expected commitment)
+                Note over S,D: persists warehouse_tasks (status = in_progress, assigned_to_user_id) and optional expected_commitments
+                D-->>S: Assigned task
+                S-->>UI: Open SCR-08 + activate Active Task/Cart Banner (AC-09)
+            end
+        else Pick up staged stock from source Bin into cart_user_<id>
+            S->>D: Begin transaction, lock warehouse row, lock Putaway Task, verify source Bin & staged Stock Quant
+            D-->>S: Source stock check
+            alt Source stock unavailable or wrong source Bin scanned
+                S-->>UI: Block pickup atomically without changing balances or task state (AC-10)
+            else Valid pickup
+                S->>D: Transfer stock from source Receiving/Quarantine Bin to cart_user_<id> and update task pickup state
+                Note over S,D: persists stock_quants, stock_ledger_entries, warehouse_tasks
+                D-->>S: Stock in cart_user_<id>
+                S-->>UI: Prompt target Storage Bin scan (AC-09)
+            end
+        else Complete placement or Manual Override to another Storage Bin
+            S->>D: Begin transaction, lock warehouse row, lock Putaway Task, validate target Bin (active, unfrozen, Storage zone, static-SKU & capacity) and Reason Code (if override)
+            D-->>S: Target Bin validation
+            alt Inactive, Soft Freeze, non-Storage, wrong-SKU static, over-capacity Bin, or override without valid Reason Code
+                S-->>UI: Block placement/override atomically and name violated invariant (AC-10)
+            else Valid placement / override
+                S->>D: Release old expected commitment (if override), transfer stock from cart_user_<id> to target Storage Bin, consume commitment, mark task Completed
+                Note over S,D: persists stock_quants, stock_ledger_entries, expected_commitments, warehouse_tasks (status = completed)
+                D-->>S: Completed task
+                S-->>UI: Completion confirmation, clear Active Task/Cart Banner, return to SCR-07 (AC-09)
+            end
+        else Abort Putaway Task
+            S->>D: Begin transaction, lock warehouse row, lock Putaway Task
+            alt Stock not yet picked up into cart_user_<id>
+                S->>D: Release assignment and re-queue task as Open
+                Note over S,D: persists warehouse_tasks (status = open, assigned_to_user_id = null)
+                D-->>S: Re-queued task
+                S-->>UI: Task aborted and re-queued; clear Active Task/Cart Banner (AC-09)
+            else Stock held in cart_user_<id>
+                S->>D: Resolve original source Bin (or fallback active unfrozen Bin in same source zone)
+                D-->>S: Fallback Bin lookup
+                alt Zero active unfrozen Bins exist in source zone
+                    S-->>UI: Block abort atomically with plain-language error (AC-10)
+                else Eligible source-zone Bin found
+                    S->>D: Return cart_user_<id> stock to source-zone Bin, release target expected commitment, re-queue task as Open
+                    Note over S,D: persists stock_quants, stock_ledger_entries, expected_commitments, warehouse_tasks (status = open)
+                    D-->>S: Stock returned & task re-queued
+                    S-->>UI: Abort confirmation, clear Active Task/Cart Banner, return to SCR-07 (AC-09)
+                end
+            end
+        end
+    end
+    UI-->>U: Render updated SCR-08 / SCR-07 state
+    Note over U,S: Postcondition: At most one active Putaway Task per worker; Stock Ledger remains zero-sum with zero orphaned commitments
+```
+
+### Flow 6 (US-06): Reclaim stalled In-Progress Putaway Task
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated Warehouse Manager / Supervisor opens SCR-09 from SCR-07 for a stalled In Progress Putaway Task
+    U->>UI: Confirm reclaim with mandatory Reason Code
+    UI->>S: Submit stalled Putaway Task reclaim command
+    S->>D: Verify active warehouse membership, Warehouse Manager / Supervisor role, and shared write rate limit
+    D-->>S: AuthZ and rate-limit result
+    alt Unauthorized/stale role, non-member warehouse, or rate limit exceeded
+        S-->>UI: Hide-existence Not Found or plain-language authorization/rate-limit denial (AC-13)
+    else Authorized
+        alt Missing valid Reason Code (or missing explanation for other)
+            S-->>UI: Block reclaim and request mandatory Reason Code (AC-11)
+        else Valid Reason Code
+            S->>D: Begin transaction, lock warehouse row, lock Putaway Task row, inspect assigned worker's cart_user_<id>
+            D-->>S: Task pickup state & cart balance
+            alt Task claimed but stock not yet picked into cart_user_<id>
+                S->>D: Release assignment and target expected commitment (if needed), re-queue task as Open with supervisor audit reason
+                Note over S,D: persists warehouse_tasks (status = open, assigned_to_user_id = null) and expected_commitments
+                D-->>S: Re-queued task
+                S-->>UI: Reclaim confirmation (no cart movement required) (AC-11)
+            else Stock held in assigned worker's cart_user_<id>
+                S->>D: Resolve original source Bin (or fallback active unfrozen Bin in same source zone: Receiving or Quarantine)
+                D-->>S: Source-zone Bin lookup
+                alt Zero active unfrozen Bins exist in source zone
+                    S-->>UI: Block reclaim with plain-language error instructing supervisor to unfreeze or activate a source-zone Bin first (AC-11)
+                else Eligible source-zone Bin found
+                    S->>D: Atomically return cart_user_<id> stock to source-zone Bin, record compensating Stock Ledger entry with Reason Code, release target expected commitment, re-queue task as Open
+                    Note over S,D: persists stock_quants, stock_ledger_entries, expected_commitments, warehouse_tasks (status = open)
+                    D-->>S: Stock returned & task re-queued
+                    S-->>UI: Reclaim confirmation; task back in open queue (AC-11)
+                end
+            end
+        end
+    end
+    UI-->>U: Close SCR-09 and refresh SCR-07 (or display inline error)
+    Note over U,S: Postcondition: Stranded virtual cart is cleared atomically and Putaway Task is open for claiming
+```
+
+### Flow 7 (US-07): Browse, filter, and poll live ASN directory & Putaway Task queue
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated member (any of 9 operational roles) opens SCR-01 or SCR-07 on mobile or desktop in uk (default) or en
+    U->>UI: Open ASN directory (SCR-01) or Putaway Task queue (SCR-07) and apply status, Partner, SKU, or assignee filters
+    UI->>S: Request tenant-scoped ASN list, discrepancy summary, or Putaway Task queue
+    S->>D: Verify active warehouse membership (any of 9 operational roles)
+    D-->>S: Membership check result
+    alt Non-member warehouse
+        S-->>UI: Hide-existence Not Found denial with zero disclosure (AC-13)
+    else Active warehouse member
+        S->>D: Query active warehouse ASNs / discrepancies / Putaway Tasks with filters (informs indexes on warehouse_id, status, partner_id, sku_id, assigned_to_user_id)
+        D-->>S: Filtered tenant-scoped records
+        S-->>UI: Localized (uk/en) page payload (no shared use cache) (AC-12)
+        UI-->>U: Render responsive mobile/desktop list with role-gated action visibility
+        alt Browser tab visible and user active within 90 seconds
+            UI->>S: Periodic idle/visibility-gated queue refresh (8-10s interval)
+            S->>D: Read latest active warehouse queue slice
+            D-->>S: Updated queue records
+            S-->>UI: Fresh queue state (AC-12)
+        else Browser tab hidden or user idle > 90 seconds
+            UI-->>U: Pause periodic polling (0 background requests until tab visible / user active) (AC-12)
+        end
+    end
+    Note over U,UI: Postcondition: Tenant-isolated live visibility across all 9 roles with zero idle compute drain
+```
+
+### Cross-cutting: Cross-context operational guards (AC-14a, AC-14b, AC-14d, AC-14f)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Active warehouse with open/In Progress Putaway Tasks or non-empty cart_user_<id>
+    alt (AC-14a) Manual bin-to-bin move out of Receiving or Quarantine Bin
+        U->>UI: Submit manual bin-to-bin stock transfer
+        UI->>S: Validate move against StagedPutawayGuardPort
+        S->>D: Begin transaction, lock warehouse row, compare source Bin on-hand vs staged open Putaway Task quantity
+        D-->>S: Remaining quantity check
+        alt Move would reduce on-hand below staged Putaway Task quantity
+            S-->>UI: Block manual move to prevent poaching staged putaway stock (AC-14a)
+        else Sufficient unstaged stock
+            S->>D: Post manual bin-to-bin transfer
+            Note over S,D: persists stock_quants and stock_ledger_entries
+            D-->>S: Transfer committed
+            S-->>UI: Manual transfer confirmation
+        end
+    else (AC-14b) Supervisor places Soft Freeze on a Storage Bin targeted by active Putaway Tasks
+        U->>UI: Apply Soft Freeze on Storage Bin
+        UI->>S: Execute Soft Freeze and invoke InventoryFreezeRedirectPort + task sync in same transaction
+        S->>D: Lock warehouse row, freeze Bin, redirect expected commitments to next eligible Storage Bin (or null), update affected Putaway Tasks to new target or Needs Target Bin
+        Note over S,D: persists locations, expected_commitments, warehouse_tasks (informs index on warehouse_id, target_bin_id, status)
+        D-->>S: Soft Freeze & task redirects committed
+        S-->>UI: Soft Freeze confirmation with redirected / Needs Target Bin summary (AC-14b)
+    else (AC-14d) Role revocation, member removal, or voluntary warehouse leave
+        U->>UI: Revoke Picker / Storekeeper role, remove member, or leave warehouse
+        UI->>S: Submit membership/role mutation
+        S->>D: Begin transaction, lock warehouse row, check hasActiveWorkInTx (In Progress Putaway Task OR non-empty cart_user_<id>)
+        D-->>S: Active work check
+        alt Member holds In Progress Putaway Task or non-empty cart_user_<id>
+            S-->>UI: Block role revocation, removal, or departure until task/cart is completed, aborted, or reclaimed (AC-14d)
+        else No active task or virtual cart stock
+            S->>D: Apply role/membership change
+            Note over S,D: persists warehouse_memberships
+            D-->>S: Updated
+            S-->>UI: Role/membership update confirmation
+        end
+    else (AC-14f) Worker switches active role via Role Switcher while holding In Progress task or cart_user_<id>
+        U->>UI: Switch Role Switcher to a role other than Picker / Storekeeper
+        UI->>S: Persist active role preference and read active task/cart banner state
+        S->>D: Query active In Progress Putaway Task and cart_user_<id> balance for user in active warehouse
+        D-->>S: Active task/cart summary
+        S-->>UI: Return active banner payload
+        UI-->>U: Display persistent Active Task/Cart Banner with Resume action across workspace shell until cleared (AC-14f)
+    end
+    Note over U,S: Postcondition: Cross-module invariants hold atomically with zero poached stock, orphaned commitments, or stranded carts
+```
+
+**Runtime coverage matrix (§4 User Stories & §5 Acceptance Criteria):**
+
+| Story / AC | Covered in §6 Flow | Branch / Mode |
+|---|---|---|
+| `US-01` / `AC-01`, `AC-02` | Flow 1 (`US-01`) | Dedicated flow + happy/error `alt`/`else` branches |
+| `US-02` / `AC-03`, `AC-04`, `AC-05` | Flow 2 (`US-02`) + Seeded Critical flow 1 | Dedicated flow + scan/idempotency/batch/bin/variance `alt`/`else` branches |
+| `US-03` / `AC-06`, `AC-07` | Flow 3 (`US-03`) | Dedicated browser-local flow + dimension-bounds `alt`/`else` branch |
+| `US-04` / `AC-08` | Flow 4 (`US-04`) | Dedicated flow (reopen, close, `Release to Good`, `Write-off / Scrap`, `Return to Supplier`) |
+| `US-05` / `AC-09`, `AC-10` | Flow 5 (`US-05`) + Seeded Critical flow 2 | Dedicated flow + claim/pickup/complete/override/abort invariant `alt`/`else` branches |
+| `US-06` / `AC-11` | Flow 6 (`US-06`) | Dedicated flow + no-cart / cart-return / zero-source-bins `alt`/`else` branches |
+| `US-07` / `AC-12` | Flow 7 (`US-07`) | Dedicated flow + visible-active vs hidden/idle > 90s polling `alt`/`else` branch |
+| `AC-13` | Flows 1–7 | Authorization, stale-role, rate-limit, and hide-existence `Not Found` `alt`/`else` branches |
+| `AC-14` (`a`–`f`) | Flow 4 (`c`, `e`) + Cross-cutting (`a`, `b`, `d`, `f`) | Dedicated cross-context branches; zero new undeclared §5 participants; all decisions covered by ADR-0001..0007 |
+
 ## 7. Deployment view
 
 `inbound-receiving` deploys inside the existing **Vercel Free** Next.js serverless application connected to **Neon Free PostgreSQL 18** (1 GB storage, 100 CU-hrs/month, 5-minute scale-to-zero) — introducing zero new deployable units, zero background workers, and zero paid external services. Local development and GitHub Actions CI run against Docker `postgres:18-alpine` via `pg.Pool`, while production uses `@neondatabase/serverless` WebSocket `Pool` + `ws` (`docs/adr/0003`).
