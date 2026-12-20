@@ -14,7 +14,9 @@ import {
 } from "./application/fefo-fifo-use-cases";
 import {
   type ConvertQualityStatusInTxInput,
+  type CreateExpectedCommitmentForBinInTxInput,
   convertQualityStatusInTx as convertQualityStatusInTxUseCase,
+  createExpectedCommitmentForBinInTx as createExpectedCommitmentForBinInTxUseCase,
   hasNonEmptyVirtualCartInTx as hasNonEmptyVirtualCartInTxUseCase,
   type QuarantineOutflowInTxInput,
   returnToSupplierInTx as returnToSupplierInTxUseCase,
@@ -896,9 +898,32 @@ export async function hasNonEmptyVirtualCartInTx(
   );
 }
 
+export async function createExpectedCommitmentForBinInTx(
+  transaction: DatabaseTransaction,
+  input: Omit<CreateExpectedCommitmentForBinInTxInput, "transaction">,
+): Promise<Result<ExpectedCommitmentRecord, AppError>> {
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["binId", input.binId],
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+    ["putawayRuleId", input.putawayRuleId],
+  ]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
+  }
+  return createExpectedCommitmentForBinInTxUseCase(buildDefaultInventoryPorts(), {
+    transaction,
+    ...input,
+  });
+}
+
 export type {
   BoundaryTotalsSummary,
   ConvertQualityStatusInTxInput,
+  CreateExpectedCommitmentForBinInTxInput,
   CreatePutawayRuleInput,
   DirectoryCursorPage,
   ExpectedCommitmentRecord,

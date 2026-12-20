@@ -1,5 +1,6 @@
 import { type AppError, err, ok, type Result } from "@/shared/errors";
 import {
+  checkBinCapacity,
   computeEarliestReceiptAfterOutflow,
   computeEarliestReceiptOnInflow,
   createInventoryConflictError,
@@ -17,7 +18,7 @@ import {
 } from "../domain";
 import { validateActiveSkuAndBatchInTx } from "./guards";
 import type { StockMutationOutcome } from "./lost-and-found-use-cases";
-import type { InventoryAppPorts } from "./ports";
+import type { ExpectedCommitmentRecord, InventoryAppPorts } from "./ports";
 
 export interface ConvertQualityStatusInTxInput {
   readonly transaction: unknown;
@@ -389,4 +390,161 @@ export async function hasNonEmptyVirtualCartInTx(
     return false;
   }
   return ports.stockQuants.hasNonEmptyCartInTx(transaction, warehouseId, userId);
+}
+
+export interface CreateExpectedCommitmentForBinInTxInput {
+  readonly transaction: unknown;
+  readonly warehouseId: string;
+  readonly actorUserId: string;
+  readonly binId: string;
+  readonly skuId: string;
+  readonly batchId: string | null;
+  readonly qualityStatus: QualityStatus;
+  readonly quantity: number;
+  readonly putawayRuleId: string | null;
+  readonly sourceReference: string;
+}
+
+export async function createExpectedCommitmentForBinInTx(
+  ports: InventoryAppPorts,
+  input: CreateExpectedCommitmentForBinInTxInput,
+): Promise<Result<ExpectedCommitmentRecord, AppError>> {
+  const quantityCheck = validatePositiveIntegerQuantity(input.quantity, "quantity");
+  if (!quantityCheck.ok) {
+    return quantityCheck;
+  }
+
+  const bin = await ports.topology.findBinByIdInTxForUpdate(
+    input.transaction,
+    input.warehouseId,
+    input.binId,
+  );
+  if (!bin) {
+    return err(createInventoryNotFoundError("Target bin"));
+  }
+  if (!bin.isActive) {
+    return err(
+      createInventoryConflictError(
+        INVENTORY_ERROR_REASONS.LOCATION_INACTIVE,
+        `Bin ${bin.canonicalAddress} is inactive.`,
+      ),
+    );
+  }
+  if (bin.isFrozen) {
+    return err(
+      createInventoryFrozenError(`Bin ${bin.canonicalAddress} is under Soft Freeze.`, {
+        binId: bin.id,
+      }),
+    );
+  }
+  if (bin.zoneType !== "storage") {
+    return err(
+      createInventoryConflictError(
+        INVENTORY_ERROR_REASONS.DESTINATION_ZONE_FORBIDDEN,
+        `Expected commitment bin ${bin.canonicalAddress} must belong to a 'storage' zone.`,
+      ),
+    );
+  }
+
+  const skuBatch = await validateActiveSkuAndBatchInTx({
+    ports,
+    transaction: input.transaction,
+    warehouseId: input.warehouseId,
+    skuId: input.skuId,
+    batchId: input.batchId,
+  });
+  if (!skuBatch.ok) {
+    return skuBatch;
+  }
+  const { sku } = skuBatch.value;
+
+  if (bin.storageMode === "static") {
+    const hasStaticRule = await ports.putawayRules.hasActiveStaticRuleForBinAndSkuInTx(
+      input.transaction,
+      input.warehouseId,
+      bin.id,
+      sku.id,
+    );
+    if (!hasStaticRule) {
+      return err(
+        createInventoryConflictError(
+          INVENTORY_ERROR_REASONS.STATIC_BIN_RULE_MISMATCH,
+          `Target bin ${bin.canonicalAddress} is static and has no active primary-SKU rule for ${sku.skuCode}.`,
+        ),
+      );
+    }
+  }
+
+  const binLoad = await ports.stockQuants.getBinLoadTotalsInTx(
+    input.transaction,
+    input.warehouseId,
+    bin.id,
+  );
+  if (bin.maxWeightKg !== null && binLoad.hasUnweighedStock) {
+    return err(
+      createInventoryConflictError(
+        INVENTORY_ERROR_REASONS.SKU_WEIGHT_REQUIRED_FOR_BIN,
+        "Target bin enforces a weight limit and holds existing unweighed stock.",
+      ),
+    );
+  }
+  const capacityCheck = checkBinCapacity({
+    bin,
+    sku,
+    existingWeightKg: binLoad.existingWeightKg,
+    incomingQuantity: input.quantity,
+  });
+  if (!capacityCheck.ok) {
+    return capacityCheck;
+  }
+
+  const [lockedQuant] = await ports.stockQuants.ensureAndLockQuantsInTx(
+    input.transaction,
+    input.warehouseId,
+    [
+      {
+        locationType: "bin",
+        locationId: bin.id,
+        skuId: sku.id,
+        batchId: input.batchId,
+        qualityStatus: input.qualityStatus,
+      },
+    ],
+  );
+  if (!lockedQuant) {
+    return err(createInventoryNotFoundError("Stock quant"));
+  }
+
+  const nextExpected = lockedQuant.quantityExpected + input.quantity;
+  const overflowCheck = validateQuantBalanceWithinInt4(nextExpected, "quantity");
+  if (!overflowCheck.ok) {
+    return overflowCheck;
+  }
+
+  const commitment = await ports.expectedCommitments.insertCommitmentInTx(input.transaction, {
+    id: ports.generateId(),
+    warehouseId: input.warehouseId,
+    binId: bin.id,
+    skuId: sku.id,
+    batchId: input.batchId,
+    qualityStatus: input.qualityStatus,
+    quantity: input.quantity,
+    putawayRuleId: input.putawayRuleId,
+    sourceReference: input.sourceReference,
+    createdByUserId: input.actorUserId,
+  });
+
+  await ports.stockQuants.updateQuantBalancesInTx(
+    input.transaction,
+    input.warehouseId,
+    lockedQuant.id,
+    {
+      quantityOnHand: lockedQuant.quantityOnHand,
+      quantityAllocated: lockedQuant.quantityAllocated,
+      quantityExpected: nextExpected,
+      earliestReceiptAt: lockedQuant.earliestReceiptAt,
+    },
+  );
+
+  return ok(commitment);
 }

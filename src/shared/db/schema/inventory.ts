@@ -207,7 +207,6 @@ export const stockLedgerEntries = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    unique("uq_expected_commitments_warehouse_id_id").on(table.warehouseId, table.id),
     foreignKey({
       name: "fk_stock_ledger_entries_warehouse_sku",
       columns: [table.warehouseId, table.skuId],
@@ -306,7 +305,6 @@ export const expectedCommitments = pgTable(
     skuId: uuid("sku_id").notNull(),
     batchId: uuid("batch_id"),
     qualityStatus: varchar("quality_status", { length: 16 }).notNull(),
-    sourceQualityStatus: varchar("source_quality_status", { length: 16 }),
     quantity: integer("quantity").notNull(),
     putawayRuleId: uuid("putaway_rule_id"),
     sourceReference: varchar("source_reference", { length: 120 }).notNull(),
@@ -319,7 +317,6 @@ export const expectedCommitments = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    unique("uq_expected_commitments_warehouse_id_id").on(table.warehouseId, table.id),
     foreignKey({
       name: "fk_expected_commitments_warehouse_bin",
       columns: [table.warehouseId, table.binId],

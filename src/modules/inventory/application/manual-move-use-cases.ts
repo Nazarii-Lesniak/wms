@@ -243,6 +243,7 @@ export async function createManualStockMoveUseCase(
     }
 
     if (
+      input.qualityStatus === "good" &&
       (sourceBin.zoneType === "receiving" || sourceBin.zoneType === "quarantine") &&
       ports.stagedPutawayGuard
     ) {

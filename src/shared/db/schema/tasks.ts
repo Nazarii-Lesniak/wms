@@ -100,18 +100,40 @@ export const warehouseTasks = pgTable(
     uniqueIndex("uq_warehouse_tasks_single_active_per_worker")
       .on(table.warehouseId, table.assignedToUserId)
       .where(sql`${table.status} = 'in_progress'`),
-    index("idx_warehouse_tasks_warehouse_queue").on(
+    index("idx_warehouse_tasks_warehouse_status_created").on(
       table.warehouseId,
       table.status,
       table.createdAt,
       table.id,
     ),
+    index("idx_warehouse_tasks_warehouse_source_bin").on(
+      table.warehouseId,
+      table.sourceBinId,
+      table.status,
+    ),
     index("idx_warehouse_tasks_warehouse_target_bin")
-      .on(table.warehouseId, table.targetBinId)
-      .where(sql`${table.targetBinId} IS NOT NULL AND ${table.status} IN ('open', 'in_progress')`),
+      .on(table.warehouseId, table.targetBinId, table.status)
+      .where(sql`${table.targetBinId} IS NOT NULL`),
     index("idx_warehouse_tasks_warehouse_expected_commitment")
       .on(table.warehouseId, table.expectedCommitmentId)
       .where(sql`${table.expectedCommitmentId} IS NOT NULL`),
+    index("idx_warehouse_tasks_warehouse_sku").on(table.warehouseId, table.skuId),
+    index("idx_warehouse_tasks_warehouse_batch")
+      .on(table.warehouseId, table.batchId)
+      .where(sql`${table.batchId} IS NOT NULL`),
+    index("idx_warehouse_tasks_warehouse_source_receipt_batch")
+      .on(table.warehouseId, table.sourceReceiptBatchId)
+      .where(sql`${table.sourceReceiptBatchId} IS NOT NULL`),
+    index("idx_warehouse_tasks_warehouse_source_disposition")
+      .on(table.warehouseId, table.sourceDispositionId)
+      .where(sql`${table.sourceDispositionId} IS NOT NULL`),
+    index("idx_warehouse_tasks_assigned_to_user")
+      .on(table.assignedToUserId)
+      .where(sql`${table.assignedToUserId} IS NOT NULL`),
+    index("idx_warehouse_tasks_last_reclaimed_by")
+      .on(table.lastReclaimedByUserId)
+      .where(sql`${table.lastReclaimedByUserId} IS NOT NULL`),
+    index("idx_warehouse_tasks_created_by").on(table.createdByUserId),
     check("chk_warehouse_tasks_task_type", sql`${table.taskType} IN ('putaway')`),
     check(
       "chk_warehouse_tasks_status",
