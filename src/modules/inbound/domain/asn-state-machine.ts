@@ -171,7 +171,7 @@ export function evaluateFinishReceiving(input: {
     }
   }
 
-  const requiresDiscrepancyReason = totalShortage > 0 || totalSurplus > 0 || hasQualityException;
+  const requiresDiscrepancyReason = totalShortage > 0 || totalSurplus > 0;
 
   return {
     nextStatus: requiresDiscrepancyReason ? "discrepancy" : "received",
@@ -182,4 +182,15 @@ export function evaluateFinishReceiving(input: {
     hasQualityException,
     requiresDiscrepancyReason,
   };
+}
+
+export function isDuplicateAsnNumberError(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  const pgError = error as { code?: string; constraint?: string };
+  return (
+    pgError.code === "23505" &&
+    (!pgError.constraint || pgError.constraint === "uq_asns_warehouse_asn_number")
+  );
 }

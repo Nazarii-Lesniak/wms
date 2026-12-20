@@ -1,5 +1,5 @@
-import { and, asc, eq } from "drizzle-orm";
-import { asnLines, asns } from "@/shared/db/schema";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { asnLines, asns, inboundReceiptBatches } from "@/shared/db/schema";
 import type { AsnStatus, ClosureReasonCode, DiscrepancyReasonCode } from "../domain";
 import { type AsnEntity, type AsnLineEntity, toDrizzleTransaction } from "./types";
 
@@ -232,5 +232,98 @@ export class AsnRepository {
       .where(and(eq(asns.warehouseId, warehouseId), eq(asns.id, asnId)))
       .returning();
     return rows[0] ? mapAsnRecord(rows[0]) : null;
+  }
+
+  async hasAsnReferencesForPartnerInTx(
+    transaction: unknown,
+    warehouseId: string,
+    partnerId: string,
+  ): Promise<boolean> {
+    const tx = toDrizzleTransaction(transaction);
+    const rows = await tx
+      .select({ id: asns.id })
+      .from(asns)
+      .where(and(eq(asns.warehouseId, warehouseId), eq(asns.partnerId, partnerId)))
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  async hasAsnReferencesForSkuInTx(
+    transaction: unknown,
+    warehouseId: string,
+    skuId: string,
+  ): Promise<{ readonly hasOpenDocuments: boolean; readonly hasDocumentReferences: boolean }> {
+    const tx = toDrizzleTransaction(transaction);
+    const [anyLineRows, openLineRows] = await Promise.all([
+      tx
+        .select({ id: asnLines.id })
+        .from(asnLines)
+        .where(and(eq(asnLines.warehouseId, warehouseId), eq(asnLines.skuId, skuId)))
+        .limit(1),
+      tx
+        .select({ id: asnLines.id })
+        .from(asnLines)
+        .innerJoin(
+          asns,
+          and(eq(asns.warehouseId, asnLines.warehouseId), eq(asns.id, asnLines.asnId)),
+        )
+        .where(
+          and(
+            eq(asnLines.warehouseId, warehouseId),
+            eq(asnLines.skuId, skuId),
+            inArray(asns.status, ["draft", "expected", "in_receiving", "discrepancy"]),
+          ),
+        )
+        .limit(1),
+    ]);
+    return {
+      hasOpenDocuments: openLineRows.length > 0,
+      hasDocumentReferences: anyLineRows.length > 0,
+    };
+  }
+
+  async hasAsnReferencesForPackagingInTx(
+    transaction: unknown,
+    warehouseId: string,
+    packagingId: string,
+  ): Promise<boolean> {
+    const tx = toDrizzleTransaction(transaction);
+    const [lineRows, receiptRows] = await Promise.all([
+      tx
+        .select({ id: asnLines.id })
+        .from(asnLines)
+        .where(and(eq(asnLines.warehouseId, warehouseId), eq(asnLines.skuPackagingId, packagingId)))
+        .limit(1),
+      tx
+        .select({ id: inboundReceiptBatches.id })
+        .from(inboundReceiptBatches)
+        .where(
+          and(
+            eq(inboundReceiptBatches.warehouseId, warehouseId),
+            eq(inboundReceiptBatches.skuPackagingId, packagingId),
+          ),
+        )
+        .limit(1),
+    ]);
+    return lineRows.length > 0 || receiptRows.length > 0;
+  }
+
+  async hasAsnReferencesForBatchInTx(
+    transaction: unknown,
+    warehouseId: string,
+    batchId: string,
+  ): Promise<boolean> {
+    const tx = toDrizzleTransaction(transaction);
+    const rows = await tx
+      .select({ id: inboundReceiptBatches.id })
+      .from(inboundReceiptBatches)
+      .where(
+        and(
+          eq(inboundReceiptBatches.warehouseId, warehouseId),
+          eq(inboundReceiptBatches.batchId, batchId),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
   }
 }

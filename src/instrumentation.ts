@@ -1,6 +1,15 @@
-import { setInboundTaskCreationProvider } from "@/modules/inbound";
+import { setCatalogUsageProvider } from "@/modules/catalog";
+import {
+  hasInboundReferencesForBatchInTx,
+  hasInboundReferencesForPackagingInTx,
+  hasInboundReferencesForPartnerInTx,
+  hasInboundReferencesForSkuInTx,
+  setInboundTaskCreationProvider,
+} from "@/modules/inbound";
 import {
   hasNonEmptyVirtualCartInTx,
+  liveBinOccupancyProvider,
+  liveCatalogUsageProvider,
   redirectExpectedOnSoftFreezeInTx,
   registerInventoryCrossModuleProviders,
   setStagedPutawayGuardProvider,
@@ -8,10 +17,12 @@ import {
 import {
   createPutawayTaskInTx,
   findActiveTaskForWorkerInTx,
+  findSpawnedTaskByReceiptBatchInTx,
   getStagedPutawayQuantityInTx,
+  hasOpenTasksForBinInTx,
   syncTasksAfterSoftFreezeInTx,
 } from "@/modules/tasks";
-import { setInventoryFreezeRedirectProvider } from "@/modules/topology";
+import { setBinOccupancyProvider, setInventoryFreezeRedirectProvider } from "@/modules/topology";
 import { setActiveWorkProvider } from "@/modules/warehouses";
 import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
 
@@ -24,8 +35,76 @@ export function registerWorkspaceCrossModuleProviders(): void {
 
   registerInventoryCrossModuleProviders();
 
+  setBinOccupancyProvider({
+    async inspectBinOccupancy(transaction, warehouseId, binId) {
+      const [base, hasOpenTasks] = await Promise.all([
+        liveBinOccupancyProvider.inspectBinOccupancy(transaction, warehouseId, binId),
+        hasOpenTasksForBinInTx(transaction, warehouseId, binId),
+      ]);
+      return {
+        hasCurrentStock: base.hasCurrentStock,
+        hasOpenTasks: base.hasOpenTasks || hasOpenTasks,
+        hasHistoricalMovementsOrTasks: base.hasHistoricalMovementsOrTasks || hasOpenTasks,
+      };
+    },
+    async inspectBinUpdateConstraintsInTx(transaction, warehouseId, binId) {
+      return liveBinOccupancyProvider.inspectBinUpdateConstraintsInTx(
+        transaction,
+        warehouseId,
+        binId,
+      );
+    },
+  });
+
+  setCatalogUsageProvider({
+    ...liveCatalogUsageProvider,
+    async inspectSkuUsage(transaction, warehouseId, skuId) {
+      const [base, inboundUsage] = await Promise.all([
+        liveCatalogUsageProvider.inspectSkuUsage(transaction, warehouseId, skuId),
+        hasInboundReferencesForSkuInTx(transaction, warehouseId, skuId),
+      ]);
+      return {
+        ...base,
+        hasOpenDocuments: base.hasOpenDocuments || inboundUsage.hasOpenDocuments,
+        hasDocumentReferences: base.hasDocumentReferences || inboundUsage.hasDocumentReferences,
+      };
+    },
+    async inspectPackagingUsage(transaction, warehouseId, packagingId) {
+      const [base, hasInbound] = await Promise.all([
+        liveCatalogUsageProvider.inspectPackagingUsage(transaction, warehouseId, packagingId),
+        hasInboundReferencesForPackagingInTx(transaction, warehouseId, packagingId),
+      ]);
+      return {
+        ...base,
+        hasDocumentReferences: base.hasDocumentReferences || hasInbound,
+      };
+    },
+    async inspectBatchUsage(transaction, warehouseId, batchId) {
+      const [base, hasInbound] = await Promise.all([
+        liveCatalogUsageProvider.inspectBatchUsage(transaction, warehouseId, batchId),
+        hasInboundReferencesForBatchInTx(transaction, warehouseId, batchId),
+      ]);
+      return {
+        ...base,
+        hasDocumentReferences: base.hasDocumentReferences || hasInbound,
+      };
+    },
+    async inspectPartnerUsage(transaction, warehouseId, partnerId) {
+      const [base, hasInboundAsnReferences] = await Promise.all([
+        liveCatalogUsageProvider.inspectPartnerUsage(transaction, warehouseId, partnerId),
+        hasInboundReferencesForPartnerInTx(transaction, warehouseId, partnerId),
+      ]);
+      return {
+        ...base,
+        hasInboundAsnReferences: base.hasInboundAsnReferences || hasInboundAsnReferences,
+      };
+    },
+  });
+
   setInboundTaskCreationProvider({
     createPutawayTaskInTx: (transaction, input) => createPutawayTaskInTx(transaction, input),
+    findSpawnedTaskByReceiptBatchInTx: (transaction, warehouseId, receiptBatchId) =>
+      findSpawnedTaskByReceiptBatchInTx(transaction, warehouseId, receiptBatchId),
   });
 
   setStagedPutawayGuardProvider({
@@ -46,7 +125,7 @@ export function registerWorkspaceCrossModuleProviders(): void {
         actorUserId,
       });
       if (!result.ok) {
-        return { redirectedCount: 0, unplacedCount: 0 };
+        throw result.error;
       }
       await syncTasksAfterSoftFreezeInTx(
         transaction,

@@ -6,11 +6,15 @@ import {
   confirmReceiptBatchUseCase,
   createAsnUseCase,
   createQuarantineDispositionUseCase,
+  deleteDraftAsnUseCase,
   finishReceivingAsnUseCase,
   type InboundAppPorts,
   type InboundAsnRecord,
   type InboundReceiptBatchRecord,
   releaseAsnUseCase,
+  reopenDiscrepancyAsnUseCase,
+  startReceivingAsnUseCase,
+  updateDraftAsnUseCase,
 } from "./index";
 
 function buildMockPorts(overrides?: {
@@ -317,5 +321,156 @@ describe("T6: inbound application use cases", () => {
     if (releasedToGood.ok) {
       expect(releasedToGood.value.spawnedTaskId).toBe("task-1");
     }
+  });
+
+  it("enforces strict AC-13 RBAC, in-tx role re-check, packaging multiples, and covers draft edit/delete, startReceiving, reopen, scrap/return (S1-06, S1-07, S1-08, S1-19)", async () => {
+    // system_administrator and warehouse_manager cannot manage ASNs (wms_operator only)
+    const mgrCreate = await createAsnUseCase(buildMockPorts({ activeRole: "warehouse_manager" }), {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      asnNumber: "ASN-2026-09",
+      partnerId: "partner-1",
+      expectedArrivalDate: null,
+      notes: null,
+      lines: [{ skuId: "sku-1", expectedQuantity: 10 }],
+    });
+    expect(mgrCreate.ok).toBe(false);
+    if (!mgrCreate.ok) expect(mgrCreate.error.code).toBe("FORBIDDEN");
+
+    // system_administrator cannot execute supervisor discrepancy/quarantine actions (warehouse_manager only)
+    const sysAdminReopen = await reopenDiscrepancyAsnUseCase(
+      buildMockPorts({ activeRole: "system_administrator", asnStatus: "discrepancy" }),
+      { warehouseId: "wh-1", actorUserId: "user-1", asnId: "asn-1" },
+    );
+    expect(sysAdminReopen.ok).toBe(false);
+    if (!sysAdminReopen.ok) expect(sysAdminReopen.error.code).toBe("FORBIDDEN");
+
+    // updateDraftAsnUseCase & deleteDraftAsnUseCase
+    const draftPorts = buildMockPorts({ activeRole: "wms_operator", asnStatus: "draft" });
+    draftPorts.asns.updateDraftAsnInTx = async (_tx, _wh, _id, input) => ({
+      asn: {
+        id: "asn-1",
+        warehouseId: "wh-1",
+        asnNumber: input.asnNumber,
+        partnerId: input.partnerId,
+        status: "draft",
+        expectedArrivalDate: input.expectedArrivalDate,
+        notes: input.notes,
+        discrepancyReasonCode: null,
+        discrepancyReasonExplanation: null,
+        closureReasonCode: null,
+        closureReasonExplanation: null,
+      },
+      lines: input.lines.map((line) => ({
+        id: line.id,
+        warehouseId: "wh-1",
+        asnId: "asn-1",
+        skuId: line.skuId,
+        skuPackagingId: line.skuPackagingId,
+        expectedQuantity: line.expectedQuantity,
+      })),
+    });
+    const updatedDraft = await updateDraftAsnUseCase(draftPorts, "asn-1", {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      asnNumber: "ASN-2026-01-EDITED",
+      partnerId: "partner-1",
+      expectedArrivalDate: null,
+      notes: "updated",
+      lines: [{ skuId: "sku-1", expectedQuantity: 12 }],
+    });
+    expect(updatedDraft.ok).toBe(true);
+    const deletedDraft = await deleteDraftAsnUseCase(draftPorts, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      asnId: "asn-1",
+    });
+    expect(deletedDraft.ok).toBe(true);
+
+    // Packaging multiple validation on ASN create
+    const pkgPorts = buildMockPorts({ activeRole: "wms_operator" });
+    pkgPorts.catalog.findPackagingInTx = async () => ({
+      id: "pkg-1",
+      skuId: "sku-1",
+      isActive: true,
+      baseUomMultiplier: 6,
+    });
+    const badMultiple = await createAsnUseCase(pkgPorts, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      asnNumber: "ASN-2026-10",
+      partnerId: "partner-1",
+      expectedArrivalDate: null,
+      notes: null,
+      lines: [{ skuId: "sku-1", skuPackagingId: "pkg-1", expectedQuantity: 10 }],
+    });
+    expect(badMultiple.ok).toBe(false);
+    if (!badMultiple.ok) expect(badMultiple.error.code).toBe("VALIDATION_ERROR");
+
+    // startReceivingAsnUseCase
+    const started = await startReceivingAsnUseCase(
+      buildMockPorts({ activeRole: "receiver", asnStatus: "expected" }),
+      { warehouseId: "wh-1", actorUserId: "user-1", asnId: "asn-1" },
+    );
+    expect(started.ok).toBe(true);
+
+    // reopenDiscrepancyAsnUseCase
+    const reopened = await reopenDiscrepancyAsnUseCase(
+      buildMockPorts({ activeRole: "warehouse_manager", asnStatus: "discrepancy" }),
+      { warehouseId: "wh-1", actorUserId: "user-1", asnId: "asn-1" },
+    );
+    expect(reopened.ok).toBe(true);
+
+    // write_off_scrap & return_to_supplier
+    const scrap = await createQuarantineDispositionUseCase(
+      buildMockPorts({ activeRole: "warehouse_manager" }),
+      {
+        warehouseId: "wh-1",
+        actorUserId: "user-1",
+        quarantineBinId: "bin-quarantine",
+        skuId: "sku-1",
+        batchId: "batch-1",
+        sourceQualityStatus: "defect",
+        action: "write_off_scrap",
+        quantity: 2,
+        reasonCode: "damaged_beyond_repair",
+      },
+    );
+    expect(scrap.ok).toBe(true);
+
+    const returned = await createQuarantineDispositionUseCase(
+      buildMockPorts({ activeRole: "warehouse_manager" }),
+      {
+        warehouseId: "wh-1",
+        actorUserId: "user-1",
+        quarantineBinId: "bin-quarantine",
+        skuId: "sku-1",
+        batchId: "batch-1",
+        sourceQualityStatus: "quarantine",
+        action: "return_to_supplier",
+        quantity: 2,
+        reasonCode: "supplier_rma_approved",
+      },
+    );
+    expect(returned.ok).toBe(true);
+
+    // In-tx role revocation TOCTOU check
+    let roleCall = 0;
+    const toctouPorts = buildMockPorts({ activeRole: "wms_operator", asnStatus: "draft" });
+    toctouPorts.requireWarehouseMember = async () => {
+      roleCall += 1;
+      return ok({
+        warehouseId: "wh-1",
+        activeRole: roleCall === 1 ? "wms_operator" : "picker",
+        timezone: "Europe/Kyiv",
+      });
+    };
+    const toctouRes = await releaseAsnUseCase(toctouPorts, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      asnId: "asn-1",
+    });
+    expect(toctouRes.ok).toBe(false);
+    if (!toctouRes.ok) expect(toctouRes.error.code).toBe("FORBIDDEN");
   });
 });

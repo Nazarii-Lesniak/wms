@@ -54,6 +54,13 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         allowedRoles: ALL_ROLES,
       },
       {
+        key: "quarantine",
+        segment: "inbound/quarantine",
+        messageKey: "shell.nav.items.quarantine",
+        availableInStep2: true,
+        allowedRoles: ["warehouse_manager"],
+      },
+      {
         key: "outbound",
         segment: "outbound",
         messageKey: "shell.nav.items.outbound",

@@ -5,6 +5,7 @@ export {
   assertTaskCanOverrideTarget,
   assertTaskCanPickup,
   assertTaskCanReclaim,
+  isSingleActiveTaskViolation,
   WAREHOUSE_TASK_ORIGINS,
   WAREHOUSE_TASK_STATUSES,
   WAREHOUSE_TASK_TYPES,

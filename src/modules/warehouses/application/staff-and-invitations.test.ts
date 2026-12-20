@@ -330,4 +330,59 @@ describe("T10: staff management and invitations use cases", () => {
       true,
     );
   });
+
+  it("blocks updateMemberRoles and removeWarehouseMember with CONFLICT when hasActiveWorkInTx returns true (AC-14d)", async () => {
+    const basePorts = buildPorts();
+    const ports = {
+      ...basePorts,
+      activeWorkProvider: {
+        ...basePorts.activeWorkProvider,
+        hasActiveWorkInTx: vi.fn(async () => true),
+      },
+    };
+    const staff = createStaffManagementUseCases(ports);
+
+    const joinerMembership = {
+      id: M_STAFF_ID,
+      warehouseId: W1_ID,
+      userId: JOINER_ID,
+      isOwner: false,
+      grantedRoles: ["picker"] as const,
+      activeRole: "picker" as const,
+      roleClampedNoticePending: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    vi.mocked(ports.memberships.findByIdInTx).mockResolvedValue({
+      ...joinerMembership,
+      grantedRoles: [...joinerMembership.grantedRoles],
+    });
+    vi.mocked(ports.memberships.findByWarehouseAndUserInTx).mockImplementation(
+      async (_tx, _warehouseId, userId) => ({
+        id: userId === OWNER_ID ? "mem-owner" : M_STAFF_ID,
+        warehouseId: W1_ID,
+        userId,
+        isOwner: userId === OWNER_ID,
+        grantedRoles: userId === OWNER_ID ? ["system_administrator"] : ["picker"],
+        activeRole: userId === OWNER_ID ? "system_administrator" : "picker",
+        roleClampedNoticePending: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }),
+    );
+
+    const roleRes = await staff.updateMemberRoles(OWNER_ID, W1_ID, M_STAFF_ID, {
+      grantedRoles: ["receiver"],
+    });
+    expect(roleRes.ok).toBe(false);
+    if (!roleRes.ok) {
+      expect(roleRes.error.code).toBe("CONFLICT");
+    }
+
+    const removeRes = await staff.removeWarehouseMember(OWNER_ID, W1_ID, M_STAFF_ID);
+    expect(removeRes.ok).toBe(false);
+    if (!removeRes.ok) {
+      expect(removeRes.error.code).toBe("CONFLICT");
+    }
+  });
 });

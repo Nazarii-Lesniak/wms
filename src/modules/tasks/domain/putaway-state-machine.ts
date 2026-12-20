@@ -125,3 +125,14 @@ export function assertTaskCanReclaim(input: {
   }
   return ok(undefined);
 }
+
+export function isSingleActiveTaskViolation(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+  const pgError = error as { code?: string; constraint?: string };
+  return (
+    pgError.code === "23505" &&
+    (!pgError.constraint || pgError.constraint === "uq_warehouse_tasks_single_active_per_worker")
+  );
+}

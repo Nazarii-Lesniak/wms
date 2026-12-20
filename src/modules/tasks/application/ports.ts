@@ -90,6 +90,9 @@ export interface TasksAppPorts {
         readonly toLocationId: string;
         readonly expectedCommitmentId?: string | null;
         readonly operationReference: string;
+        readonly enforceStorageZone?: boolean;
+        readonly reasonCode?: "putaway_reclaim" | "putaway_override" | null;
+        readonly reasonExplanation?: string | null;
       },
     ): Promise<Result<unknown, AppError>>;
     createExpectedCommitmentForBinInTx(

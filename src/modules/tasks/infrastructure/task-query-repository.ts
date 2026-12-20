@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, or } from "drizzle-orm";
 import { getDatabase } from "@/shared/db/client";
 import { batches, bins, skus, users, warehouseTasks } from "@/shared/db/schema";
 import type { WarehouseTaskStatus } from "../domain";
@@ -47,12 +47,14 @@ export class TaskQueryRepository {
       const [createdIso, cursorId] = filters.cursor.split("|");
       if (createdIso && cursorId) {
         const cursorDate = new Date(createdIso);
-        const cursorCond = or(
-          lt(warehouseTasks.createdAt, cursorDate),
-          and(eq(warehouseTasks.createdAt, cursorDate), lt(warehouseTasks.id, cursorId)),
-        );
-        if (cursorCond) {
-          conditions.push(cursorCond);
+        if (!Number.isNaN(cursorDate.getTime())) {
+          const cursorCondition = or(
+            gt(warehouseTasks.createdAt, cursorDate),
+            and(eq(warehouseTasks.createdAt, cursorDate), gt(warehouseTasks.id, cursorId)),
+          );
+          if (cursorCondition) {
+            conditions.push(cursorCondition);
+          }
         }
       }
     }
@@ -92,7 +94,7 @@ export class TaskQueryRepository {
       )
       .leftJoin(users, eq(users.id, warehouseTasks.assignedToUserId))
       .where(and(...conditions))
-      .orderBy(desc(warehouseTasks.createdAt), desc(warehouseTasks.id))
+      .orderBy(asc(warehouseTasks.createdAt), asc(warehouseTasks.id))
       .limit(limit + 1);
 
     const hasNext = rows.length > limit;
@@ -124,7 +126,64 @@ export class TaskQueryRepository {
     warehouseId: string,
     taskId: string,
   ): Promise<WarehouseTaskDirectoryItem | null> {
-    const page = await this.listTasks(warehouseId, { limit: 100 });
-    return page.items.find((item) => item.id === taskId) ?? null;
+    const database = getDatabase();
+    const rows = await database
+      .select({
+        id: warehouseTasks.id,
+        warehouseId: warehouseTasks.warehouseId,
+        taskType: warehouseTasks.taskType,
+        status: warehouseTasks.status,
+        needsTargetBin: warehouseTasks.needsTargetBin,
+        sourceOrigin: warehouseTasks.sourceOrigin,
+        sourceBinId: warehouseTasks.sourceBinId,
+        targetBinId: warehouseTasks.targetBinId,
+        skuId: warehouseTasks.skuId,
+        skuCode: skus.skuCode,
+        skuName: skus.name,
+        batchId: warehouseTasks.batchId,
+        batchNumber: batches.batchNumber,
+        quantity: warehouseTasks.quantity,
+        assignedToUserId: warehouseTasks.assignedToUserId,
+        assignedToDisplayName: users.displayName,
+        pickedUpAt: warehouseTasks.pickedUpAt,
+        createdAt: warehouseTasks.createdAt,
+      })
+      .from(warehouseTasks)
+      .innerJoin(
+        skus,
+        and(eq(skus.warehouseId, warehouseTasks.warehouseId), eq(skus.id, warehouseTasks.skuId)),
+      )
+      .leftJoin(
+        batches,
+        and(
+          eq(batches.warehouseId, warehouseTasks.warehouseId),
+          eq(batches.id, warehouseTasks.batchId),
+        ),
+      )
+      .leftJoin(users, eq(users.id, warehouseTasks.assignedToUserId))
+      .where(and(eq(warehouseTasks.warehouseId, warehouseId), eq(warehouseTasks.id, taskId)))
+      .limit(1);
+
+    const row = rows[0];
+    if (!row) {
+      return null;
+    }
+
+    const binIds = [row.sourceBinId, ...(row.targetBinId ? [row.targetBinId] : [])];
+    const binRows = await database
+      .select({ id: bins.id, canonicalAddress: bins.canonicalAddress })
+      .from(bins)
+      .where(and(eq(bins.warehouseId, warehouseId), inArray(bins.id, binIds)));
+    const binAddressMap = new Map(binRows.map((item) => [item.id, item.canonicalAddress]));
+
+    return {
+      ...row,
+      taskType: "putaway" as const,
+      status: row.status as WarehouseTaskStatus,
+      sourceBinAddress: binAddressMap.get(row.sourceBinId) ?? row.sourceBinId,
+      targetBinAddress: row.targetBinId
+        ? (binAddressMap.get(row.targetBinId) ?? row.targetBinId)
+        : null,
+    };
   }
 }

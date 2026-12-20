@@ -215,4 +215,86 @@ describe("T7: tasks application use cases", () => {
       expect(reclaimed.value.assignedToUserId).toBeNull();
     }
   });
+
+  it("enforces AC-13 warehouse_manager-only reclaim, scanned bin checks, fallback sourceBinId update, and commitment release on abort/reclaim (S1-03, S1-04, S1-07, S2-06)", async () => {
+    const sysAdminReclaim = await reclaimPutawayTaskUseCase(
+      buildMockPorts({
+        activeRole: "system_administrator",
+        taskStatus: "in_progress",
+        assignedToUserId: "worker-1",
+        pickedUpAt: null,
+      }),
+      {
+        warehouseId: "wh-1",
+        actorUserId: "admin-1",
+        taskId: "task-1",
+        reasonCode: "worker_off_shift",
+      },
+    );
+    expect(sysAdminReclaim.ok).toBe(false);
+    if (!sysAdminReclaim.ok) expect(sysAdminReclaim.error.code).toBe("FORBIDDEN");
+
+    // Pickup rejects mismatched scannedSourceBinId
+    const wrongSource = await pickupPutawayTaskUseCase(
+      buildMockPorts({ taskStatus: "in_progress", assignedToUserId: "user-1" }),
+      {
+        warehouseId: "wh-1",
+        actorUserId: "user-1",
+        taskId: "task-1",
+        scannedSourceBinId: "bin-wrong",
+      },
+    );
+    expect(wrongSource.ok).toBe(false);
+
+    // Complete rejects mismatched scannedTargetBinId
+    const wrongTarget = await completePutawayTaskUseCase(
+      buildMockPorts({
+        taskStatus: "in_progress",
+        assignedToUserId: "user-1",
+        pickedUpAt: new Date("2026-12-15T10:02:00Z"),
+      }),
+      {
+        warehouseId: "wh-1",
+        actorUserId: "user-1",
+        taskId: "task-1",
+        scannedTargetBinId: "bin-wrong",
+      },
+    );
+    expect(wrongTarget.ok).toBe(false);
+
+    // Reclaim with pickedUpAt !== null returns cart stock, updates sourceBinId to fallback, releases commitment, and passes putaway_reclaim reason
+    const reclaimPorts = buildMockPorts({
+      activeRole: "warehouse_manager",
+      taskStatus: "in_progress",
+      assignedToUserId: "worker-1",
+      pickedUpAt: new Date("2026-12-15T10:02:00Z"),
+    });
+    let transferredReasonCode: string | null | undefined;
+    let releasedCommitmentId: string | null = null;
+    reclaimPorts.topology.findFallbackSourceZoneBinInTx = async () => ({
+      id: "bin-rcv-fallback",
+      canonicalAddress: "RCV-02-01",
+    });
+    reclaimPorts.inventory.postVirtualLocationTransferInTx = async (_tx, input) => {
+      transferredReasonCode = input.reasonCode;
+      return ok({});
+    };
+    reclaimPorts.inventory.releaseExpectedCommitmentInTx = async (_tx, input) => {
+      releasedCommitmentId = input.commitmentId;
+      return ok({});
+    };
+
+    const reclaimedPickedUp = await reclaimPutawayTaskUseCase(reclaimPorts, {
+      warehouseId: "wh-1",
+      actorUserId: "manager-1",
+      taskId: "task-1",
+      reasonCode: "worker_off_shift",
+    });
+    expect(reclaimedPickedUp.ok).toBe(true);
+    if (reclaimedPickedUp.ok) {
+      expect(reclaimedPickedUp.value.sourceBinId).toBe("bin-rcv-fallback");
+    }
+    expect(transferredReasonCode).toBe("putaway_reclaim");
+    expect(releasedCommitmentId).toBe("exp-1");
+  });
 });

@@ -29,6 +29,22 @@ export interface BatchReceivingEvaluationOutput {
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+function isValidIsoCalendarDate(value: string): boolean {
+  if (!ISO_DATE_PATTERN.test(value)) {
+    return false;
+  }
+  const [yearStr, monthStr, dayStr] = value.split("-");
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return (
+    parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day
+  );
+}
+
 export function resolveWarehouseLocalDate(
   warehouseTimezone: string,
   now: Date = new Date(),
@@ -85,19 +101,19 @@ export function evaluateBatchForReceiving(
     );
   }
 
-  if (!input.isExpiryTracked && hasExpiryDate) {
+  if (!input.isBatchTracked && hasExpiryDate) {
     return err(
       createAppError(
         "VALIDATION_ERROR",
-        "Expiry date cannot be supplied when the SKU is not expiry-tracked.",
+        "Expiry date cannot be supplied when the SKU is not batch-tracked.",
         { field: "expiryDate" },
       ),
     );
   }
 
-  if (hasExpiryDate && !ISO_DATE_PATTERN.test(trimmedExpiry)) {
+  if (hasExpiryDate && !isValidIsoCalendarDate(trimmedExpiry)) {
     return err(
-      createAppError("VALIDATION_ERROR", "Expiry date must use YYYY-MM-DD format.", {
+      createAppError("VALIDATION_ERROR", "Expiry date must be a valid YYYY-MM-DD calendar date.", {
         field: "expiryDate",
       }),
     );

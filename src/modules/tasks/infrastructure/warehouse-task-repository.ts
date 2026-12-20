@@ -145,6 +145,46 @@ export class WarehouseTaskRepository {
     return rows[0] ? mapTaskRecord(rows[0]) : null;
   }
 
+  async findSpawnedTaskByReceiptBatchInTx(
+    transaction: unknown,
+    warehouseId: string,
+    receiptBatchId: string,
+  ): Promise<{ readonly taskId: string; readonly needsTargetBin: boolean } | null> {
+    const tx = toDrizzleTransaction(transaction);
+    const rows = await tx
+      .select({ id: warehouseTasks.id, needsTargetBin: warehouseTasks.needsTargetBin })
+      .from(warehouseTasks)
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, warehouseId),
+          eq(warehouseTasks.sourceReceiptBatchId, receiptBatchId),
+        ),
+      )
+      .limit(1);
+    const row = rows[0];
+    return row ? { taskId: row.id, needsTargetBin: row.needsTargetBin } : null;
+  }
+
+  async hasOpenTasksForBinInTx(
+    transaction: unknown,
+    warehouseId: string,
+    binId: string,
+  ): Promise<boolean> {
+    const tx = toDrizzleTransaction(transaction);
+    const rows = await tx
+      .select({ id: warehouseTasks.id })
+      .from(warehouseTasks)
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, warehouseId),
+          inArray(warehouseTasks.status, ["open", "in_progress"]),
+          sql`(${warehouseTasks.sourceBinId} = ${binId} OR ${warehouseTasks.targetBinId} = ${binId})`,
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
+  }
+
   async updateTaskInTx(
     transaction: unknown,
     warehouseId: string,
@@ -152,6 +192,7 @@ export class WarehouseTaskRepository {
     patch: {
       readonly status?: WarehouseTaskStatus;
       readonly needsTargetBin?: boolean;
+      readonly sourceBinId?: string;
       readonly targetBinId?: string | null;
       readonly expectedCommitmentId?: string | null;
       readonly assignedToUserId?: string | null;
@@ -241,24 +282,22 @@ export class WarehouseTaskRepository {
       updatedCount += updated.length;
     }
 
-    if (redirectedCommitments.length === 0) {
-      const fallback = await tx
-        .update(warehouseTasks)
-        .set({
-          targetBinId: null,
-          needsTargetBin: true,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(warehouseTasks.warehouseId, warehouseId),
-            eq(warehouseTasks.targetBinId, frozenBinId),
-            inArray(warehouseTasks.status, ["open", "in_progress"]),
-          ),
-        )
-        .returning({ id: warehouseTasks.id });
-      updatedCount += fallback.length;
-    }
+    const fallback = await tx
+      .update(warehouseTasks)
+      .set({
+        targetBinId: null,
+        needsTargetBin: true,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, warehouseId),
+          eq(warehouseTasks.targetBinId, frozenBinId),
+          inArray(warehouseTasks.status, ["open", "in_progress"]),
+        ),
+      )
+      .returning({ id: warehouseTasks.id });
+    updatedCount += fallback.length;
 
     return updatedCount;
   }

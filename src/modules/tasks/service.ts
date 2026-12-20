@@ -1,14 +1,15 @@
 import { and, eq } from "drizzle-orm";
 import { consumeRateLimit } from "@/modules/auth";
 import {
+  createExpectedCommitmentForBinInTx,
   postVirtualLocationTransferInTx,
   releaseExpectedCommitmentInTx,
   suggestAndCommitPutawayInTx,
 } from "@/modules/inventory";
 import { lockWarehouseForUpdate, requireWarehouseContext } from "@/modules/warehouses";
-import { bins, expectedCommitments, zones } from "@/shared/db/schema";
+import { bins, zones } from "@/shared/db/schema";
 import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
-import { createAppError, err, ok } from "@/shared/errors";
+import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
 import { generateUuidV7, isValidUuid } from "@/shared/ids";
 import {
   abortPutawayTaskUseCase,
@@ -31,23 +32,23 @@ export function buildDefaultTasksPorts(): TasksAppPorts {
     now: () => new Date(),
     runInTransaction: (work) => withTransaction((transaction) => work(transaction)),
     requireWarehouseMember: async (userId, warehouseId) => {
-      const ctx = await requireWarehouseContext(userId, warehouseId);
-      if (!ctx.ok) {
+      const warehouseContext = await requireWarehouseContext(userId, warehouseId);
+      if (!warehouseContext.ok) {
         return err(createAppError("NOT_FOUND", "Warehouse not found."));
       }
       return ok({
-        warehouseId: ctx.value.warehouse.id,
-        activeRole: ctx.value.activeRole,
+        warehouseId: warehouseContext.value.warehouse.id,
+        activeRole: warehouseContext.value.activeRole,
       });
     },
     lockWarehouseForUpdate: async (transaction, warehouseId) =>
       lockWarehouseForUpdate(transaction as DatabaseTransaction, warehouseId),
     consumeWriteRateLimit: async (warehouseId, userId) => {
-      const res = await consumeRateLimit({
+      const rateResult = await consumeRateLimit({
         scope: "inbound_tasks_write",
         rawKey: `${warehouseId}:${userId}`,
       });
-      return { allowed: res.allowed, retryAfterSeconds: res.retryAfterSeconds };
+      return { allowed: rateResult.allowed, retryAfterSeconds: rateResult.retryAfterSeconds };
     },
     inventory: {
       suggestAndCommitPutawayInTx: (transaction, input) =>
@@ -57,23 +58,24 @@ export function buildDefaultTasksPorts(): TasksAppPorts {
       postVirtualLocationTransferInTx: (transaction, input) =>
         postVirtualLocationTransferInTx(transaction as DatabaseTransaction, input),
       createExpectedCommitmentForBinInTx: async (transaction, input) => {
-        const tx = transaction as DatabaseTransaction;
-        const id = generateUuidV7();
-        await tx.insert(expectedCommitments).values({
-          id,
-          warehouseId: input.warehouseId,
-          binId: input.binId,
-          skuId: input.skuId,
-          batchId: input.batchId,
-          qualityStatus: "good",
-          quantity: input.quantity,
-          putawayRuleId: null,
-          sourceReference: input.sourceReference,
-          status: "active",
-          isUnplaced: false,
-          createdByUserId: input.actorUserId,
-        });
-        return ok({ commitmentId: id });
+        const created = await createExpectedCommitmentForBinInTx(
+          transaction as DatabaseTransaction,
+          {
+            warehouseId: input.warehouseId,
+            actorUserId: input.actorUserId,
+            binId: input.binId,
+            skuId: input.skuId,
+            batchId: input.batchId,
+            qualityStatus: "good",
+            quantity: input.quantity,
+            putawayRuleId: null,
+            sourceReference: input.sourceReference,
+          },
+        );
+        if (!created.ok) {
+          return created;
+        }
+        return ok({ commitmentId: created.value.id });
       },
     },
     topology: {
@@ -100,10 +102,12 @@ export function buildDefaultTasksPorts(): TasksAppPorts {
             id: bins.id,
             canonicalAddress: bins.canonicalAddress,
             zoneId: bins.zoneId,
+            zoneType: zones.zoneType,
             isActive: bins.isActive,
             isFrozen: bins.isFrozen,
           })
           .from(bins)
+          .innerJoin(zones, and(eq(zones.warehouseId, bins.warehouseId), eq(zones.id, bins.zoneId)))
           .where(and(eq(bins.warehouseId, warehouseId), eq(bins.id, preferredBinId)))
           .limit(1);
         const preferred = preferredRows[0];
@@ -113,7 +117,7 @@ export function buildDefaultTasksPorts(): TasksAppPorts {
         if (preferred.isActive && !preferred.isFrozen) {
           return { id: preferred.id, canonicalAddress: preferred.canonicalAddress };
         }
-        const fallbackRows = await tx
+        const sameZoneRows = await tx
           .select({ id: bins.id, canonicalAddress: bins.canonicalAddress })
           .from(bins)
           .where(
@@ -125,7 +129,23 @@ export function buildDefaultTasksPorts(): TasksAppPorts {
             ),
           )
           .limit(1);
-        return fallbackRows[0] ?? null;
+        if (sameZoneRows[0]) {
+          return sameZoneRows[0];
+        }
+        const sameZoneTypeRows = await tx
+          .select({ id: bins.id, canonicalAddress: bins.canonicalAddress })
+          .from(bins)
+          .innerJoin(zones, and(eq(zones.warehouseId, bins.warehouseId), eq(zones.id, bins.zoneId)))
+          .where(
+            and(
+              eq(bins.warehouseId, warehouseId),
+              eq(zones.zoneType, preferred.zoneType),
+              eq(bins.isActive, true),
+              eq(bins.isFrozen, false),
+            ),
+          )
+          .limit(1);
+        return sameZoneTypeRows[0] ?? null;
       },
     },
     tasks: {
@@ -159,6 +179,42 @@ export async function createPutawayTaskInTx(
   return createPutawayTaskInTxUseCase(buildDefaultTasksPorts(), transaction, input);
 }
 
+async function withTasksAuditLog<TData>(
+  operation: string,
+  warehouseId: string,
+  actorUserId: string,
+  work: () => Promise<Result<TData, AppError>>,
+): Promise<Result<TData, AppError>> {
+  const startedAt = Date.now();
+  try {
+    const result = await work();
+    console.info(
+      JSON.stringify({
+        module: "tasks",
+        operation,
+        warehouseId,
+        actorUserId,
+        durationMs: Date.now() - startedAt,
+        outcome: result.ok ? "OK" : result.error.code,
+      }),
+    );
+    return result;
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        module: "tasks",
+        operation,
+        warehouseId,
+        actorUserId,
+        durationMs: Date.now() - startedAt,
+        outcome: "ERROR",
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    throw error;
+  }
+}
+
 export async function claimPutawayTask(input: {
   readonly warehouseId: string;
   readonly actorUserId: string;
@@ -167,18 +223,23 @@ export async function claimPutawayTask(input: {
   if (!isValidUuid(input.taskId) || !isValidUuid(input.warehouseId)) {
     return err(createAppError("NOT_FOUND", "Putaway task not found."));
   }
-  return claimPutawayTaskUseCase(buildDefaultTasksPorts(), input);
+  return withTasksAuditLog("claimPutawayTask", input.warehouseId, input.actorUserId, () =>
+    claimPutawayTaskUseCase(buildDefaultTasksPorts(), input),
+  );
 }
 
 export async function pickupPutawayTask(input: {
   readonly warehouseId: string;
   readonly actorUserId: string;
   readonly taskId: string;
+  readonly scannedSourceBinId?: string | null;
 }) {
   if (!isValidUuid(input.taskId) || !isValidUuid(input.warehouseId)) {
     return err(createAppError("NOT_FOUND", "Putaway task not found."));
   }
-  return pickupPutawayTaskUseCase(buildDefaultTasksPorts(), input);
+  return withTasksAuditLog("pickupPutawayTask", input.warehouseId, input.actorUserId, () =>
+    pickupPutawayTaskUseCase(buildDefaultTasksPorts(), input),
+  );
 }
 
 export async function overridePutawayTarget(input: {
@@ -192,18 +253,23 @@ export async function overridePutawayTarget(input: {
   if (!isValidUuid(input.taskId) || !isValidUuid(input.warehouseId)) {
     return err(createAppError("NOT_FOUND", "Putaway task not found."));
   }
-  return overridePutawayTargetUseCase(buildDefaultTasksPorts(), input);
+  return withTasksAuditLog("overridePutawayTarget", input.warehouseId, input.actorUserId, () =>
+    overridePutawayTargetUseCase(buildDefaultTasksPorts(), input),
+  );
 }
 
 export async function completePutawayTask(input: {
   readonly warehouseId: string;
   readonly actorUserId: string;
   readonly taskId: string;
+  readonly scannedTargetBinId?: string | null;
 }) {
   if (!isValidUuid(input.taskId) || !isValidUuid(input.warehouseId)) {
     return err(createAppError("NOT_FOUND", "Putaway task not found."));
   }
-  return completePutawayTaskUseCase(buildDefaultTasksPorts(), input);
+  return withTasksAuditLog("completePutawayTask", input.warehouseId, input.actorUserId, () =>
+    completePutawayTaskUseCase(buildDefaultTasksPorts(), input),
+  );
 }
 
 export async function abortPutawayTask(input: {
@@ -214,7 +280,9 @@ export async function abortPutawayTask(input: {
   if (!isValidUuid(input.taskId) || !isValidUuid(input.warehouseId)) {
     return err(createAppError("NOT_FOUND", "Putaway task not found."));
   }
-  return abortPutawayTaskUseCase(buildDefaultTasksPorts(), input);
+  return withTasksAuditLog("abortPutawayTask", input.warehouseId, input.actorUserId, () =>
+    abortPutawayTaskUseCase(buildDefaultTasksPorts(), input),
+  );
 }
 
 export async function reclaimPutawayTask(input: {
@@ -227,7 +295,9 @@ export async function reclaimPutawayTask(input: {
   if (!isValidUuid(input.taskId) || !isValidUuid(input.warehouseId)) {
     return err(createAppError("NOT_FOUND", "Putaway task not found."));
   }
-  return reclaimPutawayTaskUseCase(buildDefaultTasksPorts(), input);
+  return withTasksAuditLog("reclaimPutawayTask", input.warehouseId, input.actorUserId, () =>
+    reclaimPutawayTaskUseCase(buildDefaultTasksPorts(), input),
+  );
 }
 
 export async function getStagedPutawayQuantityInTx(
@@ -276,6 +346,26 @@ export async function findActiveTaskForWorkerInTx(
   );
 }
 
+export async function findSpawnedTaskByReceiptBatchInTx(
+  transaction: unknown,
+  warehouseId: string,
+  receiptBatchId: string,
+) {
+  return new WarehouseTaskRepository().findSpawnedTaskByReceiptBatchInTx(
+    transaction,
+    warehouseId,
+    receiptBatchId,
+  );
+}
+
+export async function hasOpenTasksForBinInTx(
+  transaction: unknown,
+  warehouseId: string,
+  binId: string,
+) {
+  return new WarehouseTaskRepository().hasOpenTasksForBinInTx(transaction, warehouseId, binId);
+}
+
 export async function listWarehouseTasks(
   userId: string,
   warehouseId: string,
@@ -285,25 +375,29 @@ export async function listWarehouseTasks(
     readonly limit?: number;
   },
 ) {
-  const ctx = await requireWarehouseContext(userId, warehouseId);
-  if (!ctx.ok) {
+  const warehouseContext = await requireWarehouseContext(userId, warehouseId);
+  if (!warehouseContext.ok) {
     return err(createAppError("NOT_FOUND", "Warehouse not found."));
   }
-  const page = await new TaskQueryRepository().listTasks(warehouseId, filters);
-  return ok(page);
+  return withTasksAuditLog("listWarehouseTasks", warehouseId, userId, async () => {
+    const page = await new TaskQueryRepository().listTasks(warehouseId, filters);
+    return ok(page);
+  });
 }
 
 export async function getWarehouseTaskDetail(userId: string, warehouseId: string, taskId: string) {
   if (!isValidUuid(taskId)) {
     return err(createAppError("NOT_FOUND", "Putaway task not found."));
   }
-  const ctx = await requireWarehouseContext(userId, warehouseId);
-  if (!ctx.ok) {
+  const warehouseContext = await requireWarehouseContext(userId, warehouseId);
+  if (!warehouseContext.ok) {
     return err(createAppError("NOT_FOUND", "Warehouse not found."));
   }
-  const detail = await new TaskQueryRepository().getTaskDetail(warehouseId, taskId);
-  if (!detail) {
-    return err(createAppError("NOT_FOUND", "Putaway task not found."));
-  }
-  return ok(detail);
+  return withTasksAuditLog("getWarehouseTaskDetail", warehouseId, userId, async () => {
+    const detail = await new TaskQueryRepository().getTaskDetail(warehouseId, taskId);
+    if (!detail) {
+      return err(createAppError("NOT_FOUND", "Putaway task not found."));
+    }
+    return ok(detail);
+  });
 }

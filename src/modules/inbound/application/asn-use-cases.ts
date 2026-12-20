@@ -5,6 +5,7 @@ import {
   canDeleteAsn,
   canEditAsn,
   canReleaseAsn,
+  isDuplicateAsnNumberError,
   validateAsnLinesInput,
   validateAsnNumber,
 } from "../domain";
@@ -24,7 +25,24 @@ export interface CreateOrUpdateAsnInput {
   }[];
 }
 
-const ASN_MANAGER_ROLES = new Set(["system_administrator", "warehouse_manager", "wms_operator"]);
+const ASN_MANAGER_ROLES = new Set(["wms_operator"]);
+
+async function requireInboundRoleInTx(
+  ports: InboundAppPorts,
+  warehouseId: string,
+  actorUserId: string,
+  allowedRoles: ReadonlySet<string>,
+  roleError: string,
+): Promise<Result<void, AppError>> {
+  const memberResult = await ports.requireWarehouseMember(actorUserId, warehouseId);
+  if (!memberResult.ok) {
+    return memberResult;
+  }
+  if (!allowedRoles.has(memberResult.value.activeRole)) {
+    return err(createAppError("FORBIDDEN", roleError));
+  }
+  return ok(undefined);
+}
 
 async function requireInboundRoleAndRateLimit(
   ports: InboundAppPorts,
@@ -131,6 +149,15 @@ async function validatePartnerAndLinesInTx(
           ),
         );
       }
+      if (line.expectedQuantity % packaging.baseUomMultiplier !== 0) {
+        return err(
+          createAppError(
+            "VALIDATION_ERROR",
+            `Expected quantity must be a multiple of the selected packaging multiplier (${packaging.baseUomMultiplier}).`,
+            { field: `lines.${index}.expectedQuantity` },
+          ),
+        );
+      }
     }
 
     normalizedLines.push({
@@ -172,24 +199,45 @@ export async function createAsnUseCase(
     if (!warehouse) {
       return err(createAppError("NOT_FOUND", "Warehouse not found."));
     }
+    const inTxRole = await requireInboundRoleInTx(
+      ports,
+      input.warehouseId,
+      input.actorUserId,
+      ASN_MANAGER_ROLES,
+      "Only Dispatcher (wms_operator) can create ASNs.",
+    );
+    if (!inTxRole.ok) {
+      return inTxRole;
+    }
 
     const validated = await validatePartnerAndLinesInTx(ports, transaction, input);
     if (!validated.ok) {
       return validated;
     }
 
-    const created = await ports.asns.insertAsnWithLinesInTx(transaction, {
-      id: ports.generateId(),
-      warehouseId: input.warehouseId,
-      asnNumber: validated.value.asnNumber,
-      partnerId: input.partnerId,
-      expectedArrivalDate: input.expectedArrivalDate,
-      notes: input.notes?.trim() ? input.notes.trim() : null,
-      createdByUserId: input.actorUserId,
-      lines: validated.value.lines,
-    });
+    try {
+      const created = await ports.asns.insertAsnWithLinesInTx(transaction, {
+        id: ports.generateId(),
+        warehouseId: input.warehouseId,
+        asnNumber: validated.value.asnNumber,
+        partnerId: input.partnerId,
+        expectedArrivalDate: input.expectedArrivalDate,
+        notes: input.notes?.trim() ? input.notes.trim() : null,
+        createdByUserId: input.actorUserId,
+        lines: validated.value.lines,
+      });
 
-    return ok(created);
+      return ok(created);
+    } catch (error) {
+      if (isDuplicateAsnNumberError(error)) {
+        return err(
+          createAppError("CONFLICT", "An ASN with this number already exists in this warehouse.", {
+            field: "asnNumber",
+          }),
+        );
+      }
+      throw error;
+    }
   });
 }
 
@@ -219,6 +267,16 @@ export async function updateDraftAsnUseCase(
     if (!warehouse) {
       return err(createAppError("NOT_FOUND", "Warehouse not found."));
     }
+    const inTxRole = await requireInboundRoleInTx(
+      ports,
+      input.warehouseId,
+      input.actorUserId,
+      ASN_MANAGER_ROLES,
+      "Only Dispatcher (wms_operator) can update ASNs.",
+    );
+    if (!inTxRole.ok) {
+      return inTxRole;
+    }
 
     const existing = await ports.asns.findByIdInTxForUpdate(transaction, input.warehouseId, asnId);
     if (!existing) {
@@ -238,17 +296,28 @@ export async function updateDraftAsnUseCase(
       return validated;
     }
 
-    const updated = await ports.asns.updateDraftAsnInTx(transaction, input.warehouseId, asnId, {
-      asnNumber: validated.value.asnNumber,
-      partnerId: input.partnerId,
-      expectedArrivalDate: input.expectedArrivalDate,
-      notes: input.notes?.trim() ? input.notes.trim() : null,
-      lines: validated.value.lines,
-    });
-    if (!updated) {
-      return err(createAppError("NOT_FOUND", "ASN not found."));
+    try {
+      const updated = await ports.asns.updateDraftAsnInTx(transaction, input.warehouseId, asnId, {
+        asnNumber: validated.value.asnNumber,
+        partnerId: input.partnerId,
+        expectedArrivalDate: input.expectedArrivalDate,
+        notes: input.notes?.trim() ? input.notes.trim() : null,
+        lines: validated.value.lines,
+      });
+      if (!updated) {
+        return err(createAppError("NOT_FOUND", "ASN not found."));
+      }
+      return ok(updated);
+    } catch (error) {
+      if (isDuplicateAsnNumberError(error)) {
+        return err(
+          createAppError("CONFLICT", "An ASN with this number already exists in this warehouse.", {
+            field: "asnNumber",
+          }),
+        );
+      }
+      throw error;
     }
-    return ok(updated);
   });
 }
 
@@ -271,6 +340,16 @@ export async function deleteDraftAsnUseCase(
     const warehouse = await ports.lockWarehouseForUpdate(transaction, input.warehouseId);
     if (!warehouse) {
       return err(createAppError("NOT_FOUND", "Warehouse not found."));
+    }
+    const inTxRole = await requireInboundRoleInTx(
+      ports,
+      input.warehouseId,
+      input.actorUserId,
+      ASN_MANAGER_ROLES,
+      "Only Dispatcher (wms_operator) can delete Draft ASNs.",
+    );
+    if (!inTxRole.ok) {
+      return inTxRole;
     }
     const existing = await ports.asns.findByIdInTxForUpdate(
       transaction,
@@ -309,6 +388,16 @@ export async function releaseAsnUseCase(
     const warehouse = await ports.lockWarehouseForUpdate(transaction, input.warehouseId);
     if (!warehouse) {
       return err(createAppError("NOT_FOUND", "Warehouse not found."));
+    }
+    const inTxRole = await requireInboundRoleInTx(
+      ports,
+      input.warehouseId,
+      input.actorUserId,
+      ASN_MANAGER_ROLES,
+      "Only Dispatcher (wms_operator) can release ASNs.",
+    );
+    if (!inTxRole.ok) {
+      return inTxRole;
     }
     const existing = await ports.asns.findByIdInTxForUpdate(
       transaction,
@@ -363,6 +452,16 @@ export async function cancelAsnUseCase(
     const warehouse = await ports.lockWarehouseForUpdate(transaction, input.warehouseId);
     if (!warehouse) {
       return err(createAppError("NOT_FOUND", "Warehouse not found."));
+    }
+    const inTxRole = await requireInboundRoleInTx(
+      ports,
+      input.warehouseId,
+      input.actorUserId,
+      ASN_MANAGER_ROLES,
+      "Only Dispatcher (wms_operator) can cancel Expected ASNs.",
+    );
+    if (!inTxRole.ok) {
+      return inTxRole;
     }
     const existing = await ports.asns.findByIdInTxForUpdate(
       transaction,

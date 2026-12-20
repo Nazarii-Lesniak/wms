@@ -123,9 +123,70 @@ describe("T2: inbound domain state machine & invariants", () => {
       expect(heldBatch.value.effectiveQualityStatus).toBe("quarantine");
       expect(heldBatch.value.autoQuarantinedReason).toBe("batch_hold");
     }
+
+    // Batch-tracked without requiresExpiry accepts optional expiryDate
+    const optionalExpiry = evaluateBatchForReceiving({
+      isBatchTracked: true,
+      isExpiryTracked: false,
+      batchCode: "LOT-OPT",
+      expiryDate: "2027-06-01",
+      requestedQualityStatus: "good",
+      warehouseTimezone: "Europe/Kyiv",
+      now,
+      existingBatch: null,
+    });
+    expect(optionalExpiry.ok).toBe(true);
+
+    // Invalid calendar date (2026-02-31) is rejected
+    expect(
+      evaluateBatchForReceiving({
+        isBatchTracked: true,
+        isExpiryTracked: true,
+        batchCode: "LOT-BADDATE",
+        expiryDate: "2026-02-31",
+        requestedQualityStatus: "good",
+        warehouseTimezone: "Europe/Kyiv",
+        now,
+        existingBatch: null,
+      }).ok,
+    ).toBe(false);
+
+    // Missing expiryDate on expiry-tracked SKU and null-to-dated existing batch conflict are rejected
+    expect(
+      evaluateBatchForReceiving({
+        isBatchTracked: true,
+        isExpiryTracked: true,
+        batchCode: "LOT-NOEXP",
+        expiryDate: null,
+        requestedQualityStatus: "good",
+        warehouseTimezone: "Europe/Kyiv",
+        now,
+        existingBatch: null,
+      }).ok,
+    ).toBe(false);
+    expect(
+      evaluateBatchForReceiving({
+        isBatchTracked: true,
+        isExpiryTracked: false,
+        batchCode: "LOT-MISMATCH",
+        expiryDate: "2027-06-01",
+        requestedQualityStatus: "good",
+        warehouseTimezone: "Europe/Kyiv",
+        now,
+        existingBatch: { expiryDate: null, isHeld: false },
+      }).ok,
+    ).toBe(false);
   });
 
   it("enforces reason codes and trimmed explanation for 'other' across receipt, discrepancy, and quarantine (AC-05, AC-08)", () => {
+    expect(
+      validateReasonCodeSelection({
+        allowedCodes: ["damaged_in_transit", "other"],
+        reasonCode: "unknown_code",
+        reasonExplanation: null,
+        field: "reasonCode",
+      }).ok,
+    ).toBe(false);
     expect(
       validateReasonCodeSelection({
         allowedCodes: ["damaged_in_transit", "other"],
@@ -152,14 +213,21 @@ describe("T2: inbound domain state machine & invariants", () => {
     expect(exactGood.nextStatus).toBe("received");
     expect(exactGood.requiresDiscrepancyReason).toBe(false);
 
-    // 8 good + 2 defect = 10 total received vs 10 expected: no shortage, but defect requires discrepancy review
+    // 8 good + 2 defect = 10 total received vs 10 expected: no shortage/surplus -> no discrepancy reason required (AC-04)
     const exactWithDefect = evaluateFinishReceiving({
       lines: [{ expectedQuantity: 10, goodQuantity: 8, defectQuantity: 2, quarantineQuantity: 0 }],
     });
     expect(exactWithDefect.totalShortage).toBe(0);
     expect(exactWithDefect.totalSurplus).toBe(0);
-    expect(exactWithDefect.nextStatus).toBe("discrepancy");
-    expect(exactWithDefect.requiresDiscrepancyReason).toBe(true);
+    expect(exactWithDefect.nextStatus).toBe("received");
+    expect(exactWithDefect.requiresDiscrepancyReason).toBe(false);
+
+    const surplus = evaluateFinishReceiving({
+      lines: [{ expectedQuantity: 10, goodQuantity: 12, defectQuantity: 0, quarantineQuantity: 0 }],
+    });
+    expect(surplus.totalSurplus).toBe(2);
+    expect(surplus.nextStatus).toBe("discrepancy");
+    expect(surplus.requiresDiscrepancyReason).toBe(true);
 
     const shortage = evaluateFinishReceiving({
       lines: [{ expectedQuantity: 10, goodQuantity: 7, defectQuantity: 0, quarantineQuantity: 0 }],

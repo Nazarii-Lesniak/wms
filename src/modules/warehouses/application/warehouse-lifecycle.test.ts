@@ -359,4 +359,30 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
     }
     expect(ports.memberships.clearRoleClampedNotice).not.toHaveBeenCalled();
   });
+
+  it("blocks leaveWarehouse with CONFLICT when hasActiveWorkInTx returns true (AC-14d)", async () => {
+    const ports = buildPorts({
+      activeWorkProvider: {
+        ...noopActiveWorkProvider,
+        hasActiveWorkInTx: vi.fn(async () => true),
+      },
+    });
+    vi.mocked(ports.memberships.findByWarehouseAndUserInTx).mockResolvedValueOnce({
+      id: "mem-1",
+      warehouseId: W1_ID,
+      userId: U1_ID,
+      isOwner: false,
+      grantedRoles: ["picker"],
+      activeRole: "picker",
+      roleClampedNoticePending: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const lifecycle = createWarehouseLifecycleUseCases(ports);
+    const result = await lifecycle.leaveWarehouse(U1_ID, W1_ID);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("CONFLICT");
+    }
+  });
 });

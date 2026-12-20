@@ -8,7 +8,6 @@ import {
   writeOffToLostAndFoundInTx,
 } from "@/modules/inventory";
 import { lockWarehouseForUpdate, requireWarehouseContext } from "@/modules/warehouses";
-import { getDatabase } from "@/shared/db/client";
 import { batches, bins, partners, skuPackaging, skus, warehouses, zones } from "@/shared/db/schema";
 import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
@@ -55,14 +54,14 @@ export function buildDefaultInboundPorts(): InboundAppPorts {
     now: () => new Date(),
     runInTransaction: (work) => withTransaction((transaction) => work(transaction)),
     requireWarehouseMember: async (userId, warehouseId) => {
-      const ctx = await requireWarehouseContext(userId, warehouseId);
-      if (!ctx.ok) {
+      const warehouseContext = await requireWarehouseContext(userId, warehouseId);
+      if (!warehouseContext.ok) {
         return err(createAppError("NOT_FOUND", "Warehouse not found."));
       }
       return ok({
-        warehouseId: ctx.value.warehouse.id,
-        activeRole: ctx.value.activeRole,
-        timezone: ctx.value.warehouse.timezone,
+        warehouseId: warehouseContext.value.warehouse.id,
+        activeRole: warehouseContext.value.activeRole,
+        timezone: warehouseContext.value.warehouse.timezone,
       });
     },
     lockWarehouseForUpdate: async (transaction, warehouseId) => {
@@ -215,18 +214,58 @@ export function buildDefaultInboundPorts(): InboundAppPorts {
   };
 }
 
+async function withInboundAuditLog<TData>(
+  operation: string,
+  warehouseId: string,
+  actorUserId: string,
+  work: () => Promise<Result<TData, AppError>>,
+): Promise<Result<TData, AppError>> {
+  const startedAt = Date.now();
+  try {
+    const result = await work();
+    console.info(
+      JSON.stringify({
+        module: "inbound",
+        operation,
+        warehouseId,
+        actorUserId,
+        durationMs: Date.now() - startedAt,
+        outcome: result.ok ? "OK" : result.error.code,
+      }),
+    );
+    return result;
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        module: "inbound",
+        operation,
+        warehouseId,
+        actorUserId,
+        durationMs: Date.now() - startedAt,
+        outcome: "ERROR",
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    throw error;
+  }
+}
+
 export async function createAsn(input: CreateOrUpdateAsnInput) {
   if (!isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
     return err(createAppError("NOT_FOUND", "Warehouse not found."));
   }
-  return createAsnUseCase(buildDefaultInboundPorts(), input);
+  return withInboundAuditLog("createAsn", input.warehouseId, input.actorUserId, () =>
+    createAsnUseCase(buildDefaultInboundPorts(), input),
+  );
 }
 
 export async function updateDraftAsn(asnId: string, input: CreateOrUpdateAsnInput) {
   if (!isValidUuid(asnId) || !isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
     return err(createAppError("NOT_FOUND", "ASN not found."));
   }
-  return updateDraftAsnUseCase(buildDefaultInboundPorts(), asnId, input);
+  return withInboundAuditLog("updateDraftAsn", input.warehouseId, input.actorUserId, () =>
+    updateDraftAsnUseCase(buildDefaultInboundPorts(), asnId, input),
+  );
 }
 
 export async function deleteDraftAsn(input: {
@@ -237,7 +276,9 @@ export async function deleteDraftAsn(input: {
   if (!isValidUuid(input.asnId) || !isValidUuid(input.warehouseId)) {
     return err(createAppError("NOT_FOUND", "ASN not found."));
   }
-  return deleteDraftAsnUseCase(buildDefaultInboundPorts(), input);
+  return withInboundAuditLog("deleteDraftAsn", input.warehouseId, input.actorUserId, () =>
+    deleteDraftAsnUseCase(buildDefaultInboundPorts(), input),
+  );
 }
 
 export async function releaseAsn(input: {
@@ -248,7 +289,9 @@ export async function releaseAsn(input: {
   if (!isValidUuid(input.asnId) || !isValidUuid(input.warehouseId)) {
     return err(createAppError("NOT_FOUND", "ASN not found."));
   }
-  return releaseAsnUseCase(buildDefaultInboundPorts(), input);
+  return withInboundAuditLog("releaseAsn", input.warehouseId, input.actorUserId, () =>
+    releaseAsnUseCase(buildDefaultInboundPorts(), input),
+  );
 }
 
 export async function cancelAsn(input: {
@@ -259,7 +302,9 @@ export async function cancelAsn(input: {
   if (!isValidUuid(input.asnId) || !isValidUuid(input.warehouseId)) {
     return err(createAppError("NOT_FOUND", "ASN not found."));
   }
-  return cancelAsnUseCase(buildDefaultInboundPorts(), input);
+  return withInboundAuditLog("cancelAsn", input.warehouseId, input.actorUserId, () =>
+    cancelAsnUseCase(buildDefaultInboundPorts(), input),
+  );
 }
 
 export async function startReceivingAsn(input: {
@@ -270,14 +315,18 @@ export async function startReceivingAsn(input: {
   if (!isValidUuid(input.asnId) || !isValidUuid(input.warehouseId)) {
     return err(createAppError("NOT_FOUND", "ASN not found."));
   }
-  return startReceivingAsnUseCase(buildDefaultInboundPorts(), input);
+  return withInboundAuditLog("startReceivingAsn", input.warehouseId, input.actorUserId, () =>
+    startReceivingAsnUseCase(buildDefaultInboundPorts(), input),
+  );
 }
 
 export async function confirmReceiptBatch(input: ConfirmReceiptBatchInput) {
   if (!isValidUuid(input.asnId) || !isValidUuid(input.warehouseId)) {
     return err(createAppError("NOT_FOUND", "ASN not found."));
   }
-  return confirmReceiptBatchUseCase(buildDefaultInboundPorts(), input);
+  return withInboundAuditLog("confirmReceiptBatch", input.warehouseId, input.actorUserId, () =>
+    confirmReceiptBatchUseCase(buildDefaultInboundPorts(), input),
+  );
 }
 
 export async function finishReceivingAsn(input: {
@@ -290,7 +339,9 @@ export async function finishReceivingAsn(input: {
   if (!isValidUuid(input.asnId) || !isValidUuid(input.warehouseId)) {
     return err(createAppError("NOT_FOUND", "ASN not found."));
   }
-  return finishReceivingAsnUseCase(buildDefaultInboundPorts(), input);
+  return withInboundAuditLog("finishReceivingAsn", input.warehouseId, input.actorUserId, () =>
+    finishReceivingAsnUseCase(buildDefaultInboundPorts(), input),
+  );
 }
 
 export async function reopenDiscrepancyAsn(input: {
@@ -301,7 +352,9 @@ export async function reopenDiscrepancyAsn(input: {
   if (!isValidUuid(input.asnId) || !isValidUuid(input.warehouseId)) {
     return err(createAppError("NOT_FOUND", "ASN not found."));
   }
-  return reopenDiscrepancyAsnUseCase(buildDefaultInboundPorts(), input);
+  return withInboundAuditLog("reopenDiscrepancyAsn", input.warehouseId, input.actorUserId, () =>
+    reopenDiscrepancyAsnUseCase(buildDefaultInboundPorts(), input),
+  );
 }
 
 export async function closeDiscrepancyAsn(input: {
@@ -314,7 +367,9 @@ export async function closeDiscrepancyAsn(input: {
   if (!isValidUuid(input.asnId) || !isValidUuid(input.warehouseId)) {
     return err(createAppError("NOT_FOUND", "ASN not found."));
   }
-  return closeDiscrepancyAsnUseCase(buildDefaultInboundPorts(), input);
+  return withInboundAuditLog("closeDiscrepancyAsn", input.warehouseId, input.actorUserId, () =>
+    closeDiscrepancyAsnUseCase(buildDefaultInboundPorts(), input),
+  );
 }
 
 export async function createQuarantineDisposition(input: {
@@ -332,7 +387,12 @@ export async function createQuarantineDisposition(input: {
   if (!isValidUuid(input.warehouseId) || !isValidUuid(input.quarantineBinId)) {
     return err(createAppError("NOT_FOUND", "Warehouse or bin not found."));
   }
-  return createQuarantineDispositionUseCase(buildDefaultInboundPorts(), input);
+  return withInboundAuditLog(
+    "createQuarantineDisposition",
+    input.warehouseId,
+    input.actorUserId,
+    () => createQuarantineDispositionUseCase(buildDefaultInboundPorts(), input),
+  );
 }
 
 export async function listAsns(
@@ -345,27 +405,31 @@ export async function listAsns(
     readonly limit?: number;
   },
 ) {
-  const ctx = await requireWarehouseContext(userId, warehouseId);
-  if (!ctx.ok) {
+  const warehouseContext = await requireWarehouseContext(userId, warehouseId);
+  if (!warehouseContext.ok) {
     return err(createAppError("NOT_FOUND", "Warehouse not found."));
   }
-  const page = await new InboundQueryRepository().listAsns(warehouseId, filters);
-  return ok(page);
+  return withInboundAuditLog("listAsns", warehouseId, userId, async () => {
+    const page = await new InboundQueryRepository().listAsns(warehouseId, filters);
+    return ok(page);
+  });
 }
 
 export async function getAsnDetail(userId: string, warehouseId: string, asnId: string) {
   if (!isValidUuid(asnId)) {
     return err(createAppError("NOT_FOUND", "ASN not found."));
   }
-  const ctx = await requireWarehouseContext(userId, warehouseId);
-  if (!ctx.ok) {
+  const warehouseContext = await requireWarehouseContext(userId, warehouseId);
+  if (!warehouseContext.ok) {
     return err(createAppError("NOT_FOUND", "Warehouse not found."));
   }
-  const detail = await new InboundQueryRepository().getAsnDetail(warehouseId, asnId);
-  if (!detail) {
-    return err(createAppError("NOT_FOUND", "ASN not found."));
-  }
-  return ok(detail);
+  return withInboundAuditLog("getAsnDetail", warehouseId, userId, async () => {
+    const detail = await new InboundQueryRepository().getAsnDetail(warehouseId, asnId);
+    if (!detail) {
+      return err(createAppError("NOT_FOUND", "ASN not found."));
+    }
+    return ok(detail);
+  });
 }
 
 export async function listQuarantineDispositions(
@@ -373,26 +437,76 @@ export async function listQuarantineDispositions(
   warehouseId: string,
   filters: { readonly cursor?: string; readonly limit?: number },
 ) {
-  const ctx = await requireWarehouseContext(userId, warehouseId);
-  if (!ctx.ok) {
+  const warehouseContext = await requireWarehouseContext(userId, warehouseId);
+  if (!warehouseContext.ok) {
     return err(createAppError("NOT_FOUND", "Warehouse not found."));
   }
-  const page = await new InboundQueryRepository().listQuarantineDispositions(warehouseId, filters);
-  return ok(page);
+  return withInboundAuditLog("listQuarantineDispositions", warehouseId, userId, async () => {
+    const page = await new InboundQueryRepository().listQuarantineDispositions(
+      warehouseId,
+      filters,
+    );
+    return ok(page);
+  });
 }
+
+const LABEL_METADATA_ROLES = new Set(["receiver", "wms_operator", "picker"]);
 
 export async function listLabelMetadata(
   userId: string,
   warehouseId: string,
   input: { readonly kind?: "sku" | "bin"; readonly search?: string; readonly limit?: number },
 ): Promise<Result<Awaited<ReturnType<InboundQueryRepository["listLabelMetadata"]>>, AppError>> {
-  const ctx = await requireWarehouseContext(userId, warehouseId);
-  if (!ctx.ok) {
+  const warehouseContext = await requireWarehouseContext(userId, warehouseId);
+  if (!warehouseContext.ok) {
     return err(createAppError("NOT_FOUND", "Warehouse not found."));
   }
-  const items = await new InboundQueryRepository().listLabelMetadata(warehouseId, input);
-  return ok(items);
+  if (!LABEL_METADATA_ROLES.has(warehouseContext.value.activeRole)) {
+    return err(
+      createAppError(
+        "FORBIDDEN",
+        "Only Receiver, Dispatcher, or Picker / Storekeeper can query label metadata.",
+      ),
+    );
+  }
+  return withInboundAuditLog("listLabelMetadata", warehouseId, userId, async () => {
+    const items = await new InboundQueryRepository().listLabelMetadata(warehouseId, input);
+    return ok(items);
+  });
 }
 
-// Re-export getDatabase reference check helper for tests.
-export { getDatabase };
+export async function hasInboundReferencesForPartnerInTx(
+  transaction: unknown,
+  warehouseId: string,
+  partnerId: string,
+): Promise<boolean> {
+  return new AsnRepository().hasAsnReferencesForPartnerInTx(transaction, warehouseId, partnerId);
+}
+
+export async function hasInboundReferencesForSkuInTx(
+  transaction: unknown,
+  warehouseId: string,
+  skuId: string,
+): Promise<{ readonly hasOpenDocuments: boolean; readonly hasDocumentReferences: boolean }> {
+  return new AsnRepository().hasAsnReferencesForSkuInTx(transaction, warehouseId, skuId);
+}
+
+export async function hasInboundReferencesForPackagingInTx(
+  transaction: unknown,
+  warehouseId: string,
+  packagingId: string,
+): Promise<boolean> {
+  return new AsnRepository().hasAsnReferencesForPackagingInTx(
+    transaction,
+    warehouseId,
+    packagingId,
+  );
+}
+
+export async function hasInboundReferencesForBatchInTx(
+  transaction: unknown,
+  warehouseId: string,
+  batchId: string,
+): Promise<boolean> {
+  return new AsnRepository().hasAsnReferencesForBatchInTx(transaction, warehouseId, batchId);
+}

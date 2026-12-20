@@ -86,6 +86,11 @@ export interface InboundTaskCreationPort {
       readonly quantity: number;
     },
   ): Promise<{ readonly taskId: string; readonly needsTargetBin: boolean }>;
+  findSpawnedTaskByReceiptBatchInTx?(
+    transaction: unknown,
+    warehouseId: string,
+    receiptBatchId: string,
+  ): Promise<{ readonly taskId: string; readonly needsTargetBin: boolean } | null>;
 }
 
 export const noopInboundTaskCreationPort: InboundTaskCreationPort = {

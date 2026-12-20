@@ -950,3 +950,4 @@ export type {
   SuggestAndCommitPutawayInput,
   UpdatePutawayRuleInput,
 };
+export { liveBinOccupancyProvider, liveCatalogUsageProvider };

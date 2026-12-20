@@ -13,7 +13,27 @@ import type {
   InboundQuarantineDispositionRecord,
 } from "./ports";
 
-const SUPERVISOR_ROLES = new Set(["system_administrator", "warehouse_manager"]);
+const SUPERVISOR_ROLES = new Set(["warehouse_manager"]);
+
+async function requireSupervisorInTx(
+  ports: InboundAppPorts,
+  warehouseId: string,
+  actorUserId: string,
+): Promise<Result<void, AppError>> {
+  const member = await ports.requireWarehouseMember(actorUserId, warehouseId);
+  if (!member.ok) {
+    return member;
+  }
+  if (!SUPERVISOR_ROLES.has(member.value.activeRole)) {
+    return err(
+      createAppError(
+        "FORBIDDEN",
+        "Only Manager / Supervisor (warehouse_manager) can execute this action.",
+      ),
+    );
+  }
+  return ok(undefined);
+}
 
 async function requireSupervisorAndRateLimit(
   ports: InboundAppPorts,
@@ -53,6 +73,10 @@ export async function reopenDiscrepancyAsnUseCase(
     const warehouse = await ports.lockWarehouseForUpdate(transaction, input.warehouseId);
     if (!warehouse) {
       return err(createAppError("NOT_FOUND", "Warehouse not found."));
+    }
+    const inTxRole = await requireSupervisorInTx(ports, input.warehouseId, input.actorUserId);
+    if (!inTxRole.ok) {
+      return inTxRole;
     }
     const asn = await ports.asns.findByIdInTxForUpdate(transaction, input.warehouseId, input.asnId);
     if (!asn) {
@@ -108,6 +132,10 @@ export async function closeDiscrepancyAsnUseCase(
     const warehouse = await ports.lockWarehouseForUpdate(transaction, input.warehouseId);
     if (!warehouse) {
       return err(createAppError("NOT_FOUND", "Warehouse not found."));
+    }
+    const inTxRole = await requireSupervisorInTx(ports, input.warehouseId, input.actorUserId);
+    if (!inTxRole.ok) {
+      return inTxRole;
     }
     const asn = await ports.asns.findByIdInTxForUpdate(transaction, input.warehouseId, input.asnId);
     if (!asn) {
@@ -195,6 +223,10 @@ export async function createQuarantineDispositionUseCase(
     const warehouse = await ports.lockWarehouseForUpdate(transaction, input.warehouseId);
     if (!warehouse) {
       return err(createAppError("NOT_FOUND", "Warehouse not found."));
+    }
+    const inTxRole = await requireSupervisorInTx(ports, input.warehouseId, input.actorUserId);
+    if (!inTxRole.ok) {
+      return inTxRole;
     }
 
     const dispositionId = ports.generateId();

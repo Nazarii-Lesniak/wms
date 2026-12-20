@@ -14,6 +14,7 @@ export {
   canStartReceiving,
   evaluateFinishReceiving,
   type FinishReceivingEvaluation,
+  isDuplicateAsnNumberError,
   validateAsnLinesInput,
   validateAsnNumber,
 } from "./asn-state-machine";

@@ -60,6 +60,21 @@ async function requireReceiverAndRateLimit(
   return ok({ timezone: member.value.timezone });
 }
 
+async function requireReceiverInTx(
+  ports: InboundAppPorts,
+  warehouseId: string,
+  actorUserId: string,
+): Promise<Result<void, AppError>> {
+  const member = await ports.requireWarehouseMember(actorUserId, warehouseId);
+  if (!member.ok) {
+    return member;
+  }
+  if (!RECEIVER_ROLES.has(member.value.activeRole)) {
+    return err(createAppError("FORBIDDEN", "Only the Receiver role can operate dock receiving."));
+  }
+  return ok(undefined);
+}
+
 export async function startReceivingAsnUseCase(
   ports: InboundAppPorts,
   input: { readonly warehouseId: string; readonly actorUserId: string; readonly asnId: string },
@@ -73,6 +88,10 @@ export async function startReceivingAsnUseCase(
     const warehouse = await ports.lockWarehouseForUpdate(transaction, input.warehouseId);
     if (!warehouse) {
       return err(createAppError("NOT_FOUND", "Warehouse not found."));
+    }
+    const inTxRole = await requireReceiverInTx(ports, input.warehouseId, input.actorUserId);
+    if (!inTxRole.ok) {
+      return inTxRole;
     }
     const asn = await ports.asns.findByIdInTxForUpdate(transaction, input.warehouseId, input.asnId);
     if (!asn) {
@@ -128,6 +147,10 @@ export async function confirmReceiptBatchUseCase(
     if (!warehouse) {
       return err(createAppError("NOT_FOUND", "Warehouse not found."));
     }
+    const inTxRole = await requireReceiverInTx(ports, input.warehouseId, input.actorUserId);
+    if (!inTxRole.ok) {
+      return inTxRole;
+    }
 
     const asn = await ports.asns.findByIdInTxForUpdate(transaction, input.warehouseId, input.asnId);
     if (!asn) {
@@ -140,11 +163,31 @@ export async function confirmReceiptBatchUseCase(
       input.idempotencyKey,
     );
     if (existingIdempotent) {
+      if (
+        existingIdempotent.asnId !== input.asnId ||
+        existingIdempotent.asnLineId !== input.asnLineId ||
+        existingIdempotent.targetBinId !== input.targetBinId ||
+        existingIdempotent.quantity !== input.quantity
+      ) {
+        return err(
+          createAppError(
+            "CONFLICT",
+            "Idempotency key was already used for a different receipt payload.",
+          ),
+        );
+      }
+      const spawned = ports.taskCreation.findSpawnedTaskByReceiptBatchInTx
+        ? await ports.taskCreation.findSpawnedTaskByReceiptBatchInTx(
+            transaction,
+            input.warehouseId,
+            existingIdempotent.id,
+          )
+        : null;
       return ok({
         deduplicated: true,
         receiptBatch: existingIdempotent,
-        spawnedTaskId: null,
-        needsTargetBin: false,
+        spawnedTaskId: spawned?.taskId ?? null,
+        needsTargetBin: spawned?.needsTargetBin ?? false,
       });
     }
 
@@ -166,6 +209,23 @@ export async function confirmReceiptBatchUseCase(
     const sku = await ports.catalog.findSkuInTx(transaction, input.warehouseId, line.skuId);
     if (!sku?.isActive) {
       return err(createAppError("CONFLICT", "SKU is inactive or missing."));
+    }
+
+    if (input.skuPackagingId) {
+      const packaging = await ports.catalog.findPackagingInTx(
+        transaction,
+        input.warehouseId,
+        input.skuPackagingId,
+      );
+      if (!packaging?.isActive || packaging.skuId !== sku.id) {
+        return err(
+          createAppError(
+            "VALIDATION_ERROR",
+            "Selected packaging tier is inactive or does not belong to this SKU.",
+            { field: "skuPackagingId" },
+          ),
+        );
+      }
     }
 
     const existingBatch = input.batchCode?.trim()
@@ -337,6 +397,10 @@ export async function finishReceivingAsnUseCase(
     const warehouse = await ports.lockWarehouseForUpdate(transaction, input.warehouseId);
     if (!warehouse) {
       return err(createAppError("NOT_FOUND", "Warehouse not found."));
+    }
+    const inTxRole = await requireReceiverInTx(ports, input.warehouseId, input.actorUserId);
+    if (!inTxRole.ok) {
+      return inTxRole;
     }
     const asn = await ports.asns.findByIdInTxForUpdate(transaction, input.warehouseId, input.asnId);
     if (!asn) {
