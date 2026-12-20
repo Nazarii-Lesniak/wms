@@ -12,6 +12,10 @@ info:
     Return to Supplier), and concurrency-safe Putaway Task queue execution (FOR UPDATE SKIP LOCKED
     claiming, virtual-cart pickup/placement, manual override, abort, and supervisor reclaim).
 
+    Transport note (reconciled with implementation):
+    - Query & CRUD Route Handlers are mounted at `/api/w/{warehouseId}/inbound/*` and `/api/w/{warehouseId}/tasks`.
+    - Workflow transition mutations (`release`, `cancel`, `start-receiving`, `receipt-batches`, `finish-receiving`, `reopen`, `close`, and `tasks/{taskId}/{claim,pickup,override,complete,abort,reclaim}`) execute via Next.js Server Actions (`src/modules/{inbound,tasks}/presentation/actions.ts`) using identical Zod/domain/RBAC invariants.
+
 servers:
   - url: https://api.example.com
     description: Production
@@ -22,7 +26,7 @@ security:
   - BearerAuth: []
 
 paths:
-  /api/v1/warehouses/{warehouseId}/asns:
+  /api/w/{warehouseId}/inbound/asns:
     get:
       summary: List ASNs in the active warehouse
       operationId: listAsns
@@ -129,7 +133,7 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
-  /api/v1/warehouses/{warehouseId}/asns/{asnId}:
+  /api/w/{warehouseId}/inbound/asns/{asnId}:
     get:
       summary: Get ASN detail with lines and receipt batches
       operationId: getAsn
@@ -456,7 +460,7 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
-  /api/v1/warehouses/{warehouseId}/labels/metadata:
+  /api/w/{warehouseId}/inbound/labels/metadata:
     get:
       summary: Fetch sanitized SKU/Batch or Bin metadata for browser-local barcode/QR PDF rendering
       operationId: getLabelMetadata
@@ -506,7 +510,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /api/v1/warehouses/{warehouseId}/quarantine/dispositions:
+  /api/w/{warehouseId}/inbound/quarantine/dispositions:
     get:
       summary: List Quarantine Disposition history in the active warehouse
       operationId: listQuarantineDispositions
@@ -577,7 +581,7 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
-  /api/v1/warehouses/{warehouseId}/tasks:
+  /api/w/{warehouseId}/tasks:
     get:
       summary: List Putaway Tasks in the active warehouse (idle/visibility-gated live queue polling)
       operationId: listWarehouseTasks

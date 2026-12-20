@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, lt, or, sql } from "drizzle-orm";
 import { getDatabase } from "@/shared/db/client";
 import {
   asnLines,
@@ -12,8 +12,23 @@ import {
   skus,
   zones,
 } from "@/shared/db/schema";
+import { isValidUuid } from "@/shared/ids";
 import type { AsnStatus } from "../domain";
 import { clampInboundCursorLimit, type InboundCursorPage } from "./types";
+
+function parseStrictCursor(
+  cursor: string,
+): { readonly createdAt: Date; readonly id: string } | null {
+  const [createdIso, cursorId] = cursor.split("|");
+  if (!createdIso || !cursorId || !isValidUuid(cursorId)) {
+    return null;
+  }
+  const parsedDate = new Date(createdIso);
+  if (Number.isNaN(parsedDate.getTime())) {
+    return null;
+  }
+  return { createdAt: parsedDate, id: cursorId };
+}
 
 export interface AsnDirectoryItem {
   readonly id: string;
@@ -91,6 +106,8 @@ export class InboundQueryRepository {
     warehouseId: string,
     filters: {
       readonly status?: AsnStatus;
+      readonly partnerId?: string;
+      readonly skuId?: string;
       readonly search?: string;
       readonly cursor?: string;
       readonly limit?: number;
@@ -103,6 +120,14 @@ export class InboundQueryRepository {
     if (filters.status) {
       conditions.push(eq(asns.status, filters.status));
     }
+    if (filters.partnerId && isValidUuid(filters.partnerId)) {
+      conditions.push(eq(asns.partnerId, filters.partnerId));
+    }
+    if (filters.skuId && isValidUuid(filters.skuId)) {
+      conditions.push(
+        sql`EXISTS (SELECT 1 FROM asn_lines WHERE asn_lines.warehouse_id = ${asns.warehouseId} AND asn_lines.asn_id = ${asns.id} AND asn_lines.sku_id = ${filters.skuId})`,
+      );
+    }
     if (filters.search?.trim()) {
       const term = `%${filters.search.trim()}%`;
       const searchCond = or(ilike(asns.asnNumber, term), ilike(partners.name, term));
@@ -111,15 +136,14 @@ export class InboundQueryRepository {
       }
     }
     if (filters.cursor) {
-      const [createdIso, cursorId] = filters.cursor.split("|");
-      if (createdIso && cursorId) {
-        const cursorDate = new Date(createdIso);
-        const cursorCond = or(
-          lt(asns.createdAt, cursorDate),
-          and(eq(asns.createdAt, cursorDate), lt(asns.id, cursorId)),
+      const parsedCursor = parseStrictCursor(filters.cursor);
+      if (parsedCursor) {
+        const cursorCondition = or(
+          lt(asns.createdAt, parsedCursor.createdAt),
+          and(eq(asns.createdAt, parsedCursor.createdAt), lt(asns.id, parsedCursor.id)),
         );
-        if (cursorCond) {
-          conditions.push(cursorCond);
+        if (cursorCondition) {
+          conditions.push(cursorCondition);
         }
       }
     }
@@ -260,25 +284,35 @@ export class InboundQueryRepository {
 
   async listQuarantineDispositions(
     warehouseId: string,
-    filters: { readonly cursor?: string; readonly limit?: number },
+    filters: {
+      readonly skuId?: string;
+      readonly quarantineBinId?: string;
+      readonly cursor?: string;
+      readonly limit?: number;
+    },
   ): Promise<InboundCursorPage<QuarantineDispositionDirectoryItem>> {
     const database = getDatabase();
     const limit = clampInboundCursorLimit(filters.limit);
     const conditions = [eq(quarantineDispositions.warehouseId, warehouseId)];
 
+    if (filters.skuId && isValidUuid(filters.skuId)) {
+      conditions.push(eq(quarantineDispositions.skuId, filters.skuId));
+    }
+    if (filters.quarantineBinId && isValidUuid(filters.quarantineBinId)) {
+      conditions.push(eq(quarantineDispositions.quarantineBinId, filters.quarantineBinId));
+    }
     if (filters.cursor) {
-      const [createdIso, cursorId] = filters.cursor.split("|");
-      if (createdIso && cursorId) {
-        const cursorDate = new Date(createdIso);
-        const cursorCond = or(
-          lt(quarantineDispositions.createdAt, cursorDate),
+      const parsedCursor = parseStrictCursor(filters.cursor);
+      if (parsedCursor) {
+        const cursorCondition = or(
+          lt(quarantineDispositions.createdAt, parsedCursor.createdAt),
           and(
-            eq(quarantineDispositions.createdAt, cursorDate),
-            lt(quarantineDispositions.id, cursorId),
+            eq(quarantineDispositions.createdAt, parsedCursor.createdAt),
+            lt(quarantineDispositions.id, parsedCursor.id),
           ),
         );
-        if (cursorCond) {
-          conditions.push(cursorCond);
+        if (cursorCondition) {
+          conditions.push(cursorCondition);
         }
       }
     }
@@ -339,16 +373,31 @@ export class InboundQueryRepository {
 
   async listLabelMetadata(
     warehouseId: string,
-    input: { readonly kind?: "sku" | "bin"; readonly search?: string; readonly limit?: number },
+    input: {
+      readonly kind?: "sku" | "bin";
+      readonly entityType?: "sku" | "bin" | "batch";
+      readonly entityIds?: readonly string[];
+      readonly batchId?: string;
+      readonly search?: string;
+      readonly limit?: number;
+    },
   ) {
     const database = getDatabase();
     const limit = Math.min(50, clampInboundCursorLimit(input.limit));
     const searchPattern = input.search?.trim() ? `%${input.search.trim()}%` : null;
+    const effectiveKind =
+      input.entityType === "bin"
+        ? "bin"
+        : (input.kind ?? (input.entityType === "sku" ? "sku" : "sku"));
+    const validEntityIds = (input.entityIds ?? []).filter((id) => isValidUuid(id));
 
-    if (input.kind === "bin") {
-      const conds = [eq(bins.warehouseId, warehouseId), eq(bins.isActive, true)];
+    if (effectiveKind === "bin") {
+      const conditions = [eq(bins.warehouseId, warehouseId), eq(bins.isActive, true)];
+      if (validEntityIds.length > 0) {
+        conditions.push(inArray(bins.id, validEntityIds));
+      }
       if (searchPattern) {
-        conds.push(ilike(bins.canonicalAddress, searchPattern));
+        conditions.push(ilike(bins.canonicalAddress, searchPattern));
       }
       const rows = await database
         .select({
@@ -359,7 +408,7 @@ export class InboundQueryRepository {
         })
         .from(bins)
         .innerJoin(zones, and(eq(zones.warehouseId, bins.warehouseId), eq(zones.id, bins.zoneId)))
-        .where(and(...conds))
+        .where(and(...conditions))
         .limit(limit);
       return rows.map((row) => ({
         kind: "bin" as const,
@@ -372,11 +421,14 @@ export class InboundQueryRepository {
       }));
     }
 
-    const conds = [eq(skus.warehouseId, warehouseId), eq(skus.isActive, true)];
+    const conditions = [eq(skus.warehouseId, warehouseId), eq(skus.isActive, true)];
+    if (validEntityIds.length > 0) {
+      conditions.push(inArray(skus.id, validEntityIds));
+    }
     if (searchPattern) {
       const searchCond = or(ilike(skus.skuCode, searchPattern), ilike(skus.name, searchPattern));
       if (searchCond) {
-        conds.push(searchCond);
+        conditions.push(searchCond);
       }
     }
     const rows = await database
@@ -387,8 +439,18 @@ export class InboundQueryRepository {
         barcode: skus.barcode,
       })
       .from(skus)
-      .where(and(...conds))
+      .where(and(...conditions))
       .limit(limit);
+
+    let resolvedBatch: { batchNumber: string; expiryDate: string | null } | null = null;
+    if (input.batchId && isValidUuid(input.batchId)) {
+      const batchRows = await database
+        .select({ batchNumber: batches.batchNumber, expiryDate: batches.expiryDate })
+        .from(batches)
+        .where(and(eq(batches.warehouseId, warehouseId), eq(batches.id, input.batchId)))
+        .limit(1);
+      resolvedBatch = batchRows[0] ?? null;
+    }
 
     // Keep skuPackaging import referenced for receiving packaging lookups.
     void skuPackaging;
@@ -399,8 +461,8 @@ export class InboundQueryRepository {
       code: row.code,
       title: row.title,
       barcode: row.barcode,
-      batchCode: null,
-      expiryDate: null,
+      batchCode: resolvedBatch?.batchNumber ?? null,
+      expiryDate: resolvedBatch?.expiryDate ?? null,
     }));
   }
 }

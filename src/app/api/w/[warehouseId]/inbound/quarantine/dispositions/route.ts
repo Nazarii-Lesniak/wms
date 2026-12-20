@@ -4,8 +4,10 @@ import { getSession } from "@/modules/auth";
 import {
   createQuarantineDisposition,
   listQuarantineDispositions,
+  MAX_POSTGRES_INT4,
   mapAppErrorToHttpStatus,
   toErrorEnvelope,
+  toOpenApiCursorPage,
 } from "@/modules/inbound";
 
 const createDispositionSchema = z.object({
@@ -14,7 +16,7 @@ const createDispositionSchema = z.object({
   batchId: z.string().uuid().nullable(),
   sourceQualityStatus: z.enum(["defect", "quarantine"]),
   action: z.enum(["release_to_good", "write_off_scrap", "return_to_supplier"]),
-  quantity: z.number().int().positive(),
+  quantity: z.number().int().positive().max(MAX_POSTGRES_INT4),
   reasonCode: z.string().min(1),
   reasonExplanation: z.string().nullable().optional(),
 });
@@ -33,11 +35,15 @@ export async function GET(
 
   const { warehouseId } = await context.params;
   const searchParams = request.nextUrl.searchParams;
+  const skuId = searchParams.get("skuId") ?? undefined;
+  const quarantineBinId = searchParams.get("quarantineBinId") ?? undefined;
   const cursor = searchParams.get("cursor") ?? undefined;
   const limitParam = searchParams.get("limit");
   const limit = limitParam ? Number(limitParam) : undefined;
 
   const result = await listQuarantineDispositions(session.user.id, warehouseId, {
+    skuId,
+    quarantineBinId,
     cursor,
     limit,
   });
@@ -46,7 +52,7 @@ export async function GET(
       status: mapAppErrorToHttpStatus(result.error.code),
     });
   }
-  return NextResponse.json(result.value, { status: 200 });
+  return NextResponse.json(toOpenApiCursorPage(result.value), { status: 200 });
 }
 
 export async function POST(

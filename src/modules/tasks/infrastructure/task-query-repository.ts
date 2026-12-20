@@ -1,6 +1,7 @@
-import { and, asc, eq, gt, inArray, or } from "drizzle-orm";
+import { and, asc, eq, gt, ilike, inArray, or } from "drizzle-orm";
 import { getDatabase } from "@/shared/db/client";
 import { batches, bins, skus, users, warehouseTasks } from "@/shared/db/schema";
+import { isValidUuid } from "@/shared/ids";
 import type { WarehouseTaskStatus } from "../domain";
 import { clampTaskCursorLimit, type TaskCursorPage } from "./types";
 
@@ -32,6 +33,10 @@ export class TaskQueryRepository {
     warehouseId: string,
     filters: {
       readonly status?: WarehouseTaskStatus;
+      readonly skuId?: string;
+      readonly assignedToUserId?: string;
+      readonly needsTargetBin?: boolean;
+      readonly search?: string;
       readonly cursor?: string;
       readonly limit?: number;
     },
@@ -43,9 +48,25 @@ export class TaskQueryRepository {
     if (filters.status) {
       conditions.push(eq(warehouseTasks.status, filters.status));
     }
+    if (filters.skuId && isValidUuid(filters.skuId)) {
+      conditions.push(eq(warehouseTasks.skuId, filters.skuId));
+    }
+    if (filters.assignedToUserId && isValidUuid(filters.assignedToUserId)) {
+      conditions.push(eq(warehouseTasks.assignedToUserId, filters.assignedToUserId));
+    }
+    if (filters.needsTargetBin !== undefined) {
+      conditions.push(eq(warehouseTasks.needsTargetBin, filters.needsTargetBin));
+    }
+    if (filters.search?.trim()) {
+      const term = `%${filters.search.trim()}%`;
+      const searchCond = or(ilike(skus.skuCode, term), ilike(skus.name, term));
+      if (searchCond) {
+        conditions.push(searchCond);
+      }
+    }
     if (filters.cursor) {
       const [createdIso, cursorId] = filters.cursor.split("|");
-      if (createdIso && cursorId) {
+      if (createdIso && cursorId && isValidUuid(cursorId)) {
         const cursorDate = new Date(createdIso);
         if (!Number.isNaN(cursorDate.getTime())) {
           const cursorCondition = or(

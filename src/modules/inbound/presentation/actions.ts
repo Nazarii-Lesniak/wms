@@ -18,37 +18,93 @@ import {
   startReceivingAsn,
   updateDraftAsn,
 } from "../service";
+import { isValidIsoCalendarDate, MAX_POSTGRES_INT4 } from "./http-helpers";
 
 export interface InboundActionResult<TData = undefined> {
   readonly ok: boolean;
   readonly data?: TData;
   readonly errorCode?: string;
   readonly errorMessage?: string;
+  readonly errorReason?: string;
+  readonly fieldErrors?: Readonly<Record<string, string>>;
 }
 
 function toFailure(error: AppError) {
+  const details = error.details as
+    | {
+        readonly reason?: string;
+        readonly field?: string;
+        readonly fieldErrors?: Readonly<Record<string, string>>;
+      }
+    | undefined;
+  const fieldErrors =
+    details?.fieldErrors ?? (details?.field ? { [details.field]: error.message } : undefined);
   return {
     ok: false as const,
     errorCode: error.code,
     errorMessage: error.message,
+    ...(details?.reason ? { errorReason: details.reason } : {}),
+    ...(fieldErrors ? { fieldErrors } : {}),
   };
+}
+
+function revalidateInboundPaths(): void {
+  revalidatePath("/[locale]/w/[warehouseId]/inbound", "page");
+  revalidatePath("/[locale]/w/[warehouseId]/inbound/[asnId]/receive", "page");
+  revalidatePath("/[locale]/w/[warehouseId]/inbound/[asnId]/discrepancy", "page");
+  revalidatePath("/[locale]/w/[warehouseId]/inbound/quarantine", "page");
 }
 
 const asnMutationSchema = z.object({
   warehouseId: z.string().uuid(),
   asnNumber: z.string().trim().min(1).max(40),
   partnerId: z.string().uuid(),
-  expectedArrivalDate: z.string().nullable().optional(),
+  expectedArrivalDate: z
+    .string()
+    .refine(isValidIsoCalendarDate, "expectedArrivalDate must be a valid YYYY-MM-DD calendar date.")
+    .nullable()
+    .optional(),
   notes: z.string().max(1000).nullable().optional(),
   lines: z
     .array(
       z.object({
         skuId: z.string().uuid(),
         skuPackagingId: z.string().uuid().nullable().optional(),
-        expectedQuantity: z.number().int().positive(),
+        expectedQuantity: z.number().int().positive().max(MAX_POSTGRES_INT4),
       }),
     )
     .min(1),
+});
+
+const confirmReceiptBatchSchema = z.object({
+  warehouseId: z.string().uuid(),
+  asnId: z.string().uuid(),
+  asnLineId: z.string().uuid(),
+  idempotencyKey: z.string().uuid(),
+  skuPackagingId: z.string().uuid().nullable().optional(),
+  batchCode: z.string().max(64).nullable().optional(),
+  expiryDate: z
+    .string()
+    .refine(isValidIsoCalendarDate, "expiryDate must be a valid YYYY-MM-DD calendar date.")
+    .nullable()
+    .optional(),
+  qualityStatus: z.enum(["good", "defect", "quarantine"]),
+  targetBinId: z.string().uuid(),
+  quantity: z.number().int().positive().max(MAX_POSTGRES_INT4),
+  reasonCode: z.string().nullable().optional(),
+  reasonExplanation: z.string().nullable().optional(),
+});
+
+const createQuarantineDispositionSchema = z.object({
+  warehouseId: z.string().uuid(),
+  quarantineBinId: z.string().uuid(),
+  skuId: z.string().uuid(),
+  batchId: z.string().uuid().nullable(),
+  sourceQualityStatus: z.enum(["defect", "quarantine"]),
+  action: z.enum(["release_to_good", "write_off_scrap", "return_to_supplier"]),
+  quantity: z.number().int().positive().max(MAX_POSTGRES_INT4),
+  reasonCode: z.string().min(1),
+  reasonExplanation: z.string().nullable().optional(),
 });
 
 export async function createAsnAction(input: z.infer<typeof asnMutationSchema>) {
@@ -76,7 +132,7 @@ export async function createAsnAction(input: z.infer<typeof asnMutationSchema>) 
   if (!result.ok) {
     return toFailure(result.error);
   }
-  revalidatePath(`/w/${parsed.data.warehouseId}/inbound`);
+  revalidateInboundPaths();
   return { ok: true as const, data: result.value };
 }
 
@@ -108,7 +164,7 @@ export async function updateDraftAsnAction(
   if (!result.ok) {
     return toFailure(result.error);
   }
-  revalidatePath(`/w/${parsed.data.warehouseId}/inbound`);
+  revalidateInboundPaths();
   return { ok: true as const, data: result.value };
 }
 
@@ -125,7 +181,7 @@ export async function deleteDraftAsnAction(warehouseId: string, asnId: string) {
   if (!result.ok) {
     return toFailure(result.error);
   }
-  revalidatePath(`/w/${warehouseId}/inbound`);
+  revalidateInboundPaths();
   return { ok: true as const, data: result.value };
 }
 
@@ -138,7 +194,7 @@ export async function releaseAsnAction(warehouseId: string, asnId: string) {
   if (!result.ok) {
     return toFailure(result.error);
   }
-  revalidatePath(`/w/${warehouseId}/inbound`);
+  revalidateInboundPaths();
   return { ok: true as const, data: result.value };
 }
 
@@ -151,7 +207,7 @@ export async function cancelAsnAction(warehouseId: string, asnId: string) {
   if (!result.ok) {
     return toFailure(result.error);
   }
-  revalidatePath(`/w/${warehouseId}/inbound`);
+  revalidateInboundPaths();
   return { ok: true as const, data: result.value };
 }
 
@@ -164,7 +220,7 @@ export async function startReceivingAsnAction(warehouseId: string, asnId: string
   if (!result.ok) {
     return toFailure(result.error);
   }
-  revalidatePath(`/w/${warehouseId}/inbound`);
+  revalidateInboundPaths();
   return { ok: true as const, data: result.value };
 }
 
@@ -186,15 +242,23 @@ export async function confirmReceiptBatchAction(input: {
   if (!auth.ok) {
     return toFailure(auth.error);
   }
+  const parsed = confirmReceiptBatchSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      errorCode: "VALIDATION_ERROR",
+      errorMessage: parsed.error.issues[0]?.message ?? "Invalid receipt batch input.",
+    };
+  }
   const result = await confirmReceiptBatch({
-    ...input,
+    ...parsed.data,
     actorUserId: auth.value.user.id,
   });
   if (!result.ok) {
     return toFailure(result.error);
   }
-  revalidatePath(`/w/${input.warehouseId}/inbound`);
-  revalidatePath(`/w/${input.warehouseId}/tasks`);
+  revalidateInboundPaths();
+  revalidatePath("/[locale]/w/[warehouseId]/tasks", "page");
   return { ok: true as const, data: result.value };
 }
 
@@ -215,7 +279,7 @@ export async function finishReceivingAsnAction(input: {
   if (!result.ok) {
     return toFailure(result.error);
   }
-  revalidatePath(`/w/${input.warehouseId}/inbound`);
+  revalidateInboundPaths();
   return { ok: true as const, data: result.value };
 }
 
@@ -232,7 +296,7 @@ export async function reopenDiscrepancyAsnAction(warehouseId: string, asnId: str
   if (!result.ok) {
     return toFailure(result.error);
   }
-  revalidatePath(`/w/${warehouseId}/inbound`);
+  revalidateInboundPaths();
   return { ok: true as const, data: result.value };
 }
 
@@ -253,7 +317,7 @@ export async function closeDiscrepancyAsnAction(input: {
   if (!result.ok) {
     return toFailure(result.error);
   }
-  revalidatePath(`/w/${input.warehouseId}/inbound`);
+  revalidateInboundPaths();
   return { ok: true as const, data: result.value };
 }
 
@@ -272,14 +336,22 @@ export async function createQuarantineDispositionAction(input: {
   if (!auth.ok) {
     return toFailure(auth.error);
   }
+  const parsed = createQuarantineDispositionSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      errorCode: "VALIDATION_ERROR",
+      errorMessage: parsed.error.issues[0]?.message ?? "Invalid quarantine disposition input.",
+    };
+  }
   const result = await createQuarantineDisposition({
-    ...input,
+    ...parsed.data,
     actorUserId: auth.value.user.id,
   });
   if (!result.ok) {
     return toFailure(result.error);
   }
-  revalidatePath(`/w/${input.warehouseId}/inbound`);
-  revalidatePath(`/w/${input.warehouseId}/tasks`);
+  revalidateInboundPaths();
+  revalidatePath("/[locale]/w/[warehouseId]/tasks", "page");
   return { ok: true as const, data: result.value };
 }

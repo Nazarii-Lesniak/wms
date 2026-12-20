@@ -18,12 +18,28 @@ export async function GET(
   const searchParams = request.nextUrl.searchParams;
   const kindParam = searchParams.get("kind");
   const kind = kindParam === "bin" || kindParam === "sku" ? kindParam : undefined;
+  const entityTypeParam = searchParams.get("entityType");
+  const entityType =
+    entityTypeParam === "sku" || entityTypeParam === "bin" || entityTypeParam === "batch"
+      ? entityTypeParam
+      : undefined;
+  const entityIdsParam = searchParams.get("entityIds");
+  const entityIds = entityIdsParam
+    ? entityIdsParam
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean)
+    : undefined;
+  const batchId = searchParams.get("batchId") ?? undefined;
   const search = searchParams.get("search") ?? undefined;
   const limitParam = searchParams.get("limit");
   const limit = limitParam ? Number(limitParam) : undefined;
 
   const result = await listLabelMetadata(session.user.id, warehouseId, {
     kind,
+    entityType,
+    entityIds,
+    batchId,
     search,
     limit,
   });

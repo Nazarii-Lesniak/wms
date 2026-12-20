@@ -371,6 +371,10 @@ export async function listWarehouseTasks(
   warehouseId: string,
   filters: {
     readonly status?: WarehouseTaskStatus;
+    readonly skuId?: string;
+    readonly assignedToUserId?: string;
+    readonly needsTargetBin?: boolean;
+    readonly search?: string;
     readonly cursor?: string;
     readonly limit?: number;
   },

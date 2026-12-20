@@ -400,6 +400,8 @@ export async function listAsns(
   warehouseId: string,
   filters: {
     readonly status?: AsnStatus;
+    readonly partnerId?: string;
+    readonly skuId?: string;
     readonly search?: string;
     readonly cursor?: string;
     readonly limit?: number;
@@ -435,7 +437,12 @@ export async function getAsnDetail(userId: string, warehouseId: string, asnId: s
 export async function listQuarantineDispositions(
   userId: string,
   warehouseId: string,
-  filters: { readonly cursor?: string; readonly limit?: number },
+  filters: {
+    readonly skuId?: string;
+    readonly quarantineBinId?: string;
+    readonly cursor?: string;
+    readonly limit?: number;
+  },
 ) {
   const warehouseContext = await requireWarehouseContext(userId, warehouseId);
   if (!warehouseContext.ok) {
@@ -455,7 +462,14 @@ const LABEL_METADATA_ROLES = new Set(["receiver", "wms_operator", "picker"]);
 export async function listLabelMetadata(
   userId: string,
   warehouseId: string,
-  input: { readonly kind?: "sku" | "bin"; readonly search?: string; readonly limit?: number },
+  input: {
+    readonly kind?: "sku" | "bin";
+    readonly entityType?: "sku" | "bin" | "batch";
+    readonly entityIds?: readonly string[];
+    readonly batchId?: string;
+    readonly search?: string;
+    readonly limit?: number;
+  },
 ): Promise<Result<Awaited<ReturnType<InboundQueryRepository["listLabelMetadata"]>>, AppError>> {
   const warehouseContext = await requireWarehouseContext(userId, warehouseId);
   if (!warehouseContext.ok) {

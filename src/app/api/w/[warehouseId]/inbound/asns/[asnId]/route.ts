@@ -4,6 +4,8 @@ import { getSession } from "@/modules/auth";
 import {
   deleteDraftAsn,
   getAsnDetail,
+  isValidIsoCalendarDate,
+  MAX_POSTGRES_INT4,
   mapAppErrorToHttpStatus,
   toErrorEnvelope,
   updateDraftAsn,
@@ -12,14 +14,18 @@ import {
 const updateAsnBodySchema = z.object({
   asnNumber: z.string().trim().min(1).max(40),
   partnerId: z.string().uuid(),
-  expectedArrivalDate: z.string().nullable().optional(),
+  expectedArrivalDate: z
+    .string()
+    .refine(isValidIsoCalendarDate, "expectedArrivalDate must be a valid YYYY-MM-DD calendar date.")
+    .nullable()
+    .optional(),
   notes: z.string().max(1000).nullable().optional(),
   lines: z
     .array(
       z.object({
         skuId: z.string().uuid(),
         skuPackagingId: z.string().uuid().nullable().optional(),
-        expectedQuantity: z.number().int().positive(),
+        expectedQuantity: z.number().int().positive().max(MAX_POSTGRES_INT4),
       }),
     )
     .min(1),
@@ -121,5 +127,5 @@ export async function DELETE(
       status: mapAppErrorToHttpStatus(result.error.code),
     });
   }
-  return NextResponse.json(result.value, { status: 200 });
+  return new NextResponse(null, { status: 204 });
 }

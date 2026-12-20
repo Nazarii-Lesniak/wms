@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/modules/auth";
-import { mapAppErrorToHttpStatus, toErrorEnvelope } from "@/modules/inbound";
+import { mapAppErrorToHttpStatus, toErrorEnvelope, toOpenApiCursorPage } from "@/modules/inbound";
 import { listWarehouseTasks, type WarehouseTaskStatus } from "@/modules/tasks";
 
 export async function GET(
@@ -18,12 +18,22 @@ export async function GET(
   const { warehouseId } = await context.params;
   const searchParams = request.nextUrl.searchParams;
   const status = (searchParams.get("status") ?? undefined) as WarehouseTaskStatus | undefined;
+  const skuId = searchParams.get("skuId") ?? undefined;
+  const assignedToUserId = searchParams.get("assignedToUserId") ?? undefined;
+  const needsTargetBinParam = searchParams.get("needsTargetBin");
+  const needsTargetBin =
+    needsTargetBinParam === "true" ? true : needsTargetBinParam === "false" ? false : undefined;
+  const search = searchParams.get("search") ?? undefined;
   const cursor = searchParams.get("cursor") ?? undefined;
   const limitParam = searchParams.get("limit");
   const limit = limitParam ? Number(limitParam) : undefined;
 
   const result = await listWarehouseTasks(session.user.id, warehouseId, {
     status,
+    skuId,
+    assignedToUserId,
+    needsTargetBin,
+    search,
     cursor,
     limit,
   });
@@ -32,5 +42,5 @@ export async function GET(
       status: mapAppErrorToHttpStatus(result.error.code),
     });
   }
-  return NextResponse.json(result.value, { status: 200 });
+  return NextResponse.json(toOpenApiCursorPage(result.value), { status: 200 });
 }
