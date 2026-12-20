@@ -1,10 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useState } from "react";
-import { generateUuidV7 } from "@/shared/ids";
-import { type LabelItemInput, LabelPrintDialog } from "@/shared/labels";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LabelPrintDialog, parseStructuredBatchQrPayload } from "@/shared/labels";
 import {
   BarcodeScanInput,
   Button,
@@ -22,18 +22,15 @@ import {
 } from "../domain";
 import type { AsnDetailView } from "../infrastructure";
 import { confirmReceiptBatchAction, finishReceivingAsnAction } from "./actions";
-
-export interface DockBinOption {
-  readonly id: string;
-  readonly label: string;
-}
+import type { AsnPackagingOption } from "./asn-form-dialog";
 
 export interface DockReceivingClientProps {
   readonly warehouseId: string;
   readonly locale: string;
   readonly asn: AsnDetailView;
-  readonly receivingBins: readonly DockBinOption[];
-  readonly quarantineBins: readonly DockBinOption[];
+  readonly receivingBins: readonly { readonly id: string; readonly label: string }[];
+  readonly quarantineBins: readonly { readonly id: string; readonly label: string }[];
+  readonly packagingOptions?: readonly AsnPackagingOption[];
 }
 
 export function DockReceivingClient({
@@ -42,53 +39,189 @@ export function DockReceivingClient({
   asn,
   receivingBins,
   quarantineBins,
+  packagingOptions = [],
 }: DockReceivingClientProps) {
   const t = useTranslations("inbound");
+  const tScan = useTranslations("inventory.scan");
   const router = useRouter();
 
   const [selectedLineId, setSelectedLineId] = useState(asn.lines[0]?.id ?? "");
+  const [selectedPackagingId, setSelectedPackagingId] = useState(
+    asn.lines[0]?.skuPackagingId ?? "",
+  );
+  const [batchCode, setBatchCode] = useState("");
+  const [expiryDate, setExpiryDate] = useState("");
   const [qualityStatus, setQualityStatus] = useState<ReceivingQualityStatus>("good");
   const [targetBinId, setTargetBinId] = useState(receivingBins[0]?.id ?? "");
   const [quantityInput, setQuantityInput] = useState("1");
-  const [batchCode, setBatchCode] = useState("");
-  const [expiryDate, setExpiryDate] = useState("");
-  const [reasonCode, setReasonCode] = useState<string>(RECEIPT_EXCEPTION_REASON_CODES[0]);
+  const [reasonCode, setReasonCode] = useState("");
   const [reasonExplanation, setReasonExplanation] = useState("");
-  const [discrepancyReasonCode, setDiscrepancyReasonCode] = useState<string>(
-    DISCREPANCY_REASON_CODES[0],
-  );
+  const [discrepancyReasonCode, setDiscrepancyReasonCode] = useState("");
   const [discrepancyExplanation, setDiscrepancyExplanation] = useState("");
-  const [idempotencyKey, setIdempotencyKey] = useState(() => generateUuidV7());
-  const [pending, setPending] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [scanValue, setScanValue] = useState("");
+  const [scanFeedback, setScanFeedback] = useState<string | null>(null);
   const [warningMessage, setWarningMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, string>>>({});
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
 
-  const selectedLine = asn.lines.find((line) => line.id === selectedLineId) ?? asn.lines[0] ?? null;
-  const activeBins = qualityStatus === "good" ? receivingBins : quarantineBins;
+  const isLocked = asn.status !== "in_receiving";
+  const selectedLine = asn.lines.find((l) => l.id === selectedLineId) ?? asn.lines[0] ?? null;
+  const linePackagings = useMemo(
+    () => (selectedLine ? packagingOptions.filter((pkg) => pkg.skuId === selectedLine.skuId) : []),
+    [packagingOptions, selectedLine],
+  );
 
-  const labelItems: LabelItemInput[] = selectedLine
-    ? [
-        {
-          kind: "sku",
-          code: selectedLine.skuCode,
-          title: selectedLine.skuName,
-          barcode: selectedLine.barcode,
-          batchCode: batchCode.trim() || null,
-          expiryDate: expiryDate.trim() || null,
-          copies: 1,
-        },
-      ]
-    : [];
+  // Clear stale batch fields when switching to a non-batch-tracked SKU.
+  useEffect(() => {
+    if (selectedLine && !selectedLine.isBatchTracked) {
+      setBatchCode("");
+      setExpiryDate("");
+    }
+  }, [selectedLine]);
 
-  async function handleConfirmReceipt(event: FormEvent<HTMLFormElement>): Promise<void> {
+  const totals = useMemo(() => {
+    let expected = 0;
+    let received = 0;
+    for (const line of asn.lines) {
+      expected += line.expectedQuantity;
+      received += line.goodQuantity + line.defectQuantity + line.quarantineQuantity;
+    }
+    return { expected, received, hasVariance: expected !== received };
+  }, [asn.lines]);
+
+  const handleBarcodeScan = useCallback(
+    (rawCode: string) => {
+      const code = rawCode.trim();
+      if (!code) {
+        return;
+      }
+      setScanFeedback(null);
+      setErrorMessage(null);
+
+      const qrPayload = parseStructuredBatchQrPayload(code);
+      const targetSkuCode = qrPayload?.skuCode ?? code;
+
+      const matchedLine = asn.lines.find(
+        (line) =>
+          line.skuCode === targetSkuCode ||
+          line.barcode === targetSkuCode ||
+          line.skuId === targetSkuCode,
+      );
+      if (matchedLine) {
+        setSelectedLineId(matchedLine.id);
+        setSelectedPackagingId(matchedLine.skuPackagingId ?? "");
+        if (qrPayload) {
+          setBatchCode(qrPayload.batchCode);
+          if (qrPayload.expiryDate) {
+            setExpiryDate(qrPayload.expiryDate);
+          }
+        }
+        setScanValue("");
+        return;
+      }
+
+      const matchedPkg = packagingOptions.find(
+        (pkg) => pkg.barcode === code && asn.lines.some((line) => line.skuId === pkg.skuId),
+      );
+      if (matchedPkg) {
+        const lineForPkg = asn.lines.find((line) => line.skuId === matchedPkg.skuId);
+        if (lineForPkg) {
+          setSelectedLineId(lineForPkg.id);
+          setSelectedPackagingId(matchedPkg.id);
+          setQuantityInput(String(matchedPkg.baseUomMultiplier));
+          setScanValue("");
+          return;
+        }
+      }
+
+      setScanFeedback(t("skuNotOnAsn", { code }));
+    },
+    [asn.lines, packagingOptions, t],
+  );
+
+  // Unfocused USB keyboard-wedge capture (AC-05) without interfering with active inputs.
+  const wedgeBufferRef = useRef("");
+  const lastKeyAtRef = useRef(0);
+  useEffect(() => {
+    if (isLocked) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastKeyAtRef.current > 120) {
+        wedgeBufferRef.current = "";
+      }
+      lastKeyAtRef.current = now;
+
+      if (event.key === "Enter") {
+        const buffered = wedgeBufferRef.current.trim();
+        wedgeBufferRef.current = "";
+        if (buffered.length >= 3) {
+          handleBarcodeScan(buffered);
+        }
+        return;
+      }
+      if (event.key.length === 1) {
+        wedgeBufferRef.current += event.key;
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isLocked, handleBarcodeScan]);
+
+  function mapErrorMessage(errorCode?: string): string {
+    if (
+      errorCode &&
+      [
+        "UNAUTHORIZED",
+        "FORBIDDEN",
+        "NOT_FOUND",
+        "CONFLICT",
+        "LOCATION_FROZEN",
+        "INSUFFICIENT_STOCK",
+        "RATE_LIMITED",
+        "VALIDATION_ERROR",
+      ].includes(errorCode)
+    ) {
+      return t(`errors.${errorCode}` as "errors.GENERIC");
+    }
+    return t("errors.GENERIC");
+  }
+
+  async function handleConfirmReceipt(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedLine) {
+    if (!selectedLine || isLocked) {
       return;
     }
     setErrorMessage(null);
     setWarningMessage(null);
+    setFieldErrors({});
+
+    const todayLocal = new Date().toISOString().slice(0, 10);
+    const isLocallyExpired =
+      Boolean(selectedLine.isBatchTracked) &&
+      Boolean(expiryDate.trim()) &&
+      expiryDate.trim() < todayLocal;
+    const isTargetingQuarantineBin = quarantineBins.some((b) => b.id === targetBinId);
+
+    if ((qualityStatus !== "good" || isLocallyExpired) && !isTargetingQuarantineBin) {
+      if (quarantineBins[0]) {
+        setTargetBinId(quarantineBins[0].id);
+      }
+      setQualityStatus("quarantine");
+      setWarningMessage(t("autoQuarantinePrompt"));
+      return;
+    }
+
     setPending(true);
     try {
       const result = await confirmReceiptBatchAction({
@@ -96,52 +229,55 @@ export function DockReceivingClient({
         asnId: asn.id,
         asnLineId: selectedLine.id,
         idempotencyKey,
-        batchCode: batchCode.trim() || null,
-        expiryDate: expiryDate.trim() || null,
+        skuPackagingId: selectedPackagingId || null,
+        batchCode: selectedLine.isBatchTracked ? batchCode.trim() || null : null,
+        expiryDate: selectedLine.isBatchTracked ? expiryDate.trim() || null : null,
         qualityStatus,
         targetBinId,
         quantity: Number(quantityInput),
-        reasonCode: qualityStatus === "good" ? null : reasonCode,
-        reasonExplanation: qualityStatus === "good" ? null : reasonExplanation.trim() || null,
+        reasonCode: qualityStatus !== "good" ? reasonCode || null : null,
+        reasonExplanation: qualityStatus !== "good" ? reasonExplanation.trim() || null : null,
       });
-
       if (!result.ok) {
-        setErrorMessage(result.errorMessage ?? "Receipt failed.");
+        if ("fieldErrors" in result && result.fieldErrors) {
+          setFieldErrors(result.fieldErrors);
+        }
+        setErrorMessage(mapErrorMessage(result.errorCode));
         return;
       }
 
       if (result.data.receiptBatch.autoQuarantinedReason) {
-        setWarningMessage(
-          `Batch auto-quarantined (${result.data.receiptBatch.autoQuarantinedReason}).`,
-        );
+        setWarningMessage(t("autoQuarantineWarning"));
       }
-      setIdempotencyKey(generateUuidV7());
-      setToastMessage(
-        result.data.spawnedTaskId
-          ? `Receipt confirmed. Putaway task ${result.data.spawnedTaskId.slice(0, 8)} queued.`
-          : "Receipt batch confirmed.",
-      );
+      setToastMessage(result.data.deduplicated ? t("receiptDeduplicated") : t("receiptConfirmed"));
+      setIdempotencyKey(crypto.randomUUID());
       router.refresh();
     } finally {
       setPending(false);
     }
   }
 
-  async function handleFinishReceiving(): Promise<void> {
+  async function handleFinishReceiving() {
+    if (isLocked) {
+      return;
+    }
     setErrorMessage(null);
+    setFieldErrors({});
     setPending(true);
     try {
       const result = await finishReceivingAsnAction({
         warehouseId,
         asnId: asn.id,
-        discrepancyReasonCode,
+        discrepancyReasonCode: discrepancyReasonCode || null,
         discrepancyReasonExplanation: discrepancyExplanation.trim() || null,
       });
       if (!result.ok) {
-        setErrorMessage(result.errorMessage ?? "Failed to finish receiving.");
+        if ("fieldErrors" in result && result.fieldErrors) {
+          setFieldErrors(result.fieldErrors);
+        }
+        setErrorMessage(mapErrorMessage(result.errorCode));
         return;
       }
-      setToastMessage(`ASN transitioned to ${result.data.status}.`);
       router.push(`/${locale}/w/${warehouseId}/inbound`);
       router.refresh();
     } finally {
@@ -149,178 +285,337 @@ export function DockReceivingClient({
     }
   }
 
+  const availableBins = qualityStatus === "good" ? receivingBins : quarantineBins;
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-[var(--color-ink)]">
+          <h1 className="text-2xl font-semibold text-[var(--color-ink)]">
             {t("dockTitle")} — {asn.asnNumber}
           </h1>
-          <p className="text-sm text-[var(--color-ink-muted)]">{asn.partnerName}</p>
+          <p className="text-sm text-[var(--color-ink-muted)]">
+            {asn.partnerName} · {t(`statuses.${asn.status}`)}
+          </p>
         </div>
-        <div className="flex items-center gap-2">
-          <StatusBadge variant="info">{asn.status}</StatusBadge>
+        <div className="flex gap-2">
           <Button type="button" variant="secondary" onClick={() => setLabelsOpen(true)}>
             {t("printLabels")}
           </Button>
+          <Link
+            href={`/${locale}/w/${warehouseId}/inbound`}
+            className="inline-flex min-h-11 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+          >
+            {t("backToAsns")}
+          </Link>
         </div>
       </div>
 
+      {isLocked ? (
+        <ErrorAlert
+          variant="warning"
+          message={t("asnLockedBanner", { status: t(`statuses.${asn.status}`) })}
+        />
+      ) : null}
       {warningMessage ? <ErrorAlert variant="warning" message={warningMessage} /> : null}
+      {scanFeedback ? <ErrorAlert variant="warning" message={scanFeedback} /> : null}
       {errorMessage ? <ErrorAlert variant="error" message={errorMessage} /> : null}
-
-      <form
-        onSubmit={handleConfirmReceipt}
-        className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-5"
-      >
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <BarcodeScanInput
-            label="Scan SKU"
-            placeholder="Scan or enter SKU barcode..."
-            scanLabel="Scan"
-            cameraLabel="Camera"
-            simulateLabel="Simulate Scan"
-            matchedLabel={(addr) => `Matched: ${addr}`}
-            notFoundLabel="SKU not on this ASN"
-            options={asn.lines.map((line) => ({
-              id: line.id,
-              label: `${line.skuCode} — ${line.skuName}`,
-            }))}
-            value={selectedLineId}
-            onSelectId={setSelectedLineId}
-          />
-
-          <BarcodeScanInput
-            label="Scan Target Bin"
-            placeholder="Scan Receiving or Quarantine Bin..."
-            scanLabel="Scan"
-            cameraLabel="Camera"
-            simulateLabel="Simulate Scan"
-            matchedLabel={(addr) => `Bin: ${addr}`}
-            notFoundLabel="Bin not found"
-            options={activeBins}
-            value={targetBinId}
-            onSelectId={setTargetBinId}
-          />
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <SelectField
-            label="Quality Status"
-            value={qualityStatus}
-            onChange={(event) => {
-              const next = event.target.value as ReceivingQualityStatus;
-              setQualityStatus(next);
-              const bins = next === "good" ? receivingBins : quarantineBins;
-              setTargetBinId(bins[0]?.id ?? "");
-            }}
-            options={[
-              { value: "good", label: "good (Receiving)" },
-              { value: "defect", label: "defect (Quarantine)" },
-              { value: "quarantine", label: "quarantine (Quarantine)" },
-            ]}
-          />
-          <TextField
-            label="Quantity (Base UoM)"
-            type="number"
-            min={1}
-            value={quantityInput}
-            onChange={(event) => setQuantityInput(event.target.value)}
-          />
-          <TextField
-            label="Batch Code"
-            value={batchCode}
-            onChange={(event) => setBatchCode(event.target.value)}
-            disabled={selectedLine ? !selectedLine.isBatchTracked : false}
-          />
-        </div>
-
-        {selectedLine?.isExpiryTracked ? (
-          <TextField
-            label="Expiry Date"
-            type="date"
-            value={expiryDate}
-            onChange={(event) => setExpiryDate(event.target.value)}
-          />
-        ) : null}
-
-        {qualityStatus !== "good" ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <SelectField
-              label="Exception Reason Code"
-              value={reasonCode}
-              onChange={(event) => setReasonCode(event.target.value)}
-              options={RECEIPT_EXCEPTION_REASON_CODES.map((code) => ({ value: code, label: code }))}
-            />
-            {reasonCode === "other" ? (
-              <TextField
-                label="Explanation"
-                value={reasonExplanation}
-                onChange={(event) => setReasonExplanation(event.target.value)}
-              />
-            ) : null}
-          </div>
-        ) : null}
-
-        <Button type="submit" variant="primary" disabled={pending || !selectedLine || !targetBinId}>
-          Confirm Receipt Batch
-        </Button>
-      </form>
 
       <DataTable
         rows={asn.lines}
         getRowKey={(row) => row.id}
         columns={[
-          { key: "sku", header: "SKU", renderCell: (row) => `${row.skuCode} — ${row.skuName}` },
           {
-            key: "exp",
-            header: "Expected",
-            align: "right",
-            renderCell: (row) => row.expectedQuantity,
+            key: "sku",
+            header: t("columns.sku"),
+            renderCell: (row) => `${row.skuCode} — ${row.skuName}`,
           },
-          { key: "good", header: "Good", align: "right", renderCell: (row) => row.goodQuantity },
           {
-            key: "exc",
-            header: "Defect / Quarantine",
+            key: "expected",
+            header: t("columns.expected"),
             align: "right",
-            renderCell: (row) => row.defectQuantity + row.quarantineQuantity,
+            renderCell: (row) => <span className="tabular-nums">{row.expectedQuantity}</span>,
+          },
+          {
+            key: "good",
+            header: t("columns.good"),
+            align: "right",
+            renderCell: (row) => <span className="tabular-nums">{row.goodQuantity}</span>,
+          },
+          {
+            key: "defect",
+            header: t("columns.defect"),
+            align: "right",
+            renderCell: (row) => <span className="tabular-nums">{row.defectQuantity}</span>,
+          },
+          {
+            key: "quarantine",
+            header: t("columns.quarantine"),
+            align: "right",
+            renderCell: (row) => <span className="tabular-nums">{row.quarantineQuantity}</span>,
+          },
+          {
+            key: "remain",
+            header: t("columns.remain"),
+            align: "right",
+            renderCell: (row) => {
+              const remain = Math.max(
+                0,
+                row.expectedQuantity -
+                  row.goodQuantity -
+                  row.defectQuantity -
+                  row.quarantineQuantity,
+              );
+              return (
+                <StatusBadge variant={remain === 0 ? "success" : "neutral"}>
+                  <span className="tabular-nums">{remain}</span>
+                </StatusBadge>
+              );
+            },
           },
         ]}
-        renderMobileCard={(row) => (
-          <div className="rounded-[var(--radius-md)] border border-[var(--color-border)] p-3 text-sm">
-            <p className="font-medium">
-              {row.skuCode} — {row.skuName}
-            </p>
-            <p className="text-xs text-[var(--color-ink-muted)]">
-              Expected {row.expectedQuantity} · Good {row.goodQuantity} · Exc{" "}
-              {row.defectQuantity + row.quarantineQuantity}
-            </p>
-          </div>
-        )}
+        renderMobileCard={(row) => {
+          const remain = Math.max(
+            0,
+            row.expectedQuantity - row.goodQuantity - row.defectQuantity - row.quarantineQuantity,
+          );
+          return (
+            <div className="space-y-1 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-sm">
+              <div className="font-medium">
+                {row.skuCode} — {row.skuName}
+              </div>
+              <div className="text-xs tabular-nums text-[var(--color-ink-muted)]">
+                {t("columns.expected")}: {row.expectedQuantity} · {t("columns.good")}:{" "}
+                {row.goodQuantity} · {t("columns.remain")}: {remain}
+              </div>
+            </div>
+          );
+        }}
       />
 
-      <div className="flex flex-wrap items-end justify-between gap-4 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <SelectField
-            label="Discrepancy Reason (if variance/defect)"
-            value={discrepancyReasonCode}
-            onChange={(event) => setDiscrepancyReasonCode(event.target.value)}
-            options={DISCREPANCY_REASON_CODES.map((code) => ({ value: code, label: code }))}
+      <form
+        onSubmit={handleConfirmReceipt}
+        className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4"
+      >
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <BarcodeScanInput
+            label={t("scanSkuOrPackaging")}
+            placeholder={t("scanSkuPlaceholder")}
+            scanLabel={tScan("button")}
+            cameraLabel={tScan("camera")}
+            simulateLabel={tScan("simulate")}
+            matchedLabel={(address) => tScan("matched", { address })}
+            notFoundLabel={tScan("notFound")}
+            options={asn.lines.map((l) => ({
+              id: l.barcode ?? l.skuCode,
+              label: `${l.skuCode} — ${l.skuName}`,
+            }))}
+            value={scanValue}
+            onSelectId={(id) => {
+              if (!isLocked) {
+                setScanValue(id);
+                handleBarcodeScan(id);
+              }
+            }}
           />
-          {discrepancyReasonCode === "other" ? (
+          <BarcodeScanInput
+            label={t("targetBinLabel")}
+            placeholder={t("scanBinPlaceholder")}
+            scanLabel={tScan("button")}
+            cameraLabel={tScan("camera")}
+            simulateLabel={tScan("simulate")}
+            matchedLabel={(address) => tScan("matched", { address })}
+            notFoundLabel={tScan("notFound")}
+            options={availableBins.map((b) => ({ id: b.id, label: b.label }))}
+            value={targetBinId}
+            onSelectId={(id) => {
+              if (!isLocked) {
+                setTargetBinId(id);
+              }
+            }}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+          <SelectField
+            label={t("asnLineLabel")}
+            value={selectedLineId}
+            disabled={isLocked}
+            onChange={(event) => {
+              const nextLine = asn.lines.find((line) => line.id === event.target.value);
+              setSelectedLineId(event.target.value);
+              setSelectedPackagingId(nextLine?.skuPackagingId ?? "");
+            }}
+            options={asn.lines.map((l) => ({
+              value: l.id,
+              label: `${l.skuCode} — ${l.skuName}`,
+            }))}
+          />
+          <SelectField
+            label={t("packagingLabel")}
+            value={selectedPackagingId}
+            disabled={isLocked}
+            error={fieldErrors.skuPackagingId}
+            onChange={(event) => {
+              const pkgId = event.target.value;
+              setSelectedPackagingId(pkgId);
+              const pkg = linePackagings.find((item) => item.id === pkgId);
+              if (pkg) {
+                setQuantityInput(String(pkg.baseUomMultiplier));
+              }
+            }}
+            options={[
+              { value: "", label: t("baseUomOption") },
+              ...linePackagings.map((pkg) => ({
+                value: pkg.id,
+                label: `${pkg.label} (x${pkg.baseUomMultiplier})`,
+              })),
+            ]}
+          />
+          <TextField
+            label={t("batchCodeLabel")}
+            value={batchCode}
+            disabled={isLocked || !selectedLine?.isBatchTracked}
+            error={fieldErrors.batchCode}
+            onChange={(event) => setBatchCode(event.target.value)}
+          />
+          <TextField
+            label={t("expiryDateLabel")}
+            type="date"
+            value={expiryDate}
+            disabled={isLocked || !selectedLine?.isBatchTracked}
+            error={fieldErrors.expiryDate}
+            onChange={(event) => setExpiryDate(event.target.value)}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <SelectField
+            label={t("qualityStatusLabel")}
+            value={qualityStatus}
+            disabled={isLocked}
+            onChange={(event) => {
+              const next = event.target.value as ReceivingQualityStatus;
+              setQualityStatus(next);
+              const nextBins = next === "good" ? receivingBins : quarantineBins;
+              setTargetBinId(nextBins[0]?.id ?? "");
+            }}
+            options={[
+              { value: "good", label: t("quality.good") },
+              { value: "defect", label: t("quality.defect") },
+              { value: "quarantine", label: t("quality.quarantine") },
+            ]}
+          />
+          <SelectField
+            label={t("targetBinLabel")}
+            value={targetBinId}
+            placeholderOption={t("selectBin")}
+            disabled={isLocked}
+            error={fieldErrors.targetBinId}
+            onChange={(event) => setTargetBinId(event.target.value)}
+            options={availableBins.map((b) => ({ value: b.id, label: b.label }))}
+          />
+          <TextField
+            label={t("quantity")}
+            type="number"
+            min={1}
+            value={quantityInput}
+            disabled={isLocked}
+            error={fieldErrors.quantity}
+            onChange={(event) => setQuantityInput(event.target.value)}
+          />
+        </div>
+
+        {qualityStatus !== "good" ? (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <SelectField
+              label={t("reasonCodeLabel")}
+              value={reasonCode}
+              placeholderOption={t("selectReason")}
+              disabled={isLocked}
+              error={fieldErrors.reasonCode}
+              onChange={(event) => setReasonCode(event.target.value)}
+              options={RECEIPT_EXCEPTION_REASON_CODES.map((code) => ({
+                value: code,
+                label: t(`reasons.${code}`),
+              }))}
+            />
             <TextField
-              label="Discrepancy Explanation"
+              label={t("reasonExplanationLabel")}
+              value={reasonExplanation}
+              disabled={isLocked}
+              error={fieldErrors.reasonExplanation}
+              onChange={(event) => setReasonExplanation(event.target.value)}
+            />
+          </div>
+        ) : null}
+
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button type="submit" disabled={pending || !selectedLine || isLocked}>
+            {t("confirmReceipt")}
+          </Button>
+        </div>
+      </form>
+
+      <div className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-[var(--color-ink)]">
+            {t("finishReceiving")}
+          </h2>
+          <span className="text-sm tabular-nums text-[var(--color-ink-muted)]">
+            {t("discrepancySummary", { received: totals.received, expected: totals.expected })}
+          </span>
+        </div>
+        {totals.hasVariance ? (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <SelectField
+              label={t("discrepancyReasonLabel")}
+              value={discrepancyReasonCode}
+              placeholderOption={t("selectReason")}
+              disabled={isLocked}
+              error={fieldErrors.discrepancyReasonCode}
+              onChange={(event) => setDiscrepancyReasonCode(event.target.value)}
+              options={DISCREPANCY_REASON_CODES.map((code) => ({
+                value: code,
+                label: t(`reasons.${code}`),
+              }))}
+            />
+            <TextField
+              label={t("reasonExplanationLabel")}
               value={discrepancyExplanation}
+              disabled={isLocked}
+              error={fieldErrors.reasonExplanation}
               onChange={(event) => setDiscrepancyExplanation(event.target.value)}
             />
-          ) : null}
+          </div>
+        ) : null}
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={pending || isLocked}
+            onClick={handleFinishReceiving}
+          >
+            {t("finishReceiving")}
+          </Button>
         </div>
-        <Button type="button" variant="primary" disabled={pending} onClick={handleFinishReceiving}>
-          Finish Receiving
-        </Button>
       </div>
 
-      <LabelPrintDialog open={labelsOpen} onOpenChange={setLabelsOpen} items={labelItems} />
+      <LabelPrintDialog
+        open={labelsOpen}
+        onOpenChange={setLabelsOpen}
+        warehouseId={warehouseId}
+        items={asn.lines.map((l) => ({
+          kind: "sku",
+          code: l.skuCode,
+          title: l.skuName,
+          barcode: l.barcode,
+          batchCode: batchCode || null,
+          expiryDate: expiryDate || null,
+          copies: 1,
+        }))}
+      />
+
       <Toast message={toastMessage} variant="success" onDismiss={() => setToastMessage(null)} />
     </div>
   );

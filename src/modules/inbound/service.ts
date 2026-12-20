@@ -524,3 +524,12 @@ export async function hasInboundReferencesForBatchInTx(
 ): Promise<boolean> {
   return new AsnRepository().hasAsnReferencesForBatchInTx(transaction, warehouseId, batchId);
 }
+
+export async function listActiveSkuPackaging(userId: string, warehouseId: string) {
+  const warehouseContext = await requireWarehouseContext(userId, warehouseId);
+  if (!warehouseContext.ok) {
+    return err(createAppError("NOT_FOUND", "Warehouse not found."));
+  }
+  const items = await new InboundQueryRepository().listActiveSkuPackaging(warehouseId);
+  return ok(items);
+}

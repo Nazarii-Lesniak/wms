@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { DockReceivingClient, getAsnDetail } from "@/modules/inbound";
+import { DockReceivingClient, getAsnDetail, listActiveSkuPackaging } from "@/modules/inbound";
 import { listBins, listZones } from "@/modules/topology";
 import { RoleClampedSync } from "@/modules/warehouses";
 import { ErrorAlert } from "@/shared/ui";
@@ -18,10 +19,26 @@ export default async function WarehouseAsnReceivePage({
   });
   const t = await getTranslations();
 
-  const [asnResult, zonesResult, binsResult] = await Promise.all([
+  if (context.activeRole !== "receiver") {
+    return (
+      <div className="max-w-xl space-y-4">
+        <RoleClampedSync pending={context.roleClamped} />
+        <ErrorAlert variant="error" message={t("errors.FORBIDDEN")} />
+        <Link
+          href={`/${locale}/w/${warehouseId}/inbound`}
+          className="inline-flex min-h-11 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+        >
+          {t("inbound.backToAsns")}
+        </Link>
+      </div>
+    );
+  }
+
+  const [asnResult, zonesResult, binsResult, packagingResult] = await Promise.all([
     getAsnDetail(session.user.id, warehouseId, asnId),
     listZones(session.user.id, warehouseId, { limit: 100 }),
     listBins(session.user.id, warehouseId, { isActive: true, isFrozen: false, limit: 100 }),
+    listActiveSkuPackaging(session.user.id, warehouseId),
   ]);
 
   if (!asnResult.ok) {
@@ -29,6 +46,12 @@ export default async function WarehouseAsnReceivePage({
       <div className="max-w-xl space-y-4">
         <RoleClampedSync pending={context.roleClamped} />
         <ErrorAlert variant="error" message={t("errors.NOT_FOUND")} />
+        <Link
+          href={`/${locale}/w/${warehouseId}/inbound/${asnId}/receive`}
+          className="inline-flex min-h-11 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+        >
+          {t("inbound.retry")}
+        </Link>
       </div>
     );
   }
@@ -43,6 +66,7 @@ export default async function WarehouseAsnReceivePage({
   const quarantineBins = allBins
     .filter((b) => zoneTypeById.get(b.zoneId) === "quarantine")
     .map((b) => ({ id: b.id, label: b.canonicalAddress }));
+  const packagingOptions = packagingResult.ok ? packagingResult.value : [];
 
   return (
     <div className="space-y-4">
@@ -53,6 +77,7 @@ export default async function WarehouseAsnReceivePage({
         asn={asnResult.value}
         receivingBins={receivingBins}
         quarantineBins={quarantineBins}
+        packagingOptions={packagingOptions}
       />
     </div>
   );

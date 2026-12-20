@@ -1,50 +1,32 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
-import { type LabelItemInput, LabelPrintDialog } from "@/shared/labels";
+import { LabelPrintDialog } from "@/shared/labels";
 import { useIdleVisibilityGate } from "@/shared/polling";
 import {
   Button,
   DataTable,
-  type DataTableColumn,
   EmptyState,
   ErrorAlert,
+  FilterBar,
+  SelectField,
   StatusBadge,
-  type StatusBadgeVariant,
   Toast,
 } from "@/shared/ui";
-import type { WarehouseTaskStatus } from "../domain";
 import type { WarehouseTaskDirectoryItem } from "../infrastructure";
 import { claimPutawayTaskAction } from "./actions";
 import { ReclaimTaskDialog } from "./reclaim-task-dialog";
-
-export interface PutawayBinOption {
-  readonly id: string;
-  readonly label: string;
-}
 
 export interface PutawayQueueClientProps {
   readonly warehouseId: string;
   readonly locale: string;
   readonly activeRole: string;
   readonly initialItems: readonly WarehouseTaskDirectoryItem[];
-  readonly storageBins: readonly PutawayBinOption[];
-}
-
-function badgeVariantForTask(status: WarehouseTaskStatus): StatusBadgeVariant {
-  switch (status) {
-    case "open":
-      return "info";
-    case "in_progress":
-      return "warning";
-    case "completed":
-      return "success";
-    case "cancelled":
-      return "danger";
-  }
+  readonly storageBins: readonly { readonly id: string; readonly label: string }[];
 }
 
 export function PutawayQueueClient({
@@ -52,175 +34,259 @@ export function PutawayQueueClient({
   locale,
   activeRole,
   initialItems,
-  storageBins,
 }: PutawayQueueClientProps) {
   const t = useTranslations("tasks");
   const router = useRouter();
-  const { isPollingActive, refetchInterval } = useIdleVisibilityGate(90_000);
+  const { isPollingActive, refetchInterval } = useIdleVisibilityGate();
 
   const [items, setItems] = useState<readonly WarehouseTaskDirectoryItem[]>(initialItems);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [search, setSearch] = useState("");
+  const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
+  const [reclaimTarget, setReclaimTarget] = useState<WarehouseTaskDirectoryItem | null>(null);
+  const [labelsOpen, setLabelsOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [reclaimTaskId, setReclaimTaskId] = useState<string | null>(null);
-  const [labelsOpen, setLabelsOpen] = useState(false);
 
-  const isPicker = activeRole === "picker";
-  const isSupervisor = activeRole === "warehouse_manager" || activeRole === "system_administrator";
-  const canPrintLabels =
-    activeRole === "receiver" || activeRole === "wms_operator" || activeRole === "picker";
+  const canClaim = activeRole === "picker";
+  const canReclaim = activeRole === "warehouse_manager";
 
-  async function refreshFromApi(): Promise<void> {
-    const response = await fetch(`/api/w/${warehouseId}/tasks?limit=50`);
-    if (response.status === 200) {
-      const payload = (await response.json()) as {
-        items?: readonly WarehouseTaskDirectoryItem[];
-      };
-      if (Array.isArray(payload.items)) {
-        setItems(payload.items);
+  useEffect(() => {
+    setItems(initialItems);
+  }, [initialItems]);
+
+  const { data: polledPage, refetch } = useQuery({
+    queryKey: ["tasks-queue", warehouseId, statusFilter, search],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (statusFilter) params.set("status", statusFilter);
+      if (search.trim()) params.set("search", search.trim());
+      const response = await fetch(`/api/w/${warehouseId}/tasks?${params.toString()}`, {
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        throw new Error("Failed to fetch tasks.");
       }
+      return (await response.json()) as { items?: WarehouseTaskDirectoryItem[] };
+    },
+    refetchInterval,
+    enabled: false,
+  });
+
+  useEffect(() => {
+    if (polledPage?.items) {
+      setItems(polledPage.items);
     }
-  }
+  }, [polledPage]);
 
   useEffect(() => {
     if (!refetchInterval) {
       return;
     }
-    const timer = window.setInterval(() => {
-      void refreshFromApi();
+    const intervalId = window.setInterval(() => {
+      void refetch();
     }, refetchInterval);
-    return () => window.clearInterval(timer);
-  });
+    return () => window.clearInterval(intervalId);
+  }, [refetchInterval, refetch]);
 
-  const labelItems: LabelItemInput[] = storageBins.slice(0, 10).map((bin) => ({
-    kind: "bin",
-    code: bin.label,
-    title: "Storage Bin",
-    barcode: bin.label,
-    batchCode: null,
-    expiryDate: null,
-    copies: 1,
-  }));
-
-  async function handleClaim(taskId: string): Promise<void> {
-    setErrorMessage(null);
-    const result = await claimPutawayTaskAction(warehouseId, taskId);
-    if (!result.ok) {
-      setErrorMessage(result.errorMessage ?? "Failed to claim task.");
-      return;
+  function mapErrorMessage(errorCode?: string): string {
+    if (
+      errorCode &&
+      [
+        "UNAUTHORIZED",
+        "FORBIDDEN",
+        "NOT_FOUND",
+        "CONFLICT",
+        "TASK_ALREADY_CLAIMED",
+        "LOCATION_FROZEN",
+        "RATE_LIMITED",
+        "VALIDATION_ERROR",
+      ].includes(errorCode)
+    ) {
+      return t(`errors.${errorCode}` as "errors.GENERIC");
     }
-    setToastMessage("Task claimed.");
-    router.push(`/${locale}/w/${warehouseId}/tasks/${taskId}`);
-    router.refresh();
+    return t("errors.GENERIC");
   }
 
-  const columns: DataTableColumn<WarehouseTaskDirectoryItem>[] = [
-    {
-      key: "sku",
-      header: "SKU",
-      renderCell: (row) => `${row.skuCode} — ${row.skuName}`,
-    },
-    {
-      key: "source",
-      header: "Source -> Target",
-      renderCell: (row) =>
-        `${row.sourceBinAddress} -> ${row.targetBinAddress ?? (row.needsTargetBin ? "Needs Target Bin" : "—")}`,
-    },
-    {
-      key: "status",
-      header: "Status",
-      renderCell: (row) => (
-        <StatusBadge variant={badgeVariantForTask(row.status)}>{row.status}</StatusBadge>
-      ),
-    },
-    {
-      key: "quantity",
-      header: "Quantity",
-      align: "right",
-      renderCell: (row) => row.quantity,
-    },
-    {
-      key: "actions",
-      header: "Actions",
-      align: "right",
-      renderCell: (row) => (
-        <div className="flex justify-end gap-2">
-          {isPicker && row.status === "open" ? (
-            <Button type="button" variant="primary" onClick={() => void handleClaim(row.id)}>
-              {t("claim")}
-            </Button>
-          ) : null}
-          {isPicker && row.status === "in_progress" ? (
-            <Link href={`/${locale}/w/${warehouseId}/tasks/${row.id}`}>
-              <Button type="button" variant="secondary">
-                {t("openTask")}
-              </Button>
-            </Link>
-          ) : null}
-          {isSupervisor && row.status === "in_progress" ? (
-            <Button type="button" variant="danger" onClick={() => setReclaimTaskId(row.id)}>
-              {t("reclaim")}
-            </Button>
-          ) : null}
-        </div>
-      ),
-    },
-  ];
+  async function handleClaim(taskId: string) {
+    setErrorMessage(null);
+    setPendingTaskId(taskId);
+    try {
+      const result = await claimPutawayTaskAction(warehouseId, taskId);
+      if (!result.ok) {
+        setErrorMessage(mapErrorMessage(result.errorCode));
+        return;
+      }
+      setToastMessage(t("claim"));
+      router.push(`/${locale}/w/${warehouseId}/tasks/${taskId}`);
+      router.refresh();
+    } finally {
+      setPendingTaskId(null);
+    }
+  }
+
+  function renderRowActions(row: WarehouseTaskDirectoryItem) {
+    return (
+      <div className="flex flex-wrap gap-2">
+        {row.status === "open" && canClaim ? (
+          <Button
+            type="button"
+            disabled={pendingTaskId === row.id}
+            onClick={() => handleClaim(row.id)}
+          >
+            {t("claim")}
+          </Button>
+        ) : null}
+        {row.status === "in_progress" && canClaim ? (
+          <Link
+            href={`/${locale}/w/${warehouseId}/tasks/${row.id}`}
+            className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+          >
+            {t("openTask")}
+          </Link>
+        ) : null}
+        {row.status === "in_progress" && canReclaim ? (
+          <Button type="button" variant="danger" onClick={() => setReclaimTarget(row)}>
+            {t("reclaim")}
+          </Button>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-[var(--color-ink)]">{t("title")}</h1>
+          <h1 className="text-2xl font-semibold text-[var(--color-ink)]">{t("title")}</h1>
           <p className="text-sm text-[var(--color-ink-muted)]">{t("subtitle")}</p>
         </div>
-        {canPrintLabels ? (
-          <Button type="button" variant="secondary" onClick={() => setLabelsOpen(true)}>
-            {t("printLabels")}
-          </Button>
-        ) : null}
+        <Button type="button" variant="secondary" onClick={() => setLabelsOpen(true)}>
+          {t("printLabels")}
+        </Button>
       </div>
 
       {!isPollingActive ? <ErrorAlert variant="info" message={t("pollingPaused")} /> : null}
       {errorMessage ? <ErrorAlert variant="error" message={errorMessage} /> : null}
 
+      <FilterBar
+        searchValue={search}
+        searchPlaceholder={t("searchPlaceholder")}
+        searchAriaLabel={t("searchPlaceholder")}
+        onSearchChange={setSearch}
+        activeFilterCount={statusFilter ? 1 : 0}
+        filters={
+          <SelectField
+            label={t("columns.status")}
+            value={statusFilter}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            options={[
+              { value: "", label: t("allStatuses") },
+              { value: "open", label: t("statuses.open") },
+              { value: "in_progress", label: t("statuses.in_progress") },
+              { value: "completed", label: t("statuses.completed") },
+              { value: "cancelled", label: t("statuses.cancelled") },
+            ]}
+          />
+        }
+        filtersLabel={t("filters")}
+        onReset={() => {
+          setStatusFilter("");
+          setSearch("");
+          void refetch();
+        }}
+        resetLabel={t("resetFilters")}
+      />
+
       <DataTable
         rows={items}
         getRowKey={(row) => row.id}
-        columns={columns}
         emptyState={<EmptyState title={t("emptyTitle")} description={t("emptyDescription")} />}
+        columns={[
+          {
+            key: "sku",
+            header: t("columns.sku"),
+            renderCell: (row) => `${row.skuCode} — ${row.skuName}`,
+          },
+          { key: "source", header: t("columns.source"), renderCell: (row) => row.sourceBinAddress },
+          {
+            key: "target",
+            header: t("columns.target"),
+            renderCell: (row) => row.targetBinAddress ?? t("unassignedTarget"),
+          },
+          {
+            key: "qty",
+            header: t("columns.quantity"),
+            align: "right",
+            renderCell: (row) => <span className="tabular-nums">{row.quantity}</span>,
+          },
+          {
+            key: "status",
+            header: t("columns.status"),
+            renderCell: (row) => (
+              <StatusBadge variant={row.status === "completed" ? "success" : "info"}>
+                {t(`statuses.${row.status}`)}
+              </StatusBadge>
+            ),
+          },
+          {
+            key: "assignee",
+            header: t("columns.assignee"),
+            renderCell: (row) => row.assignedToDisplayName ?? "—",
+          },
+          {
+            key: "actions",
+            header: t("columns.actions"),
+            renderCell: (row) => renderRowActions(row),
+          },
+        ]}
         renderMobileCard={(row) => (
-          <div className="space-y-2 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
-            <div className="flex items-center justify-between">
+          <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
+            <div className="flex items-center justify-between gap-2">
               <span className="font-medium">{row.skuCode}</span>
-              <StatusBadge variant={badgeVariantForTask(row.status)}>{row.status}</StatusBadge>
+              <StatusBadge variant={row.status === "completed" ? "success" : "info"}>
+                {t(`statuses.${row.status}`)}
+              </StatusBadge>
             </div>
             <p className="text-xs text-[var(--color-ink-muted)]">
-              {row.sourceBinAddress} -&gt; {row.targetBinAddress ?? "Needs Target Bin"} ·{" "}
-              {row.quantity} units
+              {row.sourceBinAddress} → {row.targetBinAddress ?? t("unassignedTarget")} (
+              {row.quantity})
             </p>
+            {renderRowActions(row)}
           </div>
         )}
       />
 
-      {reclaimTaskId ? (
-        <ReclaimTaskDialog
-          open={Boolean(reclaimTaskId)}
-          onOpenChange={(nextOpen) => {
-            if (!nextOpen) {
-              setReclaimTaskId(null);
-            }
-          }}
-          warehouseId={warehouseId}
-          taskId={reclaimTaskId}
-          onSuccess={() => {
-            setToastMessage("Task reclaimed and re-queued.");
-            router.refresh();
-            void refreshFromApi();
-          }}
-        />
-      ) : null}
+      <ReclaimTaskDialog
+        open={reclaimTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setReclaimTarget(null);
+        }}
+        warehouseId={warehouseId}
+        taskId={reclaimTarget?.id ?? null}
+        assignedToName={reclaimTarget?.assignedToDisplayName ?? null}
+        cartQuantity={reclaimTarget?.pickedUpAt ? reclaimTarget.quantity : 0}
+        onReclaimed={() => {
+          router.refresh();
+          void refetch();
+        }}
+      />
 
-      <LabelPrintDialog open={labelsOpen} onOpenChange={setLabelsOpen} items={labelItems} />
+      <LabelPrintDialog
+        open={labelsOpen}
+        onOpenChange={setLabelsOpen}
+        warehouseId={warehouseId}
+        items={items.slice(0, 20).map((item) => ({
+          kind: "sku",
+          code: item.skuCode,
+          title: item.skuName,
+          barcode: null,
+          batchCode: item.batchNumber,
+          expiryDate: null,
+          copies: 1,
+        }))}
+      />
+
       <Toast message={toastMessage} variant="success" onDismiss={() => setToastMessage(null)} />
     </div>
   );

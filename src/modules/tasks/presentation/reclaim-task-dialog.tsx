@@ -1,8 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type FormEvent, useState } from "react";
-import { FormDialog, SelectField, TextAreaField } from "@/shared/ui";
+import { type FormEvent, useEffect, useState } from "react";
+import { ErrorAlert, FormDialog, SelectField, TextField } from "@/shared/ui";
 import { PUTAWAY_RECLAIM_REASON_CODES } from "../domain";
 import { reclaimPutawayTaskAction } from "./actions";
 
@@ -10,8 +10,10 @@ export interface ReclaimTaskDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly warehouseId: string;
-  readonly taskId: string;
-  readonly onSuccess: () => void;
+  readonly taskId: string | null;
+  readonly assignedToName?: string | null;
+  readonly cartQuantity?: number;
+  readonly onReclaimed?: () => void;
 }
 
 export function ReclaimTaskDialog({
@@ -19,17 +21,34 @@ export function ReclaimTaskDialog({
   onOpenChange,
   warehouseId,
   taskId,
-  onSuccess,
+  assignedToName = null,
+  cartQuantity = 0,
+  onReclaimed,
 }: ReclaimTaskDialogProps) {
   const t = useTranslations("tasks");
-  const [reasonCode, setReasonCode] = useState<string>(PUTAWAY_RECLAIM_REASON_CODES[0]);
-  const [reasonExplanation, setReasonExplanation] = useState("");
-  const [pending, setPending] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
+  const [reasonCode, setReasonCode] = useState("");
+  const [reasonExplanation, setReasonExplanation] = useState("");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, string>>>({});
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setReasonCode("");
+      setReasonExplanation("");
+      setErrorMessage(null);
+      setFieldErrors({});
+    }
+  }, [open]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!taskId) {
+      return;
+    }
     setErrorMessage(null);
+    setFieldErrors({});
     setPending(true);
     try {
       const result = await reclaimPutawayTaskAction({
@@ -39,12 +58,26 @@ export function ReclaimTaskDialog({
         reasonExplanation: reasonExplanation.trim() || null,
       });
       if (!result.ok) {
-        setErrorMessage(result.errorMessage ?? "Failed to reclaim task.");
+        if ("fieldErrors" in result && result.fieldErrors) {
+          setFieldErrors(result.fieldErrors);
+        }
+        const errorKey =
+          result.errorCode &&
+          [
+            "UNAUTHORIZED",
+            "FORBIDDEN",
+            "NOT_FOUND",
+            "CONFLICT",
+            "RATE_LIMITED",
+            "VALIDATION_ERROR",
+          ].includes(result.errorCode)
+            ? `errors.${result.errorCode}`
+            : "errors.GENERIC";
+        setErrorMessage(t(errorKey as "errors.GENERIC"));
         return;
       }
-      setReasonExplanation("");
       onOpenChange(false);
-      onSuccess();
+      onReclaimed?.();
     } finally {
       setPending(false);
     }
@@ -54,30 +87,40 @@ export function ReclaimTaskDialog({
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t("reclaim")}
-      description="Atomically returns any cart stock to the source zone, releases expected capacity, and re-queues the task."
-      errorMessage={errorMessage}
-      cancelLabel="Cancel"
-      submitLabel={t("reclaim")}
-      submitVariant="danger"
-      pending={pending}
+      title={t("reclaimTitle")}
+      description={t("reclaimDescription")}
       onSubmit={handleSubmit}
+      submitLabel={t("confirmReclaim")}
+      pendingLabel={t("reclaiming")}
+      cancelLabel={t("cancel")}
+      pending={pending}
     >
       <div className="space-y-4">
-        <SelectField
-          label="Reclaim Reason Code"
-          value={reasonCode}
-          onChange={(event) => setReasonCode(event.target.value)}
-          options={PUTAWAY_RECLAIM_REASON_CODES.map((code) => ({ value: code, label: code }))}
+        <ErrorAlert
+          variant="info"
+          message={t("reclaimWorkerInfo", {
+            worker: assignedToName ?? "—",
+            cartQuantity,
+          })}
         />
-        {reasonCode === "other" ? (
-          <TextAreaField
-            label="Explanation"
-            value={reasonExplanation}
-            onChange={(event) => setReasonExplanation(event.target.value)}
-            rows={2}
-          />
-        ) : null}
+        {errorMessage ? <ErrorAlert variant="error" message={errorMessage} /> : null}
+        <SelectField
+          label={t("reclaimReasonLabel")}
+          value={reasonCode}
+          placeholderOption={t("selectReason")}
+          error={fieldErrors.reasonCode}
+          onChange={(event) => setReasonCode(event.target.value)}
+          options={PUTAWAY_RECLAIM_REASON_CODES.map((code) => ({
+            value: code,
+            label: t(`reasons.${code}`),
+          }))}
+        />
+        <TextField
+          label={t("reasonExplanationLabel")}
+          value={reasonExplanation}
+          error={fieldErrors.reasonExplanation}
+          onChange={(event) => setReasonExplanation(event.target.value)}
+        />
       </div>
     </FormDialog>
   );

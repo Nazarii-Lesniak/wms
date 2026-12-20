@@ -4,12 +4,16 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { PollingQueryProvider } from "@/shared/polling";
 import { PutawayExecutionClient } from "./putaway-execution-client";
 import { PutawayQueueClient } from "./putaway-queue-client";
 import { ReclaimTaskDialog } from "./reclaim-task-dialog";
 
 const enMessages = JSON.parse(
   readFileSync(path.resolve(import.meta.dirname, "../../../../messages/en.json"), "utf8"),
+) as Record<string, unknown>;
+const ukMessages = JSON.parse(
+  readFileSync(path.resolve(import.meta.dirname, "../../../../messages/uk.json"), "utf8"),
 ) as Record<string, unknown>;
 
 vi.mock("next/navigation", () => ({
@@ -31,68 +35,98 @@ vi.mock("@radix-ui/react-dialog", () => ({
   Trigger: ({ children }: { readonly children?: ReactNode }) => <>{children}</>,
 }));
 
-describe("T12: SCR-07 Putaway Queue, SCR-08 Execution, SCR-09 Reclaim Dialog", () => {
-  it("renders SCR-07 putaway queue with role-gated actions", () => {
-    const html = renderToStaticMarkup(
+describe("T12 & RF5: SCR-07 Putaway Queue, SCR-08 Execution, SCR-09 Reclaim Dialog", () => {
+  it("renders SCR-07 putaway queue with FilterBar, populated rows, and role-gated actions", () => {
+    const taskItem = {
+      id: "task-1",
+      warehouseId: "wh-1",
+      taskType: "putaway" as const,
+      status: "in_progress" as const,
+      needsTargetBin: false,
+      sourceOrigin: "inbound_receipt",
+      sourceBinId: "bin-rcv",
+      sourceBinAddress: "RCV-01",
+      targetBinId: "bin-stg",
+      targetBinAddress: "STG-01",
+      skuId: "sku-1",
+      skuCode: "SKU-1",
+      skuName: "Coffee",
+      batchId: null,
+      batchNumber: null,
+      quantity: 10,
+      assignedToUserId: "user-1",
+      assignedToDisplayName: "Petro",
+      pickedUpAt: new Date("2026-12-15T10:02:00Z"),
+      createdAt: new Date("2026-12-15T10:00:00Z"),
+    };
+
+    const managerHtml = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" messages={enMessages}>
-        <PutawayQueueClient
-          warehouseId="wh-1"
-          locale="en"
-          activeRole="picker"
-          initialItems={[]}
-          storageBins={[]}
-        />
+        <PollingQueryProvider>
+          <PutawayQueueClient
+            warehouseId="wh-1"
+            locale="en"
+            activeRole="warehouse_manager"
+            initialItems={[taskItem]}
+            storageBins={[{ id: "bin-stg", label: "STG-01" }]}
+          />
+        </PollingQueryProvider>
       </NextIntlClientProvider>,
     );
-    expect(html).toContain("Putaway Queue");
-    expect(html).toContain("Print Labels");
+
+    expect(managerHtml).toContain("Putaway Queue");
+    expect(managerHtml).toContain("Reclaim");
+    expect(managerHtml).toContain("Search SKU code or name...");
   });
 
-  it("renders SCR-08 putaway execution and SCR-09 reclaim dialog", () => {
+  it("renders SCR-08 Step 2 needsTargetBin warning in uk and SCR-09 reclaim worker/cart info alert", () => {
     const execHtml = renderToStaticMarkup(
-      <NextIntlClientProvider locale="en" messages={enMessages}>
+      <NextIntlClientProvider locale="uk" messages={ukMessages}>
         <PutawayExecutionClient
           warehouseId="wh-1"
-          locale="en"
+          locale="uk"
           task={{
             id: "task-1",
             warehouseId: "wh-1",
             taskType: "putaway",
             status: "in_progress",
-            needsTargetBin: false,
+            needsTargetBin: true,
             sourceOrigin: "inbound_receipt",
             sourceBinId: "bin-rcv",
-            sourceBinAddress: "RCV-01-01-1-A",
-            targetBinId: "bin-stg",
-            targetBinAddress: "STG-01-01-1-A",
+            sourceBinAddress: "RCV-01",
+            targetBinId: null,
+            targetBinAddress: null,
             skuId: "sku-1",
-            skuCode: "SKU-001",
-            skuName: "Milk 1L",
+            skuCode: "SKU-1",
+            skuName: "Кава",
             batchId: null,
             batchNumber: null,
             quantity: 10,
             assignedToUserId: "user-1",
-            assignedToDisplayName: "Picker 1",
-            pickedUpAt: null,
+            assignedToDisplayName: "Петро",
+            pickedUpAt: new Date("2026-12-15T10:02:00Z"),
             createdAt: new Date("2026-12-15T10:00:00Z"),
           }}
-          storageBins={[{ id: "bin-stg", label: "STG-01-01-1-A" }]}
+          storageBins={[{ id: "bin-stg", label: "STG-01" }]}
         />
       </NextIntlClientProvider>,
     );
-    expect(execHtml).toContain("Confirm Source Pickup");
+    expect(execHtml).toContain("Цільову комірку не призначено");
+    expect(execHtml).toContain("Підтвердити розміщення");
 
     const reclaimHtml = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" messages={enMessages}>
         <ReclaimTaskDialog
           open={true}
-          onOpenChange={() => {}}
+          onOpenChange={vi.fn()}
           warehouseId="wh-1"
           taskId="task-1"
-          onSuccess={() => {}}
+          assignedToName="Petro"
+          cartQuantity={10}
         />
       </NextIntlClientProvider>,
     );
-    expect(reclaimHtml).toContain("Reclaim");
+    expect(reclaimHtml).toContain("Reclaim Putaway Task");
+    expect(reclaimHtml).toContain("Assigned worker: Petro | Quantity in cart: 10");
   });
 });

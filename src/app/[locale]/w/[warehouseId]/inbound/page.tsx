@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { listPartners, listSkus } from "@/modules/catalog";
-import { AsnDirectoryClient, listAsns } from "@/modules/inbound";
+import { AsnDirectoryClient, listActiveSkuPackaging, listAsns } from "@/modules/inbound";
 import { RoleClampedSync } from "@/modules/warehouses";
 import { ErrorAlert } from "@/shared/ui";
 import { requireWorkspacePageContext } from "../workspace-guard";
@@ -18,10 +19,11 @@ export default async function WarehouseInboundPage({
   });
   const t = await getTranslations();
 
-  const [asnsResult, partnersResult, skusResult] = await Promise.all([
+  const [asnsResult, partnersResult, skusResult, packagingResult] = await Promise.all([
     listAsns(session.user.id, warehouseId, { limit: 50 }),
     listPartners(session.user.id, warehouseId, { isActive: true, limit: 100 }),
     listSkus(session.user.id, warehouseId, { isActive: true, limit: 100 }),
+    listActiveSkuPackaging(session.user.id, warehouseId),
   ]);
 
   if (!asnsResult.ok) {
@@ -29,6 +31,12 @@ export default async function WarehouseInboundPage({
       <div className="max-w-xl space-y-4">
         <RoleClampedSync pending={context.roleClamped} />
         <ErrorAlert variant="error" message={t("errors.NOT_FOUND")} />
+        <Link
+          href={`/${locale}/w/${warehouseId}/inbound`}
+          className="inline-flex min-h-11 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+        >
+          {t("inbound.retry")}
+        </Link>
       </div>
     );
   }
@@ -48,6 +56,8 @@ export default async function WarehouseInboundPage({
       }))
     : [];
 
+  const packagingOptions = packagingResult.ok ? packagingResult.value : [];
+
   return (
     <div className="space-y-4">
       <RoleClampedSync pending={context.roleClamped} />
@@ -59,6 +69,7 @@ export default async function WarehouseInboundPage({
         initialNextCursor={asnsResult.value.nextCursor}
         partners={partners}
         skus={skus}
+        packagingOptions={packagingOptions}
       />
     </div>
   );

@@ -465,4 +465,26 @@ export class InboundQueryRepository {
       expiryDate: resolvedBatch?.expiryDate ?? null,
     }));
   }
+
+  async listActiveSkuPackaging(warehouseId: string): Promise<
+    readonly {
+      readonly id: string;
+      readonly skuId: string;
+      readonly label: string;
+      readonly barcode: string | null;
+      readonly baseUomMultiplier: number;
+    }[]
+  > {
+    const database = getDatabase();
+    return database
+      .select({
+        id: skuPackaging.id,
+        skuId: skuPackaging.skuId,
+        label: skuPackaging.tierName,
+        barcode: skuPackaging.barcode,
+        baseUomMultiplier: skuPackaging.baseUomMultiplier,
+      })
+      .from(skuPackaging)
+      .where(and(eq(skuPackaging.warehouseId, warehouseId), eq(skuPackaging.isActive, true)));
+  }
 }

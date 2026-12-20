@@ -11,6 +11,9 @@ import { QuarantineDispositionClient } from "./quarantine-disposition-client";
 const enMessages = JSON.parse(
   readFileSync(path.resolve(import.meta.dirname, "../../../../messages/en.json"), "utf8"),
 ) as Record<string, unknown>;
+const ukMessages = JSON.parse(
+  readFileSync(path.resolve(import.meta.dirname, "../../../../messages/uk.json"), "utf8"),
+) as Record<string, unknown>;
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -31,8 +34,8 @@ vi.mock("@radix-ui/react-dialog", () => ({
   Trigger: ({ children }: { readonly children?: ReactNode }) => <>{children}</>,
 }));
 
-describe("T11: SCR-03 Dock Receiving, SCR-05 Discrepancy Review, SCR-06 Quarantine", () => {
-  it("renders SCR-03 dock receiving terminal with 3-way scan and label trigger", () => {
+describe("T11 & RF5: SCR-03 Dock Receiving, SCR-05 Discrepancy Review, SCR-06 Quarantine", () => {
+  it("renders SCR-03 dock receiving terminal with packaging selector, Remain column, and locked banner when not in_receiving", () => {
     const html = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" messages={enMessages}>
         <DockReceivingClient
@@ -43,7 +46,7 @@ describe("T11: SCR-03 Dock Receiving, SCR-05 Discrepancy Review, SCR-06 Quaranti
             warehouseId: "wh-1",
             asnNumber: "ASN-2026-01",
             partnerId: "p-1",
-            partnerName: "Supplier A",
+            partnerName: "Acme Supply",
             status: "in_receiving",
             expectedArrivalDate: null,
             notes: null,
@@ -55,31 +58,70 @@ describe("T11: SCR-03 Dock Receiving, SCR-05 Discrepancy Review, SCR-06 Quaranti
               {
                 id: "line-1",
                 skuId: "sku-1",
-                skuCode: "SKU-001",
-                skuName: "Milk 1L",
-                barcode: "4820001",
+                skuCode: "SKU-1",
+                skuName: "Coffee",
+                barcode: "482000111",
                 isBatchTracked: true,
                 isExpiryTracked: true,
                 skuPackagingId: null,
                 expectedQuantity: 10,
-                goodQuantity: 0,
+                goodQuantity: 4,
                 defectQuantity: 0,
                 quarantineQuantity: 0,
               },
             ],
             receiptBatches: [],
           }}
-          receivingBins={[{ id: "bin-rcv", label: "RCV-01-01-1-A" }]}
-          quarantineBins={[{ id: "bin-qrt", label: "QRT-01-01-1-A" }]}
+          receivingBins={[{ id: "bin-rcv", label: "RCV-01" }]}
+          quarantineBins={[{ id: "bin-qrt", label: "QRT-01" }]}
+          packagingOptions={[
+            {
+              id: "pkg-1",
+              skuId: "sku-1",
+              label: "Case 5",
+              barcode: "482000999",
+              baseUomMultiplier: 5,
+            },
+          ]}
         />
       </NextIntlClientProvider>,
     );
-    expect(html).toContain("ASN-2026-01");
-    expect(html).toContain("Simulate Scan");
-    expect(html).toContain("Print Labels");
+
+    expect(html).toContain("Dock Receiving");
+    expect(html).toContain("Remain");
+    expect(html).toContain("Case 5 (x5)");
+    expect(html).toContain("Confirm Receipt Batch");
+
+    const lockedHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="uk" messages={ukMessages}>
+        <DockReceivingClient
+          warehouseId="wh-1"
+          locale="uk"
+          asn={{
+            id: "asn-1",
+            warehouseId: "wh-1",
+            asnNumber: "ASN-2026-01",
+            partnerId: "p-1",
+            partnerName: "Acme Supply",
+            status: "closed",
+            expectedArrivalDate: null,
+            notes: null,
+            discrepancyReasonCode: null,
+            discrepancyReasonExplanation: null,
+            closureReasonCode: null,
+            closureReasonExplanation: null,
+            lines: [],
+            receiptBatches: [],
+          }}
+          receivingBins={[]}
+          quarantineBins={[]}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(lockedHtml).toContain("заблоковано");
   });
 
-  it("renders SCR-05 discrepancy review and SCR-06 quarantine disposition views", () => {
+  it("renders SCR-05 discrepancy review with variance breakdown, receipt audit, spawned tasks, and SCR-06 quarantine quants", () => {
     const discHtml = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" messages={enMessages}>
         <DiscrepancyReviewClient
@@ -88,9 +130,9 @@ describe("T11: SCR-03 Dock Receiving, SCR-05 Discrepancy Review, SCR-06 Quaranti
           asn={{
             id: "asn-1",
             warehouseId: "wh-1",
-            asnNumber: "ASN-2026-01",
+            asnNumber: "ASN-2026-02",
             partnerId: "p-1",
-            partnerName: "Supplier A",
+            partnerName: "Acme Supply",
             status: "discrepancy",
             expectedArrivalDate: null,
             notes: null,
@@ -98,19 +140,84 @@ describe("T11: SCR-03 Dock Receiving, SCR-05 Discrepancy Review, SCR-06 Quaranti
             discrepancyReasonExplanation: null,
             closureReasonCode: null,
             closureReasonExplanation: null,
-            lines: [],
-            receiptBatches: [],
+            lines: [
+              {
+                id: "line-1",
+                skuId: "sku-1",
+                skuCode: "SKU-1",
+                skuName: "Coffee",
+                barcode: null,
+                isBatchTracked: false,
+                isExpiryTracked: false,
+                skuPackagingId: null,
+                expectedQuantity: 10,
+                goodQuantity: 7,
+                defectQuantity: 1,
+                quarantineQuantity: 0,
+              },
+            ],
+            receiptBatches: [
+              {
+                id: "rb-1",
+                asnLineId: "line-1",
+                skuId: "sku-1",
+                batchId: null,
+                qualityStatus: "defect",
+                autoQuarantinedReason: null,
+                targetBinId: "bin-qrt",
+                quantity: 1,
+                reasonCode: "damaged_in_transit",
+                createdAt: new Date("2026-12-15T10:00:00Z"),
+              },
+            ],
           }}
+          spawnedTasks={[
+            {
+              id: "task-1",
+              skuCode: "SKU-1",
+              sourceBinAddress: "RCV-01",
+              targetBinAddress: "STG-01",
+              quantity: 7,
+              status: "open",
+            },
+          ]}
         />
       </NextIntlClientProvider>,
     );
     expect(discHtml).toContain("Discrepancy Review");
+    expect(discHtml).toContain("Supplier shortage");
+    expect(discHtml).toContain("Receipt Batches Audit");
+    expect(discHtml).toContain("Spawned Putaway Tasks");
+    expect(discHtml).toContain("STG-01");
 
-    const qrtHtml = renderToStaticMarkup(
+    const quarHtml = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" messages={enMessages}>
-        <QuarantineDispositionClient warehouseId="wh-1" dispositions={[]} quarantineStock={[]} />
+        <QuarantineDispositionClient
+          warehouseId="wh-1"
+          dispositions={[]}
+          quarantineStock={[
+            {
+              key: "q-1",
+              binId: "bin-qrt",
+              binAddress: "QRT-01",
+              skuId: "sku-1",
+              skuCode: "SKU-1",
+              skuName: "Coffee",
+              batchId: "b-1",
+              batchNumber: "LOT-HOLD",
+              batchExpiryDate: "2020-01-01",
+              isBatchHeld: true,
+              isBinFrozen: true,
+              qualityStatus: "quarantine",
+              quantityAvailable: 4,
+            },
+          ]}
+        />
       </NextIntlClientProvider>,
     );
-    expect(qrtHtml).toContain("Quarantine Dispositions");
+    expect(quarHtml).toContain("Quarantine Dispositions");
+    expect(quarHtml).toContain("Batch Hold");
+    expect(quarHtml).toContain("Expired");
+    expect(quarHtml).toContain("Soft Freeze");
   });
 });

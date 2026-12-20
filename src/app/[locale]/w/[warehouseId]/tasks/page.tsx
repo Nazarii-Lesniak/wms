@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { listWarehouseTasks, PutawayQueueClient } from "@/modules/tasks";
 import { listBins, listZones } from "@/modules/topology";
@@ -29,6 +30,12 @@ export default async function WarehouseTasksPage({
       <div className="max-w-xl space-y-4">
         <RoleClampedSync pending={context.roleClamped} />
         <ErrorAlert variant="error" message={t("errors.NOT_FOUND")} />
+        <Link
+          href={`/${locale}/w/${warehouseId}/tasks`}
+          className="inline-flex min-h-11 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+        >
+          {t("inbound.retry")}
+        </Link>
       </div>
     );
   }
