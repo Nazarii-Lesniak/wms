@@ -4,11 +4,21 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { registerWorkspaceCrossModuleProviders } from "@/instrumentation";
 import { createPartner, createSku } from "@/modules/catalog";
 import { confirmReceiptBatch, createAsn, releaseAsn, startReceivingAsn } from "@/modules/inbound";
-import { claimPutawayTask, listWarehouseTasks } from "@/modules/tasks";
-import { createBin, createZone } from "@/modules/topology";
+import {
+  abortPutawayTask,
+  claimPutawayTask,
+  completePutawayTask,
+  listWarehouseTasks,
+  overridePutawayTarget,
+  pickupPutawayTask,
+  reclaimPutawayTask,
+} from "@/modules/tasks";
+import { createBin, createZone, softFreezeBin } from "@/modules/topology";
 import {
   createCustomWarehouse,
   directAddWarehouseMember,
+  leaveWarehouse,
+  removeWarehouseMember,
   switchActiveRole,
   updateMemberRoles,
 } from "@/modules/warehouses";
@@ -92,11 +102,16 @@ describe("T13: tasks FOR UPDATE SKIP LOCKED concurrency & active-work guard inte
       return;
     }
 
-    const [rcvZone, partnerRes, skuRes] = await Promise.all([
+    const [rcvZone, stgZone, partnerRes, skuRes] = await Promise.all([
       createZone(ownerId, warehouseId, {
         code: "RCV",
         displayName: "Receiving",
         zoneType: "receiving",
+      }),
+      createZone(ownerId, warehouseId, {
+        code: "STG",
+        displayName: "Storage",
+        zoneType: "storage",
       }),
       createPartner(ownerId, warehouseId, {
         partnerCode: `SUP2-${suffix}`,
@@ -120,23 +135,51 @@ describe("T13: tasks FOR UPDATE SKIP LOCKED concurrency & active-work guard inte
         requiresExpiry: false,
       }),
     ]);
-    if (!rcvZone.ok || !partnerRes.ok || !skuRes.ok) {
+    if (!rcvZone.ok || !stgZone.ok || !partnerRes.ok || !skuRes.ok) {
       return;
     }
-    const rcvBin = await createBin(ownerId, warehouseId, {
-      zoneId: rcvZone.value.id,
-      aisle: "01",
-      rack: "01",
-      tier: 1,
-      slot: "A",
-      storageMode: "dynamic",
-      pickSequence: null,
-      maxWeightKg: null,
-      maxLengthCm: null,
-      maxWidthCm: null,
-      maxHeightCm: null,
-    });
-    if (!rcvBin.ok) {
+    const [rcvBin, stgBin1, stgBin2] = await Promise.all([
+      createBin(ownerId, warehouseId, {
+        zoneId: rcvZone.value.id,
+        aisle: "01",
+        rack: "01",
+        tier: 1,
+        slot: "A",
+        storageMode: "dynamic",
+        pickSequence: null,
+        maxWeightKg: null,
+        maxLengthCm: null,
+        maxWidthCm: null,
+        maxHeightCm: null,
+      }),
+      createBin(ownerId, warehouseId, {
+        zoneId: stgZone.value.id,
+        aisle: "01",
+        rack: "01",
+        tier: 1,
+        slot: "B",
+        storageMode: "dynamic",
+        pickSequence: null,
+        maxWeightKg: null,
+        maxLengthCm: null,
+        maxWidthCm: null,
+        maxHeightCm: null,
+      }),
+      createBin(ownerId, warehouseId, {
+        zoneId: stgZone.value.id,
+        aisle: "01",
+        rack: "01",
+        tier: 1,
+        slot: "C",
+        storageMode: "dynamic",
+        pickSequence: null,
+        maxWeightKg: null,
+        maxLengthCm: null,
+        maxWidthCm: null,
+        maxHeightCm: null,
+      }),
+    ]);
+    if (!rcvBin.ok || !stgBin1.ok || !stgBin2.ok) {
       return;
     }
 
@@ -165,15 +208,26 @@ describe("T13: tasks FOR UPDATE SKIP LOCKED concurrency & active-work guard inte
       idempotencyKey: generateUuidV7(),
       qualityStatus: "good",
       targetBinId: rcvBin.value.id,
-      quantity: 5,
+      quantity: 3,
+    });
+    await confirmReceiptBatch({
+      warehouseId,
+      actorUserId: ownerId,
+      asnId: asnRes.value.asn.id,
+      asnLineId: asnRes.value.lines[0]?.id ?? "",
+      idempotencyKey: generateUuidV7(),
+      qualityStatus: "good",
+      targetBinId: rcvBin.value.id,
+      quantity: 2,
     });
 
     const tasksList = await listWarehouseTasks(ownerId, warehouseId, { limit: 10 });
     expect(tasksList.ok).toBe(true);
-    if (!tasksList.ok || tasksList.value.items.length === 0) {
+    if (!tasksList.ok || tasksList.value.items.length < 2) {
       return;
     }
     const taskId = tasksList.value.items[0]?.id ?? "";
+    const secondTaskId = tasksList.value.items[1]?.id ?? "";
 
     const [claim1, claim2] = await Promise.all([
       claimPutawayTask({ warehouseId, actorUserId: worker1Id, taskId }),
@@ -181,13 +235,140 @@ describe("T13: tasks FOR UPDATE SKIP LOCKED concurrency & active-work guard inte
     ]);
 
     const successes = [claim1, claim2].filter((c) => c.ok);
+    const failures = [claim1, claim2].filter((c) => !c.ok);
     expect(successes.length).toBe(1);
+    expect(failures.length).toBe(1);
+    if (failures[0] && !failures[0].ok) {
+      expect(failures[0].error.code).toBe("TASK_ALREADY_CLAIMED");
+    }
 
+    const winnerId = claim1.ok ? worker1Id : worker2Id;
+    const loserId = claim1.ok ? worker2Id : worker1Id;
     const winnerMembershipId = claim1.ok ? m1.value.id : m2.value.id;
+
+    // Single-active-task CONFLICT enforcement
+    const secondClaim = await claimPutawayTask({
+      warehouseId,
+      actorUserId: winnerId,
+      taskId: secondTaskId,
+    });
+    expect(secondClaim.ok).toBe(false);
+    if (!secondClaim.ok) {
+      expect(secondClaim.error.code).toBe("CONFLICT");
+    }
+
+    // Poaching rejection (AC-14a)
+    const poachPickup = await pickupPutawayTask({
+      warehouseId,
+      actorUserId: loserId,
+      taskId,
+      scannedSourceBinId: rcvBin.value.id,
+    });
+    expect(poachPickup.ok).toBe(false);
+    if (!poachPickup.ok) {
+      expect(poachPickup.error.code).toBe("FORBIDDEN");
+    }
+
+    // AC-14d: block role revocation, member removal, and leaveWarehouse while holding active task
     await switchActiveRole(ownerId, warehouseId, { targetRole: "system_administrator" });
     const revokeResult = await updateMemberRoles(ownerId, warehouseId, winnerMembershipId, {
       grantedRoles: ["checker"],
     });
     expect(revokeResult.ok).toBe(false);
+
+    const removeResult = await removeWarehouseMember(ownerId, warehouseId, winnerMembershipId);
+    expect(removeResult.ok).toBe(false);
+
+    const leaveResult = await leaveWarehouse(winnerId, warehouseId);
+    expect(leaveResult.ok).toBe(false);
+
+    // Pickup -> target override -> complete
+    const pickupRes = await pickupPutawayTask({
+      warehouseId,
+      actorUserId: winnerId,
+      taskId,
+      scannedSourceBinId: rcvBin.value.id,
+    });
+    expect(pickupRes.ok).toBe(true);
+
+    const overrideRes = await overridePutawayTarget({
+      warehouseId,
+      actorUserId: winnerId,
+      taskId,
+      targetBinId: stgBin2.value.id,
+      reasonCode: "bin_blocked",
+      reasonExplanation: "Aisle congested",
+    });
+    expect(overrideRes.ok).toBe(true);
+
+    const completeRes = await completePutawayTask({
+      warehouseId,
+      actorUserId: winnerId,
+      taskId,
+      scannedTargetBinId: stgBin2.value.id,
+    });
+    expect(completeRes.ok).toBe(true);
+    if (completeRes.ok) {
+      expect(completeRes.value.status).toBe("completed");
+    }
+
+    // Second task: claim -> pickup -> abort (and manager reclaim)
+    const claimSecond = await claimPutawayTask({
+      warehouseId,
+      actorUserId: worker2Id,
+      taskId: secondTaskId,
+    });
+    expect(claimSecond.ok).toBe(true);
+
+    const abortRes = await abortPutawayTask({
+      warehouseId,
+      actorUserId: worker2Id,
+      taskId: secondTaskId,
+    });
+    expect(abortRes.ok).toBe(true);
+
+    await claimPutawayTask({
+      warehouseId,
+      actorUserId: worker2Id,
+      taskId: secondTaskId,
+    });
+    await switchActiveRole(ownerId, warehouseId, { targetRole: "warehouse_manager" });
+    const reclaimRes = await reclaimPutawayTask({
+      warehouseId,
+      actorUserId: ownerId,
+      taskId: secondTaskId,
+      reasonCode: "worker_unavailable",
+      reasonExplanation: "Shift ended",
+    });
+    expect(reclaimRes.ok).toBe(true);
+
+    // softFreezeBin syncs open tasks targeting/sourcing frozen bin
+    const freezeRes = await softFreezeBin(ownerId, warehouseId, rcvBin.value.id, {
+      reasonCode: "damage",
+      note: "Frozen for audit",
+    });
+    expect(freezeRes.ok).toBe(true);
+
+    // Abort on frozen source with no fallback source-zone bin blocks with CONFLICT
+    await claimPutawayTask({
+      warehouseId,
+      actorUserId: worker2Id,
+      taskId: secondTaskId,
+    });
+    await pickupPutawayTask({
+      warehouseId,
+      actorUserId: worker2Id,
+      taskId: secondTaskId,
+      scannedSourceBinId: rcvBin.value.id,
+    });
+    const blockedAbort = await abortPutawayTask({
+      warehouseId,
+      actorUserId: worker2Id,
+      taskId: secondTaskId,
+    });
+    expect(blockedAbort.ok).toBe(false);
+    if (!blockedAbort.ok) {
+      expect(blockedAbort.error.code).toBe("CONFLICT");
+    }
   });
 });

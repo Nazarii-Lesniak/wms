@@ -4,17 +4,24 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { registerWorkspaceCrossModuleProviders } from "@/instrumentation";
 import { createPartner, createSku } from "@/modules/catalog";
 import {
+  cancelAsn,
+  closeDiscrepancyAsn,
   confirmReceiptBatch,
   createAsn,
   createQuarantineDisposition,
+  deleteDraftAsn,
+  finishReceivingAsn,
+  getAsnDetail,
   listAsns,
   releaseAsn,
+  reopenDiscrepancyAsn,
   startReceivingAsn,
+  updateDraftAsn,
 } from "@/modules/inbound";
 import { createBin, createZone } from "@/modules/topology";
 import { createCustomWarehouse, switchActiveRole } from "@/modules/warehouses";
 import { closeDatabase, getDatabase } from "@/shared/db/client";
-import { users, warehouses } from "@/shared/db/schema";
+import { inboundReceiptBatches, stockQuants, users, warehouses } from "@/shared/db/schema";
 import { generateUuidV7 } from "@/shared/ids";
 
 describe("T13: inbound concurrency, idempotency, and RBAC integration", () => {
@@ -179,7 +186,369 @@ describe("T13: inbound concurrency, idempotency, and RBAC integration", () => {
       }),
     ]);
 
-    expect(first.ok || second.ok).toBe(true);
-    expect(typeof createQuarantineDisposition).toBe("function");
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(true);
+    if (first.ok && second.ok) {
+      const dedupFlags = [first.value.deduplicated, second.value.deduplicated].sort();
+      expect(dedupFlags).toEqual([false, true]);
+      expect(first.value.receiptBatch.id).toBe(second.value.receiptBatch.id);
+    }
+
+    const batchRows = await database
+      .select()
+      .from(inboundReceiptBatches)
+      .where(eq(inboundReceiptBatches.warehouseId, warehouseId));
+    expect(batchRows.length).toBe(1);
+
+    const quantRows = await database
+      .select()
+      .from(stockQuants)
+      .where(eq(stockQuants.warehouseId, warehouseId));
+    const goodQuant = quantRows.find(
+      (q) => q.locationId === rcvBin.value.id && q.qualityStatus === "good",
+    );
+    expect(goodQuant?.quantityOnHand).toBe(10);
+
+    // Distinct idempotencyKey posts a second separate receipt batch
+    const distinctReceipt = await confirmReceiptBatch({
+      warehouseId,
+      actorUserId: ownerId,
+      asnId: asnRes.value.asn.id,
+      asnLineId: lineId,
+      idempotencyKey: generateUuidV7(),
+      qualityStatus: "good",
+      targetBinId: rcvBin.value.id,
+      quantity: 2,
+    });
+    expect(distinctReceipt.ok).toBe(true);
+    if (distinctReceipt.ok) {
+      expect(distinctReceipt.value.deduplicated).toBe(false);
+    }
+
+    // Discrepancy review -> reopen -> finish -> close (AC-14e)
+    const finishToDiscrepancy = await finishReceivingAsn({
+      warehouseId,
+      actorUserId: ownerId,
+      asnId: asnRes.value.asn.id,
+      discrepancyReasonCode: "supplier_surplus",
+      discrepancyReasonExplanation: "Two extra units arrived",
+    });
+    expect(finishToDiscrepancy.ok).toBe(true);
+    if (finishToDiscrepancy.ok) {
+      expect(finishToDiscrepancy.value.status).toBe("discrepancy_review");
+    }
+
+    await switchActiveRole(ownerId, warehouseId, { targetRole: "warehouse_manager" });
+    const reopenRes = await reopenDiscrepancyAsn({
+      warehouseId,
+      actorUserId: ownerId,
+      asnId: asnRes.value.asn.id,
+    });
+    expect(reopenRes.ok).toBe(true);
+    if (reopenRes.ok) {
+      expect(reopenRes.value.status).toBe("in_receiving");
+    }
+
+    await switchActiveRole(ownerId, warehouseId, { targetRole: "receiver" });
+    await finishReceivingAsn({
+      warehouseId,
+      actorUserId: ownerId,
+      asnId: asnRes.value.asn.id,
+      discrepancyReasonCode: "supplier_surplus",
+      discrepancyReasonExplanation: "Confirmed surplus",
+    });
+
+    await switchActiveRole(ownerId, warehouseId, { targetRole: "warehouse_manager" });
+    const closeRes = await closeDiscrepancyAsn({
+      warehouseId,
+      actorUserId: ownerId,
+      asnId: asnRes.value.asn.id,
+      closureReasonCode: "supplier_claim_opened",
+      closureReasonExplanation: "Claim filed",
+    });
+    expect(closeRes.ok).toBe(true);
+    if (closeRes.ok) {
+      expect(closeRes.value.status).toBe("closed");
+    }
+  });
+
+  it("supports ASN CRUD/cancel, auto-quarantines expired batches, and executes all 3 quarantine dispositions with RBAC (AC-02, AC-06, AC-08)", async () => {
+    const database = getDatabase();
+    const ownerId = generateUuidV7();
+    createdUserIds.push(ownerId);
+
+    const suffix = Date.now() + 1;
+    await database.insert(users).values({
+      id: ownerId,
+      email: `inbound_qrt_${suffix}@example.test`,
+      emailVerified: true,
+      username: `inb_qrt_${suffix}`,
+      displayName: "Quarantine Owner",
+    });
+
+    const whResult = await createCustomWarehouse(ownerId, {
+      name: `Quarantine WH ${suffix}`,
+      address: null,
+      timezone: "Europe/Kyiv",
+    });
+    expect(whResult.ok).toBe(true);
+    if (!whResult.ok) {
+      return;
+    }
+    const warehouseId = whResult.value.id;
+    createdWarehouseIds.push(warehouseId);
+
+    const [rcvZone, qrtZone, stgZone, partnerRes, skuRes] = await Promise.all([
+      createZone(ownerId, warehouseId, {
+        code: "RCV",
+        displayName: "Receiving",
+        zoneType: "receiving",
+      }),
+      createZone(ownerId, warehouseId, {
+        code: "QRT",
+        displayName: "Quarantine",
+        zoneType: "quarantine",
+      }),
+      createZone(ownerId, warehouseId, {
+        code: "STG",
+        displayName: "Storage",
+        zoneType: "storage",
+      }),
+      createPartner(ownerId, warehouseId, {
+        partnerCode: `SUP-Q-${suffix}`,
+        name: "Supplier Q",
+        roleType: "supplier",
+        workEmail: null,
+        businessPhone: null,
+      }),
+      createSku(ownerId, warehouseId, {
+        skuCode: "QRT-SKU-1",
+        name: "Expiry Tracked SKU",
+        description: null,
+        baseUom: "piece",
+        barcode: "4820009998887",
+        categoryId: null,
+        weightKg: null,
+        lengthCm: null,
+        widthCm: null,
+        heightCm: null,
+        trackBatches: true,
+        requiresExpiry: true,
+      }),
+    ]);
+    if (!rcvZone.ok || !qrtZone.ok || !stgZone.ok || !partnerRes.ok || !skuRes.ok) {
+      return;
+    }
+
+    const [rcvBin, qrtBin, stgBin] = await Promise.all([
+      createBin(ownerId, warehouseId, {
+        zoneId: rcvZone.value.id,
+        aisle: "01",
+        rack: "01",
+        tier: 1,
+        slot: "A",
+        storageMode: "dynamic",
+        pickSequence: null,
+        maxWeightKg: null,
+        maxLengthCm: null,
+        maxWidthCm: null,
+        maxHeightCm: null,
+      }),
+      createBin(ownerId, warehouseId, {
+        zoneId: qrtZone.value.id,
+        aisle: "01",
+        rack: "01",
+        tier: 1,
+        slot: "B",
+        storageMode: "dynamic",
+        pickSequence: null,
+        maxWeightKg: null,
+        maxLengthCm: null,
+        maxWidthCm: null,
+        maxHeightCm: null,
+      }),
+      createBin(ownerId, warehouseId, {
+        zoneId: stgZone.value.id,
+        aisle: "01",
+        rack: "01",
+        tier: 1,
+        slot: "C",
+        storageMode: "dynamic",
+        pickSequence: null,
+        maxWeightKg: null,
+        maxLengthCm: null,
+        maxWidthCm: null,
+        maxHeightCm: null,
+      }),
+    ]);
+    if (!rcvBin.ok || !qrtBin.ok || !stgBin.ok) {
+      return;
+    }
+
+    // RBAC: receiver cannot create ASN
+    await switchActiveRole(ownerId, warehouseId, { targetRole: "receiver" });
+    const forbiddenCreate = await createAsn({
+      warehouseId,
+      actorUserId: ownerId,
+      asnNumber: `ASN-FORB-${suffix}`,
+      partnerId: partnerRes.value.id,
+      expectedArrivalDate: null,
+      notes: null,
+      lines: [{ skuId: skuRes.value.id, expectedQuantity: 6 }],
+    });
+    expect(forbiddenCreate.ok).toBe(false);
+    if (!forbiddenCreate.ok) {
+      expect(forbiddenCreate.error.code).toBe("FORBIDDEN");
+    }
+
+    // ASN CRUD + delete + cancel
+    await switchActiveRole(ownerId, warehouseId, { targetRole: "wms_operator" });
+    const draftToDelete = await createAsn({
+      warehouseId,
+      actorUserId: ownerId,
+      asnNumber: `ASN-DEL-${suffix}`,
+      partnerId: partnerRes.value.id,
+      expectedArrivalDate: null,
+      notes: null,
+      lines: [{ skuId: skuRes.value.id, expectedQuantity: 2 }],
+    });
+    expect(draftToDelete.ok).toBe(true);
+    if (draftToDelete.ok) {
+      const updated = await updateDraftAsn(draftToDelete.value.asn.id, {
+        warehouseId,
+        actorUserId: ownerId,
+        asnNumber: `ASN-DEL-${suffix}`,
+        partnerId: partnerRes.value.id,
+        expectedArrivalDate: null,
+        notes: "Updated note",
+        lines: [{ skuId: skuRes.value.id, expectedQuantity: 4 }],
+      });
+      expect(updated.ok).toBe(true);
+      const deleted = await deleteDraftAsn({
+        warehouseId,
+        actorUserId: ownerId,
+        asnId: draftToDelete.value.asn.id,
+      });
+      expect(deleted.ok).toBe(true);
+    }
+
+    const asnToCancel = await createAsn({
+      warehouseId,
+      actorUserId: ownerId,
+      asnNumber: `ASN-CXL-${suffix}`,
+      partnerId: partnerRes.value.id,
+      expectedArrivalDate: null,
+      notes: null,
+      lines: [{ skuId: skuRes.value.id, expectedQuantity: 3 }],
+    });
+    if (asnToCancel.ok) {
+      await releaseAsn({ warehouseId, actorUserId: ownerId, asnId: asnToCancel.value.asn.id });
+      const cancelled = await cancelAsn({
+        warehouseId,
+        actorUserId: ownerId,
+        asnId: asnToCancel.value.asn.id,
+      });
+      expect(cancelled.ok).toBe(true);
+      if (cancelled.ok) {
+        expect(cancelled.value.status).toBe("cancelled");
+      }
+    }
+
+    // Active ASN for expired batch auto-quarantine + 3 dispositions
+    const asnRes = await createAsn({
+      warehouseId,
+      actorUserId: ownerId,
+      asnNumber: `ASN-Q-${suffix}`,
+      partnerId: partnerRes.value.id,
+      expectedArrivalDate: null,
+      notes: null,
+      lines: [{ skuId: skuRes.value.id, expectedQuantity: 6 }],
+    });
+    if (!asnRes.ok) {
+      return;
+    }
+    await releaseAsn({ warehouseId, actorUserId: ownerId, asnId: asnRes.value.asn.id });
+    await switchActiveRole(ownerId, warehouseId, { targetRole: "receiver" });
+    await startReceivingAsn({ warehouseId, actorUserId: ownerId, asnId: asnRes.value.asn.id });
+
+    const expiredReceipt = await confirmReceiptBatch({
+      warehouseId,
+      actorUserId: ownerId,
+      asnId: asnRes.value.asn.id,
+      asnLineId: asnRes.value.lines[0]?.id ?? "",
+      idempotencyKey: generateUuidV7(),
+      qualityStatus: "good",
+      targetBinId: qrtBin.value.id,
+      quantity: 6,
+      batchCode: `LOT-EXP-${suffix}`,
+      expiryDate: "2020-01-01",
+    });
+    expect(expiredReceipt.ok).toBe(true);
+    if (!expiredReceipt.ok) {
+      return;
+    }
+    expect(expiredReceipt.value.receiptBatch.qualityStatus).toBe("quarantine");
+
+    const detail = await getAsnDetail(ownerId, warehouseId, asnRes.value.asn.id);
+    expect(detail.ok).toBe(true);
+    const batchId = expiredReceipt.value.receiptBatch.batchId;
+
+    // Receiver cannot run quarantine disposition
+    const forbiddenDisp = await createQuarantineDisposition({
+      warehouseId,
+      actorUserId: ownerId,
+      quarantineBinId: qrtBin.value.id,
+      skuId: skuRes.value.id,
+      batchId,
+      sourceQualityStatus: "quarantine",
+      action: "write_off",
+      quantity: 1,
+      reasonCode: "quality_defect",
+      reasonExplanation: "Unauthorized check",
+    });
+    expect(forbiddenDisp.ok).toBe(false);
+    if (!forbiddenDisp.ok) {
+      expect(forbiddenDisp.error.code).toBe("FORBIDDEN");
+    }
+
+    // Manager runs all 3 quarantine dispositions: release_to_good, return_to_supplier, write_off
+    await switchActiveRole(ownerId, warehouseId, { targetRole: "warehouse_manager" });
+    const d1 = await createQuarantineDisposition({
+      warehouseId,
+      actorUserId: ownerId,
+      quarantineBinId: qrtBin.value.id,
+      skuId: skuRes.value.id,
+      batchId,
+      sourceQualityStatus: "quarantine",
+      action: "release_to_good",
+      quantity: 2,
+      reasonCode: "quality_hold",
+      reasonExplanation: "Cleared sample",
+    });
+    const d2 = await createQuarantineDisposition({
+      warehouseId,
+      actorUserId: ownerId,
+      quarantineBinId: qrtBin.value.id,
+      skuId: skuRes.value.id,
+      batchId,
+      sourceQualityStatus: "quarantine",
+      action: "return_to_supplier",
+      quantity: 2,
+      reasonCode: "supplier_claim_opened",
+      reasonExplanation: "Returned batch",
+    });
+    const d3 = await createQuarantineDisposition({
+      warehouseId,
+      actorUserId: ownerId,
+      quarantineBinId: qrtBin.value.id,
+      skuId: skuRes.value.id,
+      batchId,
+      sourceQualityStatus: "quarantine",
+      action: "write_off",
+      quantity: 2,
+      reasonCode: "quality_defect",
+      reasonExplanation: "Damaged units",
+    });
+    expect(d1.ok && d2.ok && d3.ok).toBe(true);
   });
 });
