@@ -166,4 +166,93 @@ describe("T3: browser-local label generator (AC-06, AC-07)", () => {
     // %PDF- header
     expect(String.fromCharCode(...pdfBytes.slice(0, 5))).toBe("%PDF-");
   });
+
+  it("rejects NaN, zero/negative dimensions, >210mm width, <20mm height, empty items, and generates 50-label A4 sheet <= 400ms (S1-20)", async () => {
+    expect(
+      validateLabelPrintRequest({
+        layout: "custom",
+        widthMm: Number.NaN,
+        heightMm: 40,
+        items: [
+          {
+            kind: "bin",
+            code: "A-01",
+            title: "Bin",
+            barcode: null,
+            batchCode: null,
+            expiryDate: null,
+            copies: 1,
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateLabelPrintRequest({
+        layout: "custom",
+        widthMm: 211,
+        heightMm: 40,
+        items: [
+          {
+            kind: "bin",
+            code: "A-01",
+            title: "Bin",
+            barcode: null,
+            batchCode: null,
+            expiryDate: null,
+            copies: 1,
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateLabelPrintRequest({
+        layout: "custom",
+        widthMm: 58,
+        heightMm: 19,
+        items: [
+          {
+            kind: "bin",
+            code: "A-01",
+            title: "Bin",
+            barcode: null,
+            batchCode: null,
+            expiryDate: null,
+            copies: 1,
+          },
+        ],
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateLabelPrintRequest({
+        layout: "thermal_58x40",
+        widthMm: 58,
+        heightMm: 40,
+        items: [],
+      }).ok,
+    ).toBe(false);
+
+    const startedAt = performance.now();
+    const a4Pdf = await generateLabelsPdf({
+      layout: "a4_sheet",
+      widthMm: 58,
+      heightMm: 40,
+      items: [
+        {
+          kind: "bin",
+          code: "STG-01-01-1-A",
+          title: "Rack A",
+          barcode: null,
+          batchCode: null,
+          expiryDate: null,
+          copies: 50,
+        },
+      ],
+    });
+    const elapsedMs = performance.now() - startedAt;
+    expect(a4Pdf.byteLength).toBeGreaterThan(500);
+    expect(elapsedMs).toBeLessThanOrEqual(400);
+  });
 });

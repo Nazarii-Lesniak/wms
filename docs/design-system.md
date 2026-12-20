@@ -61,6 +61,7 @@ updated_at: "2026-12-08"
 | `ImageUploadField` | `src/shared/ui/image-upload-field.tsx:18` | empty / selected / existing / remove-toggled / error / disabled | Touch-safe (`min-h-11`) submit-time raster file picker (`JPEG`/`PNG`/`WebP`) with preview & Remove toggle. |
 | `CheckboxField` | `src/shared/ui/checkbox-field.tsx:11` | unchecked / checked / disabled / locked hint | Accessible Radix Checkbox row (`min-h-11`) with label, helper description, and post-use lock support. |
 | `BarcodeScanInput` | `src/shared/ui/barcode-scan-input.tsx:26` | wedge enter / scan button / camera / simulate / matched / not-found | 3-way barcode scanner input (USB keyboard-wedge, camera trigger, and 1-tap Simulate Scan). |
+| `LabelPrintDialog` | `src/shared/labels/label-print-dialog.tsx:136` | default / metadata picker / custom mm / A4 <= 50 / validation error / PDF download | Browser-local vector Code128/QR SVG preview & `pdf-lib` PDF generator shared across `inbound` and `tasks`. |
 
 ## Interaction & writing conventions
 
@@ -73,5 +74,3 @@ updated_at: "2026-12-08"
 - **Loading:** Layout-matched Suspense skeletons mirroring final table/card geometry (`PageSkeleton`); button-level pending spinners/disabled states on form submission to prevent double-submits.
 - **Validation:** Validate on submit and on blur for touched fields; attach Zod error messages directly beneath the offending input (`aria-invalid` + `aria-describedby`) and summarize multi-line form errors at the top of the form.
 - **Microcopy tone:** Operational, concise, and unambiguous in both Ukrainian (`uk`, default) and English (`en`) using canonical WMS glossary terms (never raw internal codes or slang); meaningful UI copy requires owner approval per feature.
-
-- `LabelPrintDialog` (`src/shared/labels/label-print-dialog.tsx`) — Browser-local Code128/QR vector preview & PDF label print dialog (`58x40 mm`, `100x50 mm`, custom `30..210` x `20..297 mm`, A4 `<= 50`), registered by `inbound-receiving`.

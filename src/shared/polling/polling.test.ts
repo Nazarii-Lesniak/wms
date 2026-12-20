@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_IDLE_TIMEOUT_MS, DEFAULT_POLL_INTERVAL_MS, shouldPollNow } from "./index";
 
@@ -35,5 +37,13 @@ describe("T3: idle and visibility polling gate (AC-12)", () => {
         idleTimeoutMs: 90_000,
       }),
     ).toBe(false);
+  });
+
+  it("evaluates visibility immediately on mount in useIdleVisibilityGate (S2-03)", () => {
+    const hookSource = readFileSync(
+      path.resolve(import.meta.dirname, "use-idle-visibility-gate.ts"),
+      "utf8",
+    );
+    expect(hookSource).toContain("evaluate();");
   });
 });

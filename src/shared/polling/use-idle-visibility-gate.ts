@@ -52,6 +52,7 @@ export function useIdleVisibilityGate(idleTimeoutMs: number = DEFAULT_IDLE_TIMEO
     window.addEventListener("touchstart", recordActivity, { passive: true });
     document.addEventListener("visibilitychange", evaluate);
 
+    evaluate();
     const timer = window.setInterval(evaluate, 5_000);
 
     return () => {

@@ -1,6 +1,7 @@
 "use client";
 
-import { type FormEvent, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { Button, ErrorAlert, FormDialog, SelectField, TextField, Toast } from "@/shared/ui";
 import {
   LABEL_MAX_COUNT_PER_SHEET,
@@ -20,7 +21,18 @@ export interface LabelPrintDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly items: readonly LabelItemInput[];
+  readonly warehouseId?: string;
   readonly title?: string;
+}
+
+interface LabelMetadataApiItem {
+  readonly kind: "sku" | "bin";
+  readonly id: string;
+  readonly code: string;
+  readonly title: string;
+  readonly barcode: string | null;
+  readonly batchCode: string | null;
+  readonly expiryDate: string | null;
 }
 
 function LabelSvgPreview({
@@ -129,15 +141,91 @@ export function LabelPrintDialog({
   open,
   onOpenChange,
   items,
-  title = "Print Barcode Labels",
+  warehouseId,
+  title,
 }: LabelPrintDialogProps) {
+  const t = useTranslations("labels");
+
   const [layout, setLayout] = useState<LabelLayout>("thermal_58x40");
   const [widthInput, setWidthInput] = useState("58");
   const [heightInput, setHeightInput] = useState("40");
   const [copiesInput, setCopiesInput] = useState("1");
+  const [pickerKind, setPickerKind] = useState<"sku" | "bin">("sku");
+  const [pickerSearch, setPickerSearch] = useState("");
+  const [batchOverride, setBatchOverride] = useState("");
+  const [expiryOverride, setExpiryOverride] = useState("");
+  const [metadataItems, setMetadataItems] = useState<readonly LabelMetadataApiItem[]>([]);
+  const [selectedMetadataKeys, setSelectedMetadataKeys] = useState<readonly string[]>([]);
+  const [pickerLoading, setPickerLoading] = useState(false);
+  const [pickerError, setPickerError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [widthError, setWidthError] = useState<string | undefined>(undefined);
+  const [heightError, setHeightError] = useState<string | undefined>(undefined);
+  const [copiesError, setCopiesError] = useState<string | undefined>(undefined);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+
+  useEffect(() => {
+    if (!open || !warehouseId) {
+      return;
+    }
+    let cancelled = false;
+    setPickerLoading(true);
+    setPickerError(null);
+
+    const params = new URLSearchParams({ kind: pickerKind, limit: "25" });
+    if (pickerSearch.trim()) {
+      params.set("search", pickerSearch.trim());
+    }
+
+    fetch(`/api/w/${warehouseId}/inbound/labels/metadata?${params.toString()}`, {
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(t("pickerLoadFailed"));
+        }
+        return (await response.json()) as { items?: LabelMetadataApiItem[] };
+      })
+      .then((payload) => {
+        if (!cancelled) {
+          setMetadataItems(payload.items ?? []);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPickerError(t("pickerLoadFailed"));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setPickerLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, warehouseId, pickerKind, pickerSearch, t]);
+
+  const effectiveItems = useMemo<readonly LabelItemInput[]>(() => {
+    if (selectedMetadataKeys.length > 0) {
+      return metadataItems
+        .filter((item) => selectedMetadataKeys.includes(`${item.kind}:${item.id}`))
+        .map((item) => ({
+          kind: item.kind,
+          code: item.code,
+          title: item.title,
+          barcode: item.barcode,
+          batchCode:
+            item.kind === "sku" && batchOverride.trim() ? batchOverride.trim() : item.batchCode,
+          expiryDate:
+            item.kind === "sku" && expiryOverride.trim() ? expiryOverride.trim() : item.expiryDate,
+          copies: 1,
+        }));
+    }
+    return items;
+  }, [selectedMetadataKeys, metadataItems, batchOverride, expiryOverride, items]);
 
   const resolvedWidthMm =
     layout === "thermal_58x40" ? 58 : layout === "thermal_100x50" ? 100 : Number(widthInput);
@@ -146,7 +234,7 @@ export function LabelPrintDialog({
 
   const copiesPerItem = Number(copiesInput);
 
-  const previewItem = items[0] ?? null;
+  const previewItem = effectiveItems[0] ?? null;
   const previewSvg = useMemo(() => {
     if (!previewItem) {
       return null;
@@ -154,14 +242,61 @@ export function LabelPrintDialog({
     return renderLabelSvg(previewItem);
   }, [previewItem]);
 
+  function toggleMetadataSelection(key: string): void {
+    setSelectedMetadataKeys((prev) => {
+      if (prev.includes(key)) {
+        return prev.filter((item) => item !== key);
+      }
+      if (prev.length >= LABEL_MAX_COUNT_PER_SHEET) {
+        return prev;
+      }
+      return [...prev, key];
+    });
+  }
+
   async function handleDownloadPdf(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     setErrorMessage(null);
+    setWidthError(undefined);
+    setHeightError(undefined);
+    setCopiesError(undefined);
     setSuccessMessage(null);
 
-    const preparedItems = items.map((item) => ({
+    const invalidDimsMsg = t("invalidDimensions", {
+      minWidth: LABEL_MIN_WIDTH_MM,
+      maxWidth: LABEL_MAX_WIDTH_MM,
+      minHeight: LABEL_MIN_HEIGHT_MM,
+      maxHeight: LABEL_MAX_HEIGHT_MM,
+    });
+
+    if (
+      !Number.isFinite(resolvedWidthMm) ||
+      resolvedWidthMm < LABEL_MIN_WIDTH_MM ||
+      resolvedWidthMm > LABEL_MAX_WIDTH_MM
+    ) {
+      setWidthError(invalidDimsMsg);
+    }
+    if (
+      !Number.isFinite(resolvedHeightMm) ||
+      resolvedHeightMm < LABEL_MIN_HEIGHT_MM ||
+      resolvedHeightMm > LABEL_MAX_HEIGHT_MM
+    ) {
+      setHeightError(invalidDimsMsg);
+    }
+    if (
+      !Number.isInteger(copiesPerItem) ||
+      copiesPerItem <= 0 ||
+      copiesPerItem > LABEL_MAX_COUNT_PER_SHEET
+    ) {
+      const invalidCopiesMsg = t("invalidCopies", { maxCount: LABEL_MAX_COUNT_PER_SHEET });
+      setCopiesError(invalidCopiesMsg);
+      setErrorMessage(invalidCopiesMsg);
+      return;
+    }
+
+    const preparedItems = effectiveItems.map((item) => ({
       ...item,
-      copies: Number.isInteger(copiesPerItem) && copiesPerItem > 0 ? copiesPerItem : item.copies,
+      copies: copiesPerItem,
     }));
 
     const validation = validateLabelPrintRequest({
@@ -188,9 +323,9 @@ export function LabelPrintDialog({
       link.download = `wms-labels-${layout}.pdf`;
       link.click();
       URL.revokeObjectURL(url);
-      setSuccessMessage("PDF labels generated locally.");
+      setSuccessMessage(t("pdfSuccess"));
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Failed to generate PDF labels.");
+      setErrorMessage(error instanceof Error ? error.message : t("pdfFailed"));
     } finally {
       setIsGenerating(false);
     }
@@ -201,19 +336,19 @@ export function LabelPrintDialog({
       <FormDialog
         open={open}
         onOpenChange={onOpenChange}
-        title={title}
-        description="Vector Code128 / QR labels rendered locally in browser without blocking receiving."
+        title={title ?? t("defaultTitle")}
+        description={t("description")}
         onSubmit={handleDownloadPdf}
-        submitLabel="Download PDF"
-        pendingLabel="Generating PDF..."
-        cancelLabel="Close"
+        submitLabel={t("submit")}
+        pendingLabel={t("pending")}
+        cancelLabel={t("cancel")}
         pending={isGenerating}
       >
         <div className="space-y-4">
-          {errorMessage ? <ErrorAlert title="Validation" message={errorMessage} /> : null}
+          {errorMessage ? <ErrorAlert title={t("validationTitle")} message={errorMessage} /> : null}
 
           <SelectField
-            label="Printer Layout"
+            label={t("layoutLabel")}
             value={layout}
             onChange={(event) => {
               const next = event.target.value as LabelLayout;
@@ -227,15 +362,20 @@ export function LabelPrintDialog({
               }
             }}
             options={[
-              { value: "thermal_58x40", label: "Thermal 58 x 40 mm" },
-              { value: "thermal_100x50", label: "Thermal 100 x 50 mm" },
+              { value: "thermal_58x40", label: t("layoutThermal58x40") },
+              { value: "thermal_100x50", label: t("layoutThermal100x50") },
               {
                 value: "custom",
-                label: `Custom (${LABEL_MIN_WIDTH_MM}..${LABEL_MAX_WIDTH_MM} x ${LABEL_MIN_HEIGHT_MM}..${LABEL_MAX_HEIGHT_MM} mm)`,
+                label: t("layoutCustom", {
+                  minWidth: LABEL_MIN_WIDTH_MM,
+                  maxWidth: LABEL_MAX_WIDTH_MM,
+                  minHeight: LABEL_MIN_HEIGHT_MM,
+                  maxHeight: LABEL_MAX_HEIGHT_MM,
+                }),
               },
               {
                 value: "a4_sheet",
-                label: `A4 Sheet Grid (<= ${LABEL_MAX_COUNT_PER_SHEET} labels)`,
+                label: t("layoutA4", { maxCount: LABEL_MAX_COUNT_PER_SHEET }),
               },
             ]}
           />
@@ -243,43 +383,115 @@ export function LabelPrintDialog({
           {layout === "custom" || layout === "a4_sheet" ? (
             <div className="grid grid-cols-2 gap-3">
               <TextField
-                label="Width (mm)"
+                label={t("widthLabel")}
                 type="number"
                 value={widthInput}
+                error={widthError}
                 onChange={(event) => setWidthInput(event.target.value)}
               />
               <TextField
-                label="Height (mm)"
+                label={t("heightLabel")}
                 type="number"
                 value={heightInput}
+                error={heightError}
                 onChange={(event) => setHeightInput(event.target.value)}
               />
             </div>
           ) : null}
 
           <TextField
-            label="Copies per item"
+            label={t("copiesLabel")}
             type="number"
             min={1}
             max={LABEL_MAX_COUNT_PER_SHEET}
             value={copiesInput}
+            error={copiesError}
             onChange={(event) => setCopiesInput(event.target.value)}
           />
 
+          {warehouseId ? (
+            <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
+              <p className="text-xs font-medium text-[var(--color-ink)]">
+                {t("pickerTitle", { maxCount: LABEL_MAX_COUNT_PER_SHEET })}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <SelectField
+                  label={t("pickerKindLabel")}
+                  value={pickerKind}
+                  onChange={(event) => setPickerKind(event.target.value as "sku" | "bin")}
+                  options={[
+                    { value: "sku", label: t("pickerKindSku") },
+                    { value: "bin", label: t("pickerKindBin") },
+                  ]}
+                />
+                <TextField
+                  label={t("pickerSearchPlaceholder")}
+                  value={pickerSearch}
+                  placeholder={t("pickerSearchPlaceholder")}
+                  onChange={(event) => setPickerSearch(event.target.value)}
+                />
+              </div>
+              {pickerKind === "sku" ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <TextField
+                    label={t("pickerBatchPlaceholder")}
+                    value={batchOverride}
+                    placeholder={t("pickerBatchPlaceholder")}
+                    onChange={(event) => setBatchOverride(event.target.value)}
+                  />
+                  <TextField
+                    label={t("pickerExpiryPlaceholder")}
+                    value={expiryOverride}
+                    placeholder={t("pickerExpiryPlaceholder")}
+                    onChange={(event) => setExpiryOverride(event.target.value)}
+                  />
+                </div>
+              ) : null}
+              {pickerLoading ? (
+                <p className="text-xs text-[var(--color-ink-muted)]">{t("pickerLoading")}</p>
+              ) : null}
+              {pickerError ? (
+                <ErrorAlert title={t("validationTitle")} message={pickerError} />
+              ) : null}
+              {metadataItems.length > 0 ? (
+                <div className="max-h-32 space-y-1 overflow-y-auto pt-1">
+                  {metadataItems.map((meta) => {
+                    const key = `${meta.kind}:${meta.id}`;
+                    const checked = selectedMetadataKeys.includes(key);
+                    return (
+                      <label
+                        key={key}
+                        className="flex min-h-9 cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleMetadataSelection(key)}
+                        />
+                        <span className="font-mono font-medium">{meta.code}</span>
+                        <span className="truncate text-[var(--color-ink-muted)]">{meta.title}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
           {previewItem && previewSvg ? (
-            <div className="rounded-md border border-slate-200 bg-white p-3">
-              <p className="mb-2 text-xs font-medium text-slate-600">
-                Preview ({previewSvg.format.toUpperCase()})
+            <div className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
+              <p className="mb-2 text-xs font-medium text-[var(--color-ink-muted)]">
+                {t("previewHeading", { format: previewSvg.format.toUpperCase() })}
               </p>
               <div className="mx-auto max-w-[260px]">
                 <LabelSvgPreview item={previewItem} matrix={previewSvg} />
               </div>
             </div>
           ) : (
-            <div className="flex items-center justify-between rounded-md border border-dashed border-slate-300 p-3 text-xs text-slate-500">
-              <span>No label selected for preview.</span>
+            <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-dashed border-[var(--color-border)] p-3 text-xs text-[var(--color-ink-muted)]">
+              <span>{t("emptyPreview")}</span>
               <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
-                Done
+                {t("done")}
               </Button>
             </div>
           )}

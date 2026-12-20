@@ -108,7 +108,81 @@ function expandCopies(items: readonly LabelItemInput[]): LabelItemInput[] {
   return expanded;
 }
 
-function drawLabelInBox(input: {
+function hasNonWinAnsi(value: string): boolean {
+  for (const ch of value) {
+    if (ch.charCodeAt(0) > 126 && ch !== "·") {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function drawTextLineInBox(input: {
+  readonly pdfDoc: PDFDocument;
+  readonly page: PDFPage;
+  readonly text: string;
+  readonly maxLength: number;
+  readonly xPt: number;
+  readonly yPt: number;
+  readonly maxWidthPt: number;
+  readonly fontSizePt: number;
+  readonly font: PDFFont;
+  readonly bold?: boolean;
+  readonly colorRgb: [number, number, number];
+}): Promise<void> {
+  const clipped =
+    input.text.trim().length <= input.maxLength
+      ? input.text.trim()
+      : `${input.text.trim().slice(0, Math.max(1, input.maxLength - 3))}...`;
+
+  if (typeof document !== "undefined" && hasNonWinAnsi(clipped)) {
+    const canvas = document.createElement("canvas");
+    const scale = 3;
+    const widthPx = Math.max(32, Math.ceil(input.maxWidthPt * scale));
+    const heightPx = Math.max(16, Math.ceil((input.fontSizePt + 4) * scale));
+    canvas.width = widthPx;
+    canvas.height = heightPx;
+    const context = canvas.getContext("2d");
+    if (context && typeof context.fillText === "function") {
+      context.clearRect(0, 0, widthPx, heightPx);
+      const r = Math.round(input.colorRgb[0] * 255);
+      const g = Math.round(input.colorRgb[1] * 255);
+      const b = Math.round(input.colorRgb[2] * 255);
+      context.fillStyle = `rgb(${r}, ${g}, ${b})`;
+      context.font = `${input.bold ? "700 " : ""}${Math.round(input.fontSizePt * scale)}px sans-serif`;
+      context.textBaseline = "middle";
+      context.fillText(clipped, 0, heightPx / 2, widthPx);
+      const dataUrl = canvas.toDataURL("image/png");
+      const base64 = dataUrl.split(",")[1] ?? "";
+      if (base64.length > 0) {
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let idx = 0; idx < binary.length; idx += 1) {
+          bytes[idx] = binary.charCodeAt(idx);
+        }
+        const pngImage = await input.pdfDoc.embedPng(bytes);
+        input.page.drawImage(pngImage, {
+          x: input.xPt,
+          y: input.yPt - 2,
+          width: widthPx / scale,
+          height: heightPx / scale,
+        });
+        return;
+      }
+    }
+  }
+
+  input.page.drawText(toWinAnsiSafeText(clipped, input.maxLength), {
+    x: input.xPt,
+    y: input.yPt,
+    size: input.fontSizePt,
+    font: input.font,
+    color: rgb(input.colorRgb[0], input.colorRgb[1], input.colorRgb[2]),
+  });
+}
+
+async function drawLabelInBox(input: {
+  pdfDoc: PDFDocument;
   page: PDFPage;
   font: PDFFont;
   boldFont: PDFFont;
@@ -117,7 +191,7 @@ function drawLabelInBox(input: {
   yPt: number;
   widthPt: number;
   heightPt: number;
-}): void {
+}): Promise<void> {
   const { page, font, boldFont, item, xPt, yPt, widthPt, heightPt } = input;
   const matrix = renderLabelSvg(item);
   const pad = Math.min(8, widthPt * 0.06, heightPt * 0.08);
@@ -132,9 +206,6 @@ function drawLabelInBox(input: {
     borderWidth: 0.4,
     borderColor: rgb(0.82, 0.84, 0.88),
   });
-
-  const codeText = toWinAnsiSafeText(item.code, 26);
-  const titleText = toWinAnsiSafeText(item.title, 30);
 
   if (matrix.format === "qr" && matrix.qrSize && matrix.qrModules) {
     const qrSide = Math.min(innerH * 0.85, innerW * 0.42);
@@ -157,49 +228,72 @@ function drawLabelInBox(input: {
     }
 
     const textX = qrOriginX + qrSide + 6;
-    page.drawText(codeText, {
-      x: textX,
-      y: yPt + heightPt - pad - 10,
-      size: 8,
+    await drawTextLineInBox({
+      pdfDoc: input.pdfDoc,
+      page,
+      text: item.code,
+      maxLength: 26,
+      xPt: textX,
+      yPt: yPt + heightPt - pad - 10,
+      maxWidthPt: Math.max(24, xPt + widthPt - pad - textX),
+      fontSizePt: 8,
       font: boldFont,
-      color: rgb(0.06, 0.06, 0.06),
+      bold: true,
+      colorRgb: [0.06, 0.06, 0.06],
     });
-    page.drawText(titleText, {
-      x: textX,
-      y: yPt + heightPt - pad - 21,
-      size: 6.5,
+    await drawTextLineInBox({
+      pdfDoc: input.pdfDoc,
+      page,
+      text: item.title,
+      maxLength: 30,
+      xPt: textX,
+      yPt: yPt + heightPt - pad - 21,
+      maxWidthPt: Math.max(24, xPt + widthPt - pad - textX),
+      fontSizePt: 6.5,
       font,
-      color: rgb(0.25, 0.25, 0.25),
+      colorRgb: [0.25, 0.25, 0.25],
     });
     if (item.batchCode) {
-      const batchLine = toWinAnsiSafeText(
-        item.expiryDate ? `${item.batchCode} | ${item.expiryDate}` : item.batchCode,
-        26,
-      );
-      page.drawText(batchLine, {
-        x: textX,
-        y: yPt + heightPt - pad - 32,
-        size: 6,
+      await drawTextLineInBox({
+        pdfDoc: input.pdfDoc,
+        page,
+        text: item.expiryDate ? `${item.batchCode} | ${item.expiryDate}` : item.batchCode,
+        maxLength: 26,
+        xPt: textX,
+        yPt: yPt + heightPt - pad - 32,
+        maxWidthPt: Math.max(24, xPt + widthPt - pad - textX),
+        fontSizePt: 6,
         font,
-        color: rgb(0.35, 0.35, 0.35),
+        colorRgb: [0.35, 0.35, 0.35],
       });
     }
     return;
   }
 
-  page.drawText(codeText, {
-    x: xPt + pad,
-    y: yPt + heightPt - pad - 9,
-    size: 8,
+  await drawTextLineInBox({
+    pdfDoc: input.pdfDoc,
+    page,
+    text: item.code,
+    maxLength: 26,
+    xPt: xPt + pad,
+    yPt: yPt + heightPt - pad - 9,
+    maxWidthPt: innerW,
+    fontSizePt: 8,
     font: boldFont,
-    color: rgb(0.06, 0.06, 0.06),
+    bold: true,
+    colorRgb: [0.06, 0.06, 0.06],
   });
-  page.drawText(titleText, {
-    x: xPt + pad,
-    y: yPt + heightPt - pad - 18,
-    size: 6.5,
+  await drawTextLineInBox({
+    pdfDoc: input.pdfDoc,
+    page,
+    text: item.title,
+    maxLength: 30,
+    xPt: xPt + pad,
+    yPt: yPt + heightPt - pad - 18,
+    maxWidthPt: innerW,
+    fontSizePt: 6.5,
     font,
-    color: rgb(0.28, 0.28, 0.28),
+    colorRgb: [0.28, 0.28, 0.28],
   });
 
   const bits = matrix.code128Bits ?? "1101001000011";
@@ -265,7 +359,8 @@ export async function generateLabelsPdf(request: LabelPrintRequest): Promise<Uin
       const row = Math.floor(slot / cols);
       const xPt = marginPt + col * (cellW + gapPt);
       const yPt = a4H - marginPt - (row + 1) * cellH - row * gapPt;
-      drawLabelInBox({
+      await drawLabelInBox({
+        pdfDoc,
         page,
         font,
         boldFont,
@@ -283,7 +378,8 @@ export async function generateLabelsPdf(request: LabelPrintRequest): Promise<Uin
   const pageH = request.heightMm * MM_TO_POINTS;
   for (const item of expanded) {
     const page = pdfDoc.addPage([pageW, pageH]);
-    drawLabelInBox({
+    await drawLabelInBox({
+      pdfDoc,
       page,
       font,
       boldFont,

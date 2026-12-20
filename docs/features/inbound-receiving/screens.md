@@ -263,4 +263,4 @@ updated_at: "2026-12-15"
 
 | Component | Why no existing primitive fits | Registered in design-system |
 |---|---|---|
-| `LabelPrintDialog` | Browser-local vector Code128/QR SVG preview + `pdf-lib` exact-mm/A4 PDF generator in `src/shared/labels/` (shared across `inbound` and `tasks` without import cycles per `ADR-0006`) | pending |
+| `LabelPrintDialog` | Browser-local vector Code128/QR SVG preview + `pdf-lib` exact-mm/A4 PDF generator in `src/shared/labels/` (shared across `inbound` and `tasks` without import cycles per `ADR-0006`) | registered (`docs/design-system.md`) |
