@@ -299,7 +299,7 @@ describe.skipIf(!hasDatabase)(
     afterEach(async () => {
       setReservationRelocationProvider({
         async relocateAllocatedStockInTx() {
-          return undefined;
+          return { ok: true, value: undefined };
         },
       });
       const database = getDatabase();
@@ -668,6 +668,7 @@ describe.skipIf(!hasDatabase)(
             destinationBinId: payload.destinationBinId,
             quantityMoved: payload.relocatedQuantity,
           });
+          return { ok: true, value: undefined };
         },
       });
 

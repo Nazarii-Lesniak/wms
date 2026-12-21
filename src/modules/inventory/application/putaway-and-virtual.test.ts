@@ -240,7 +240,7 @@ function makePutawayAndVirtualPorts(overrides?: { activeRole?: string; hasFallba
       },
     },
     reservationRelocation: {
-      relocateAllocatedStockInTx: async () => {},
+      relocateAllocatedStockInTx: async () => ({ ok: true, value: undefined }),
     },
   };
 

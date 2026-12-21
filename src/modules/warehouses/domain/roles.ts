@@ -69,10 +69,12 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
           "system_administrator",
           "warehouse_manager",
           "wms_operator",
+          "receiver",
           "picker",
           "checker",
           "packer",
           "loader",
+          "inventory_auditor",
         ],
       },
       {

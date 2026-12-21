@@ -20,8 +20,8 @@ files_hint:
 owner: "Backend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T4 — Extend auth, inventory, topology, and warehouses cross-module facades

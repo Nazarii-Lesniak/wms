@@ -1,4 +1,4 @@
-import type { AppError, Result } from "@/shared/errors";
+import { type AppError, ok, type Result } from "@/shared/errors";
 import type {
   ExpectedCommitmentStatus,
   FefoFifoCandidateQuant,
@@ -172,11 +172,13 @@ export interface ReservationRelocationPort {
       readonly relocatedQuantity: number;
       readonly actorUserId: string;
     },
-  ): Promise<void>;
+  ): Promise<Result<void, AppError>>;
 }
 
 export const noopReservationRelocationPort: ReservationRelocationPort = {
-  async relocateAllocatedStockInTx() {},
+  async relocateAllocatedStockInTx() {
+    return ok(undefined);
+  },
 };
 
 export interface StagedPutawayGuardPort {

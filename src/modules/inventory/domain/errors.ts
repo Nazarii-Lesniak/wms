@@ -42,6 +42,12 @@ export const REASON_CODES = [
   "quarantine_return_to_supplier",
   "putaway_reclaim",
   "putaway_override",
+  "outbound_shortage_write_off",
+  "outbound_damaged_quarantine",
+  "outbound_hold_quarantine",
+  "outbound_pick_reclaim",
+  "outbound_cart_handoff",
+  "outbound_putback_override",
   "other",
 ] as const;
 export type ReasonCode = (typeof REASON_CODES)[number];

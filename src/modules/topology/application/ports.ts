@@ -22,6 +22,12 @@ export interface BinOccupancyPort {
     warehouseId: string,
     binId: string,
   ): Promise<BinUpdateConstraintSnapshot>;
+  inspectZoneTypeLastBinGuardInTx?(
+    transaction: unknown,
+    warehouseId: string,
+    zoneType: ZoneType,
+    remainingActiveUnfrozenCount: number,
+  ): Promise<{ readonly blocked: boolean; readonly message?: string }>;
 }
 
 export interface InventoryFreezeRedirectPort {

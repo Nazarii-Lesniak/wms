@@ -95,7 +95,7 @@
         "src/modules/warehouses/presentation/module-access.ts"
       ],
       "file": "docs/features/outbound-fulfillment/tasks/t4-extend-cross-module-facades.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T5",
