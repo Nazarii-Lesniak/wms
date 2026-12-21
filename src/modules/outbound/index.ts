@@ -28,6 +28,20 @@ export {
   mapOutboundErrorToHttpStatus,
   toOutboundErrorEnvelope,
 } from "./presentation/http-helpers";
+export {
+  OutboundOrderFormDialog,
+  type OutboundOrderFormDialogProps,
+  type OutboundPartnerOption,
+  type OutboundSkuOption,
+} from "./presentation/outbound-order-form-dialog";
+export {
+  OutboundOrdersDirectory,
+  type OutboundOrdersDirectoryProps,
+} from "./presentation/outbound-orders-directory";
+export {
+  SupervisorExceptionDialog,
+  type SupervisorExceptionDialogProps,
+} from "./presentation/supervisor-exception-dialog";
 export * from "./service";
 
 export const OUTBOUND_MODULE_NAME = "outbound" as const;

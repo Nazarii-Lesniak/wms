@@ -1166,5 +1166,142 @@
       "VALIDATION_ERROR": "Виправте помилки валідації у формі.",
       "GENERIC": "Операція з завданням не вдалася. Спробуйте ще раз."
     }
+  },
+  "outbound": {
+    "title": "Вихідні замовлення",
+    "subtitle": "Резервування, VIP-пріоритет, відбір, перевірка, пакування та відвантаження.",
+    "createOrder": "Нове вихідне замовлення",
+    "editOrder": "Редагувати замовлення",
+    "vipBadge": "VIP",
+    "noOrders": "Вихідні замовлення не знайдено",
+    "noOrdersHint": "Створіть замовлення або змініть параметри фільтрації.",
+    "filters": {
+      "searchPlaceholder": "Пошук за номером, зовнішнім кодом або партнером...",
+      "allStatuses": "Усі статуси",
+      "vipOnly": "Лише VIP",
+      "allChannels": "Усі канали"
+    },
+    "statuses": {
+      "new": "Нове",
+      "allocated": "Зарезервовано",
+      "in_picking": "У відборі",
+      "picked": "Відібрано",
+      "checked": "Перевірено",
+      "packed": "Запаковано",
+      "shipped": "Відвантажено",
+      "cancelled": "Скасовано"
+    },
+    "holdBadge": "На утриманні",
+    "columns": {
+      "orderNumber": "Номер",
+      "partner": "Партнер",
+      "status": "Статус",
+      "lines": "Позиції / Пакунки",
+      "requestedQuantity": "Запитано",
+      "updatedAt": "Оновлено",
+      "actions": "Дії"
+    },
+    "actions": {
+      "allocate": "Резервувати",
+      "edit": "Редагувати",
+      "toggleVip": "Змінити VIP",
+      "cancel": "Скасувати",
+      "resolveHold": "Дія супервізора",
+      "pick": "Відбір",
+      "verify": "Перевірка",
+      "pack": "Пакування",
+      "ship": "Відвантаження"
+    },
+    "form": {
+      "createDescription": "Створіть чернетку вихідного замовлення з партнером, каналом та позиціями SKU.",
+      "editDescription": "Оновіть заголовок чернетки замовлення та позиції.",
+      "orderNumberLabel": "Номер замовлення",
+      "externalRefLabel": "Зовнішній референс",
+      "partnerLabel": "Партнер",
+      "channelLabel": "Канал",
+      "priorityLabel": "Пріоритет (1-100)",
+      "carrierLabel": "Перевізник",
+      "vipLabel": "Позначити як VIP-пріоритет",
+      "linesHeading": "Позиції замовлення",
+      "addLine": "Додати позицію",
+      "removeLine": "Видалити",
+      "skuLabel": "SKU",
+      "quantityLabel": "Кількість (баз. од.)",
+      "createSubmit": "Створити замовлення",
+      "saveSubmit": "Зберегти зміни",
+      "cancel": "Скасувати"
+    },
+    "supervisor": {
+      "title": "Вирішення винятків супервізором",
+      "description": "Зняття утримання, перехоплення завислих завдань або перепризначення візка.",
+      "modeLabel": "Режим вирішення",
+      "modes": {
+        "reallocated_resumed": "Перерезервувати та відновити",
+        "approved_short_ship": "Погодити часткове відвантаження",
+        "cancelled": "Скасувати утримане замовлення",
+        "reclaim_pick_task": "Перехопити завдання відбору",
+        "reassign_cart_putback": "Перепризначити візок повернення"
+      },
+      "reasonCodeLabel": "Код причини",
+      "notesLabel": "Пояснення причини",
+      "taskIdLabel": "ID завдання",
+      "targetWorkerLabel": "ID цільового працівника",
+      "confirmCartReassignmentLabel": "Підтверджую фізичну передачу візка та перепризначення іншому працівнику.",
+      "submit": "Застосувати рішення",
+      "cancel": "Скасувати"
+    },
+    "picking": {
+      "title": "Термінал відбору",
+      "subtitle": "Дотримуйтесь маршруту змійки та скануйте комірку й SKU.",
+      "activeCart": "Активний візок відбору",
+      "stopLabel": "Зупинка",
+      "sourceBinLabel": "Комірка джерела",
+      "scanSourceLabel": "Сканувати комірку / SKU",
+      "quantityLabel": "Відібрана кількість",
+      "confirmPick": "Підтвердити відбір",
+      "reportShortPick": "Зафіксувати нестачу",
+      "shortShipConfirm": "Підтвердити часткове відвантаження",
+      "dropoffPacking": "Передати в зону пакування",
+      "packingBinLabel": "Цільова комірка пакування",
+      "shortPickReasonLabel": "Причина нестачі",
+      "actualPickedLabel": "Фактично знайдено",
+      "allStopsPicked": "Усі зупинки відібрано. Передайте візок у зону пакування."
+    },
+    "checking": {
+      "title": "Термінал перевірки",
+      "subtitle": "Перевірте відібрану кількість або зафіксуйте розбіжність.",
+      "verifiedQtyLabel": "Перевірена кількість",
+      "verifyOrder": "Підтвердити перевірку",
+      "flagDiscrepancy": "Зафіксувати розбіжність",
+      "discrepancyReasonLabel": "Причина розбіжності",
+      "discrepancyNotesLabel": "Примітки контролера"
+    },
+    "packing": {
+      "title": "Термінал пакування та маркування",
+      "subtitle": "Сформуйте пакунки, надрукуйте етикетки 1/N..N/N та перемістіть в експедицію.",
+      "addParcel": "Додати пакунок",
+      "parcelCodeLabel": "Код пакунка",
+      "weightGramsLabel": "Вага (г)",
+      "expeditionBinLabel": "Цільова комірка експедиції",
+      "printLabels": "Друк етикеток пакунків",
+      "packAndStage": "Запакувати та передати в експедицію"
+    },
+    "shipping": {
+      "title": "Підтвердження відвантаження",
+      "subtitle": "Підтвердіть передачу перевізнику та остаточне списання з експедиції.",
+      "carrierLabel": "Перевізник",
+      "trackingLabel": "ТТН / Трекінг",
+      "confirmShipment": "Підтвердити відвантаження"
+    },
+    "putback": {
+      "title": "Термінал повернення на зберігання",
+      "subtitle": "Поверніть товари зі скасованого візка назад у комірки зберігання.",
+      "pickupCart": "Взяти візок",
+      "completePutback": "Підтвердити повернення в комірку",
+      "abortPutback": "Перервати в карантин",
+      "targetBinLabel": "Цільова комірка зберігання",
+      "quarantineBinLabel": "Комірка карантину",
+      "reasonLabel": "Код причини"
+    }
   }
 }

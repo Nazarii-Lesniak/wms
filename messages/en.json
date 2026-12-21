@@ -1166,5 +1166,142 @@
       "VALIDATION_ERROR": "Please fix the highlighted validation errors.",
       "GENERIC": "Task operation failed. Please try again."
     }
+  },
+  "outbound": {
+    "title": "Outbound Orders",
+    "subtitle": "Allocate stock, manage VIP priority, pick, verify, pack, and ship orders.",
+    "createOrder": "New Outbound Order",
+    "editOrder": "Edit Outbound Order",
+    "vipBadge": "VIP",
+    "noOrders": "No outbound orders found",
+    "noOrdersHint": "Create an outbound order or adjust your active filters.",
+    "filters": {
+      "searchPlaceholder": "Search order #, external ref, or partner...",
+      "allStatuses": "All statuses",
+      "vipOnly": "VIP only",
+      "allChannels": "All channels"
+    },
+    "statuses": {
+      "new": "New",
+      "allocated": "Allocated",
+      "in_picking": "In Picking",
+      "picked": "Picked",
+      "checked": "Checked",
+      "packed": "Packed",
+      "shipped": "Shipped",
+      "cancelled": "Cancelled"
+    },
+    "holdBadge": "On Hold",
+    "columns": {
+      "orderNumber": "Order #",
+      "partner": "Partner",
+      "status": "Status",
+      "lines": "Lines / Parcels",
+      "requestedQuantity": "Requested Qty",
+      "updatedAt": "Updated",
+      "actions": "Actions"
+    },
+    "actions": {
+      "allocate": "Allocate",
+      "edit": "Edit",
+      "toggleVip": "Toggle VIP",
+      "cancel": "Cancel",
+      "resolveHold": "Supervisor Action",
+      "pick": "Pick",
+      "verify": "Verify",
+      "pack": "Pack",
+      "ship": "Ship"
+    },
+    "form": {
+      "createDescription": "Create a draft outbound order with customer, channel, and SKU lines.",
+      "editDescription": "Update draft outbound order header and requested lines.",
+      "orderNumberLabel": "Order Number",
+      "externalRefLabel": "External Reference",
+      "partnerLabel": "Partner",
+      "channelLabel": "Channel",
+      "priorityLabel": "Priority (1-100)",
+      "carrierLabel": "Carrier Name",
+      "vipLabel": "Mark as VIP priority",
+      "linesHeading": "Order Lines",
+      "addLine": "Add Line",
+      "removeLine": "Remove",
+      "skuLabel": "SKU",
+      "quantityLabel": "Quantity (base units)",
+      "createSubmit": "Create Order",
+      "saveSubmit": "Save Changes",
+      "cancel": "Cancel"
+    },
+    "supervisor": {
+      "title": "Supervisor Exception Resolution",
+      "description": "Resolve holds, reclaim stalled pick tasks, or reassign cart putback.",
+      "modeLabel": "Resolution Mode",
+      "modes": {
+        "reallocated_resumed": "Reallocate & Resume",
+        "approved_short_ship": "Approve Short-Ship",
+        "cancelled": "Cancel Held Order",
+        "reclaim_pick_task": "Reclaim Pick Task",
+        "reassign_cart_putback": "Reassign Cart Putback"
+      },
+      "reasonCodeLabel": "Reason Code",
+      "notesLabel": "Reason Explanation",
+      "taskIdLabel": "Task ID",
+      "targetWorkerLabel": "Target Worker User ID",
+      "confirmCartReassignmentLabel": "I confirm physical cart handoff and reassignment to the target worker.",
+      "submit": "Apply Resolution",
+      "cancel": "Cancel"
+    },
+    "picking": {
+      "title": "Picking Terminal",
+      "subtitle": "Follow the snake-route stop sequence and scan source bin and SKU.",
+      "activeCart": "Active Pick Cart",
+      "stopLabel": "Stop",
+      "sourceBinLabel": "Source Bin",
+      "scanSourceLabel": "Scan Source Bin / SKU",
+      "quantityLabel": "Picked Quantity",
+      "confirmPick": "Confirm Pick",
+      "reportShortPick": "Report Short Pick",
+      "shortShipConfirm": "Confirm Short-Ship",
+      "dropoffPacking": "Drop Off at Packing Zone",
+      "packingBinLabel": "Target Packing Bin",
+      "shortPickReasonLabel": "Short Pick Reason",
+      "actualPickedLabel": "Actual Found Quantity",
+      "allStopsPicked": "All allocated stops picked. Drop off cart at a packing bin."
+    },
+    "checking": {
+      "title": "Checker Verification Terminal",
+      "subtitle": "Verify picked quantities per line or flag a discrepancy.",
+      "verifiedQtyLabel": "Verified Quantity",
+      "verifyOrder": "Verify Order",
+      "flagDiscrepancy": "Flag Discrepancy",
+      "discrepancyReasonLabel": "Discrepancy Reason",
+      "discrepancyNotesLabel": "Checker Notes"
+    },
+    "packing": {
+      "title": "Packing & Labeling Terminal",
+      "subtitle": "Build shipping parcels, print 1/N..N/N labels, and stage to expedition.",
+      "addParcel": "Add Parcel",
+      "parcelCodeLabel": "Parcel Code",
+      "weightGramsLabel": "Weight (g)",
+      "expeditionBinLabel": "Target Expedition Bin",
+      "printLabels": "Print Parcel Labels",
+      "packAndStage": "Pack & Stage to Expedition"
+    },
+    "shipping": {
+      "title": "Loader Shipment Confirmation",
+      "subtitle": "Confirm carrier handoff and post final expedition deduction.",
+      "carrierLabel": "Carrier Name",
+      "trackingLabel": "Tracking Number",
+      "confirmShipment": "Confirm Shipment"
+    },
+    "putback": {
+      "title": "Putback Recovery Terminal",
+      "subtitle": "Return cancelled or orphaned cart items back to storage.",
+      "pickupCart": "Pick Up Cart",
+      "completePutback": "Confirm Putback to Storage",
+      "abortPutback": "Abort to Quarantine",
+      "targetBinLabel": "Target Storage Bin",
+      "quarantineBinLabel": "Quarantine Bin",
+      "reasonLabel": "Reason Code"
+    }
   }
 }

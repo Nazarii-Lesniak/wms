@@ -1,0 +1,201 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { type FormEvent, useEffect, useState } from "react";
+import { reassignCartPutbackTaskAction, reclaimOutboundTaskAction } from "@/modules/tasks";
+import { CheckboxField, FormDialog, SelectField, TextAreaField, TextField } from "@/shared/ui";
+import {
+  type OutboundHoldResolutionAction,
+  SUPERVISOR_HOLD_RESOLUTION_REASON_CODES,
+} from "../domain";
+import type { OutboundOrderDirectoryItem } from "../infrastructure";
+import { resolveOutboundSupervisorHoldAction } from "./actions";
+
+export type SupervisorDialogMode =
+  | OutboundHoldResolutionAction
+  | "reclaim_pick_task"
+  | "reassign_cart_putback";
+
+export interface SupervisorExceptionDialogProps {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly warehouseId: string;
+  readonly order: OutboundOrderDirectoryItem | null;
+  readonly initialMode?: SupervisorDialogMode;
+  readonly onResolved: () => void;
+}
+
+const MODES: readonly SupervisorDialogMode[] = [
+  "reallocated_resumed",
+  "approved_short_ship",
+  "cancelled",
+  "reclaim_pick_task",
+  "reassign_cart_putback",
+];
+
+export function SupervisorExceptionDialog({
+  open,
+  onOpenChange,
+  warehouseId,
+  order,
+  initialMode = "reallocated_resumed",
+  onResolved,
+}: SupervisorExceptionDialogProps) {
+  const t = useTranslations("outbound");
+  const [mode, setMode] = useState<SupervisorDialogMode>(initialMode);
+  const [reasonCode, setReasonCode] = useState<string>(
+    SUPERVISOR_HOLD_RESOLUTION_REASON_CODES[0] ?? "bin_unfrozen_resumed",
+  );
+  const [reasonExplanation, setReasonExplanation] = useState("");
+  const [taskId, setTaskId] = useState("");
+  const [targetWorkerId, setTargetWorkerId] = useState("");
+  const [confirmCartReassignment, setConfirmCartReassignment] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setMode(initialMode);
+    setReasonCode(SUPERVISOR_HOLD_RESOLUTION_REASON_CODES[0] ?? "bin_unfrozen_resumed");
+    setReasonExplanation("");
+    setTaskId("");
+    setTargetWorkerId("");
+    setConfirmCartReassignment(false);
+    setErrorMessage(null);
+  }, [open, initialMode]);
+
+  const isTaskReclaim = mode === "reclaim_pick_task";
+  const requiresCartConfirm = mode === "reassign_cart_putback";
+  const submitDisabled =
+    pending ||
+    !order ||
+    (isTaskReclaim && taskId.trim().length === 0) ||
+    (requiresCartConfirm &&
+      (!confirmCartReassignment ||
+        taskId.trim().length === 0 ||
+        targetWorkerId.trim().length === 0));
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!order) return;
+
+    setPending(true);
+    setErrorMessage(null);
+    try {
+      if (mode === "reclaim_pick_task") {
+        const result = await reclaimOutboundTaskAction(warehouseId, taskId.trim(), {
+          mode: "release_open",
+          reasonCode: "stalled_cart",
+          reasonExplanation: reasonExplanation.trim() || null,
+        });
+        if (!result.ok) {
+          setErrorMessage(result.errorMessage);
+          return;
+        }
+      } else if (mode === "reassign_cart_putback") {
+        const result = await reassignCartPutbackTaskAction(
+          warehouseId,
+          taskId.trim(),
+          targetWorkerId.trim(),
+        );
+        if (!result.ok) {
+          setErrorMessage(result.errorMessage);
+          return;
+        }
+      } else {
+        const result = await resolveOutboundSupervisorHoldAction(warehouseId, order.id, {
+          action: mode,
+          reasonCode,
+          reasonExplanation: reasonExplanation.trim() || null,
+        });
+        if (!result.ok) {
+          setErrorMessage(result.errorMessage);
+          return;
+        }
+      }
+      onOpenChange(false);
+      onResolved();
+    } catch {
+      setErrorMessage("Failed to apply supervisor resolution.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={order ? `${t("supervisor.title")} — ${order.orderNumber}` : t("supervisor.title")}
+      description={t("supervisor.description")}
+      errorMessage={errorMessage}
+      cancelLabel={t("supervisor.cancel")}
+      submitLabel={t("supervisor.submit")}
+      pending={pending}
+      submitDisabled={submitDisabled}
+      submitVariant={mode === "cancelled" ? "danger" : "primary"}
+      onSubmit={handleSubmit}
+    >
+      <div className="space-y-3" data-testid="supervisor-exception-dialog">
+        <SelectField
+          label={t("supervisor.modeLabel")}
+          value={mode}
+          onChange={(event) => {
+            setMode(event.target.value as SupervisorDialogMode);
+            setConfirmCartReassignment(false);
+          }}
+          options={MODES.map((item) => ({
+            value: item,
+            label: `${t(`supervisor.modes.${item}`)} (${item})`,
+          }))}
+          className="min-h-11"
+        />
+
+        <SelectField
+          label={t("supervisor.reasonCodeLabel")}
+          value={reasonCode}
+          onChange={(event) => setReasonCode(event.target.value)}
+          options={SUPERVISOR_HOLD_RESOLUTION_REASON_CODES.map((code) => ({
+            value: code,
+            label: code,
+          }))}
+          className="min-h-11"
+        />
+
+        {isTaskReclaim || requiresCartConfirm ? (
+          <TextField
+            label={t("supervisor.taskIdLabel")}
+            value={taskId}
+            onChange={(event) => setTaskId(event.target.value)}
+            placeholder="0194f0b0-0000-7000-8000-..."
+            className="min-h-11"
+          />
+        ) : null}
+
+        {requiresCartConfirm ? (
+          <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-warning)]/40 bg-[var(--color-warning-surface)] p-3">
+            <TextField
+              label={t("supervisor.targetWorkerLabel")}
+              value={targetWorkerId}
+              onChange={(event) => setTargetWorkerId(event.target.value)}
+              placeholder="0194f0b0-0000-7000-8000-..."
+              className="min-h-11"
+            />
+            <CheckboxField
+              label={t("supervisor.confirmCartReassignmentLabel")}
+              checked={confirmCartReassignment}
+              onCheckedChange={setConfirmCartReassignment}
+            />
+          </div>
+        ) : null}
+
+        <TextAreaField
+          label={t("supervisor.notesLabel")}
+          value={reasonExplanation}
+          onChange={(event) => setReasonExplanation(event.target.value)}
+          rows={3}
+        />
+      </div>
+    </FormDialog>
+  );
+}

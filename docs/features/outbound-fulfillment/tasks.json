@@ -227,7 +227,7 @@
         "messages/en.json"
       ],
       "file": "docs/features/outbound-fulfillment/tasks/t12-build-directory-form-supervisor-ui.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T13",
