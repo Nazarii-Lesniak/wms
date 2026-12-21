@@ -86,7 +86,7 @@ describe("T13: inbound concurrency, idempotency, and RBAC integration", () => {
       expect(probe.error.code).toBe("NOT_FOUND");
     }
 
-    const [rcvZone, qrtZone, partnerRes, skuRes] = await Promise.all([
+    const [rcvZone, qrtZone] = await Promise.all([
       createZone(ownerId, warehouseId, {
         code: "RCV",
         displayName: "Receiving",
@@ -97,6 +97,9 @@ describe("T13: inbound concurrency, idempotency, and RBAC integration", () => {
         displayName: "Quarantine",
         zoneType: "quarantine",
       }),
+    ]);
+    await switchActiveRole(ownerId, warehouseId, { targetRole: "wms_operator" });
+    const [partnerRes, skuRes] = await Promise.all([
       createPartner(ownerId, warehouseId, {
         partnerCode: `SUP-${suffix}`,
         name: "Supplier One",
@@ -119,6 +122,7 @@ describe("T13: inbound concurrency, idempotency, and RBAC integration", () => {
         requiresExpiry: false,
       }),
     ]);
+    await switchActiveRole(ownerId, warehouseId, { targetRole: "system_administrator" });
     expect(rcvZone.ok && qrtZone.ok && partnerRes.ok && skuRes.ok).toBe(true);
     if (!rcvZone.ok || !qrtZone.ok || !partnerRes.ok || !skuRes.ok) {
       return;
@@ -298,7 +302,7 @@ describe("T13: inbound concurrency, idempotency, and RBAC integration", () => {
     const warehouseId = whResult.value.id;
     createdWarehouseIds.push(warehouseId);
 
-    const [rcvZone, qrtZone, stgZone, partnerRes, skuRes] = await Promise.all([
+    const [rcvZone, qrtZone, stgZone] = await Promise.all([
       createZone(ownerId, warehouseId, {
         code: "RCV",
         displayName: "Receiving",
@@ -314,6 +318,9 @@ describe("T13: inbound concurrency, idempotency, and RBAC integration", () => {
         displayName: "Storage",
         zoneType: "storage",
       }),
+    ]);
+    await switchActiveRole(ownerId, warehouseId, { targetRole: "wms_operator" });
+    const [partnerRes, skuRes] = await Promise.all([
       createPartner(ownerId, warehouseId, {
         partnerCode: `SUP-Q-${suffix}`,
         name: "Supplier Q",
@@ -336,6 +343,7 @@ describe("T13: inbound concurrency, idempotency, and RBAC integration", () => {
         requiresExpiry: true,
       }),
     ]);
+    await switchActiveRole(ownerId, warehouseId, { targetRole: "system_administrator" });
     if (!rcvZone.ok || !qrtZone.ok || !stgZone.ok || !partnerRes.ok || !skuRes.ok) {
       return;
     }
