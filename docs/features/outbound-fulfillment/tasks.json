@@ -131,7 +131,7 @@
         "src/modules/outbound/application/order-queries.ts"
       ],
       "file": "docs/features/outbound-fulfillment/tasks/t6-implement-order-lifecycle-use-cases.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T7",

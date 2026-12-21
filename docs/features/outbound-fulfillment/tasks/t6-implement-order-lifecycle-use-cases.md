@@ -12,8 +12,8 @@ files_hint:
 owner: "Backend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T6 — Implement outbound order CRUD, FEFO/FIFO allocation, cancel, and VIP use cases
