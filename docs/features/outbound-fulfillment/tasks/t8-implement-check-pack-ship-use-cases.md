@@ -12,8 +12,8 @@ files_hint:
 owner: "Backend Lead"
 estimate: "M"
 context_budget: "L"   # justified: covers 4 cohesive post-pick lifecycle stages (Checker, Supervisor Hold, Packer, Loader/Shipper) sharing identical Batch Hold/expiry re-validation
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T8 — Implement Checker verify/discrepancy, supervisor hold, Packer, and Shipped use cases

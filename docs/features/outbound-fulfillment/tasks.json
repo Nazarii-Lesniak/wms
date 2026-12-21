@@ -160,7 +160,7 @@
         "src/modules/outbound/application/packing-and-shipping.ts"
       ],
       "file": "docs/features/outbound-fulfillment/tasks/t8-implement-check-pack-ship-use-cases.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T9",
