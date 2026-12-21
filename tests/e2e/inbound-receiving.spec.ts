@@ -193,14 +193,17 @@ test.describe("T13: inbound-receiving desktop & mobile (Pixel 7) E2E", () => {
     await labelDialog.getByLabel(/Width/i).fill("999");
     await labelDialog.getByRole("button", { name: /Download PDF/i }).click();
     await expect(
-      labelDialog.getByRole("alert").filter({ hasText: /Width must be/i }),
+      labelDialog.getByRole("alert").filter({ hasText: /Width must be/i }).first(),
     ).toBeVisible({ timeout: 5_000 });
 
     await labelDialog.getByLabel(/Printer Layout/i).selectOption("a4_sheet");
     await labelDialog.getByLabel(/Copies per item/i).fill("51");
     await labelDialog.getByRole("button", { name: /Download PDF/i }).click();
     await expect(
-      labelDialog.getByRole("alert").filter({ hasText: /Copies per item|cannot exceed 50/i }),
+      labelDialog
+        .getByRole("alert")
+        .filter({ hasText: /Copies per item|cannot exceed 50/i })
+        .first(),
     ).toBeVisible({ timeout: 5_000 });
     await labelDialog.getByRole("button", { name: "Close", exact: true }).last().click();
 

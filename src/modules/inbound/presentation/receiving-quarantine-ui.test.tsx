@@ -5,7 +5,11 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { DiscrepancyReviewClient } from "./discrepancy-review-client";
-import { DockReceivingClient } from "./dock-receiving-client";
+import {
+  DockReceivingClient,
+  resolveDockScanInput,
+  shouldCaptureWedgeKeydown,
+} from "./dock-receiving-client";
 import { QuarantineDispositionClient } from "./quarantine-disposition-client";
 
 const enMessages = JSON.parse(
@@ -279,5 +283,62 @@ describe("T11 & RF5: SCR-03 Dock Receiving, SCR-05 Discrepancy Review, SCR-06 Qu
       </NextIntlClientProvider>,
     );
     expect(offsettingHtml).toContain("Discrepancy Reason (if variance)");
+  });
+
+  it("enforces USB keyboard-wedge focus guard and resolves structured batch QR & packaging barcodes (AC-05, AC-06)", () => {
+    expect(shouldCaptureWedgeKeydown("INPUT")).toBe(false);
+    expect(shouldCaptureWedgeKeydown("textarea")).toBe(false);
+    expect(shouldCaptureWedgeKeydown("SELECT")).toBe(false);
+    expect(shouldCaptureWedgeKeydown("BODY")).toBe(true);
+    expect(shouldCaptureWedgeKeydown("DIV")).toBe(true);
+
+    const lines = [
+      {
+        id: "line-1",
+        skuId: "sku-1",
+        skuCode: "SKU-1",
+        skuName: "Coffee",
+        barcode: "4820001",
+        isBatchTracked: true,
+        isExpiryTracked: true,
+        skuPackagingId: null,
+        expectedQuantity: 24,
+        goodQuantity: 0,
+        defectQuantity: 0,
+        quarantineQuantity: 0,
+      },
+    ];
+    const packagings = [
+      {
+        id: "pkg-box-12",
+        skuId: "sku-1",
+        label: "Box 12",
+        barcode: "4829999000123",
+        baseUomMultiplier: 12,
+      },
+    ];
+
+    const qrResolved = resolveDockScanInput(
+      JSON.stringify({ v: 1, sku: "SKU-1", batch: "LOT-2027-A", expiry: "2027-08-15" }),
+      lines,
+      packagings,
+    );
+    expect(qrResolved).toEqual({
+      kind: "line",
+      lineId: "line-1",
+      packagingId: "",
+      batchCode: "LOT-2027-A",
+      expiryDate: "2027-08-15",
+    });
+
+    const pkgResolved = resolveDockScanInput("4829999000123", lines, packagings);
+    expect(pkgResolved).toEqual({
+      kind: "packaging",
+      lineId: "line-1",
+      packagingId: "pkg-box-12",
+      baseUomMultiplier: 12,
+    });
+
+    expect(resolveDockScanInput("UNKNOWN-999", lines, packagings)).toBeNull();
   });
 });

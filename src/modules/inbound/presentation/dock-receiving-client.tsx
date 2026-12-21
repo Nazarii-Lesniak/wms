@@ -34,6 +34,70 @@ export interface DockReceivingClientProps {
   readonly warehouseLocalDate?: string;
 }
 
+export function shouldCaptureWedgeKeydown(tagName: string | undefined): boolean {
+  const normalized = tagName?.toLowerCase();
+  return normalized !== "input" && normalized !== "textarea" && normalized !== "select";
+}
+
+export function resolveDockScanInput(
+  rawCode: string,
+  lines: AsnDetailView["lines"],
+  packagingOptions: readonly AsnPackagingOption[],
+):
+  | {
+      readonly kind: "line";
+      readonly lineId: string;
+      readonly packagingId: string;
+      readonly batchCode: string | null;
+      readonly expiryDate: string | null;
+    }
+  | {
+      readonly kind: "packaging";
+      readonly lineId: string;
+      readonly packagingId: string;
+      readonly baseUomMultiplier: number;
+    }
+  | null {
+  const code = rawCode.trim();
+  if (!code) {
+    return null;
+  }
+  const qrPayload = parseStructuredBatchQrPayload(code);
+  const targetSkuCode = qrPayload?.skuCode ?? code;
+
+  const matchedLine = lines.find(
+    (line) =>
+      line.skuCode === targetSkuCode ||
+      line.barcode === targetSkuCode ||
+      line.skuId === targetSkuCode,
+  );
+  if (matchedLine) {
+    return {
+      kind: "line",
+      lineId: matchedLine.id,
+      packagingId: matchedLine.skuPackagingId ?? "",
+      batchCode: qrPayload?.batchCode ?? null,
+      expiryDate: qrPayload?.expiryDate ?? null,
+    };
+  }
+
+  const matchedPkg = packagingOptions.find(
+    (pkg) => pkg.barcode === code && lines.some((line) => line.skuId === pkg.skuId),
+  );
+  if (matchedPkg) {
+    const lineForPkg = lines.find((line) => line.skuId === matchedPkg.skuId);
+    if (lineForPkg) {
+      return {
+        kind: "packaging",
+        lineId: lineForPkg.id,
+        packagingId: matchedPkg.id,
+        baseUomMultiplier: matchedPkg.baseUomMultiplier,
+      };
+    }
+  }
+  return null;
+}
+
 export function DockReceivingClient({
   warehouseId,
   locale,
@@ -109,40 +173,26 @@ export function DockReceivingClient({
       setScanFeedback(null);
       setErrorMessage(null);
 
-      const qrPayload = parseStructuredBatchQrPayload(code);
-      const targetSkuCode = qrPayload?.skuCode ?? code;
-
-      const matchedLine = asn.lines.find(
-        (line) =>
-          line.skuCode === targetSkuCode ||
-          line.barcode === targetSkuCode ||
-          line.skuId === targetSkuCode,
-      );
-      if (matchedLine) {
-        setSelectedLineId(matchedLine.id);
-        setSelectedPackagingId(matchedLine.skuPackagingId ?? "");
-        if (qrPayload) {
-          setBatchCode(qrPayload.batchCode);
-          if (qrPayload.expiryDate) {
-            setExpiryDate(qrPayload.expiryDate);
-          }
+      const resolved = resolveDockScanInput(code, asn.lines, packagingOptions);
+      if (resolved?.kind === "line") {
+        setSelectedLineId(resolved.lineId);
+        setSelectedPackagingId(resolved.packagingId);
+        if (resolved.batchCode) {
+          setBatchCode(resolved.batchCode);
+        }
+        if (resolved.expiryDate) {
+          setExpiryDate(resolved.expiryDate);
         }
         setScanValue("");
         return true;
       }
 
-      const matchedPkg = packagingOptions.find(
-        (pkg) => pkg.barcode === code && asn.lines.some((line) => line.skuId === pkg.skuId),
-      );
-      if (matchedPkg) {
-        const lineForPkg = asn.lines.find((line) => line.skuId === matchedPkg.skuId);
-        if (lineForPkg) {
-          setSelectedLineId(lineForPkg.id);
-          setSelectedPackagingId(matchedPkg.id);
-          setQuantityInput(String(matchedPkg.baseUomMultiplier));
-          setScanValue("");
-          return true;
-        }
+      if (resolved?.kind === "packaging") {
+        setSelectedLineId(resolved.lineId);
+        setSelectedPackagingId(resolved.packagingId);
+        setQuantityInput(String(resolved.baseUomMultiplier));
+        setScanValue("");
+        return true;
       }
 
       setScanFeedback(t("skuNotOnAsn", { code }));
@@ -160,8 +210,7 @@ export function DockReceivingClient({
     }
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      const tag = target?.tagName?.toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select") {
+      if (!shouldCaptureWedgeKeydown(target?.tagName)) {
         return;
       }
       const now = Date.now();
