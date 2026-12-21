@@ -1,0 +1,1873 @@
+openapi: 3.1.0
+
+info:
+  title: Outbound Fulfillment & Picking/Putback Tasks API
+  version: 0.1.0
+  description: |
+    Multi-tenant bilingual (uk default, en) Warehouse Management System contract for Step 7
+    (outbound-fulfillment): Outbound Order lifecycle management (New -> Allocated -> In Picking ->
+    Picked -> Checked -> Packed -> Shipped, or Cancelled), 100% all-or-nothing FEFO / FIFO
+    Allocation, VIP prioritization, Pick Sequence snake-route picking into cart_user_<id> with
+    atomic Short-Pick Soft Freeze / blind_recount deduplication / alternate-Bin reallocation,
+    independent Checker verification and discrepancy holds, Packer multi-parcel boxing (1/N..N/N)
+    with browser-local vector Code128/QR label metadata, single-winner Loader / Shipper loading
+    write-off to Virtual Location shipped, two-mode supervisor stalled-pick reclaim, and mandatory
+    post-pick Putback Task execution.
+
+    Transport note (reconciled with Next.js 16 monolith architecture):
+    - Query & CRUD Route Handlers are mounted at `/api/w/{warehouseId}/outbound/*` and `/api/w/{warehouseId}/tasks`.
+    - Workflow transition mutations execute via Next.js Server Actions (`src/modules/{outbound,tasks}/presentation/actions.ts`) using identical Zod, domain, RBAC, and rate-limit invariants.
+
+servers:
+  - url: https://api.example.com
+    description: Production
+  - url: http://localhost:3000
+    description: Local
+
+security:
+  - BearerAuth: []
+
+paths:
+  /api/w/{warehouseId}/outbound/orders:
+    get:
+      summary: List Outbound Orders in the active warehouse (all 9 roles)
+      operationId: listOutboundOrders
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/OutboundOrderStatus"
+        - in: query
+          name: partnerId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: skuId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: isVip
+          schema:
+            type: boolean
+        - in: query
+          name: isShortShipped
+          schema:
+            type: boolean
+        - in: query
+          name: holdKind
+          schema:
+            $ref: "#/components/schemas/OutboundHoldKind"
+        - in: query
+          name: assigneeUserId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: search
+          schema:
+            type: string
+            maxLength: 120
+      responses:
+        "200":
+          description: Paginated Outbound Order directory for the active warehouse
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundOrderPage"
+              example:
+                items:
+                  - id: "01940000-0000-7000-8000-000000002001"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    orderNumber: "OUT-2026-0001"
+                    partnerId: "01940000-0000-7000-8000-000000000210"
+                    status: "allocated"
+                    isVip: true
+                    isShortShipped: false
+                    notes: "Priority courier dispatch"
+                    holdKind: null
+                    holdReasonCode: null
+                    holdReasonExplanation: null
+                    holdSetByUserId: null
+                    holdSetAt: null
+                    holdResolutionAction: null
+                    holdResolutionReasonCode: null
+                    holdResolutionExplanation: null
+                    holdResolvedByUserId: null
+                    holdResolvedAt: null
+                    shortShipReasonCode: null
+                    shortShipReasonExplanation: null
+                    cancelReasonCode: null
+                    cancelReasonExplanation: null
+                    createdByUserId: "01940000-0000-7000-8000-000000000010"
+                    allocatedByUserId: "01940000-0000-7000-8000-000000000010"
+                    allocatedAt: "2026-12-21T10:15:00Z"
+                    pickingStartedAt: null
+                    pickedAt: null
+                    checkedByUserId: null
+                    checkedAt: null
+                    packedByUserId: null
+                    packedAt: null
+                    shippedByUserId: null
+                    shippedAt: null
+                    cancelledByUserId: null
+                    cancelledAt: null
+                    createdAt: "2026-12-21T10:00:00Z"
+                    updatedAt: "2026-12-21T10:15:00Z"
+                has_next: false
+                has_prev: false
+                next_cursor: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    post:
+      summary: Create a New Outbound Order with requested SKU lines (WMS Operator / Dispatcher)
+      operationId: createOutboundOrder
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OutboundOrderCreate"
+            example:
+              orderNumber: "OUT-2026-0002"
+              partnerId: "01940000-0000-7000-8000-000000000210"
+              notes: "Standard customer order"
+              lines:
+                - skuId: "01940000-0000-7000-8000-000000000301"
+                  skuPackagingId: null
+                  requestedQuantity: 12
+      responses:
+        "201":
+          description: New Outbound Order created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundOrderDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/outbound/orders/{orderId}:
+    get:
+      summary: Get full Outbound Order details including lines, allocations, parcels, discrepancies, and tasks
+      operationId: getOutboundOrder
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "200":
+          description: Outbound Order detail snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundOrderDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    patch:
+      summary: Edit a New Outbound Order header and lines (WMS Operator / Dispatcher)
+      operationId: updateNewOutboundOrder
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/OrderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OutboundOrderUpdate"
+            example:
+              partnerId: "01940000-0000-7000-8000-000000000210"
+              notes: "Updated quantity"
+              lines:
+                - skuId: "01940000-0000-7000-8000-000000000301"
+                  skuPackagingId: null
+                  requestedQuantity: 24
+      responses:
+        "200":
+          description: Updated New Outbound Order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundOrderDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+    delete:
+      summary: Delete an Outbound Order while in New state (WMS Operator / Dispatcher)
+      operationId: deleteNewOutboundOrder
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "204":
+          description: New Outbound Order deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/outbound/orders/{orderId}/allocate:
+    post:
+      summary: Execute 100% all-or-nothing FEFO / FIFO Allocation (New -> Allocated) and spawn 1 open pick task
+      operationId: allocateOutboundOrder
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "200":
+          description: Order allocated 100% and single-order picking task queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundOrderDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Insufficient eligible good Available Stock (per-SKU shortfall in details) or order not in New state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "INSUFFICIENT_STOCK"
+                message: "Insufficient eligible Available Stock to allocate order 100%."
+                details:
+                  shortfalls:
+                    - skuId: "01940000-0000-7000-8000-000000000301"
+                      requestedQuantity: 24
+                      availableQuantity: 10
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/outbound/orders/{orderId}/cancel:
+    post:
+      summary: Cancel a pre-pick (Dispatcher/Supervisor) or post-pick (Supervisor-only) Outbound Order
+      operationId: cancelOutboundOrder
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/OrderId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OutboundOrderCancelInput"
+            example:
+              cancelReasonCode: "customer_cancelled"
+              cancelReasonExplanation: null
+      responses:
+        "200":
+          description: Order cancelled; allocations released and Putback Tasks spawned when post-pick
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundCancelResult"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/outbound/orders/{orderId}/vip:
+    post:
+      summary: Toggle VIP priority on a New or Allocated Outbound Order (Warehouse Manager / Supervisor)
+      operationId: setOutboundOrderVip
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/OrderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OutboundVipInput"
+            example:
+              isVip: true
+      responses:
+        "200":
+          description: VIP priority updated and synced to open pick task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundOrder"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/outbound/orders/{orderId}/pick-transfer:
+    post:
+      summary: Scan allocated Storage Bin + SKU/Packaging/QR (+ Batch) to transfer picked quantity into cart_user_<id>
+      operationId: recordPickTransfer
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/OrderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PickTransferInput"
+            example:
+              allocationId: "01940000-0000-7000-8000-000000003001"
+              scannedBinBarcode: "A-01-01-01"
+              scannedItemBarcode: "SKU-0001"
+              confirmedBatchId: null
+              quantity: 5
+      responses:
+        "200":
+          description: Picked quantity transferred into cart_user_<id> preserving per-order bound transit reservation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundOrderDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Order Cancelled mid-pick, Soft Freeze / Batch Hold / expired lot (alternate-Bin reallocated or supervisor hold set), or over-pick
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "LOCATION_FROZEN"
+                message: "Allocated Storage Bin is Soft Frozen; alternate-Bin allocation attempted."
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/outbound/orders/{orderId}/short-pick:
+    post:
+      summary: Report Short-Pick (found < allocated), Soft Freeze Bin, queue <=1 blind_recount, and run alternate-Bin reallocation
+      operationId: reportShortPick
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/OrderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShortPickInput"
+            example:
+              allocationId: "01940000-0000-7000-8000-000000003001"
+              foundQuantity: 2
+              shortShipReasonCode: "stock_not_found"
+              shortShipReasonExplanation: null
+      responses:
+        "200":
+          description: Short-Pick recovery committed (found moved to cart, Bin frozen, shortfall released, recount queued, alternate stops added or Short-Shipped prompt)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShortPickResult"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/outbound/orders/{orderId}/short-ship:
+    post:
+      summary: Confirm Short-Shipped continuation with Reason Code (>=1 total picked unit; 0-unit auto-cancels)
+      operationId: confirmPickShortShip
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/OrderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShortShipConfirmInput"
+            example:
+              shortShipReasonCode: "stock_not_found"
+              shortShipReasonExplanation: null
+      responses:
+        "200":
+          description: Order marked Short-Shipped (ready for Packing drop-off) or auto-cancelled on 0 total picked units
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundOrderDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/outbound/orders/{orderId}/dropoff-packing:
+    post:
+      summary: Drop off picked cart_user_<id> stock into an active unfrozen Packing Zone Bin (In Picking -> Picked)
+      operationId: dropoffOrderToPacking
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/OrderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PackingDropoffInput"
+            example:
+              packingBinId: "01940000-0000-7000-8000-000000000501"
+      responses:
+        "200":
+          description: Cart stock staged at Packing Bin, picking task completed, order transitioned to Picked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundOrderDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/outbound/orders/{orderId}/verify:
+    post:
+      summary: Submit atomic Checker verification confirmation (Picked -> Checked) with live Batch Hold/expiry re-check
+      operationId: verifyPickedOrder
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/OrderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckerVerifyInput"
+            example:
+              verifiedItems:
+                - outboundOrderLineId: "01940000-0000-7000-8000-000000002101"
+                  skuId: "01940000-0000-7000-8000-000000000301"
+                  batchId: null
+                  verifiedQuantity: 12
+      responses:
+        "200":
+          description: Order verified (Checked) or routed to Supervisor Hold if a lot became held or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundOrderDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/outbound/orders/{orderId}/discrepancies:
+    post:
+      summary: Log Checker physical shortage or damaged items placing Picked order on discrepancy hold
+      operationId: reportCheckerDiscrepancy
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/OrderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckerDiscrepancyCreate"
+            example:
+              items:
+                - outboundOrderLineId: "01940000-0000-7000-8000-000000002101"
+                  skuId: "01940000-0000-7000-8000-000000000301"
+                  batchId: null
+                  sourcePackingBinId: "01940000-0000-7000-8000-000000000501"
+                  discrepancyKind: "damaged"
+                  quantity: 1
+                  reasonCode: "damaged_during_picking"
+                  reasonExplanation: null
+      responses:
+        "201":
+          description: Discrepancies persisted and Checker discrepancy hold activated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundOrderDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/outbound/orders/{orderId}/resolve-hold:
+    post:
+      summary: Resolve Checker discrepancy, Soft Freeze, Batch Hold, or expired-lot supervisor hold (Warehouse Manager / Supervisor)
+      operationId: resolveOutboundSupervisorHold
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/OrderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SupervisorHoldResolveInput"
+            example:
+              action: "approved_short_ship"
+              resolutionReasonCode: "approved_short_ship"
+              resolutionExplanation: null
+              shortShipReasonCode: "partial_stock_approved"
+              shortShipReasonExplanation: null
+              targetQuarantineBinId: "01940000-0000-7000-8000-000000000601"
+      responses:
+        "200":
+          description: Supervisor hold resolved (resumed, advanced Short-Shipped, or cancelled with Quarantine/Putback routing)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundOrderDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/outbound/orders/{orderId}/pack:
+    post:
+      summary: Assign 100% verified units into 1..N Shipping Parcels and stage to Expedition Bin (Checked -> Packed)
+      operationId: packAndStageOrder
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/OrderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderPackInput"
+            example:
+              expeditionBinId: "01940000-0000-7000-8000-000000000701"
+              parcels:
+                - parcelSequence: 1
+                  items:
+                    - outboundOrderLineId: "01940000-0000-7000-8000-000000002101"
+                      skuId: "01940000-0000-7000-8000-000000000301"
+                      batchId: null
+                      quantity: 12
+      responses:
+        "200":
+          description: Shipping Parcels locked, bound stock moved Packing -> Expedition, order transitioned to Packed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundOrderDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/outbound/orders/{orderId}/parcel-labels:
+    get:
+      summary: Fetch locked Shipping Parcel (1/N..N/N) metadata for browser-local vector PDF printing/re-printing (Packer or Loader / Shipper)
+      operationId: getOrderParcelLabelMetadata
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "200":
+          description: Sanitized parcel label metadata (non-mutating, max 50 labels per batch)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParcelLabelMetadataResponse"
+              example:
+                orderId: "01940000-0000-7000-8000-000000002001"
+                orderNumber: "OUT-2026-0001"
+                partnerName: "Test Customer LLC"
+                expeditionBinCode: "EXP-01-01-01"
+                parcels:
+                  - parcelId: "01940000-0000-7000-8000-000000004001"
+                    parcelSequence: 1
+                    totalParcels: 2
+                    parcelBarcode: "PCL-OUT20260001-01"
+                    totalUnits: 6
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/w/{warehouseId}/outbound/orders/{orderId}/ship:
+    post:
+      summary: Confirm all N distinct Shipping Parcel scans and execute single-winner Packed -> Shipped write-off (Loader / Shipper)
+      operationId: confirmOrderShipment
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/OrderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderShipInput"
+            example:
+              scannedParcelBarcodes:
+                - "PCL-OUT20260001-01"
+                - "PCL-OUT20260001-02"
+      responses:
+        "200":
+          description: Terminal Shipped write-off committed (Expedition -> shipped zero-sum ledger)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundOrderDetail"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Duplicate/concurrent shipment attempt, incomplete parcel set, or Batch Hold/expiry supervisor hold
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "CONFLICT"
+                message: "Order is already Shipped or no longer eligible for loading."
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/tasks:
+    get:
+      summary: List unified warehouse tasks (VIP-first pick, putback, putaway, blind_recount) in the active warehouse
+      operationId: listOutboundWarehouseTasks
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+        - in: query
+          name: taskType
+          schema:
+            $ref: "#/components/schemas/WarehouseTaskType"
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/WarehouseTaskStatus"
+        - in: query
+          name: isVip
+          schema:
+            type: boolean
+        - in: query
+          name: outboundOrderId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: assignedToUserId
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: VIP-first cursor-paginated task queue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseTaskPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/w/{warehouseId}/tasks/{taskId}/claim:
+    post:
+      summary: Atomically claim an open pick or staging-origin Putback Task (FOR UPDATE SKIP LOCKED, max-1 active task)
+      operationId: claimOutboundTask
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: Task claimed; pick transitions order Allocated -> In Picking; staging Putback lazily re-evaluates Putaway Rule if Needs Target Bin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseTask"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Task already claimed or worker already holds an active In Progress / bound_pending floor task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "TASK_ALREADY_CLAIMED"
+                message: "This task was already claimed or you already hold an active floor task."
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/tasks/{taskId}/reclaim:
+    post:
+      summary: Reclaim a stalled In Picking task (empty cart -> release open; non-empty cart -> Cart Recovery or Post-Pick Cancel)
+      operationId: reclaimOutboundTask
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OutboundTaskReclaimInput"
+            example:
+              reasonCode: "worker_off_shift"
+              reasonExplanation: null
+              nonEmptyCartMode: "cart_recovery"
+      responses:
+        "200":
+          description: Stalled task reclaimed cleanly with zero stranded cart stock
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundReclaimResult"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/tasks/{taskId}/pickup:
+    post:
+      summary: Confirm source staging pickup on a staging-origin Putback Task (Packing/Expedition Bin -> cart_user_<id>)
+      operationId: pickupPutbackTask
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutbackPickupInput"
+            example:
+              scannedSourceBinId: "01940000-0000-7000-8000-000000000501"
+      responses:
+        "200":
+          description: Cancelled transit stock picked up into cart_user_<id>
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseTask"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/tasks/{taskId}/complete:
+    post:
+      summary: Complete a Putback Task into suggested or overridden Storage Bin and auto-promote next bound_pending cart task
+      operationId: completePutbackTask
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutbackCompleteInput"
+            example:
+              targetBinId: "01940000-0000-7000-8000-000000000401"
+              overrideReasonCode: null
+              overrideReasonExplanation: null
+      responses:
+        "200":
+          description: Putback Task completed, stock returned to Available Stock, and next bound_pending cart task promoted if present
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutbackCompleteResult"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/tasks/{taskId}/abort:
+    post:
+      summary: Abort a staging-origin Putback Task returning cart stock to source staging Bin (blocked on cart-origin tasks)
+      operationId: abortPutbackTask
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: Staging-origin Putback Task aborted and returned to open queue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseTask"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/tasks/{taskId}/reassign-cart:
+    post:
+      summary: Reassign a cart-origin Putback Task to another free Picker / Storekeeper transferring bound cart stock atomically (Supervisor)
+      operationId: reassignCartPutbackTask
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CartPutbackReassignInput"
+            example:
+              targetUserId: "01940000-0000-7000-8000-000000000022"
+              physicalHandoffConfirmed: true
+      responses:
+        "200":
+          description: Cart-origin Putback Task and bound cart stock transferred to target worker
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseTask"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: SessionToken
+
+  parameters:
+    WarehouseId:
+      in: path
+      name: warehouseId
+      required: true
+      schema:
+        type: string
+        format: uuid
+    OrderId:
+      in: path
+      name: orderId
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TaskId:
+      in: path
+      name: taskId
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CursorAfter:
+      in: query
+      name: after
+      schema:
+        type: string
+        format: uuid
+    CursorBefore:
+      in: query
+      name: before
+      schema:
+        type: string
+        format: uuid
+    CursorLimit:
+      in: query
+      name: limit
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+  responses:
+    ValidationError:
+      description: Validation error (zero state mutation)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "VALIDATION_ERROR"
+            message: "Requested quantity must be a positive integer in Base UoM."
+    Unauthorized:
+      description: Missing or invalid Better Auth session
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "UNAUTHORIZED"
+            message: "Authentication required."
+    Forbidden:
+      description: Active role lacks mutation authority for this outbound action
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "FORBIDDEN"
+            message: "Active role is not authorized to perform this operation."
+    NotFound:
+      description: Record not found or caller lacks active membership in target warehouse (hide-existence)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "NOT_FOUND"
+            message: "Resource not found."
+    Conflict:
+      description: State transition, concurrency, Soft Freeze, Batch Hold/expiry, or invariant conflict
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "CONFLICT"
+            message: "Order cannot transition from its current state."
+    RateLimited:
+      description: Exceeded outbound_write rate limit (60 requests/min per Account Holder + warehouse)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "RATE_LIMITED"
+            message: "Too many outbound write requests; please retry shortly."
+
+  schemas:
+    AppErrorCode:
+      type: string
+      enum:
+        - INSUFFICIENT_STOCK
+        - LOCATION_FROZEN
+        - TASK_ALREADY_CLAIMED
+        - QUOTA_EXCEEDED
+        - VALIDATION_ERROR
+        - UNAUTHORIZED
+        - FORBIDDEN
+        - NOT_FOUND
+        - CONFLICT
+        - RATE_LIMITED
+        - INTERNAL_ERROR
+
+    Error:
+      type: object
+      required: [code, message]
+      additionalProperties: false
+      properties:
+        code:
+          $ref: "#/components/schemas/AppErrorCode"
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+
+    OutboundOrderStatus:
+      type: string
+      enum: [new, allocated, in_picking, picked, checked, packed, shipped, cancelled]
+
+    OutboundHoldKind:
+      type: string
+      enum: [checker_discrepancy, soft_freeze, batch_hold, expired_batch]
+
+    OutboundHoldReasonCode:
+      type: string
+      enum:
+        - missing_units
+        - damaged_during_picking
+        - wrong_sku_or_batch
+        - packaging_damaged
+        - bin_soft_frozen
+        - batch_on_hold
+        - batch_expired
+        - other
+
+    OutboundHoldResolutionAction:
+      type: string
+      enum: [reallocated_resumed, approved_short_ship, cancelled]
+
+    OutboundHoldResolutionReasonCode:
+      type: string
+      enum:
+        - bin_unfrozen_resumed
+        - batch_hold_lifted
+        - replenished_reallocated
+        - approved_short_ship
+        - cancelled_by_supervisor
+        - other
+
+    OutboundShortShipReasonCode:
+      type: string
+      enum:
+        - stock_not_found
+        - damaged_on_shelf
+        - expired_on_shelf
+        - batch_hold_blocked
+        - partial_stock_approved
+        - other
+
+    OutboundCancelReasonCode:
+      type: string
+      enum:
+        - customer_cancelled
+        - out_of_stock_unresolvable
+        - damaged_or_expired_lot
+        - order_entry_error
+        - other
+
+    AllocationStage:
+      type: string
+      enum:
+        - allocated_storage
+        - in_cart
+        - staged_packing
+        - staged_expedition
+        - putback_pending
+        - shipped
+        - quarantined
+        - written_off
+        - released
+
+    LocationType:
+      type: string
+      enum: [bin, cart_user]
+
+    ParcelStatus:
+      type: string
+      enum: [active, shipped, voided]
+
+    DiscrepancyKind:
+      type: string
+      enum: [shortage, damaged]
+
+    CheckerDiscrepancyReasonCode:
+      type: string
+      enum:
+        - missing_units
+        - damaged_during_picking
+        - wrong_sku_or_batch
+        - packaging_damaged
+        - other
+
+    DiscrepancyResolutionStatus:
+      type: string
+      enum: [open, resolved_short_ship, resolved_cancelled]
+
+    WarehouseTaskType:
+      type: string
+      enum: [putaway, pick, putback, blind_recount]
+
+    WarehouseTaskStatus:
+      type: string
+      enum: [open, in_progress, bound_pending, completed, cancelled]
+
+    WarehouseTaskSourceOrigin:
+      type: string
+      enum:
+        - inbound_receipt
+        - quarantine_release
+        - outbound_order
+        - outbound_cancel_cart
+        - outbound_cancel_staging
+        - short_pick_freeze
+
+    TaskOverrideReasonCode:
+      type: string
+      enum: [bin_physically_full, bin_obstructed, damaged_rack, closer_slot, other]
+
+    TaskReclaimReasonCode:
+      type: string
+      enum: [worker_off_shift, lost_device, role_changed, stalled_cart, other]
+
+    OutboundOrder:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - orderNumber
+        - partnerId
+        - status
+        - isVip
+        - isShortShipped
+        - createdByUserId
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        orderNumber: { type: string, pattern: "^[A-Z0-9_-]{1,40}$", maxLength: 40 }
+        partnerId: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/OutboundOrderStatus" }
+        isVip: { type: boolean }
+        isShortShipped: { type: boolean }
+        notes: { type: [string, "null"], maxLength: 1000 }
+        holdKind:
+          oneOf:
+            - { $ref: "#/components/schemas/OutboundHoldKind" }
+            - { type: "null" }
+        holdReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/OutboundHoldReasonCode" }
+            - { type: "null" }
+        holdReasonExplanation: { type: [string, "null"] }
+        holdSetByUserId: { type: [string, "null"], format: uuid }
+        holdSetAt: { type: [string, "null"], format: date-time }
+        holdResolutionAction:
+          oneOf:
+            - { $ref: "#/components/schemas/OutboundHoldResolutionAction" }
+            - { type: "null" }
+        holdResolutionReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/OutboundHoldResolutionReasonCode" }
+            - { type: "null" }
+        holdResolutionExplanation: { type: [string, "null"] }
+        holdResolvedByUserId: { type: [string, "null"], format: uuid }
+        holdResolvedAt: { type: [string, "null"], format: date-time }
+        shortShipReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/OutboundShortShipReasonCode" }
+            - { type: "null" }
+        shortShipReasonExplanation: { type: [string, "null"] }
+        cancelReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/OutboundCancelReasonCode" }
+            - { type: "null" }
+        cancelReasonExplanation: { type: [string, "null"] }
+        createdByUserId: { type: string, format: uuid }
+        allocatedByUserId: { type: [string, "null"], format: uuid }
+        allocatedAt: { type: [string, "null"], format: date-time }
+        pickingStartedAt: { type: [string, "null"], format: date-time }
+        pickedAt: { type: [string, "null"], format: date-time }
+        checkedByUserId: { type: [string, "null"], format: uuid }
+        checkedAt: { type: [string, "null"], format: date-time }
+        packedByUserId: { type: [string, "null"], format: uuid }
+        packedAt: { type: [string, "null"], format: date-time }
+        shippedByUserId: { type: [string, "null"], format: uuid }
+        shippedAt: { type: [string, "null"], format: date-time }
+        cancelledByUserId: { type: [string, "null"], format: uuid }
+        cancelledAt: { type: [string, "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    OutboundOrderLine:
+      type: object
+      required: [id, warehouseId, outboundOrderId, skuId, requestedQuantity, createdAt, updatedAt]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        outboundOrderId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        skuPackagingId: { type: [string, "null"], format: uuid }
+        requestedQuantity: { type: integer, minimum: 1 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    OutboundOrderAllocation:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - outboundOrderId
+        - outboundOrderLineId
+        - skuId
+        - stage
+        - locationType
+        - locationId
+        - quantity
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        outboundOrderId: { type: string, format: uuid }
+        outboundOrderLineId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        batchId: { type: [string, "null"], format: uuid }
+        stage: { $ref: "#/components/schemas/AllocationStage" }
+        locationType: { $ref: "#/components/schemas/LocationType" }
+        locationId: { type: string, format: uuid }
+        quantity: { type: integer, minimum: 1 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    OutboundShippingParcelItem:
+      type: object
+      required: [id, warehouseId, parcelId, outboundOrderLineId, skuId, quantity, createdAt]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        parcelId: { type: string, format: uuid }
+        outboundOrderLineId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        batchId: { type: [string, "null"], format: uuid }
+        quantity: { type: integer, minimum: 1 }
+        createdAt: { type: string, format: date-time }
+
+    OutboundShippingParcel:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - outboundOrderId
+        - parcelSequence
+        - totalParcels
+        - parcelBarcode
+        - expeditionBinId
+        - status
+        - packedByUserId
+        - items
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        outboundOrderId: { type: string, format: uuid }
+        parcelSequence: { type: integer, minimum: 1 }
+        totalParcels: { type: integer, minimum: 1 }
+        parcelBarcode: { type: string, pattern: "^[A-Z0-9_-]{1,64}$", maxLength: 64 }
+        expeditionBinId: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/ParcelStatus" }
+        packedByUserId: { type: string, format: uuid }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/OutboundShippingParcelItem" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    OutboundDiscrepancy:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - outboundOrderId
+        - outboundOrderLineId
+        - skuId
+        - sourcePackingBinId
+        - discrepancyKind
+        - quantity
+        - reasonCode
+        - reportedByUserId
+        - reportedAt
+        - resolutionStatus
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        outboundOrderId: { type: string, format: uuid }
+        outboundOrderLineId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        batchId: { type: [string, "null"], format: uuid }
+        sourcePackingBinId: { type: string, format: uuid }
+        discrepancyKind: { $ref: "#/components/schemas/DiscrepancyKind" }
+        quantity: { type: integer, minimum: 1 }
+        reasonCode: { $ref: "#/components/schemas/CheckerDiscrepancyReasonCode" }
+        reasonExplanation: { type: [string, "null"] }
+        reportedByUserId: { type: string, format: uuid }
+        reportedAt: { type: string, format: date-time }
+        resolutionStatus: { $ref: "#/components/schemas/DiscrepancyResolutionStatus" }
+        targetQuarantineBinId: { type: [string, "null"], format: uuid }
+        resolvedByUserId: { type: [string, "null"], format: uuid }
+        resolvedAt: { type: [string, "null"], format: date-time }
+        resolutionReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/OutboundHoldResolutionReasonCode" }
+            - { type: "null" }
+        resolutionReasonExplanation: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    WarehouseTask:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - taskType
+        - status
+        - isVip
+        - needsTargetBin
+        - sourceOrigin
+        - createdByUserId
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        taskType: { $ref: "#/components/schemas/WarehouseTaskType" }
+        status: { $ref: "#/components/schemas/WarehouseTaskStatus" }
+        isVip: { type: boolean }
+        needsTargetBin: { type: boolean }
+        sourceOrigin: { $ref: "#/components/schemas/WarehouseTaskSourceOrigin" }
+        outboundOrderId: { type: [string, "null"], format: uuid }
+        sourceBinId: { type: [string, "null"], format: uuid }
+        targetBinId: { type: [string, "null"], format: uuid }
+        expectedCommitmentId: { type: [string, "null"], format: uuid }
+        skuId: { type: [string, "null"], format: uuid }
+        batchId: { type: [string, "null"], format: uuid }
+        quantity: { type: [integer, "null"], minimum: 1 }
+        assignedToUserId: { type: [string, "null"], format: uuid }
+        claimedAt: { type: [string, "null"], format: date-time }
+        pickedUpAt: { type: [string, "null"], format: date-time }
+        completedAt: { type: [string, "null"], format: date-time }
+        overrideReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/TaskOverrideReasonCode" }
+            - { type: "null" }
+        overrideReasonExplanation: { type: [string, "null"] }
+        lastReclaimedByUserId: { type: [string, "null"], format: uuid }
+        lastReclaimedAt: { type: [string, "null"], format: date-time }
+        lastReclaimReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/TaskReclaimReasonCode" }
+            - { type: "null" }
+        lastReclaimReasonExplanation: { type: [string, "null"] }
+        createdByUserId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    OutboundOrderDetail:
+      type: object
+      required: [order, lines, allocations, parcels, discrepancies, tasks]
+      additionalProperties: false
+      properties:
+        order: { $ref: "#/components/schemas/OutboundOrder" }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/OutboundOrderLine" }
+        allocations:
+          type: array
+          items: { $ref: "#/components/schemas/OutboundOrderAllocation" }
+        parcels:
+          type: array
+          items: { $ref: "#/components/schemas/OutboundShippingParcel" }
+        discrepancies:
+          type: array
+          items: { $ref: "#/components/schemas/OutboundDiscrepancy" }
+        tasks:
+          type: array
+          items: { $ref: "#/components/schemas/WarehouseTask" }
+
+    OutboundOrderPage:
+      type: object
+      required: [items, has_next, has_prev]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/OutboundOrder" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+
+    WarehouseTaskPage:
+      type: object
+      required: [items, has_next, has_prev]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/WarehouseTask" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+
+    OutboundOrderLineInput:
+      type: object
+      required: [skuId, requestedQuantity]
+      additionalProperties: false
+      properties:
+        skuId: { type: string, format: uuid }
+        skuPackagingId: { type: [string, "null"], format: uuid }
+        requestedQuantity: { type: integer, minimum: 1 }
+
+    OutboundOrderCreate:
+      type: object
+      required: [orderNumber, partnerId, lines]
+      additionalProperties: false
+      properties:
+        orderNumber: { type: string, pattern: "^[A-Z0-9_-]{1,40}$", maxLength: 40 }
+        partnerId: { type: string, format: uuid }
+        notes: { type: [string, "null"], maxLength: 1000 }
+        lines:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/OutboundOrderLineInput" }
+
+    OutboundOrderUpdate:
+      type: object
+      required: [partnerId, lines]
+      additionalProperties: false
+      properties:
+        partnerId: { type: string, format: uuid }
+        notes: { type: [string, "null"], maxLength: 1000 }
+        lines:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/OutboundOrderLineInput" }
+
+    OutboundOrderCancelInput:
+      type: object
+      additionalProperties: false
+      properties:
+        cancelReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/OutboundCancelReasonCode" }
+            - { type: "null" }
+        cancelReasonExplanation: { type: [string, "null"] }
+
+    OutboundCancelResult:
+      type: object
+      required: [order, spawnedPutbackTasks]
+      additionalProperties: false
+      properties:
+        order: { $ref: "#/components/schemas/OutboundOrder" }
+        spawnedPutbackTasks:
+          type: array
+          items: { $ref: "#/components/schemas/WarehouseTask" }
+
+    OutboundVipInput:
+      type: object
+      required: [isVip]
+      additionalProperties: false
+      properties:
+        isVip: { type: boolean }
+
+    PickTransferInput:
+      type: object
+      required: [allocationId, scannedBinBarcode, scannedItemBarcode, quantity]
+      additionalProperties: false
+      properties:
+        allocationId: { type: string, format: uuid }
+        scannedBinBarcode: { type: string, minLength: 1, maxLength: 120 }
+        scannedItemBarcode: { type: string, minLength: 1, maxLength: 255 }
+        confirmedBatchId: { type: [string, "null"], format: uuid }
+        quantity: { type: integer, minimum: 1 }
+
+    ShortPickInput:
+      type: object
+      required: [allocationId, foundQuantity]
+      additionalProperties: false
+      properties:
+        allocationId: { type: string, format: uuid }
+        foundQuantity: { type: integer, minimum: 0 }
+        shortShipReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/OutboundShortShipReasonCode" }
+            - { type: "null" }
+        shortShipReasonExplanation: { type: [string, "null"] }
+
+    ShortPickResult:
+      type: object
+      required:
+        - detail
+        - frozenBinId
+        - blindRecountTaskId
+        - reallocatedQuantity
+        - uncoveredShortfallQuantity
+        - requiresShortShipDecision
+        - autoCancelled
+      additionalProperties: false
+      properties:
+        detail: { $ref: "#/components/schemas/OutboundOrderDetail" }
+        frozenBinId: { type: string, format: uuid }
+        blindRecountTaskId: { type: string, format: uuid }
+        reallocatedQuantity: { type: integer, minimum: 0 }
+        uncoveredShortfallQuantity: { type: integer, minimum: 0 }
+        requiresShortShipDecision: { type: boolean }
+        autoCancelled: { type: boolean }
+
+    ShortShipConfirmInput:
+      type: object
+      required: [shortShipReasonCode]
+      additionalProperties: false
+      properties:
+        shortShipReasonCode: { $ref: "#/components/schemas/OutboundShortShipReasonCode" }
+        shortShipReasonExplanation: { type: [string, "null"] }
+
+    PackingDropoffInput:
+      type: object
+      required: [packingBinId]
+      additionalProperties: false
+      properties:
+        packingBinId: { type: string, format: uuid }
+
+    CheckerVerifyItemInput:
+      type: object
+      required: [outboundOrderLineId, skuId, verifiedQuantity]
+      additionalProperties: false
+      properties:
+        outboundOrderLineId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        batchId: { type: [string, "null"], format: uuid }
+        verifiedQuantity: { type: integer, minimum: 1 }
+
+    CheckerVerifyInput:
+      type: object
+      required: [verifiedItems]
+      additionalProperties: false
+      properties:
+        verifiedItems:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/CheckerVerifyItemInput" }
+
+    CheckerDiscrepancyItemInput:
+      type: object
+      required:
+        - outboundOrderLineId
+        - skuId
+        - sourcePackingBinId
+        - discrepancyKind
+        - quantity
+        - reasonCode
+      additionalProperties: false
+      properties:
+        outboundOrderLineId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        batchId: { type: [string, "null"], format: uuid }
+        sourcePackingBinId: { type: string, format: uuid }
+        discrepancyKind: { $ref: "#/components/schemas/DiscrepancyKind" }
+        quantity: { type: integer, minimum: 1 }
+        reasonCode: { $ref: "#/components/schemas/CheckerDiscrepancyReasonCode" }
+        reasonExplanation: { type: [string, "null"] }
+
+    CheckerDiscrepancyCreate:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/CheckerDiscrepancyItemInput" }
+
+    SupervisorHoldResolveInput:
+      type: object
+      required: [action, resolutionReasonCode]
+      additionalProperties: false
+      properties:
+        action: { $ref: "#/components/schemas/OutboundHoldResolutionAction" }
+        resolutionReasonCode: { $ref: "#/components/schemas/OutboundHoldResolutionReasonCode" }
+        resolutionExplanation: { type: [string, "null"] }
+        shortShipReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/OutboundShortShipReasonCode" }
+            - { type: "null" }
+        shortShipReasonExplanation: { type: [string, "null"] }
+        cancelReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/OutboundCancelReasonCode" }
+            - { type: "null" }
+        cancelReasonExplanation: { type: [string, "null"] }
+        targetQuarantineBinId: { type: [string, "null"], format: uuid }
+
+    OrderPackParcelItemInput:
+      type: object
+      required: [outboundOrderLineId, skuId, quantity]
+      additionalProperties: false
+      properties:
+        outboundOrderLineId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        batchId: { type: [string, "null"], format: uuid }
+        quantity: { type: integer, minimum: 1 }
+
+    OrderPackParcelInput:
+      type: object
+      required: [parcelSequence, items]
+      additionalProperties: false
+      properties:
+        parcelSequence: { type: integer, minimum: 1 }
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/OrderPackParcelItemInput" }
+
+    OrderPackInput:
+      type: object
+      required: [expeditionBinId, parcels]
+      additionalProperties: false
+      properties:
+        expeditionBinId: { type: string, format: uuid }
+        parcels:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { $ref: "#/components/schemas/OrderPackParcelInput" }
+
+    ParcelLabelMetadataItem:
+      type: object
+      required: [parcelId, parcelSequence, totalParcels, parcelBarcode, totalUnits]
+      additionalProperties: false
+      properties:
+        parcelId: { type: string, format: uuid }
+        parcelSequence: { type: integer, minimum: 1 }
+        totalParcels: { type: integer, minimum: 1 }
+        parcelBarcode: { type: string, pattern: "^[A-Z0-9_-]{1,64}$", maxLength: 64 }
+        totalUnits: { type: integer, minimum: 1 }
+
+    ParcelLabelMetadataResponse:
+      type: object
+      required: [orderId, orderNumber, partnerName, expeditionBinCode, parcels]
+      additionalProperties: false
+      properties:
+        orderId: { type: string, format: uuid }
+        orderNumber: { type: string, maxLength: 40 }
+        partnerName: { type: string, maxLength: 160 }
+        expeditionBinCode: { type: string, maxLength: 64 }
+        parcels:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/ParcelLabelMetadataItem" }
+
+    OrderShipInput:
+      type: object
+      required: [scannedParcelBarcodes]
+      additionalProperties: false
+      properties:
+        scannedParcelBarcodes:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            pattern: "^[A-Z0-9_-]{1,64}$"
+            maxLength: 64
+
+    OutboundTaskReclaimInput:
+      type: object
+      required: [reasonCode]
+      additionalProperties: false
+      properties:
+        reasonCode: { $ref: "#/components/schemas/TaskReclaimReasonCode" }
+        reasonExplanation: { type: [string, "null"] }
+        nonEmptyCartMode:
+          oneOf:
+            - type: string
+              enum: [cart_recovery, post_pick_cancel]
+            - type: "null"
+        cancelReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/OutboundCancelReasonCode" }
+            - { type: "null" }
+        cancelReasonExplanation: { type: [string, "null"] }
+
+    OutboundReclaimResult:
+      type: object
+      required: [order, reclaimedTask, spawnedPutbackTasks]
+      additionalProperties: false
+      properties:
+        order: { $ref: "#/components/schemas/OutboundOrder" }
+        reclaimedTask: { $ref: "#/components/schemas/WarehouseTask" }
+        spawnedPutbackTasks:
+          type: array
+          items: { $ref: "#/components/schemas/WarehouseTask" }
+
+    PutbackPickupInput:
+      type: object
+      required: [scannedSourceBinId]
+      additionalProperties: false
+      properties:
+        scannedSourceBinId: { type: string, format: uuid }
+
+    PutbackCompleteInput:
+      type: object
+      required: [targetBinId]
+      additionalProperties: false
+      properties:
+        targetBinId: { type: string, format: uuid }
+        overrideReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/TaskOverrideReasonCode" }
+            - { type: "null" }
+        overrideReasonExplanation: { type: [string, "null"] }
+
+    PutbackCompleteResult:
+      type: object
+      required: [completedTask, promotedNextCartTask]
+      additionalProperties: false
+      properties:
+        completedTask: { $ref: "#/components/schemas/WarehouseTask" }
+        promotedNextCartTask:
+          oneOf:
+            - { $ref: "#/components/schemas/WarehouseTask" }
+            - { type: "null" }
+
+    CartPutbackReassignInput:
+      type: object
+      required: [targetUserId, physicalHandoffConfirmed]
+      additionalProperties: false
+      properties:
+        targetUserId: { type: string, format: uuid }
+        physicalHandoffConfirmed: { type: boolean, const: true }
