@@ -176,7 +176,7 @@
         "src/modules/tasks/index.ts"
       ],
       "file": "docs/features/outbound-fulfillment/tasks/t9-extend-tasks-outbound-use-cases.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T10",

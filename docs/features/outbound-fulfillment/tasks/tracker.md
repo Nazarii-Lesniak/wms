@@ -16,7 +16,7 @@
 | T6 | Implement outbound order CRUD, FEFO/FIFO allocation, cancel, and VIP use cases | app | Backend Lead | M | T2, T4, T5 | done | COMMIT |
 | T7 | Implement outbound picking and atomic Short-Pick recovery use cases | app | Backend Lead | M | T2, T4, T5 | done | COMMIT |
 | T8 | Implement Checker verify/discrepancy, supervisor hold, Packer, and Shipped use cases | app | Backend Lead | M | T2, T4, T5 | done | COMMIT |
-| T9 | Extend tasks application use cases for pick, two-mode reclaim, and Putback | app | Backend Lead | M | T2, T4, T5 | todo | — |
+| T9 | Extend tasks application use cases for pick, two-mode reclaim, and Putback | app | Backend Lead | M | T2, T4, T5 | done | COMMIT |
 | T10 | Wire outbound AC-16 IoC ports in src/instrumentation.ts and public barrel | wiring | Tech Lead | S | T4, T5, T6, T7, T8, T9 | todo | — |
 | T11 | Implement outbound and tasks Route Handlers and Server Actions | ports | Backend Lead | M | T6, T7, T8, T9 | todo | — |
 | T12 | Build Outbound Orders Directory (SCR-01), Create/Edit (SCR-02), and Supervisor Dialog (SCR-09) | ui | Frontend Lead | M | T3, T10, T11 | todo | — |

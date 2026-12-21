@@ -1,4 +1,12 @@
-export type { TasksAppPorts, WarehouseTaskSnapshot } from "./ports";
+export {
+  claimOutboundTaskUseCase,
+  reclaimOutboundTaskUseCase,
+} from "./outbound-tasks";
+export type {
+  OutboundTaskLifecyclePort,
+  TasksAppPorts,
+  WarehouseTaskSnapshot,
+} from "./ports";
 export {
   abortPutawayTaskUseCase,
   claimPutawayTaskUseCase,
@@ -8,3 +16,9 @@ export {
   pickupPutawayTaskUseCase,
   reclaimPutawayTaskUseCase,
 } from "./putaway-use-cases";
+export {
+  abortPutbackTaskUseCase,
+  completePutbackTaskUseCase,
+  pickupPutbackTaskUseCase,
+  reassignCartPutbackTaskUseCase,
+} from "./putback-tasks";

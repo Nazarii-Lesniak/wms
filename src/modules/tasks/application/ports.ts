@@ -16,6 +16,8 @@ export interface WarehouseTaskSnapshot {
   readonly sourceOrigin: WarehouseTaskOrigin;
   readonly sourceReceiptBatchId: string | null;
   readonly sourceDispositionId: string | null;
+  readonly outboundOrderId?: string | null;
+  readonly isVip?: boolean;
   readonly sourceBinId: string;
   readonly targetBinId: string | null;
   readonly expectedCommitmentId: string | null;
@@ -108,6 +110,26 @@ export interface TasksAppPorts {
         readonly sourceReference: string;
       },
     ): Promise<Result<{ readonly commitmentId: string }, AppError>>;
+    hasNonEmptyVirtualCartInTx?(
+      transaction: unknown,
+      warehouseId: string,
+      userId: string,
+    ): Promise<boolean>;
+    transferBetweenVirtualCartsInTx?(
+      transaction: unknown,
+      input: {
+        readonly warehouseId: string;
+        readonly actorUserId: string;
+        readonly fromCartUserId: string;
+        readonly toCartUserId: string;
+        readonly skuId: string;
+        readonly batchId: string | null;
+        readonly quantity: number;
+        readonly reasonCode: "outbound_cart_handoff" | "outbound_pick_reclaim" | "other";
+        readonly reasonExplanation?: string | null;
+        readonly operationReference?: string | null;
+      },
+    ): Promise<Result<unknown, AppError>>;
   };
   readonly topology: {
     findBinByIdInTx(
@@ -167,5 +189,47 @@ export interface TasksAppPorts {
       taskId: string,
       patch: Partial<WarehouseTaskSnapshot>,
     ): Promise<WarehouseTaskSnapshot | null>;
+    promoteNextBoundPendingPutbackInTx?(
+      transaction: unknown,
+      warehouseId: string,
+      workerUserId: string,
+      now: Date,
+    ): Promise<WarehouseTaskSnapshot | null>;
   };
+  readonly outboundLifecycle?: OutboundTaskLifecyclePort;
+}
+
+export interface OutboundTaskLifecyclePort {
+  onPickTaskClaimedInTx(
+    transaction: unknown,
+    warehouseId: string,
+    outboundOrderId: string,
+    pickerUserId: string,
+  ): Promise<Result<void, AppError>>;
+  onPickTaskReclaimedEmptyInTx(
+    transaction: unknown,
+    warehouseId: string,
+    outboundOrderId: string,
+  ): Promise<Result<void, AppError>>;
+  onPickTaskReclaimedWithCartInTx(
+    transaction: unknown,
+    warehouseId: string,
+    outboundOrderId: string,
+    input: {
+      readonly mode: "cart_recovery" | "post_pick_cancel";
+      readonly actorUserId: string;
+      readonly previousPickerUserId: string;
+      readonly reasonCode: string;
+      readonly reasonExplanation: string | null;
+    },
+  ): Promise<Result<void, AppError>>;
+  onPutbackCompletedInTx(
+    transaction: unknown,
+    warehouseId: string,
+    outboundOrderId: string,
+    skuId: string,
+    batchId: string | null,
+    originLocationType: "bin" | "cart_user",
+    originLocationId: string,
+  ): Promise<Result<void, AppError>>;
 }
