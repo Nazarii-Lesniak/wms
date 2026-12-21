@@ -68,6 +68,10 @@ export default async function WarehouseAsnReceivePage({
     .map((b) => ({ id: b.id, label: b.canonicalAddress }));
   const packagingOptions = packagingResult.ok ? packagingResult.value : [];
 
+  const warehouseLocalDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: context.warehouse.timezone,
+  }).format(new Date());
+
   return (
     <div className="space-y-4">
       <RoleClampedSync pending={context.roleClamped} />
@@ -78,6 +82,7 @@ export default async function WarehouseAsnReceivePage({
         receivingBins={receivingBins}
         quarantineBins={quarantineBins}
         packagingOptions={packagingOptions}
+        warehouseLocalDate={warehouseLocalDate}
       />
     </div>
   );

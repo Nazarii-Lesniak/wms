@@ -31,6 +31,7 @@ export interface DockReceivingClientProps {
   readonly receivingBins: readonly { readonly id: string; readonly label: string }[];
   readonly quarantineBins: readonly { readonly id: string; readonly label: string }[];
   readonly packagingOptions?: readonly AsnPackagingOption[];
+  readonly warehouseLocalDate?: string;
 }
 
 export function DockReceivingClient({
@@ -40,6 +41,7 @@ export function DockReceivingClient({
   receivingBins,
   quarantineBins,
   packagingOptions = [],
+  warehouseLocalDate,
 }: DockReceivingClientProps) {
   const t = useTranslations("inbound");
   const tScan = useTranslations("inventory.scan");
@@ -86,18 +88,23 @@ export function DockReceivingClient({
   const totals = useMemo(() => {
     let expected = 0;
     let received = 0;
+    let hasVariance = false;
     for (const line of asn.lines) {
+      const lineReceived = line.goodQuantity + line.defectQuantity + line.quarantineQuantity;
       expected += line.expectedQuantity;
-      received += line.goodQuantity + line.defectQuantity + line.quarantineQuantity;
+      received += lineReceived;
+      if (lineReceived !== line.expectedQuantity) {
+        hasVariance = true;
+      }
     }
-    return { expected, received, hasVariance: expected !== received };
+    return { expected, received, hasVariance };
   }, [asn.lines]);
 
   const handleBarcodeScan = useCallback(
-    (rawCode: string) => {
+    (rawCode: string): boolean => {
       const code = rawCode.trim();
       if (!code) {
-        return;
+        return false;
       }
       setScanFeedback(null);
       setErrorMessage(null);
@@ -121,7 +128,7 @@ export function DockReceivingClient({
           }
         }
         setScanValue("");
-        return;
+        return true;
       }
 
       const matchedPkg = packagingOptions.find(
@@ -134,11 +141,12 @@ export function DockReceivingClient({
           setSelectedPackagingId(matchedPkg.id);
           setQuantityInput(String(matchedPkg.baseUomMultiplier));
           setScanValue("");
-          return;
+          return true;
         }
       }
 
       setScanFeedback(t("skuNotOnAsn", { code }));
+      return false;
     },
     [asn.lines, packagingOptions, t],
   );
@@ -206,7 +214,8 @@ export function DockReceivingClient({
     setWarningMessage(null);
     setFieldErrors({});
 
-    const todayLocal = new Date().toISOString().slice(0, 10);
+    const todayLocal =
+      warehouseLocalDate ?? new Intl.DateTimeFormat("en-CA").format(new Date());
     const isLocallyExpired =
       Boolean(selectedLine.isBatchTracked) &&
       Boolean(expiryDate.trim()) &&
@@ -217,7 +226,9 @@ export function DockReceivingClient({
       if (quarantineBins[0]) {
         setTargetBinId(quarantineBins[0].id);
       }
-      setQualityStatus("quarantine");
+      if (isLocallyExpired && qualityStatus === "good") {
+        setQualityStatus("quarantine");
+      }
       setWarningMessage(t("autoQuarantinePrompt"));
       return;
     }
@@ -240,7 +251,11 @@ export function DockReceivingClient({
       });
       if (!result.ok) {
         if ("fieldErrors" in result && result.fieldErrors) {
-          setFieldErrors(result.fieldErrors);
+          const localized: Record<string, string> = {};
+          for (const [key, code] of Object.entries(result.fieldErrors)) {
+            localized[key] = mapErrorMessage(code);
+          }
+          setFieldErrors(localized);
         }
         setErrorMessage(mapErrorMessage(result.errorCode));
         return;
@@ -273,7 +288,11 @@ export function DockReceivingClient({
       });
       if (!result.ok) {
         if ("fieldErrors" in result && result.fieldErrors) {
-          setFieldErrors(result.fieldErrors);
+          const localized: Record<string, string> = {};
+          for (const [key, code] of Object.entries(result.fieldErrors)) {
+            localized[key] = mapErrorMessage(code);
+          }
+          setFieldErrors(localized);
         }
         setErrorMessage(mapErrorMessage(result.errorCode));
         return;
@@ -406,16 +425,30 @@ export function DockReceivingClient({
             simulateLabel={tScan("simulate")}
             matchedLabel={(address) => tScan("matched", { address })}
             notFoundLabel={tScan("notFound")}
-            options={asn.lines.map((l) => ({
-              id: l.barcode ?? l.skuCode,
-              label: `${l.skuCode} — ${l.skuName}`,
-            }))}
+            options={[
+              ...asn.lines.map((l) => ({
+                id: l.barcode ?? l.skuCode,
+                label: `${l.skuCode} — ${l.skuName}`,
+              })),
+              ...packagingOptions
+                .filter((pkg) => pkg.barcode && asn.lines.some((l) => l.skuId === pkg.skuId))
+                .map((pkg) => ({
+                  id: pkg.barcode as string,
+                  label: `${pkg.label} (${pkg.barcode})`,
+                })),
+            ]}
             value={scanValue}
             onSelectId={(id) => {
               if (!isLocked) {
                 setScanValue(id);
                 handleBarcodeScan(id);
               }
+            }}
+            onRawScan={(raw) => {
+              if (isLocked) {
+                return false;
+              }
+              return handleBarcodeScan(raw);
             }}
           />
           <BarcodeScanInput

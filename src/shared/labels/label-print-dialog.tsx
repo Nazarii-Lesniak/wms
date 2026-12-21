@@ -312,7 +312,20 @@ export function LabelPrintDialog({
     });
 
     if (!validation.ok) {
-      setErrorMessage(validation.error.message);
+      const field = (validation.error.details as { readonly field?: string } | undefined)?.field;
+      if (field === "widthMm" || field === "heightMm") {
+        setErrorMessage(invalidDimsMsg);
+      } else if (field === "copies") {
+        setErrorMessage(t("invalidCopies", { maxCount: LABEL_MAX_COUNT_PER_SHEET }));
+      } else if (field === "items") {
+        setErrorMessage(
+          preparedItems.length === 0
+            ? t("noItemsError")
+            : t("maxCountError", { maxCount: LABEL_MAX_COUNT_PER_SHEET }),
+        );
+      } else {
+        setErrorMessage(t("pdfFailed"));
+      }
       return;
     }
 
@@ -329,8 +342,8 @@ export function LabelPrintDialog({
       link.click();
       URL.revokeObjectURL(url);
       setSuccessMessage(t("pdfSuccess"));
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : t("pdfFailed"));
+    } catch {
+      setErrorMessage(t("pdfFailed"));
     } finally {
       setIsGenerating(false);
     }

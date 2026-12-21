@@ -88,7 +88,11 @@ export function DiscrepancyReviewClient({
       });
       if (!result.ok) {
         if ("fieldErrors" in result && result.fieldErrors) {
-          setFieldErrors(result.fieldErrors);
+          const localized: Record<string, string> = {};
+          for (const [key, code] of Object.entries(result.fieldErrors)) {
+            localized[key] = mapErrorMessage(code);
+          }
+          setFieldErrors(localized);
         }
         setErrorMessage(mapErrorMessage(result.errorCode));
         return;

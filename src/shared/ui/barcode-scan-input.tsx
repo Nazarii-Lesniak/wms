@@ -20,6 +20,7 @@ export interface BarcodeScanInputProps {
   readonly options: readonly BarcodeScanOption[];
   readonly value: string;
   readonly onSelectId: (id: string) => void;
+  readonly onRawScan?: (rawCode: string) => boolean;
   readonly simulateFallbackIndex?: number;
 }
 
@@ -65,6 +66,7 @@ export function BarcodeScanInput({
   options,
   value,
   onSelectId,
+  onRawScan,
   simulateFallbackIndex = 0,
 }: BarcodeScanInputProps) {
   const inputId = useId();
@@ -81,6 +83,11 @@ export function BarcodeScanInput({
     }
     const found = matchBarcodeScanOption(options, rawCode);
     if (!found) {
+      if (onRawScan?.(rawCode)) {
+        setScanText("");
+        setFeedback({ matched: true, text: matchedLabel(rawCode.trim()) });
+        return;
+      }
       setFeedback({ matched: false, text: notFoundLabel });
       return;
     }

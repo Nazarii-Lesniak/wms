@@ -59,7 +59,11 @@ export function ReclaimTaskDialog({
       });
       if (!result.ok) {
         if ("fieldErrors" in result && result.fieldErrors) {
-          setFieldErrors(result.fieldErrors);
+          const localized: Record<string, string> = {};
+          for (const [key] of Object.entries(result.fieldErrors)) {
+            localized[key] = t("errors.VALIDATION_ERROR");
+          }
+          setFieldErrors(localized);
         }
         const errorKey =
           result.errorCode &&

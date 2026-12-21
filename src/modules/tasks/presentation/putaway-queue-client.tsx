@@ -25,6 +25,8 @@ export interface PutawayQueueClientProps {
   readonly warehouseId: string;
   readonly locale: string;
   readonly activeRole: string;
+  readonly currentUserId?: string;
+  readonly assignees?: readonly { readonly id: string; readonly label: string }[];
   readonly initialItems: readonly WarehouseTaskDirectoryItem[];
   readonly storageBins: readonly { readonly id: string; readonly label: string }[];
 }
@@ -33,6 +35,8 @@ export function PutawayQueueClient({
   warehouseId,
   locale,
   activeRole,
+  currentUserId,
+  assignees,
   initialItems,
 }: PutawayQueueClientProps) {
   const t = useTranslations("tasks");
@@ -41,6 +45,7 @@ export function PutawayQueueClient({
 
   const [items, setItems] = useState<readonly WarehouseTaskDirectoryItem[]>(initialItems);
   const [statusFilter, setStatusFilter] = useState("");
+  const [assigneeFilter, setAssigneeFilter] = useState("");
   const [search, setSearch] = useState("");
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [reclaimTarget, setReclaimTarget] = useState<WarehouseTaskDirectoryItem | null>(null);
@@ -50,16 +55,37 @@ export function PutawayQueueClient({
 
   const canClaim = activeRole === "picker";
   const canReclaim = activeRole === "warehouse_manager";
+  const canPrintLabels = ["receiver", "wms_operator", "picker"].includes(activeRole);
+  const isUnfiltered = !statusFilter && !assigneeFilter && !search.trim();
+
+  const assigneeOptions =
+    assignees ??
+    Array.from(
+      new Map(
+        initialItems
+          .filter((item) => item.assignedToUserId)
+          .map((item) => [
+            item.assignedToUserId as string,
+            {
+              id: item.assignedToUserId as string,
+              label: item.assignedToDisplayName ?? (item.assignedToUserId as string),
+            },
+          ]),
+      ).values(),
+    );
 
   useEffect(() => {
-    setItems(initialItems);
-  }, [initialItems]);
+    if (isUnfiltered) {
+      setItems(initialItems);
+    }
+  }, [initialItems, isUnfiltered]);
 
   const { data: polledPage, refetch } = useQuery({
-    queryKey: ["tasks-queue", warehouseId, statusFilter, search],
+    queryKey: ["tasks-queue", warehouseId, statusFilter, assigneeFilter, search],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (statusFilter) params.set("status", statusFilter);
+      if (assigneeFilter) params.set("assignedToUserId", assigneeFilter);
       if (search.trim()) params.set("search", search.trim());
       const response = await fetch(`/api/w/${warehouseId}/tasks?${params.toString()}`, {
         cache: "no-store",
@@ -69,8 +95,9 @@ export function PutawayQueueClient({
       }
       return (await response.json()) as { items?: WarehouseTaskDirectoryItem[] };
     },
+    initialData: isUnfiltered ? { items: [...initialItems] } : undefined,
+    refetchOnMount: false,
     refetchInterval,
-    enabled: false,
   });
 
   useEffect(() => {
@@ -78,16 +105,6 @@ export function PutawayQueueClient({
       setItems(polledPage.items);
     }
   }, [polledPage]);
-
-  useEffect(() => {
-    if (!refetchInterval) {
-      return;
-    }
-    const intervalId = window.setInterval(() => {
-      void refetch();
-    }, refetchInterval);
-    return () => window.clearInterval(intervalId);
-  }, [refetchInterval, refetch]);
 
   function mapErrorMessage(errorCode?: string): string {
     if (
@@ -137,7 +154,9 @@ export function PutawayQueueClient({
             {t("claim")}
           </Button>
         ) : null}
-        {row.status === "in_progress" && canClaim ? (
+        {row.status === "in_progress" &&
+        canClaim &&
+        (!currentUserId || row.assignedToUserId === currentUserId) ? (
           <Link
             href={`/${locale}/w/${warehouseId}/tasks/${row.id}`}
             className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
@@ -161,9 +180,11 @@ export function PutawayQueueClient({
           <h1 className="text-2xl font-semibold text-[var(--color-ink)]">{t("title")}</h1>
           <p className="text-sm text-[var(--color-ink-muted)]">{t("subtitle")}</p>
         </div>
-        <Button type="button" variant="secondary" onClick={() => setLabelsOpen(true)}>
-          {t("printLabels")}
-        </Button>
+        {canPrintLabels ? (
+          <Button type="button" variant="secondary" onClick={() => setLabelsOpen(true)}>
+            {t("printLabels")}
+          </Button>
+        ) : null}
       </div>
 
       {!isPollingActive ? <ErrorAlert variant="info" message={t("pollingPaused")} /> : null}
@@ -174,26 +195,40 @@ export function PutawayQueueClient({
         searchPlaceholder={t("searchPlaceholder")}
         searchAriaLabel={t("searchPlaceholder")}
         onSearchChange={setSearch}
-        activeFilterCount={statusFilter ? 1 : 0}
+        activeFilterCount={[statusFilter, assigneeFilter].filter(Boolean).length}
         filters={
-          <SelectField
-            label={t("columns.status")}
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            options={[
-              { value: "", label: t("allStatuses") },
-              { value: "open", label: t("statuses.open") },
-              { value: "in_progress", label: t("statuses.in_progress") },
-              { value: "completed", label: t("statuses.completed") },
-              { value: "cancelled", label: t("statuses.cancelled") },
-            ]}
-          />
+          <>
+            <SelectField
+              label={t("columns.status")}
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              options={[
+                { value: "", label: t("allStatuses") },
+                { value: "open", label: t("statuses.open") },
+                { value: "in_progress", label: t("statuses.in_progress") },
+                { value: "completed", label: t("statuses.completed") },
+                { value: "cancelled", label: t("statuses.cancelled") },
+              ]}
+            />
+            <SelectField
+              label={t("columns.assignee")}
+              value={assigneeFilter}
+              onChange={(event) => setAssigneeFilter(event.target.value)}
+              options={[
+                { value: "", label: t("allAssignees") },
+                ...assigneeOptions.map((assignee) => ({
+                  value: assignee.id,
+                  label: assignee.label,
+                })),
+              ]}
+            />
+          </>
         }
         filtersLabel={t("filters")}
         onReset={() => {
           setStatusFilter("");
+          setAssigneeFilter("");
           setSearch("");
-          void refetch();
         }}
         resetLabel={t("resetFilters")}
       />
@@ -272,20 +307,22 @@ export function PutawayQueueClient({
         }}
       />
 
-      <LabelPrintDialog
-        open={labelsOpen}
-        onOpenChange={setLabelsOpen}
-        warehouseId={warehouseId}
-        items={items.slice(0, 20).map((item) => ({
-          kind: "sku",
-          code: item.skuCode,
-          title: item.skuName,
-          barcode: null,
-          batchCode: item.batchNumber,
-          expiryDate: null,
-          copies: 1,
-        }))}
-      />
+      {canPrintLabels ? (
+        <LabelPrintDialog
+          open={labelsOpen}
+          onOpenChange={setLabelsOpen}
+          warehouseId={warehouseId}
+          items={items.slice(0, 20).map((item) => ({
+            kind: "sku",
+            code: item.skuCode,
+            title: item.skuName,
+            barcode: null,
+            batchCode: item.batchNumber,
+            expiryDate: null,
+            copies: 1,
+          }))}
+        />
+      ) : null}
 
       <Toast message={toastMessage} variant="success" onDismiss={() => setToastMessage(null)} />
     </div>

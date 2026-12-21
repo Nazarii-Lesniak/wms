@@ -58,6 +58,7 @@ export default async function WarehouseTasksPage({
         warehouseId={warehouseId}
         locale={locale}
         activeRole={context.activeRole}
+        currentUserId={session.user.id}
         initialItems={tasksResult.value.items}
         storageBins={storageBins}
       />

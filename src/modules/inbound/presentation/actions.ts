@@ -38,7 +38,7 @@ function toFailure(error: AppError) {
       }
     | undefined;
   const fieldErrors =
-    details?.fieldErrors ?? (details?.field ? { [details.field]: error.message } : undefined);
+    details?.fieldErrors ?? (details?.field ? { [details.field]: error.code } : undefined);
   return {
     ok: false as const,
     errorCode: error.code,

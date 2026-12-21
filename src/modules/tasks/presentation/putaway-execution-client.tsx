@@ -118,7 +118,11 @@ export function PutawayExecutionClient({
       });
       if (!result.ok) {
         if ("fieldErrors" in result && result.fieldErrors) {
-          setFieldErrors(result.fieldErrors);
+          const localized: Record<string, string> = {};
+          for (const [key, code] of Object.entries(result.fieldErrors)) {
+            localized[key] = mapErrorMessage(code);
+          }
+          setFieldErrors(localized);
         }
         setErrorMessage(mapErrorMessage(result.errorCode));
         if (result.errorCode === "LOCATION_FROZEN") {
@@ -260,12 +264,15 @@ export function PutawayExecutionClient({
               >
                 {t("complete")}
               </Button>
-              <Button type="button" variant="danger" disabled={pending} onClick={handleAbort}>
-                {t("abort")}
-              </Button>
             </div>
           </div>
         )}
+
+        <div className="border-t border-[var(--color-border)] pt-3">
+          <Button type="button" variant="danger" disabled={pending} onClick={handleAbort}>
+            {t("abort")}
+          </Button>
+        </div>
       </div>
 
       <form

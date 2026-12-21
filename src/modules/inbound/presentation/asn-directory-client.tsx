@@ -90,11 +90,15 @@ export function AsnDirectoryClient({
   const canManageAsns = activeRole === "wms_operator";
   const canReceive = activeRole === "receiver";
   const canSupervise = activeRole === "warehouse_manager";
+  const canPrintLabels = ["receiver", "wms_operator", "picker"].includes(activeRole);
+  const isUnfiltered = !statusFilter && !partnerFilter && !skuFilter && !search.trim();
 
   useEffect(() => {
-    setItems(initialItems);
-    setNextCursor(initialNextCursor);
-  }, [initialItems, initialNextCursor]);
+    if (isUnfiltered) {
+      setItems(initialItems);
+      setNextCursor(initialNextCursor);
+    }
+  }, [initialItems, initialNextCursor, isUnfiltered]);
 
   const { data: polledPage, refetch } = useQuery({
     queryKey: ["inbound-asns", warehouseId, statusFilter, partnerFilter, skuFilter, search],
@@ -115,8 +119,11 @@ export function AsnDirectoryClient({
         next_cursor?: string | null;
       };
     },
+    initialData: isUnfiltered
+      ? { items: [...initialItems], next_cursor: initialNextCursor }
+      : undefined,
+    refetchOnMount: false,
     refetchInterval,
-    enabled: false,
   });
 
   useEffect(() => {
@@ -125,16 +132,6 @@ export function AsnDirectoryClient({
       setNextCursor(polledPage.next_cursor ?? null);
     }
   }, [polledPage]);
-
-  useEffect(() => {
-    if (!refetchInterval) {
-      return;
-    }
-    const intervalId = window.setInterval(() => {
-      void refetch();
-    }, refetchInterval);
-    return () => window.clearInterval(intervalId);
-  }, [refetchInterval, refetch]);
 
   function mapErrorMessage(errorCode?: string): string {
     if (
@@ -157,7 +154,7 @@ export function AsnDirectoryClient({
     if (!nextCursor) {
       return;
     }
-    const params = new URLSearchParams({ cursor: nextCursor });
+    const params = new URLSearchParams({ after: nextCursor });
     if (statusFilter) params.set("status", statusFilter);
     if (partnerFilter) params.set("partnerId", partnerFilter);
     if (skuFilter) params.set("skuId", skuFilter);
@@ -317,9 +314,11 @@ export function AsnDirectoryClient({
           <p className="text-sm text-[var(--color-ink-muted)]">{t("subtitle")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="secondary" onClick={() => setLabelsOpen(true)}>
-            {t("printLabels")}
-          </Button>
+          {canPrintLabels ? (
+            <Button type="button" variant="secondary" onClick={() => setLabelsOpen(true)}>
+              {t("printLabels")}
+            </Button>
+          ) : null}
           {canSupervise ? (
             <Link
               href={`/${locale}/w/${warehouseId}/inbound/quarantine`}
@@ -393,7 +392,6 @@ export function AsnDirectoryClient({
           setPartnerFilter("");
           setSkuFilter("");
           setSearch("");
-          void refetch();
         }}
         resetLabel={t("resetFilters")}
       />
@@ -503,12 +501,14 @@ export function AsnDirectoryClient({
         }}
       />
 
-      <LabelPrintDialog
-        open={labelsOpen}
-        onOpenChange={setLabelsOpen}
-        warehouseId={warehouseId}
-        items={labelItems}
-      />
+      {canPrintLabels ? (
+        <LabelPrintDialog
+          open={labelsOpen}
+          onOpenChange={setLabelsOpen}
+          warehouseId={warehouseId}
+          items={labelItems}
+        />
+      ) : null}
 
       <Toast message={toastMessage} variant="success" onDismiss={() => setToastMessage(null)} />
     </div>
