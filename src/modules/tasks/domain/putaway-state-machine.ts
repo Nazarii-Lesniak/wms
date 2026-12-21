@@ -1,0 +1,153 @@
+import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
+
+export const WAREHOUSE_TASK_TYPES = ["putaway"] as const;
+export type WarehouseTaskType = (typeof WAREHOUSE_TASK_TYPES)[number];
+
+export const WAREHOUSE_TASK_STATUSES = ["open", "in_progress", "completed", "cancelled"] as const;
+export type WarehouseTaskStatus = (typeof WAREHOUSE_TASK_STATUSES)[number];
+
+export const WAREHOUSE_TASK_ORIGINS = ["inbound_receipt", "quarantine_release"] as const;
+export type WarehouseTaskOrigin = (typeof WAREHOUSE_TASK_ORIGINS)[number];
+
+export function assertTaskCanClaim(input: {
+  taskStatus: WarehouseTaskStatus;
+  assignedToUserId: string | null;
+  actorAlreadyHasActiveTask: boolean;
+}): Result<void, AppError> {
+  if (input.taskStatus !== "open" || input.assignedToUserId !== null) {
+    return err(
+      createAppError("TASK_ALREADY_CLAIMED", "This putaway task has already been claimed.", {
+        taskStatus: input.taskStatus,
+      }),
+    );
+  }
+  if (input.actorAlreadyHasActiveTask) {
+    return err(
+      createAppError(
+        "CONFLICT",
+        "You already have an active in-progress putaway task in this warehouse.",
+      ),
+    );
+  }
+  return ok(undefined);
+}
+
+function assertActiveAssignee(input: {
+  taskStatus: WarehouseTaskStatus;
+  assignedToUserId: string | null;
+  actorUserId: string;
+}): Result<void, AppError> {
+  if (input.taskStatus !== "in_progress") {
+    return err(
+      createAppError("CONFLICT", `Task is '${input.taskStatus}' and must be 'in_progress'.`, {
+        taskStatus: input.taskStatus,
+      }),
+    );
+  }
+  if (input.assignedToUserId !== input.actorUserId) {
+    return err(createAppError("FORBIDDEN", "Only the worker assigned to this task can modify it."));
+  }
+  return ok(undefined);
+}
+
+export function assertTaskCanPickup(input: {
+  taskStatus: WarehouseTaskStatus;
+  assignedToUserId: string | null;
+  actorUserId: string;
+  pickedUpAt: Date | null;
+}): Result<void, AppError> {
+  const ownership = assertActiveAssignee(input);
+  if (!ownership.ok) {
+    return ownership;
+  }
+  if (input.pickedUpAt !== null) {
+    return err(createAppError("CONFLICT", "Task stock has already been picked up into cart."));
+  }
+  return ok(undefined);
+}
+
+export function assertTaskCanComplete(input: {
+  taskStatus: WarehouseTaskStatus;
+  assignedToUserId: string | null;
+  actorUserId: string;
+  pickedUpAt: Date | null;
+  needsTargetBin: boolean;
+  targetBinId: string | null;
+}): Result<void, AppError> {
+  const ownership = assertActiveAssignee(input);
+  if (!ownership.ok) {
+    return ownership;
+  }
+  if (input.pickedUpAt === null) {
+    return err(
+      createAppError(
+        "CONFLICT",
+        "Task stock must be picked up from the source bin before placement can be completed.",
+      ),
+    );
+  }
+  if (input.needsTargetBin || input.targetBinId === null) {
+    return err(
+      createAppError(
+        "CONFLICT",
+        "Task requires a valid target storage bin (select one via manual override or wait for rule suggestion).",
+      ),
+    );
+  }
+  return ok(undefined);
+}
+
+export function assertTaskCanOverrideTarget(input: {
+  taskStatus: WarehouseTaskStatus;
+  assignedToUserId: string | null;
+  actorUserId: string;
+}): Result<void, AppError> {
+  return assertActiveAssignee(input);
+}
+
+export function assertTaskCanAbort(input: {
+  taskStatus: WarehouseTaskStatus;
+  assignedToUserId: string | null;
+  actorUserId: string;
+}): Result<void, AppError> {
+  return assertActiveAssignee(input);
+}
+
+export function assertTaskCanReclaim(input: {
+  taskStatus: WarehouseTaskStatus;
+}): Result<void, AppError> {
+  if (input.taskStatus !== "in_progress") {
+    return err(
+      createAppError("CONFLICT", "Only an in-progress task can be reclaimed by a supervisor.", {
+        taskStatus: input.taskStatus,
+      }),
+    );
+  }
+  return ok(undefined);
+}
+
+function unwrapPgError(error: unknown): { code?: string; constraint?: string } | null {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current && typeof current === "object"; depth += 1) {
+    const candidate = current as { code?: unknown; constraint?: unknown; cause?: unknown };
+    if (typeof candidate.code === "string") {
+      return {
+        code: candidate.code,
+        constraint: typeof candidate.constraint === "string" ? candidate.constraint : undefined,
+      };
+    }
+    current = candidate.cause;
+  }
+  return null;
+}
+
+export function isSingleActiveTaskViolation(error: unknown): boolean {
+  const pgError = unwrapPgError(error);
+  if (!pgError) {
+    return false;
+  }
+  return (
+    pgError.code === "23505" &&
+    (!pgError.constraint || pgError.constraint === "uq_warehouse_tasks_single_active_per_worker")
+  );
+}

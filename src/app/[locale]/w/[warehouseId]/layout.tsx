@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { WorkspaceShellClient } from "@/modules/warehouses";
+import { PollingQueryProvider } from "@/shared/polling";
 import { requireWorkspacePageContext } from "./workspace-guard";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,7 @@ export default async function WarehouseLayout({
       }))}
       ownedCustomWarehouseCount={context.ownedCustomWarehouseCount}
     >
-      {children}
+      <PollingQueryProvider>{children}</PollingQueryProvider>
     </WorkspaceShellClient>
   );
 }

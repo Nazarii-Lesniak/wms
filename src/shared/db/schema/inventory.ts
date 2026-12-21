@@ -190,6 +190,7 @@ export const stockLedgerEntries = pgTable(
     skuId: uuid("sku_id").notNull(),
     batchId: uuid("batch_id"),
     qualityStatus: varchar("quality_status", { length: 16 }).notNull(),
+    sourceQualityStatus: varchar("source_quality_status", { length: 16 }),
     quantity: integer("quantity").notNull(),
     fromLocationType: varchar("from_location_type", { length: 24 }).notNull(),
     fromLocationId: uuid("from_location_id"),
@@ -268,15 +269,19 @@ export const stockLedgerEntries = pgTable(
     ),
     check(
       "chk_stock_ledger_entries_distinct_endpoints",
-      sql`NOT (${table.fromLocationType} = ${table.toLocationType} AND ${table.fromLocationId} IS NOT DISTINCT FROM ${table.toLocationId})`,
+      sql`(${table.movementKind} = 'quality_conversion' AND ${table.fromLocationType} = 'bin' AND ${table.toLocationType} = 'bin' AND ${table.fromLocationId} IS NOT NULL AND ${table.fromLocationId} = ${table.toLocationId}) OR (${table.movementKind} <> 'quality_conversion' AND NOT (${table.fromLocationType} = ${table.toLocationType} AND ${table.fromLocationId} IS NOT DISTINCT FROM ${table.toLocationId}))`,
+    ),
+    check(
+      "chk_stock_ledger_entries_source_quality_status",
+      sql`(${table.movementKind} = 'quality_conversion' AND ${table.sourceQualityStatus} IN ('defect', 'quarantine') AND ${table.qualityStatus} = 'good') OR (${table.movementKind} <> 'quality_conversion' AND ${table.sourceQualityStatus} IS NULL)`,
     ),
     check(
       "chk_stock_ledger_entries_movement_kind",
-      sql`${table.movementKind} IN ('manual_move', 'adjustment', 'receipt', 'pick', 'putback', 'dispatch')`,
+      sql`${table.movementKind} IN ('manual_move', 'adjustment', 'receipt', 'pick', 'putback', 'dispatch', 'quality_conversion')`,
     ),
     check(
       "chk_stock_ledger_entries_reason_code",
-      sql`${table.reasonCode} IS NULL OR ${table.reasonCode} IN ('opening_balance', 'found_stock', 'damage_write_off', 'missing_write_off', 'cycle_count_variance', 'other')`,
+      sql`${table.reasonCode} IS NULL OR ${table.reasonCode} IN ('opening_balance', 'found_stock', 'damage_write_off', 'missing_write_off', 'cycle_count_variance', 'quarantine_release_to_good', 'quarantine_scrap', 'quarantine_return_to_supplier', 'putaway_reclaim', 'putaway_override', 'other')`,
     ),
     check(
       "chk_stock_ledger_entries_adjustment_reason_required",
@@ -312,6 +317,7 @@ export const expectedCommitments = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    unique("uq_expected_commitments_warehouse_id_id").on(table.warehouseId, table.id),
     foreignKey({
       name: "fk_expected_commitments_warehouse_bin",
       columns: [table.warehouseId, table.binId],

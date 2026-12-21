@@ -179,6 +179,22 @@ export const noopReservationRelocationPort: ReservationRelocationPort = {
   async relocateAllocatedStockInTx() {},
 };
 
+export interface StagedPutawayGuardPort {
+  getStagedPutawayQuantityInTx(
+    transaction: unknown,
+    warehouseId: string,
+    sourceBinId: string,
+    skuId: string,
+    batchId: string | null,
+  ): Promise<number>;
+}
+
+export const noopStagedPutawayGuardPort: StagedPutawayGuardPort = {
+  async getStagedPutawayQuantityInTx() {
+    return 0;
+  },
+};
+
 export interface InventoryAppPorts {
   generateId(): string;
   now(): Date;
@@ -346,6 +362,11 @@ export interface InventoryAppPorts {
       warehouseId: string,
       binId: string,
     ): Promise<{ readonly existingWeightKg: number; readonly hasUnweighedStock: boolean }>;
+    hasNonEmptyCartInTx?(
+      transaction: unknown,
+      warehouseId: string,
+      userId: string,
+    ): Promise<boolean>;
   };
   readonly stockLedger: {
     insertEntryInTx(
@@ -356,6 +377,7 @@ export interface InventoryAppPorts {
         readonly skuId: string;
         readonly batchId: string | null;
         readonly qualityStatus: QualityStatus;
+        readonly sourceQualityStatus?: QualityStatus | null;
         readonly quantity: number;
         readonly fromLocationType: LedgerLocationType;
         readonly fromLocationId: string | null;
@@ -415,6 +437,7 @@ export interface InventoryAppPorts {
     ): Promise<ExpectedCommitmentRecord | null>;
   };
   readonly reservationRelocation: ReservationRelocationPort;
+  readonly stagedPutawayGuard?: StagedPutawayGuardPort;
   readonly queries?: {
     listStockQuants(
       warehouseId: string,

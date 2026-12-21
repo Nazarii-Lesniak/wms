@@ -701,4 +701,25 @@ export class StockQuantRepository {
     }
     return { activeAllocationsCount, hasStockOrExpected };
   }
+
+  async hasNonEmptyCartInTx(
+    transaction: unknown,
+    warehouseId: string,
+    userId: string,
+  ): Promise<boolean> {
+    const tx = toDrizzleTransaction(transaction);
+    const rows = await tx
+      .select({ id: stockQuants.id })
+      .from(stockQuants)
+      .where(
+        and(
+          eq(stockQuants.warehouseId, warehouseId),
+          eq(stockQuants.locationType, "cart_user"),
+          eq(stockQuants.locationId, userId),
+          sql`${stockQuants.quantityOnHand} > 0`,
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
+  }
 }

@@ -1,6 +1,6 @@
 ---
 status: living
-updated_at: "2026-12-14"
+updated_at: "2026-12-21"
 ---
 
 # Roadmap — wms
@@ -24,7 +24,7 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 | 3 | Warehouse topology & 5-level bin addressing (zones, `Zone -> Aisle -> Rack -> Tier -> Slot` hierarchy, weight/dimension limits, static/dynamic modes, `pick_sequence` ordering, soft `is_frozen` lock/unblock, 100-bin Free quota) — [`warehouse-topology`](features/warehouse-topology/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | shipped |
 | 4 | SKU catalog, packaging conversions, batches & partners (SKUs under 200-SKU Free quota, categories, `SKU_Packaging` base-UoM conversions, batch/expiry tracking & batch holds, suppliers/clients directory, optional ≤2 MB thumbnail via `StoragePort`) — [`sku-catalog-partners`](features/sku-catalog-partners/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | shipped |
 | 5 | ACID three-counter inventory ledger & movement engine (`Stock_Quant` on-hand/allocated/expected, immutable zero-sum `Stock_Ledger`, virtual transit/system locations `cart_user_<id>` / `external_supplier` / `shipped` / `lost_and_found`, deterministic `FOR UPDATE` locking, static-bin & rule-based putaway suggestion, FEFO/FIFO allocation, manual bin-to-bin moves & stock view) — [`inventory-ledger`](features/inventory-ledger/spec.md) | `docs/idea-brief.md` `## 2. Problem`, `## 5. Out of scope` | L | shipped |
-| 6 | Inbound ASN receiving, quarantine & putaway tasks (`Draft -> Expected -> In Receiving -> Received/Discrepancy -> Closed`, 3-way barcode input with USB wedge / camera / 1-tap Simulate Scan, batch/expiry entry, defect/quarantine/surplus/shortage Reason Codes, SKU/bin label printing, `FOR UPDATE SKIP LOCKED` task queue for rule-suggested putaway with soft-frozen bin redirection) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | idea |
+| 6 | Inbound ASN receiving, quarantine & putaway tasks (`Draft -> Expected -> In Receiving -> Received/Discrepancy -> Closed`, 3-way barcode input with USB wedge / camera / 1-tap Simulate Scan, batch/expiry entry, defect/quarantine/surplus/shortage Reason Codes, SKU/bin label printing, `FOR UPDATE SKIP LOCKED` task queue for rule-suggested putaway with soft-frozen bin redirection) — [`inbound-receiving`](features/inbound-receiving/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | shipped |
 | 7 | Outbound orders, FEFO snake-picking, packing & shipping (`New -> Allocated -> In Picking -> Picked -> Checked -> Packed -> Shipped` / `Cancelled`, VIP priority, bound transit reservations across `cart -> pack_station -> expedition`, `pick_sequence` snake-route picking, `short-pick` soft-freeze + alternate re-allocation / Short-Shipped completion, distinct Checker & Packer verification + package labels, Loader/Shipper final write-off, post-pick `Cancelled` mandatory `Putback` task) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | L | idea |
 | 8 | Blind cycle counts, short-pick recounts & supervisor audit adjustments → see [Not yet specified](#not-yet-specified) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | fog | idea |
 | 9 | Evaluator Sandbox Warehouse seeder & operational/analytical dashboards → see [Not yet specified](#not-yet-specified) | `docs/idea-brief.md` `## 2. Problem`, `## 7. Recommendation` | fog | idea |
@@ -52,7 +52,6 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 | # | Question | Type | Owner | Blocks |
 |---|---|:---:|:---:|:---:|
 | D1 | What are the visual brand references, color palette, non-Geist/non-mono font pairing, and chosen service name to lock in `docs/design-system.md` before workspace UI screens and landing branding? | grilling | human | 10 |
-| D2 | Which barcode label printing strategy (browser print-CSS thermal/A4 HTML template vs. PDF generation with client-side SVG Code128/QR) gives the cleanest zero-dependency mobile/desktop print flow for receiving and packing labels? | research | agent | 6 |
 | D3 | What exact pre-seeded Sandbox Warehouse dataset size and reset trigger guarantees a clear 5-minute solo evaluator demo without risking Neon Free 1 GB storage or slow resets? | grilling | human | 9 |
 | D4 | What final Ukrainian (`uk`) and English (`en`) marketing copy and feature comparison matrix belong on the Landing Page and simulated `$0` Free vs. `$19.99` Paid Pricing page? | grilling | human | 10 |
 
@@ -64,6 +63,7 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 - MVP scope, Free-tier quotas (1 custom + 1 Sandbox, 200 SKUs, 100 bins, 5 seats), 8 fixed operational roles, scoped Role Switcher, and manual-rack exception rules (`short-pick` soft-freeze, Short-Shipped completion, post-pick `Putback`) locked with owner → [`docs/idea-brief.md`](idea-brief.md)
 - Greenfield target architecture map and 5-task skeleton plan (`S1`–`S5`) established for `/sdd:scaffold` → [`docs/architecture-map.md`](architecture-map.md) & [`docs/features/_scaffold/tasks.json`](features/_scaffold/tasks.json)
 - Static-bin primary-SKU bindings are stored inside the Inventory putaway rules (Step 5) rather than a direct FK on `locations`, keeping Warehouse topology (Step 3) and SKU catalog (Step 4) conflict-safe in Wave 3 → confirmed during roadmap review
+- Barcode label printing (Open Decision D2) resolved as non-blocking, on-demand client-side vector Code128/QR preview and exact-dimension PDF generation supporting thermal presets (`58x40 mm`, `100x50 mm`), custom user-defined millimeter dimensions within scannable bounds, and A4 sheet layouts — zero server overhead and reusable across Step 6 receiving and Step 7 packing → [`docs/features/inbound-receiving/spec.md`](features/inbound-receiving/spec.md)
 
 ## Dependency graph
 
@@ -104,3 +104,4 @@ flowchart LR
 | 3 · Warehouse topology & 5-level bin addressing (`warehouse-topology`) | 2026-12-09 | [changelog](features/warehouse-topology/changelog.md) |
 | 4 · SKU catalog, packaging conversions, batches & partners (`sku-catalog-partners`) | 2026-12-14 | [changelog](features/sku-catalog-partners/changelog.md) |
 | 5 · ACID three-counter inventory ledger & movement engine (`inventory-ledger`) | 2026-12-15 | [changelog](features/inventory-ledger/changelog.md) |
+| 6 · Inbound ASN receiving, quarantine & putaway tasks (`inbound-receiving`) | 2026-12-21 | [changelog](features/inbound-receiving/changelog.md) |

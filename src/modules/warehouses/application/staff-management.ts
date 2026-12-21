@@ -248,6 +248,24 @@ export function createStaffManagementUseCases(ports: WarehousesPorts) {
           return guard;
         }
 
+        const hadPicker = target.isOwner || target.grantedRoles.includes("picker");
+        const willHavePicker = target.isOwner || parsed.data.grantedRoles.includes("picker");
+        if (hadPicker && !willHavePicker && ports.activeWorkProvider.hasActiveWorkInTx) {
+          const hasActive = await ports.activeWorkProvider.hasActiveWorkInTx(
+            transaction,
+            warehouseId,
+            target.userId,
+          );
+          if (hasActive) {
+            return err(
+              createAppError(
+                "CONFLICT",
+                "Cannot revoke Picker role while this member holds an active putaway task or non-empty cart.",
+              ),
+            );
+          }
+        }
+
         const clamped = clampActiveRole({
           isOwner: target.isOwner,
           grantedRoles: parsed.data.grantedRoles,
@@ -318,6 +336,22 @@ export function createStaffManagementUseCases(ports: WarehousesPorts) {
         });
         if (!guard.ok) {
           return guard;
+        }
+
+        if (ports.activeWorkProvider.hasActiveWorkInTx) {
+          const hasActive = await ports.activeWorkProvider.hasActiveWorkInTx(
+            transaction,
+            warehouseId,
+            target.userId,
+          );
+          if (hasActive) {
+            return err(
+              createAppError(
+                "CONFLICT",
+                "Cannot remove member while they hold an active putaway task or non-empty cart.",
+              ),
+            );
+          }
         }
 
         await ports.memberships.deleteMembership(transaction, warehouseId, membershipId);

@@ -1,0 +1,263 @@
+{
+  "slug": "inbound-receiving",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Promote inbound-receiving SQL migrations and Drizzle schemas",
+      "layer": "migration",
+      "deps": [],
+      "acs": ["AC-01", "AC-03", "AC-04", "AC-05", "AC-08", "AC-09", "AC-10", "AC-11"],
+      "dod": "Staged migrations 01..08 apply and revert cleanly as 0026..0033 against PostgreSQL 18 and Drizzle schema unit tests, typecheck, and lint pass.",
+      "files_hint": [
+        "docs/features/inbound-receiving/migrations/01_alter_auth_rate_limits_add_inbound_tasks_scope.up.sql",
+        "docs/features/inbound-receiving/migrations/01_alter_auth_rate_limits_add_inbound_tasks_scope.down.sql",
+        "docs/features/inbound-receiving/migrations/02_alter_stock_ledger_entries_for_quality_conversion.up.sql",
+        "docs/features/inbound-receiving/migrations/02_alter_stock_ledger_entries_for_quality_conversion.down.sql",
+        "docs/features/inbound-receiving/migrations/03_alter_expected_commitments_add_warehouse_id_unique.up.sql",
+        "docs/features/inbound-receiving/migrations/03_alter_expected_commitments_add_warehouse_id_unique.down.sql",
+        "docs/features/inbound-receiving/migrations/04_create_asns.up.sql",
+        "docs/features/inbound-receiving/migrations/04_create_asns.down.sql",
+        "docs/features/inbound-receiving/migrations/05_create_asn_lines.up.sql",
+        "docs/features/inbound-receiving/migrations/05_create_asn_lines.down.sql",
+        "docs/features/inbound-receiving/migrations/06_create_inbound_receipt_batches.up.sql",
+        "docs/features/inbound-receiving/migrations/06_create_inbound_receipt_batches.down.sql",
+        "docs/features/inbound-receiving/migrations/07_create_quarantine_dispositions.up.sql",
+        "docs/features/inbound-receiving/migrations/07_create_quarantine_dispositions.down.sql",
+        "docs/features/inbound-receiving/migrations/08_create_warehouse_tasks.up.sql",
+        "docs/features/inbound-receiving/migrations/08_create_warehouse_tasks.down.sql",
+        "src/shared/db/schema/auth.ts",
+        "src/shared/db/schema/inventory.ts",
+        "src/shared/db/schema/inbound.ts",
+        "src/shared/db/schema/tasks.ts",
+        "src/shared/db/schema/index.ts"
+      ],
+      "file": "docs/features/inbound-receiving/tasks/t1-promote-migrations-and-schemas.md",
+      "status": "done"
+    },
+    {
+      "id": "T2",
+      "title": "Implement inbound and tasks domain state machines and invariants",
+      "layer": "domain",
+      "deps": [],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-08", "AC-09", "AC-10", "AC-11"],
+      "dod": "Pure-domain unit tests pass for ASN lifecycle, Batch/expiry warehouse-TZ rules, Quarantine Disposition guards, and Putaway Task invariants.",
+      "files_hint": [
+        "src/modules/inbound/domain/index.ts",
+        "src/modules/inbound/domain/asn-state-machine.ts",
+        "src/modules/inbound/domain/batch-expiry-rules.ts",
+        "src/modules/inbound/domain/reason-codes.ts",
+        "src/modules/inbound/domain/inbound-domain.test.ts",
+        "src/modules/tasks/domain/index.ts",
+        "src/modules/tasks/domain/putaway-state-machine.ts",
+        "src/modules/tasks/domain/task-reason-codes.ts",
+        "src/modules/tasks/domain/tasks-domain.test.ts"
+      ],
+      "file": "docs/features/inbound-receiving/tasks/t2-implement-domain-engine.md",
+      "status": "done"
+    },
+    {
+      "id": "T3",
+      "title": "Build shared browser-local label generator and idle/visibility polling hook",
+      "layer": "ui",
+      "deps": [],
+      "acs": ["AC-06", "AC-07", "AC-12"],
+      "dod": "Unit tests pass for Code128/QR encoding, millimeter bounds (30..210 x 20..297), <= 50 A4 limit, and useIdleVisibilityGate(90_000).",
+      "files_hint": [
+        "package.json",
+        "src/shared/labels/index.ts",
+        "src/shared/labels/barcode-svg.ts",
+        "src/shared/labels/pdf-generator.ts",
+        "src/shared/labels/label-print-dialog.tsx",
+        "src/shared/labels/labels.test.ts",
+        "src/shared/polling/index.ts",
+        "src/shared/polling/query-provider.tsx",
+        "src/shared/polling/use-idle-visibility-gate.ts",
+        "src/shared/polling/polling.test.ts"
+      ],
+      "file": "docs/features/inbound-receiving/tasks/t3-build-shared-labels-and-polling.md",
+      "status": "done"
+    },
+    {
+      "id": "T4",
+      "title": "Extend auth, catalog, topology, and inventory cross-module facades",
+      "layer": "infra",
+      "deps": ["T1", "T2"],
+      "acs": ["AC-03", "AC-04", "AC-08", "AC-09", "AC-10", "AC-11", "AC-14"],
+      "dod": "Unit and integration tests pass for inbound_tasks_write rate-limit scope, ensureOrCreateBatchInTx, quality_conversion, returnToSupplierInTx, writeOffToLostAndFoundInTx, hasNonEmptyVirtualCartInTx, and StagedPutawayGuardPort.",
+      "files_hint": [
+        "src/modules/auth/domain/index.ts",
+        "src/modules/auth/infrastructure/rate-limit-repository.ts",
+        "src/modules/catalog/index.ts",
+        "src/modules/catalog/application/",
+        "src/modules/topology/index.ts",
+        "src/modules/topology/application/",
+        "src/modules/inventory/index.ts",
+        "src/modules/inventory/application/",
+        "src/modules/inventory/infrastructure/"
+      ],
+      "file": "docs/features/inbound-receiving/tasks/t4-extend-cross-module-facades.md",
+      "status": "done"
+    },
+    {
+      "id": "T5",
+      "title": "Build inbound and tasks Drizzle repositories with SKIP LOCKED",
+      "layer": "infra",
+      "deps": ["T1", "T2"],
+      "acs": ["AC-01", "AC-03", "AC-04", "AC-05", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12"],
+      "dod": "Repository tests pass for ASN CRUD, idempotent receipt lookup, FOR UPDATE SKIP LOCKED task claim, and cursor pagination.",
+      "files_hint": [
+        "src/modules/inbound/infrastructure/types.ts",
+        "src/modules/inbound/infrastructure/asn-repository.ts",
+        "src/modules/inbound/infrastructure/receipt-batch-repository.ts",
+        "src/modules/inbound/infrastructure/quarantine-disposition-repository.ts",
+        "src/modules/inbound/infrastructure/inbound-query-repository.ts",
+        "src/modules/inbound/infrastructure/index.ts",
+        "src/modules/tasks/infrastructure/types.ts",
+        "src/modules/tasks/infrastructure/warehouse-task-repository.ts",
+        "src/modules/tasks/infrastructure/task-query-repository.ts",
+        "src/modules/tasks/infrastructure/index.ts"
+      ],
+      "file": "docs/features/inbound-receiving/tasks/t5-build-inbound-and-tasks-repositories.md",
+      "status": "done"
+    },
+    {
+      "id": "T6",
+      "title": "Implement inbound application use cases and public barrel",
+      "layer": "app",
+      "deps": ["T4", "T5"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-08", "AC-13", "AC-14"],
+      "dod": "Use-case unit tests pass for ASN lifecycle, idempotent dock receiving, discrepancy review, and partial/full Quarantine Disposition.",
+      "files_hint": [
+        "src/modules/inbound/application/asn-use-cases.ts",
+        "src/modules/inbound/application/receiving-use-cases.ts",
+        "src/modules/inbound/application/quarantine-use-cases.ts",
+        "src/modules/inbound/application/inbound-use-cases.test.ts",
+        "src/modules/inbound/index.ts"
+      ],
+      "file": "docs/features/inbound-receiving/tasks/t6-implement-inbound-use-cases.md",
+      "status": "done"
+    },
+    {
+      "id": "T7",
+      "title": "Implement tasks application use cases and public barrel",
+      "layer": "app",
+      "deps": ["T4", "T5"],
+      "acs": ["AC-09", "AC-10", "AC-11", "AC-12", "AC-13", "AC-14"],
+      "dod": "Use-case unit tests pass for putaway claim, pickup, complete, manual override, abort, supervisor reclaim, and Soft Freeze sync.",
+      "files_hint": [
+        "src/modules/tasks/application/putaway-use-cases.ts",
+        "src/modules/tasks/application/tasks-use-cases.test.ts",
+        "src/modules/tasks/index.ts"
+      ],
+      "file": "docs/features/inbound-receiving/tasks/t7-implement-tasks-use-cases.md",
+      "status": "done"
+    },
+    {
+      "id": "T8",
+      "title": "Wire Composition Root in src/instrumentation.ts and warehouses guards",
+      "layer": "wiring",
+      "deps": ["T6", "T7"],
+      "acs": ["AC-12", "AC-13", "AC-14"],
+      "dod": "registerWorkspaceCrossModuleProviders() wires all 5 IoC ports and warehouses role-revocation/leave hasActiveWorkInTx + nav tests pass.",
+      "files_hint": [
+        "src/instrumentation.ts",
+        "src/modules/warehouses/application/",
+        "src/modules/warehouses/domain/roles.ts",
+        "src/modules/warehouses/presentation/module-access.ts",
+        "src/modules/warehouses/index.ts"
+      ],
+      "file": "docs/features/inbound-receiving/tasks/t8-wire-composition-root-and-guards.md",
+      "status": "done"
+    },
+    {
+      "id": "T9",
+      "title": "Implement inbound, tasks, and label-metadata Route Handlers and Server Actions",
+      "layer": "ports",
+      "deps": ["T6", "T7"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12", "AC-13"],
+      "dod": "Route Handlers and Server Actions enforce auth, active role, rate limit, and openapi.yaml response envelopes with unit tests passing.",
+      "files_hint": [
+        "src/app/api/w/[warehouseId]/inbound/asns/route.ts",
+        "src/app/api/w/[warehouseId]/inbound/asns/[asnId]/route.ts",
+        "src/app/api/w/[warehouseId]/inbound/quarantine/dispositions/route.ts",
+        "src/app/api/w/[warehouseId]/inbound/labels/metadata/route.ts",
+        "src/app/api/w/[warehouseId]/tasks/route.ts",
+        "src/modules/inbound/presentation/actions.ts",
+        "src/modules/tasks/presentation/actions.ts"
+      ],
+      "file": "docs/features/inbound-receiving/tasks/t9-implement-ports-and-actions.md",
+      "status": "done"
+    },
+    {
+      "id": "T10",
+      "title": "Build Inbound ASNs Directory (SCR-01) and ASN Create/Edit Form (SCR-02)",
+      "layer": "ui",
+      "deps": ["T3", "T8", "T9"],
+      "acs": ["AC-01", "AC-02", "AC-06", "AC-12", "AC-13"],
+      "dod": "SCR-01 and SCR-02 render all declared manifest states in uk and en on desktop and mobile and pass typecheck, lint, and build.",
+      "files_hint": [
+        "src/app/[locale]/w/[warehouseId]/inbound/page.tsx",
+        "src/modules/inbound/presentation/asn-directory-client.tsx",
+        "src/modules/inbound/presentation/asn-form-dialog.tsx",
+        "messages/uk.json",
+        "messages/en.json"
+      ],
+      "file": "docs/features/inbound-receiving/tasks/t10-build-asn-directory-and-form-ui.md",
+      "status": "done"
+    },
+    {
+      "id": "T11",
+      "title": "Build Dock Receiving (SCR-03), Discrepancy (SCR-05), and Quarantine (SCR-06)",
+      "layer": "ui",
+      "deps": ["T3", "T8", "T9"],
+      "acs": ["AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-13", "AC-14"],
+      "dod": "SCR-03, SCR-05, and SCR-06 render all declared manifest states in uk and en on desktop and mobile and pass typecheck, lint, and build.",
+      "files_hint": [
+        "src/app/[locale]/w/[warehouseId]/inbound/[asnId]/receive/page.tsx",
+        "src/app/[locale]/w/[warehouseId]/inbound/[asnId]/discrepancy/page.tsx",
+        "src/app/[locale]/w/[warehouseId]/inbound/quarantine/page.tsx",
+        "src/modules/inbound/presentation/dock-receiving-client.tsx",
+        "src/modules/inbound/presentation/discrepancy-review-client.tsx",
+        "src/modules/inbound/presentation/quarantine-disposition-client.tsx",
+        "messages/uk.json",
+        "messages/en.json"
+      ],
+      "file": "docs/features/inbound-receiving/tasks/t11-build-receiving-discrepancy-quarantine-ui.md",
+      "status": "done"
+    },
+    {
+      "id": "T12",
+      "title": "Build Putaway Queue (SCR-07), Execution (SCR-08), and Reclaim Dialog (SCR-09)",
+      "layer": "ui",
+      "deps": ["T3", "T8", "T9"],
+      "acs": ["AC-06", "AC-09", "AC-10", "AC-11", "AC-12", "AC-13", "AC-14"],
+      "dod": "SCR-07, SCR-08, and SCR-09 render all declared manifest states with idle-gated polling in uk and en and pass typecheck, lint, and build.",
+      "files_hint": [
+        "src/app/[locale]/w/[warehouseId]/tasks/page.tsx",
+        "src/app/[locale]/w/[warehouseId]/tasks/[taskId]/page.tsx",
+        "src/modules/tasks/presentation/putaway-queue-client.tsx",
+        "src/modules/tasks/presentation/putaway-execution-client.tsx",
+        "src/modules/tasks/presentation/reclaim-task-dialog.tsx",
+        "messages/uk.json",
+        "messages/en.json"
+      ],
+      "file": "docs/features/inbound-receiving/tasks/t12-build-putaway-queue-and-execution-ui.md",
+      "status": "done"
+    },
+    {
+      "id": "T13",
+      "title": "Add PostgreSQL 18 concurrency integration suite and Playwright E2E tests",
+      "layer": "tests",
+      "deps": ["T8", "T9", "T10", "T11", "T12"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12", "AC-13", "AC-14"],
+      "dod": "pnpm test:unit, pnpm test:integration (concurrency, RBAC, AC-14), and pnpm test:e2e (desktop + mobile) pass.",
+      "files_hint": [
+        "src/modules/inbound/infrastructure/inbound-concurrency.integration.test.ts",
+        "src/modules/tasks/infrastructure/tasks-concurrency.integration.test.ts",
+        "tests/e2e/inbound-receiving.spec.ts"
+      ],
+      "file": "docs/features/inbound-receiving/tasks/t13-add-integration-and-e2e-tests.md",
+      "status": "done"
+    }
+  ]
+}

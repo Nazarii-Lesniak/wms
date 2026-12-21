@@ -71,6 +71,26 @@ export class BatchRepository {
     return rows[0] ? mapBatchRecord(rows[0]) : null;
   }
 
+  async findByBatchNumberInTxForUpdate(
+    transaction: DatabaseTransaction,
+    warehouseId: string,
+    skuId: string,
+    batchNumber: string,
+  ): Promise<BatchEntity | null> {
+    const rows = await transaction
+      .select()
+      .from(batches)
+      .where(
+        and(
+          eq(batches.warehouseId, warehouseId),
+          eq(batches.skuId, skuId),
+          eq(batches.batchNumber, batchNumber),
+        ),
+      )
+      .for("update");
+    return rows[0] ? mapBatchRecord(rows[0]) : null;
+  }
+
   async existsByBatchNumberInTx(
     transaction: DatabaseTransaction,
     warehouseId: string,

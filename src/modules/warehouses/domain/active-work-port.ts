@@ -17,6 +17,7 @@ export interface ActiveWorkProviderPort {
     userId: string,
     warehouseId: string,
   ): Promise<ActiveWorkBannerPayload | null>;
+  hasActiveWorkInTx?(transaction: unknown, warehouseId: string, userId: string): Promise<boolean>;
 }
 
 export const noopActiveWorkProvider: ActiveWorkProviderPort = {

@@ -242,6 +242,29 @@ export async function createManualStockMoveUseCase(
       return splitResult;
     }
 
+    if (
+      input.qualityStatus === "good" &&
+      (sourceBin.zoneType === "receiving" || sourceBin.zoneType === "quarantine") &&
+      ports.stagedPutawayGuard
+    ) {
+      const stagedQuantity = await ports.stagedPutawayGuard.getStagedPutawayQuantityInTx(
+        transaction,
+        input.warehouseId,
+        sourceBin.id,
+        sku.id,
+        input.batchId,
+      );
+      const remainingOnHand = (sourceQuant?.quantityOnHand ?? 0) - effectiveBaseQuantity;
+      if (remainingOnHand < stagedQuantity) {
+        return err(
+          createInventoryConflictError(
+            INVENTORY_ERROR_REASONS.STAGED_PUTAWAY_PROTECTED,
+            `Cannot move ${effectiveBaseQuantity} units from ${sourceBin.canonicalAddress}: ${stagedQuantity} units are staged for open putaway tasks.`,
+          ),
+        );
+      }
+    }
+
     const { movedAllocated } = splitResult.value;
     if (movedAllocated > 0) {
       if (batch?.isHeld) {

@@ -76,7 +76,12 @@ export function evaluateEmailCollision(input: EmailCollisionInput): Result<void,
   );
 }
 
-export type RateLimitScope = "sign_in_pair" | "sign_in_ip" | "sign_up_ip" | "direct_add_user";
+export type RateLimitScope =
+  | "sign_in_pair"
+  | "sign_in_ip"
+  | "sign_up_ip"
+  | "direct_add_user"
+  | "inbound_tasks_write";
 
 export interface RateLimitPolicy {
   readonly scope: RateLimitScope;
@@ -103,6 +108,11 @@ export const RATE_LIMIT_POLICIES: Readonly<Record<RateLimitScope, RateLimitPolic
   direct_add_user: {
     scope: "direct_add_user",
     maxAttempts: 10,
+    windowSeconds: 60,
+  },
+  inbound_tasks_write: {
+    scope: "inbound_tasks_write",
+    maxAttempts: 60,
     windowSeconds: 60,
   },
 };

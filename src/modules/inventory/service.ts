@@ -13,6 +13,16 @@ import {
   releaseStockAllocationUseCase,
 } from "./application/fefo-fifo-use-cases";
 import {
+  type ConvertQualityStatusInTxInput,
+  type CreateExpectedCommitmentForBinInTxInput,
+  convertQualityStatusInTx as convertQualityStatusInTxUseCase,
+  createExpectedCommitmentForBinInTx as createExpectedCommitmentForBinInTxUseCase,
+  hasNonEmptyVirtualCartInTx as hasNonEmptyVirtualCartInTxUseCase,
+  type QuarantineOutflowInTxInput,
+  returnToSupplierInTx as returnToSupplierInTxUseCase,
+  writeOffToLostAndFoundInTx as writeOffToLostAndFoundInTxUseCase,
+} from "./application/inbound-facade-use-cases";
+import {
   createLostAndFoundAdjustmentUseCase,
   type LostAndFoundAdjustmentInput,
   type StockMutationOutcome,
@@ -25,8 +35,10 @@ import {
   type ExpectedCommitmentRecord,
   type InventoryAppPorts,
   noopReservationRelocationPort,
+  noopStagedPutawayGuardPort,
   type PutawayRuleRecord,
   type ReservationRelocationPort,
+  type StagedPutawayGuardPort,
 } from "./application/ports";
 import {
   type PutawaySuggestionOutcome,
@@ -87,10 +99,15 @@ import {
 } from "./infrastructure";
 
 let reservationRelocationProvider: ReservationRelocationPort = noopReservationRelocationPort;
+let stagedPutawayGuardProvider: StagedPutawayGuardPort = noopStagedPutawayGuardPort;
 let crossModuleProvidersRegistered = false;
 
 export function setReservationRelocationProvider(provider: ReservationRelocationPort): void {
   reservationRelocationProvider = provider;
+}
+
+export function setStagedPutawayGuardProvider(provider: StagedPutawayGuardPort): void {
+  stagedPutawayGuardProvider = provider;
 }
 
 export function buildDefaultInventoryPorts(): InventoryAppPorts {
@@ -194,6 +211,8 @@ export function buildDefaultInventoryPorts(): InventoryAppPorts {
         quantRepository.listPutawayCandidateBinsInTx(transaction, warehouseId),
       getBinLoadTotalsInTx: (transaction, warehouseId, binId) =>
         quantRepository.getBinLoadTotalsInTx(transaction, warehouseId, binId),
+      hasNonEmptyCartInTx: (transaction, warehouseId, userId) =>
+        quantRepository.hasNonEmptyCartInTx(transaction, warehouseId, userId),
     },
     stockLedger: {
       insertEntryInTx: (transaction, input) => ledgerRepository.insertEntryInTx(transaction, input),
@@ -217,6 +236,7 @@ export function buildDefaultInventoryPorts(): InventoryAppPorts {
         expectedRepository.redirectCommitmentBinInTx(transaction, warehouseId, commitmentId, patch),
     },
     reservationRelocation: reservationRelocationProvider,
+    stagedPutawayGuard: stagedPutawayGuardProvider,
     queries: {
       listStockQuants: (warehouseId, queryFilters) =>
         queryRepository.listStockQuants(
@@ -799,8 +819,111 @@ export async function postVirtualLocationTransferInTx(
   });
 }
 
+export async function convertQualityStatusInTx(
+  transaction: DatabaseTransaction,
+  input: Omit<ConvertQualityStatusInTxInput, "transaction">,
+): Promise<Result<StockMutationOutcome, AppError>> {
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["binId", input.binId],
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+  ]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
+  }
+  return convertQualityStatusInTxUseCase(buildDefaultInventoryPorts(), {
+    transaction,
+    ...input,
+  });
+}
+
+export async function returnToSupplierInTx(
+  transaction: DatabaseTransaction,
+  input: Omit<QuarantineOutflowInTxInput, "transaction">,
+): Promise<Result<StockMutationOutcome, AppError>> {
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["binId", input.binId],
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+  ]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
+  }
+  return returnToSupplierInTxUseCase(buildDefaultInventoryPorts(), {
+    transaction,
+    ...input,
+  });
+}
+
+export async function writeOffToLostAndFoundInTx(
+  transaction: DatabaseTransaction,
+  input: Omit<QuarantineOutflowInTxInput, "transaction">,
+): Promise<Result<StockMutationOutcome, AppError>> {
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["binId", input.binId],
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+  ]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
+  }
+  return writeOffToLostAndFoundInTxUseCase(buildDefaultInventoryPorts(), {
+    transaction,
+    ...input,
+  });
+}
+
+export async function hasNonEmptyVirtualCartInTx(
+  transaction: DatabaseTransaction,
+  warehouseId: string,
+  userId: string,
+): Promise<boolean> {
+  if (!isValidUuid(warehouseId) || !isValidUuid(userId)) {
+    return false;
+  }
+  return hasNonEmptyVirtualCartInTxUseCase(
+    buildDefaultInventoryPorts(),
+    transaction,
+    warehouseId,
+    userId,
+  );
+}
+
+export async function createExpectedCommitmentForBinInTx(
+  transaction: DatabaseTransaction,
+  input: Omit<CreateExpectedCommitmentForBinInTxInput, "transaction">,
+): Promise<Result<ExpectedCommitmentRecord, AppError>> {
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["binId", input.binId],
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+    ["putawayRuleId", input.putawayRuleId],
+  ]);
+  if (!uuidCheck.ok) {
+    return uuidCheck;
+  }
+  return createExpectedCommitmentForBinInTxUseCase(buildDefaultInventoryPorts(), {
+    transaction,
+    ...input,
+  });
+}
+
 export type {
   BoundaryTotalsSummary,
+  ConvertQualityStatusInTxInput,
+  CreateExpectedCommitmentForBinInTxInput,
   CreatePutawayRuleInput,
   DirectoryCursorPage,
   ExpectedCommitmentRecord,
@@ -812,11 +935,13 @@ export type {
   PutawayRuleListFilters,
   PutawayRuleRecord,
   PutawaySuggestionOutcome,
+  QuarantineOutflowInTxInput,
   ReconciliationSummary,
   ReleaseExpectedCommitmentInput,
   ReleaseStockAllocationInput,
   ReservationRelocationPort,
   SoftFreezeRedirectOutcome,
+  StagedPutawayGuardPort,
   StockLedgerDirectoryItem,
   StockLedgerListFilters,
   StockMutationOutcome,
@@ -825,3 +950,4 @@ export type {
   SuggestAndCommitPutawayInput,
   UpdatePutawayRuleInput,
 };
+export { liveBinOccupancyProvider, liveCatalogUsageProvider };

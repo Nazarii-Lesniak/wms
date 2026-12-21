@@ -261,6 +261,22 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
           return leaveCheck;
         }
 
+        if (ports.activeWorkProvider.hasActiveWorkInTx) {
+          const hasActive = await ports.activeWorkProvider.hasActiveWorkInTx(
+            transaction,
+            warehouseId,
+            userId,
+          );
+          if (hasActive) {
+            return err(
+              createAppError(
+                "CONFLICT",
+                "Cannot leave warehouse while holding an active putaway task or non-empty cart.",
+              ),
+            );
+          }
+        }
+
         await ports.memberships.deleteMembership(transaction, warehouseId, membership.id);
         return ok(undefined);
       });

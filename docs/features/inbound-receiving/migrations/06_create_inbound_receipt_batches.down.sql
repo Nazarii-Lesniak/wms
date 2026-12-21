@@ -1,0 +1,8 @@
+DROP INDEX IF EXISTS idx_inbound_receipt_batches_received_by;
+DROP INDEX IF EXISTS idx_inbound_receipt_batches_warehouse_target_bin;
+DROP INDEX IF EXISTS idx_inbound_receipt_batches_warehouse_batch;
+DROP INDEX IF EXISTS idx_inbound_receipt_batches_warehouse_sku_packaging;
+DROP INDEX IF EXISTS idx_inbound_receipt_batches_warehouse_sku;
+DROP INDEX IF EXISTS idx_inbound_receipt_batches_warehouse_asn_line;
+DROP INDEX IF EXISTS idx_inbound_receipt_batches_warehouse_asn_created;
+DROP TABLE IF EXISTS inbound_receipt_batches;

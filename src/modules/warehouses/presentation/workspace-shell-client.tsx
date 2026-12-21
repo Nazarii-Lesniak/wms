@@ -174,7 +174,10 @@ export function WorkspaceShellClient({
         }
         return;
       }
-      router.push(banner.resumePath);
+      const targetPath = banner.resumePath.startsWith(`/${locale}/`)
+        ? banner.resumePath
+        : `/${locale}${banner.resumePath}`;
+      router.push(targetPath);
       router.refresh();
     });
   }

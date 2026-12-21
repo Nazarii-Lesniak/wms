@@ -10,6 +10,7 @@ import {
   INVENTORY_ERROR_REASONS,
   type LedgerLocationType,
   type QualityStatus,
+  type ReasonCode,
   type StockQuantLockKey,
   sortAndDeduplicateLockKeys,
   validatePositiveIntegerQuantity,
@@ -37,6 +38,9 @@ export interface PostVirtualLocationTransferInTxInput {
   readonly toLocationId: string | null;
   readonly expectedCommitmentId?: string | null;
   readonly operationReference?: string | null;
+  readonly enforceStorageZone?: boolean;
+  readonly reasonCode?: ReasonCode | null;
+  readonly reasonExplanation?: string | null;
 }
 
 export type PostVirtualLocationTransferInput = Omit<
@@ -187,6 +191,14 @@ export async function postVirtualLocationTransferInTx(
         }),
       );
     }
+    if (input.enforceStorageZone && targetBin.zoneType !== "storage") {
+      return err(
+        createInventoryConflictError(
+          INVENTORY_ERROR_REASONS.DESTINATION_ZONE_FORBIDDEN,
+          `Putaway destination bin ${targetBin.canonicalAddress} must belong to a 'storage' zone (got '${targetBin.zoneType}').`,
+        ),
+      );
+    }
     if (
       (input.qualityStatus !== "good" || Boolean(batch?.isHeld)) &&
       targetBin.zoneType !== "quarantine"
@@ -197,6 +209,22 @@ export async function postVirtualLocationTransferInTx(
           "Held batches and defect/quarantine inflows must target a Quarantine zone bin.",
         ),
       );
+    }
+    if (targetBin.storageMode === "static") {
+      const hasStaticRule = await ports.putawayRules.hasActiveStaticRuleForBinAndSkuInTx(
+        input.transaction,
+        input.warehouseId,
+        targetBin.id,
+        sku.id,
+      );
+      if (!hasStaticRule) {
+        return err(
+          createInventoryConflictError(
+            INVENTORY_ERROR_REASONS.STATIC_BIN_RULE_MISMATCH,
+            `Target bin ${targetBin.canonicalAddress} is static and has no active primary-SKU rule for ${sku.skuCode}.`,
+          ),
+        );
+      }
     }
 
     const binLoad = await ports.stockQuants.getBinLoadTotalsInTx(
@@ -215,7 +243,10 @@ export async function postVirtualLocationTransferInTx(
 
     let expectedCreditWeightKg = 0;
     let activeCommitmentBinId: string | null = null;
-    if (input.movementKind === "receipt" && input.expectedCommitmentId) {
+    if (
+      (input.movementKind === "receipt" || input.movementKind === "putback") &&
+      input.expectedCommitmentId
+    ) {
       const commitment = await ports.expectedCommitments.findByIdInTxForUpdate(
         input.transaction,
         input.warehouseId,
@@ -569,6 +600,35 @@ export async function postVirtualLocationTransferInTx(
     if (!input.toLocationId) {
       return err(createInventoryNotFoundError("Target bin"));
     }
+
+    let nextExpected = existingBinQuant?.quantityExpected ?? 0;
+    let commitmentToConsumeId: string | null = null;
+    let commitmentQuantToDecrement: StockQuantRecord | null = null;
+    let nextCommitmentExpected = 0;
+
+    if (input.expectedCommitmentId) {
+      const commitment = await ports.expectedCommitments.findByIdInTxForUpdate(
+        input.transaction,
+        input.warehouseId,
+        input.expectedCommitmentId,
+      );
+      if (commitment && commitment.status === "active") {
+        commitmentToConsumeId = commitment.id;
+        if (commitment.binId === input.toLocationId) {
+          nextExpected = Math.max(0, nextExpected - commitment.quantity);
+        } else {
+          const commitmentQuant = findQuant("bin", commitment.binId);
+          if (commitmentQuant) {
+            commitmentQuantToDecrement = commitmentQuant;
+            nextCommitmentExpected = Math.max(
+              0,
+              commitmentQuant.quantityExpected - commitment.quantity,
+            );
+          }
+        }
+      }
+    }
+
     const binQuant =
       existingBinQuant ??
       (
@@ -584,6 +644,31 @@ export async function postVirtualLocationTransferInTx(
       )[0];
     if (!binQuant) {
       return err(createInventoryNotFoundError("Stock quant"));
+    }
+
+    if (commitmentQuantToDecrement) {
+      updatedQuants.push(
+        await ports.stockQuants.updateQuantBalancesInTx(
+          input.transaction,
+          input.warehouseId,
+          commitmentQuantToDecrement.id,
+          {
+            quantityOnHand: commitmentQuantToDecrement.quantityOnHand,
+            quantityAllocated: commitmentQuantToDecrement.quantityAllocated,
+            quantityExpected: nextCommitmentExpected,
+            earliestReceiptAt: commitmentQuantToDecrement.earliestReceiptAt,
+          },
+        ),
+      );
+    }
+    if (commitmentToConsumeId) {
+      await ports.expectedCommitments.updateCommitmentStatusInTx(
+        input.transaction,
+        input.warehouseId,
+        commitmentToConsumeId,
+        "consumed",
+        false,
+      );
     }
 
     const nextCartOnHand = cartQuant.quantityOnHand - input.quantity;
@@ -609,7 +694,7 @@ export async function postVirtualLocationTransferInTx(
         {
           quantityOnHand: binQuant.quantityOnHand + input.quantity,
           quantityAllocated: binQuant.quantityAllocated,
-          quantityExpected: binQuant.quantityExpected,
+          quantityExpected: nextExpected,
           earliestReceiptAt: computeEarliestReceiptOnInflow({
             currentOnHand: binQuant.quantityOnHand,
             currentEarliestReceiptAt: binQuant.earliestReceiptAt,
@@ -661,8 +746,8 @@ export async function postVirtualLocationTransferInTx(
     toLocationType: input.toLocationType,
     toLocationId: input.toLocationId,
     movementKind: input.movementKind,
-    reasonCode: null,
-    reasonExplanation: null,
+    reasonCode: input.reasonCode ?? null,
+    reasonExplanation: input.reasonExplanation ?? null,
     putawayRuleId,
     operationReference:
       operationReference && operationReference.length > 0 ? operationReference : null,
