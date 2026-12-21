@@ -39,6 +39,11 @@ export {
   type OutboundOrdersDirectoryProps,
 } from "./presentation/outbound-orders-directory";
 export {
+  type PackingBinOption,
+  PickingTerminal,
+  type PickingTerminalProps,
+} from "./presentation/picking-terminal";
+export {
   SupervisorExceptionDialog,
   type SupervisorExceptionDialogProps,
 } from "./presentation/supervisor-exception-dialog";
