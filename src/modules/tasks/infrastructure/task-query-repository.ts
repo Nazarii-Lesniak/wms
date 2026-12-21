@@ -131,9 +131,14 @@ export class TaskQueryRepository {
     return {
       items: sliced.map((row) => ({
         ...row,
+        sourceBinId: row.sourceBinId ?? "",
+        skuId: row.skuId ?? "",
+        quantity: row.quantity ?? 0,
         taskType: "putaway" as const,
         status: row.status as WarehouseTaskStatus,
-        sourceBinAddress: binAddressMap.get(row.sourceBinId) ?? row.sourceBinId,
+        sourceBinAddress: row.sourceBinId
+          ? (binAddressMap.get(row.sourceBinId) ?? row.sourceBinId)
+          : "",
         targetBinAddress: row.targetBinId
           ? (binAddressMap.get(row.targetBinId) ?? row.targetBinId)
           : null,
@@ -190,18 +195,29 @@ export class TaskQueryRepository {
       return null;
     }
 
-    const binIds = [row.sourceBinId, ...(row.targetBinId ? [row.targetBinId] : [])];
-    const binRows = await database
-      .select({ id: bins.id, canonicalAddress: bins.canonicalAddress })
-      .from(bins)
-      .where(and(eq(bins.warehouseId, warehouseId), inArray(bins.id, binIds)));
+    const binIds = [
+      ...(row.sourceBinId ? [row.sourceBinId] : []),
+      ...(row.targetBinId ? [row.targetBinId] : []),
+    ];
+    const binRows =
+      binIds.length > 0
+        ? await database
+            .select({ id: bins.id, canonicalAddress: bins.canonicalAddress })
+            .from(bins)
+            .where(and(eq(bins.warehouseId, warehouseId), inArray(bins.id, binIds)))
+        : [];
     const binAddressMap = new Map(binRows.map((item) => [item.id, item.canonicalAddress]));
 
     return {
       ...row,
+      sourceBinId: row.sourceBinId ?? "",
+      skuId: row.skuId ?? "",
+      quantity: row.quantity ?? 0,
       taskType: "putaway" as const,
       status: row.status as WarehouseTaskStatus,
-      sourceBinAddress: binAddressMap.get(row.sourceBinId) ?? row.sourceBinId,
+      sourceBinAddress: row.sourceBinId
+        ? (binAddressMap.get(row.sourceBinId) ?? row.sourceBinId)
+        : "",
       targetBinAddress: row.targetBinId
         ? (binAddressMap.get(row.targetBinId) ?? row.targetBinId)
         : null,

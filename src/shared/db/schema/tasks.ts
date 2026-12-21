@@ -17,6 +17,7 @@ import { users } from "./auth";
 import { batches, skus } from "./catalog";
 import { inboundReceiptBatches, quarantineDispositions } from "./inbound";
 import { expectedCommitments } from "./inventory";
+import { outboundOrders } from "./outbound";
 import { bins } from "./topology";
 import { warehouses } from "./warehouses";
 
@@ -33,13 +34,15 @@ export const warehouseTasks = pgTable(
     sourceOrigin: varchar("source_origin", { length: 32 }).notNull(),
     sourceReceiptBatchId: uuid("source_receipt_batch_id"),
     sourceDispositionId: uuid("source_disposition_id"),
-    sourceBinId: uuid("source_bin_id").notNull(),
+    outboundOrderId: uuid("outbound_order_id"),
+    isVip: boolean("is_vip").notNull().default(false),
+    sourceBinId: uuid("source_bin_id"),
     targetBinId: uuid("target_bin_id"),
     expectedCommitmentId: uuid("expected_commitment_id"),
-    skuId: uuid("sku_id").notNull(),
+    skuId: uuid("sku_id"),
     batchId: uuid("batch_id"),
     qualityStatus: varchar("quality_status", { length: 16 }).notNull().default("good"),
-    quantity: integer("quantity").notNull(),
+    quantity: integer("quantity"),
     assignedToUserId: uuid("assigned_to_user_id").references(() => users.id, {
       onDelete: "restrict",
     }),
@@ -71,6 +74,11 @@ export const warehouseTasks = pgTable(
       name: "fk_warehouse_tasks_warehouse_source_disposition",
       columns: [table.warehouseId, table.sourceDispositionId],
       foreignColumns: [quarantineDispositions.warehouseId, quarantineDispositions.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "fk_warehouse_tasks_warehouse_outbound_order",
+      columns: [table.warehouseId, table.outboundOrderId],
+      foreignColumns: [outboundOrders.warehouseId, outboundOrders.id],
     }).onDelete("restrict"),
     foreignKey({
       name: "fk_warehouse_tasks_warehouse_source_bin",
@@ -134,28 +142,65 @@ export const warehouseTasks = pgTable(
       .on(table.lastReclaimedByUserId)
       .where(sql`${table.lastReclaimedByUserId} IS NOT NULL`),
     index("idx_warehouse_tasks_created_by").on(table.createdByUserId),
-    check("chk_warehouse_tasks_task_type", sql`${table.taskType} IN ('putaway')`),
+    uniqueIndex("uq_warehouse_tasks_open_blind_recount_per_bin")
+      .on(table.warehouseId, table.sourceBinId)
+      .where(
+        sql`${table.taskType} = 'blind_recount' AND ${table.status} IN ('open', 'in_progress')`,
+      ),
+    index("idx_warehouse_tasks_warehouse_queue_vip").on(
+      table.warehouseId,
+      table.status,
+      sql`${table.isVip} DESC`,
+      sql`${table.createdAt} ASC`,
+      sql`${table.id} ASC`,
+    ),
+    index("idx_warehouse_tasks_warehouse_outbound_order")
+      .on(table.warehouseId, table.outboundOrderId, table.taskType, table.status)
+      .where(sql`${table.outboundOrderId} IS NOT NULL`),
+    index("idx_warehouse_tasks_warehouse_bound_pending_worker")
+      .on(
+        table.warehouseId,
+        table.assignedToUserId,
+        sql`${table.createdAt} ASC`,
+        sql`${table.id} ASC`,
+      )
+      .where(sql`${table.status} = 'bound_pending'`),
+    check(
+      "chk_warehouse_tasks_task_type",
+      sql`${table.taskType} IN ('putaway', 'pick', 'putback', 'blind_recount')`,
+    ),
     check(
       "chk_warehouse_tasks_status",
-      sql`${table.status} IN ('open', 'in_progress', 'completed', 'cancelled')`,
+      sql`${table.status} IN ('open', 'in_progress', 'bound_pending', 'completed', 'cancelled')`,
     ),
     check(
       "chk_warehouse_tasks_source_origin_ref",
-      sql`(${table.sourceOrigin} = 'inbound_receipt' AND ${table.sourceReceiptBatchId} IS NOT NULL AND ${table.sourceDispositionId} IS NULL) OR (${table.sourceOrigin} = 'quarantine_release' AND ${table.sourceDispositionId} IS NOT NULL AND ${table.sourceReceiptBatchId} IS NULL)`,
+      sql`(${table.taskType} = 'putaway' AND ${table.sourceOrigin} = 'inbound_receipt' AND ${table.sourceReceiptBatchId} IS NOT NULL AND ${table.sourceDispositionId} IS NULL AND ${table.outboundOrderId} IS NULL) OR (${table.taskType} = 'putaway' AND ${table.sourceOrigin} = 'quarantine_release' AND ${table.sourceDispositionId} IS NOT NULL AND ${table.sourceReceiptBatchId} IS NULL AND ${table.outboundOrderId} IS NULL) OR (${table.taskType} = 'pick' AND ${table.sourceOrigin} = 'outbound_order' AND ${table.outboundOrderId} IS NOT NULL AND ${table.sourceReceiptBatchId} IS NULL AND ${table.sourceDispositionId} IS NULL) OR (${table.taskType} = 'putback' AND ${table.sourceOrigin} IN ('outbound_cancel_cart', 'outbound_cancel_staging') AND ${table.outboundOrderId} IS NOT NULL AND ${table.sourceReceiptBatchId} IS NULL AND ${table.sourceDispositionId} IS NULL) OR (${table.taskType} = 'blind_recount' AND ${table.sourceOrigin} = 'short_pick_freeze' AND ${table.sourceBinId} IS NOT NULL AND ${table.sourceReceiptBatchId} IS NULL AND ${table.sourceDispositionId} IS NULL)`,
+    ),
+    check(
+      "chk_warehouse_tasks_type_columns",
+      sql`(${table.taskType} = 'putaway' AND ${table.sourceBinId} IS NOT NULL AND ${table.skuId} IS NOT NULL AND ${table.quantity} IS NOT NULL AND ${table.quantity} > 0) OR (${table.taskType} = 'putback' AND ${table.skuId} IS NOT NULL AND ${table.quantity} IS NOT NULL AND ${table.quantity} > 0 AND ((${table.sourceOrigin} = 'outbound_cancel_staging' AND ${table.sourceBinId} IS NOT NULL) OR (${table.sourceOrigin} = 'outbound_cancel_cart' AND ${table.sourceBinId} IS NULL))) OR (${table.taskType} = 'pick' AND ${table.outboundOrderId} IS NOT NULL AND ${table.sourceBinId} IS NULL AND ${table.targetBinId} IS NULL AND ${table.skuId} IS NULL AND ${table.batchId} IS NULL AND ${table.quantity} IS NULL AND ${table.needsTargetBin} = FALSE) OR (${table.taskType} = 'blind_recount' AND ${table.sourceBinId} IS NOT NULL AND ${table.targetBinId} IS NULL AND ${table.skuId} IS NULL AND ${table.batchId} IS NULL AND ${table.quantity} IS NULL AND ${table.needsTargetBin} = FALSE)`,
     ),
     check("chk_warehouse_tasks_quality_status", sql`${table.qualityStatus} IN ('good')`),
-    check("chk_warehouse_tasks_quantity_positive", sql`${table.quantity} > 0`),
+    check(
+      "chk_warehouse_tasks_quantity_positive",
+      sql`${table.quantity} IS NULL OR ${table.quantity} > 0`,
+    ),
     check(
       "chk_warehouse_tasks_in_progress_assignee",
-      sql`${table.status} <> 'in_progress' OR ${table.assignedToUserId} IS NOT NULL`,
+      sql`${table.status} NOT IN ('in_progress', 'bound_pending') OR ${table.assignedToUserId} IS NOT NULL`,
     ),
     check(
       "chk_warehouse_tasks_open_unassigned",
       sql`${table.status} <> 'open' OR (${table.assignedToUserId} IS NULL AND ${table.pickedUpAt} IS NULL)`,
     ),
     check(
+      "chk_warehouse_tasks_bound_pending_putback",
+      sql`${table.status} <> 'bound_pending' OR (${table.taskType} = 'putback' AND ${table.sourceOrigin} = 'outbound_cancel_cart')`,
+    ),
+    check(
       "chk_warehouse_tasks_needs_target_bin_shape",
-      sql`(${table.needsTargetBin} = TRUE AND ${table.targetBinId} IS NULL) OR (${table.needsTargetBin} = FALSE AND (${table.status} IN ('completed', 'cancelled') OR ${table.targetBinId} IS NOT NULL))`,
+      sql`${table.taskType} NOT IN ('putaway', 'putback') OR ((${table.needsTargetBin} = TRUE AND ${table.targetBinId} IS NULL) OR (${table.needsTargetBin} = FALSE AND (${table.status} IN ('completed', 'cancelled') OR ${table.targetBinId} IS NOT NULL)))`,
     ),
     check(
       "chk_warehouse_tasks_override_reason_code",

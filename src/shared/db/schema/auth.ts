@@ -113,7 +113,7 @@ export const authRateLimits = pgTable(
     index("idx_auth_rate_limits_expires_at").on(table.expiresAt),
     check(
       "chk_auth_rate_limits_scope",
-      sql`${table.scope} IN ('sign_in_pair', 'sign_in_ip', 'sign_up_ip', 'direct_add_user', 'inbound_tasks_write')`,
+      sql`${table.scope} IN ('sign_in_pair', 'sign_in_ip', 'sign_up_ip', 'direct_add_user', 'inbound_tasks_write', 'outbound_write')`,
     ),
     check("chk_auth_rate_limits_attempt_count", sql`${table.attemptCount} >= 1`),
     check(
