@@ -1,0 +1,295 @@
+{
+  "slug": "outbound-fulfillment",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Promote outbound-fulfillment SQL migrations and Drizzle schemas",
+      "layer": "migration",
+      "deps": [],
+      "acs": ["AC-01", "AC-03", "AC-05", "AC-08", "AC-09", "AC-11", "AC-13"],
+      "dod": "Staged migrations 01..09 apply and revert cleanly as 0034..0042 against PostgreSQL 18 and Drizzle schema unit tests, typecheck, and lint pass.",
+      "files_hint": [
+        "docs/features/outbound-fulfillment/migrations/01_alter_auth_rate_limits_add_outbound_scope.up.sql",
+        "docs/features/outbound-fulfillment/migrations/01_alter_auth_rate_limits_add_outbound_scope.down.sql",
+        "docs/features/outbound-fulfillment/migrations/02_alter_stock_ledger_entries_add_outbound_reasons.up.sql",
+        "docs/features/outbound-fulfillment/migrations/02_alter_stock_ledger_entries_add_outbound_reasons.down.sql",
+        "docs/features/outbound-fulfillment/migrations/03_create_outbound_orders.up.sql",
+        "docs/features/outbound-fulfillment/migrations/03_create_outbound_orders.down.sql",
+        "docs/features/outbound-fulfillment/migrations/04_create_outbound_order_lines.up.sql",
+        "docs/features/outbound-fulfillment/migrations/04_create_outbound_order_lines.down.sql",
+        "docs/features/outbound-fulfillment/migrations/05_create_outbound_order_allocations.up.sql",
+        "docs/features/outbound-fulfillment/migrations/05_create_outbound_order_allocations.down.sql",
+        "docs/features/outbound-fulfillment/migrations/06_create_outbound_shipping_parcels.up.sql",
+        "docs/features/outbound-fulfillment/migrations/06_create_outbound_shipping_parcels.down.sql",
+        "docs/features/outbound-fulfillment/migrations/07_create_outbound_shipping_parcel_items.up.sql",
+        "docs/features/outbound-fulfillment/migrations/07_create_outbound_shipping_parcel_items.down.sql",
+        "docs/features/outbound-fulfillment/migrations/08_create_outbound_discrepancies.up.sql",
+        "docs/features/outbound-fulfillment/migrations/08_create_outbound_discrepancies.down.sql",
+        "docs/features/outbound-fulfillment/migrations/09_alter_warehouse_tasks_for_outbound.up.sql",
+        "docs/features/outbound-fulfillment/migrations/09_alter_warehouse_tasks_for_outbound.down.sql",
+        "src/shared/db/schema/auth.ts",
+        "src/shared/db/schema/inventory.ts",
+        "src/shared/db/schema/tasks.ts",
+        "src/shared/db/schema/outbound.ts",
+        "src/shared/db/schema/outbound.test.ts",
+        "src/shared/db/schema/index.ts"
+      ],
+      "file": "docs/features/outbound-fulfillment/tasks/t1-promote-migrations-and-schemas.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Implement outbound and tasks domain state machines and invariants",
+      "layer": "domain",
+      "deps": [],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-05", "AC-06", "AC-08", "AC-10", "AC-12", "AC-13b"],
+      "dod": "Pure-domain unit tests pass for Outbound Order lifecycle, orthogonal supervisor holds, per-flow reason codes, parcel completeness, snake-route sorting, and extended task invariants.",
+      "files_hint": [
+        "src/modules/outbound/domain/index.ts",
+        "src/modules/outbound/domain/order-state-machine.ts",
+        "src/modules/outbound/domain/reason-codes.ts",
+        "src/modules/outbound/domain/parcel-invariants.ts",
+        "src/modules/outbound/domain/snake-route-sorter.ts",
+        "src/modules/outbound/domain/outbound-domain.test.ts",
+        "src/modules/tasks/domain/putaway-state-machine.ts",
+        "src/modules/tasks/domain/tasks-domain.test.ts"
+      ],
+      "file": "docs/features/outbound-fulfillment/tasks/t2-implement-domain-engine.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Extend shared LabelPrintDialog with shipping_parcel 1/N..N/N mode",
+      "layer": "ui",
+      "deps": [],
+      "acs": ["AC-09", "AC-10"],
+      "dod": "Unit tests pass for shipping_parcel Code128/QR SVG preview, pdf-lib vector output, untrusted text sanitization, millimeter bounds (30..210 x 20..297), and <= 50 label cap.",
+      "files_hint": [
+        "src/shared/labels/barcode-svg.ts",
+        "src/shared/labels/pdf-generator.ts",
+        "src/shared/labels/label-print-dialog.tsx",
+        "src/shared/labels/index.ts",
+        "src/shared/labels/labels.test.ts"
+      ],
+      "file": "docs/features/outbound-fulfillment/tasks/t3-extend-shared-parcel-labels.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Extend auth, inventory, topology, and warehouses cross-module facades",
+      "layer": "infra",
+      "deps": ["T1", "T2"],
+      "acs": ["AC-03", "AC-04", "AC-05", "AC-08", "AC-09", "AC-11", "AC-13", "AC-14", "AC-15", "AC-16"],
+      "dod": "Unit and integration tests pass for outbound_write rate limit, all 7 trusted inventory *InTx outbound primitives, Result-returning ReservationRelocationPort, BinOccupancyPort last-bin guards, and warehouses outbound 9-role visibility.",
+      "files_hint": [
+        "src/modules/auth/domain/policies.ts",
+        "src/modules/auth/infrastructure/rate-limit-repository.ts",
+        "src/modules/inventory/index.ts",
+        "src/modules/inventory/application/ports.ts",
+        "src/modules/inventory/application/manual-stock-move.ts",
+        "src/modules/inventory/application/outbound-transfers.ts",
+        "src/modules/inventory/infrastructure/",
+        "src/modules/topology/application/ports.ts",
+        "src/modules/topology/application/",
+        "src/modules/warehouses/domain/roles.ts",
+        "src/modules/warehouses/presentation/module-access.ts"
+      ],
+      "file": "docs/features/outbound-fulfillment/tasks/t4-extend-cross-module-facades.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Build outbound Drizzle repositories and extend tasks repositories",
+      "layer": "infra",
+      "deps": ["T1", "T2"],
+      "acs": ["AC-01", "AC-03", "AC-04", "AC-05", "AC-07", "AC-08", "AC-09", "AC-11", "AC-13", "AC-14"],
+      "dod": "Repository integration tests pass for outbound orders/lines/allocations/parcels/discrepancies CRUD, single-winner Packed->Shipped update, VIP-first FOR UPDATE SKIP LOCKED claim, blind_recount upsert, and bound_pending promotion.",
+      "files_hint": [
+        "src/modules/outbound/infrastructure/types.ts",
+        "src/modules/outbound/infrastructure/outbound-order-repository.ts",
+        "src/modules/outbound/infrastructure/outbound-allocation-repository.ts",
+        "src/modules/outbound/infrastructure/outbound-parcel-repository.ts",
+        "src/modules/outbound/infrastructure/outbound-discrepancy-repository.ts",
+        "src/modules/outbound/infrastructure/outbound-query-repository.ts",
+        "src/modules/outbound/infrastructure/index.ts",
+        "src/modules/tasks/infrastructure/warehouse-task-repository.ts",
+        "src/modules/tasks/infrastructure/task-query-repository.ts"
+      ],
+      "file": "docs/features/outbound-fulfillment/tasks/t5-build-outbound-and-tasks-repositories.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Implement outbound order CRUD, FEFO/FIFO allocation, cancel, and VIP use cases",
+      "layer": "app",
+      "deps": ["T2", "T4", "T5"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-14", "AC-15"],
+      "dod": "Use-case unit and integration tests pass for New CRUD, all-or-nothing 100% FEFO/FIFO allocation, pre-pick/post-pick cancellation with Putback Task spawn, VIP toggle, and cursor-paginated queries.",
+      "files_hint": [
+        "src/modules/outbound/application/schemas.ts",
+        "src/modules/outbound/application/order-lifecycle.ts",
+        "src/modules/outbound/application/order-queries.ts"
+      ],
+      "file": "docs/features/outbound-fulfillment/tasks/t6-implement-order-lifecycle-use-cases.md",
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Implement outbound picking and atomic Short-Pick recovery use cases",
+      "layer": "app",
+      "deps": ["T2", "T4", "T5"],
+      "acs": ["AC-04", "AC-05", "AC-06", "AC-15", "AC-16"],
+      "dod": "Use-case integration tests pass for snake-route pick transfer to cart_user_<id>, live Soft Freeze/Batch Hold/expiry checks, atomic Short-Pick freeze/recount/alternate-Bin reallocation, Short-Shipped/0-qty auto-cancel, and Packing drop-off.",
+      "files_hint": [
+        "src/modules/outbound/application/picking.ts",
+        "src/modules/outbound/application/short-pick.ts"
+      ],
+      "file": "docs/features/outbound-fulfillment/tasks/t7-implement-picking-and-short-pick-use-cases.md",
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "Implement Checker verify/discrepancy, supervisor hold, Packer, and Shipped use cases",
+      "layer": "app",
+      "deps": ["T2", "T4", "T5"],
+      "acs": ["AC-03", "AC-07", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12", "AC-15", "AC-16"],
+      "dod": "Use-case integration tests pass for Checker verification & discrepancy hold, Supervisor hold/discrepancy resolution (Tier-1 Quarantine + lost_and_found), Packer 1..N parceling & label metadata, and single-winner Packed->Shipped dispatch.",
+      "files_hint": [
+        "src/modules/outbound/application/checking.ts",
+        "src/modules/outbound/application/supervisor-holds.ts",
+        "src/modules/outbound/application/packing-and-shipping.ts"
+      ],
+      "file": "docs/features/outbound-fulfillment/tasks/t8-implement-check-pack-ship-use-cases.md",
+      "status": "todo"
+    },
+    {
+      "id": "T9",
+      "title": "Extend tasks application use cases for pick, two-mode reclaim, and Putback",
+      "layer": "app",
+      "deps": ["T2", "T4", "T5"],
+      "acs": ["AC-03", "AC-04", "AC-12", "AC-13", "AC-13b", "AC-14", "AC-15"],
+      "dod": "Use-case integration tests pass for VIP-first pick/putback claiming, two-mode stalled-pick reclaim (ADR-0005), Putback pickup/complete/abort/bound_pending auto-promotion, and cart-origin Putback reassignment.",
+      "files_hint": [
+        "src/modules/tasks/application/outbound-tasks.ts",
+        "src/modules/tasks/application/putback-tasks.ts",
+        "src/modules/tasks/application/index.ts",
+        "src/modules/tasks/index.ts"
+      ],
+      "file": "docs/features/outbound-fulfillment/tasks/t9-extend-tasks-outbound-use-cases.md",
+      "status": "todo"
+    },
+    {
+      "id": "T10",
+      "title": "Wire outbound AC-16 IoC ports in src/instrumentation.ts and public barrel",
+      "layer": "wiring",
+      "deps": ["T4", "T5", "T6", "T7", "T8", "T9"],
+      "acs": ["AC-16"],
+      "dod": "Integration tests pass for AC-16a manual Storage move oldest-first retargeting & In Picking block, AC-16b last Packing/Expedition/Quarantine bin guard, CatalogUsagePort outbound checks, and ActiveWorkProviderPort task_type/bound_pending routing.",
+      "files_hint": [
+        "src/modules/outbound/infrastructure/cross-module-adapters.ts",
+        "src/modules/outbound/index.ts",
+        "src/instrumentation.ts"
+      ],
+      "file": "docs/features/outbound-fulfillment/tasks/t10-wire-composition-root-ports.md",
+      "status": "todo"
+    },
+    {
+      "id": "T11",
+      "title": "Implement outbound and tasks Route Handlers and Server Actions",
+      "layer": "ports",
+      "deps": ["T6", "T7", "T8", "T9"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12", "AC-13", "AC-13b", "AC-14", "AC-15"],
+      "dod": "Route Handler and Server Action tests pass for all 25 OpenAPI operations returning exact AppErrorCode HTTP mappings, hide-existence 404 for non-members, and 429 rate-limit responses.",
+      "files_hint": [
+        "src/app/api/w/[warehouseId]/outbound/orders/route.ts",
+        "src/app/api/w/[warehouseId]/outbound/orders/[orderId]/route.ts",
+        "src/app/api/w/[warehouseId]/outbound/orders/[orderId]/parcel-labels/route.ts",
+        "src/app/api/w/[warehouseId]/tasks/route.ts",
+        "src/modules/outbound/presentation/actions.ts",
+        "src/modules/tasks/presentation/actions.ts"
+      ],
+      "file": "docs/features/outbound-fulfillment/tasks/t11-implement-routes-and-actions.md",
+      "status": "todo"
+    },
+    {
+      "id": "T12",
+      "title": "Build Outbound Orders Directory (SCR-01), Create/Edit (SCR-02), and Supervisor Dialog (SCR-09)",
+      "layer": "ui",
+      "deps": ["T3", "T10", "T11"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-08", "AC-14", "AC-15"],
+      "dod": "Component and page tests pass for SCR-01 (idle/visibility-gated 90s polling, role-gated row actions), SCR-02 validation/submit, SCR-09 5-mode Supervisor dialog, and bilingual uk/en messages.",
+      "files_hint": [
+        "src/app/[locale]/w/[warehouseId]/outbound/page.tsx",
+        "src/modules/outbound/presentation/outbound-orders-directory.tsx",
+        "src/modules/outbound/presentation/outbound-order-form-dialog.tsx",
+        "src/modules/outbound/presentation/supervisor-exception-dialog.tsx",
+        "messages/uk.json",
+        "messages/en.json"
+      ],
+      "file": "docs/features/outbound-fulfillment/tasks/t12-build-directory-form-supervisor-ui.md",
+      "status": "todo"
+    },
+    {
+      "id": "T13",
+      "title": "Build Snake-Route Picking Terminal (SCR-04)",
+      "layer": "ui",
+      "deps": ["T10", "T11"],
+      "acs": ["AC-04", "AC-05", "AC-06", "AC-15", "AC-16"],
+      "dod": "Component tests pass for SCR-04 advisory Pick Sequence stops, 3-way BarcodeScanInput, inline Short-Pick/Short-Shipped/0-qty auto-cancel, Order Cancelled notice, and Packing Bin drop-off.",
+      "files_hint": [
+        "src/app/[locale]/w/[warehouseId]/outbound/[orderId]/pick/page.tsx",
+        "src/modules/outbound/presentation/picking-terminal.tsx"
+      ],
+      "file": "docs/features/outbound-fulfillment/tasks/t13-build-picking-terminal-ui.md",
+      "status": "todo"
+    },
+    {
+      "id": "T14",
+      "title": "Build Checker (SCR-05), Packer (SCR-06/SCR-07), and Loader/Shipper (SCR-08) terminals",
+      "layer": "ui",
+      "deps": ["T3", "T10", "T11"],
+      "acs": ["AC-07", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12", "AC-15", "AC-16"],
+      "dod": "Component tests pass for SCR-05 local verification buffer & discrepancy flag, SCR-06 1/N..N/N parceling & SCR-07 label modal, and SCR-08 complete-parcel scan verification & re-print.",
+      "files_hint": [
+        "src/app/[locale]/w/[warehouseId]/outbound/[orderId]/verify/page.tsx",
+        "src/app/[locale]/w/[warehouseId]/outbound/[orderId]/pack/page.tsx",
+        "src/app/[locale]/w/[warehouseId]/outbound/[orderId]/ship/page.tsx",
+        "src/modules/outbound/presentation/checker-terminal.tsx",
+        "src/modules/outbound/presentation/packer-terminal.tsx",
+        "src/modules/outbound/presentation/loader-terminal.tsx"
+      ],
+      "file": "docs/features/outbound-fulfillment/tasks/t14-build-check-pack-ship-terminals-ui.md",
+      "status": "todo"
+    },
+    {
+      "id": "T15",
+      "title": "Extend Picking & Putback Queue (SCR-03) and build Putback Terminal (SCR-10)",
+      "layer": "ui",
+      "deps": ["T3", "T10", "T11"],
+      "acs": ["AC-03", "AC-04", "AC-12", "AC-13", "AC-13b", "AC-14", "AC-15", "AC-16"],
+      "dod": "Component tests pass for SCR-03 VIP-first queue, bound_pending indicator, max-1 active task warning, SCR-10 cart/staging Putback execution, Soft Freeze redirect, manual override, and ActiveCartBanner resume routing.",
+      "files_hint": [
+        "src/app/[locale]/w/[warehouseId]/tasks/[taskId]/putback/page.tsx",
+        "src/modules/tasks/presentation/task-queue-view.tsx",
+        "src/modules/tasks/presentation/putback-terminal.tsx"
+      ],
+      "file": "docs/features/outbound-fulfillment/tasks/t15-build-queue-and-putback-terminal-ui.md",
+      "status": "todo"
+    },
+    {
+      "id": "T16",
+      "title": "Add PostgreSQL 18 concurrency integration suite and Playwright desktop/mobile E2E tests",
+      "layer": "tests",
+      "deps": ["T10", "T11", "T12", "T13", "T14", "T15"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12", "AC-13", "AC-13b", "AC-14", "AC-15", "AC-16"],
+      "dod": "PostgreSQL 18 integration concurrency/zero-sum ledger/authz tests and Playwright desktop + mobile (Pixel 7) E2E specs pass with 0 double-claims, 0 double-ships, 0 stranded carts, CLS <= 0.1, and >= 44px touch targets.",
+      "files_hint": [
+        "src/modules/outbound/application/outbound-concurrency.integration.test.ts",
+        "src/modules/outbound/application/outbound-authz.integration.test.ts",
+        "tests/e2e/outbound-fulfillment.spec.ts"
+      ],
+      "file": "docs/features/outbound-fulfillment/tasks/t16-add-concurrency-and-e2e-tests.md",
+      "status": "todo"
+    }
+  ]
+}
