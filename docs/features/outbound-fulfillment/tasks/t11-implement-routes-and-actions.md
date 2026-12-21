@@ -15,8 +15,8 @@ files_hint:
 owner: "Backend Lead"
 estimate: "M"
 context_budget: "L"   # justified: thin HTTP/Server Action port layer binding all 25 OpenAPI operations and unified AppErrorCode HTTP mapping
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T11 — Implement outbound and tasks Route Handlers and Server Actions

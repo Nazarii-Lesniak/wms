@@ -24,6 +24,10 @@ export {
   outboundTaskLifecycleProvider,
   relocateOutboundAllocatedStockInTx,
 } from "./infrastructure/cross-module-adapters";
+export {
+  mapOutboundErrorToHttpStatus,
+  toOutboundErrorEnvelope,
+} from "./presentation/http-helpers";
 export * from "./service";
 
 export const OUTBOUND_MODULE_NAME = "outbound" as const;

@@ -6,10 +6,16 @@ import { requireAuth } from "@/modules/auth";
 import type { AppError } from "@/shared/errors";
 import {
   abortPutawayTask,
+  abortPutbackTask,
+  claimOutboundTask,
   claimPutawayTask,
   completePutawayTask,
+  completePutbackTask,
   overridePutawayTarget,
   pickupPutawayTask,
+  pickupPutbackTask,
+  reassignCartPutbackTask,
+  reclaimOutboundTask,
   reclaimPutawayTask,
 } from "../service";
 
@@ -230,6 +236,74 @@ export async function reclaimPutawayTaskAction(input: {
   if (!result.ok) {
     return toFailure(result.error);
   }
+  revalidateTasksPaths();
+  return { ok: true as const, data: result.value };
+}
+
+export async function claimOutboundTaskAction(warehouseId: string, taskId: string) {
+  const auth = await requireAuth();
+  if (!auth.ok) return toFailure(auth.error);
+  const result = await claimOutboundTask(auth.value.user.id, warehouseId, taskId);
+  if (!result.ok) return toFailure(result.error);
+  revalidateTasksPaths();
+  return { ok: true as const, data: result.value };
+}
+
+export async function reclaimOutboundTaskAction(
+  warehouseId: string,
+  taskId: string,
+  input: {
+    readonly mode: "release_open" | "cart_recovery" | "post_pick_cancel";
+    readonly reasonCode: string;
+    readonly reasonExplanation?: string | null;
+  },
+) {
+  const auth = await requireAuth();
+  if (!auth.ok) return toFailure(auth.error);
+  const result = await reclaimOutboundTask(auth.value.user.id, warehouseId, taskId, input);
+  if (!result.ok) return toFailure(result.error);
+  revalidateTasksPaths();
+  return { ok: true as const, data: result.value };
+}
+
+export async function pickupPutbackTaskAction(warehouseId: string, taskId: string) {
+  const auth = await requireAuth();
+  if (!auth.ok) return toFailure(auth.error);
+  const result = await pickupPutbackTask(auth.value.user.id, warehouseId, taskId);
+  if (!result.ok) return toFailure(result.error);
+  revalidateTasksPaths();
+  return { ok: true as const, data: result.value };
+}
+
+export async function completePutbackTaskAction(warehouseId: string, taskId: string) {
+  const auth = await requireAuth();
+  if (!auth.ok) return toFailure(auth.error);
+  const result = await completePutbackTask(auth.value.user.id, warehouseId, taskId);
+  if (!result.ok) return toFailure(result.error);
+  revalidateTasksPaths();
+  return { ok: true as const, data: result.value };
+}
+
+export async function abortPutbackTaskAction(warehouseId: string, taskId: string) {
+  const auth = await requireAuth();
+  if (!auth.ok) return toFailure(auth.error);
+  const result = await abortPutbackTask(auth.value.user.id, warehouseId, taskId);
+  if (!result.ok) return toFailure(result.error);
+  revalidateTasksPaths();
+  return { ok: true as const, data: result.value };
+}
+
+export async function reassignCartPutbackTaskAction(
+  warehouseId: string,
+  taskId: string,
+  targetWorkerUserId: string,
+) {
+  const auth = await requireAuth();
+  if (!auth.ok) return toFailure(auth.error);
+  const result = await reassignCartPutbackTask(auth.value.user.id, warehouseId, taskId, {
+    targetWorkerUserId,
+  });
+  if (!result.ok) return toFailure(result.error);
   revalidateTasksPaths();
   return { ok: true as const, data: result.value };
 }
