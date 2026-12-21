@@ -287,6 +287,427 @@ sequenceDiagram
     WebUI-->>Supervisor: Refresh SCR-01 (holding worker sees Active Task/Cart Banner)
 ```
 
+### US-01: Outbound Order lifecycle, 100% FEFO/FIFO allocation & pre-pick cancel
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,S: Precondition: Authenticated WMS Operator / Dispatcher (or Supervisor for pre-pick cancel) in active warehouse on SCR-01 / SCR-02
+    U->>UI: Create or edit New Outbound Order (Partner + SKU lines) in SCR-02
+    UI->>S: Submit Outbound Order create or edit
+    S->>D: Verify warehouse membership, active role, rate limit & order state
+    D-->>S: Context valid, Partner active (customer/both), SKUs & packaging valid
+    S->>D: Write Outbound Order header and lines in New state
+    Note over S,D: persists outbound_orders, outbound_order_lines (informs data-model indexes)
+    D-->>S: Saved order
+    S-->>UI: Return saved New Outbound Order
+    UI-->>U: Refresh SCR-01 directory
+
+    U->>UI: Trigger 100% FEFO/FIFO Allocation on New order in SCR-01
+    UI->>S: Request all-or-nothing allocation
+    S->>D: Lock warehouse and order; query eligible good Available Stock in active unfrozen Storage Bins (excluding expired & Batch Hold)
+    D-->>S: Eligible Storage quants ordered by FEFO/FIFO
+    S->>D: Reserve 100% requested quantities bound to order, set status Allocated & create 1 open picking task
+    Note over S,D: persists outbound_orders, outbound_order_allocations, stock_quants, warehouse_tasks (informs data-model indexes)
+    D-->>S: Allocation committed
+    S-->>UI: Order Allocated + open picking task queued
+    UI-->>U: Update order status in SCR-01
+
+    alt Unauthorized role or non-member warehouse (AC-15)
+        S-->>UI: Authorization denial or hide-existence Not Found (zero mutation)
+    else Invalid Partner, zero/duplicate SKU lines, invalid UoM/packaging, or order past New (AC-02)
+        S-->>UI: Validation error naming failed rule (zero mutation)
+    else Insufficient eligible good Available Stock for any line (AC-02)
+        S-->>UI: Allocation shortfall listing exact per-SKU deficit (order stays New)
+    else Delete New order (AC-01 / AC-02)
+        U->>UI: Delete New order in SCR-01
+        UI->>S: Request delete
+        S->>D: Verify status New & delete order
+        Note over S,D: persists outbound_orders deletion (informs data-model indexes)
+        D-->>S: Deleted
+        S-->>UI: Order deleted (or blocked if past New)
+    else Pre-pick cancel New or Allocated order (AC-01)
+        U->>UI: Cancel New or Allocated order in SCR-01
+        UI->>S: Request pre-pick cancellation
+        S->>D: Release all shelf allocations, cancel open picking task & set status Cancelled (zero Putback Task)
+        Note over S,D: persists outbound_orders, outbound_order_allocations, stock_quants, warehouse_tasks (informs data-model indexes)
+        D-->>S: Cancelled
+        S-->>UI: Order Cancelled with allocations freed (or blocked if post-pick)
+    end
+    Note over U,S: Postcondition: Order is persisted in New, 100% Allocated with 1 open picking task, deleted, or Cancelled with zero stranded shelf reservations
+```
+
+### US-02: Supervisor VIP priority, hold/discrepancy resolution, stalled-pick reclaim & cart-putback reassignment
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,S: Precondition: Authenticated Warehouse Manager / Supervisor in active warehouse on SCR-01, SCR-03, or SCR-09 (post-pick cancel also shown in Critical flow 3)
+    U->>UI: Toggle VIP priority on New or Allocated order in SCR-01
+    UI->>S: Request VIP priority update
+    S->>D: Verify active Supervisor role, rate limit & order in New or Allocated
+    S->>D: Update order VIP flag and sync open picking task priority
+    Note over S,D: persists outbound_orders, warehouse_tasks (informs data-model indexes)
+    D-->>S: Updated
+    S-->>UI: VIP priority updated (open picking task moves ahead of standard tasks)
+    UI-->>U: Refresh SCR-01 / SCR-03
+
+    alt Resolve Checker discrepancy hold in SCR-09 (AC-08)
+        U->>UI: Choose Short-Shipped or Cancel + mandatory Reason Code (+ Quarantine Bin if damaged)
+        UI->>S: Submit discrepancy resolution
+        S->>D: Lock warehouse, order & staging quants; validate >=1 good unit (for Short-Shipped) & active unfrozen Quarantine Bin (if damaged)
+        S->>D: Move damaged units to Quarantine (defect), write off shortage to lost_and_found, transition to Checked (or Cancelled + spawn Putback Task for good units)
+        Note over S,D: persists outbound_orders, outbound_discrepancies, outbound_order_allocations, stock_quants, stock_ledger_entries, warehouse_tasks (informs data-model indexes)
+        D-->>S: Resolution committed
+        S-->>UI: Order advanced to Checked (Short-Shipped) or Cancelled (or blocked if 0 good units / 0 eligible Quarantine Bins)
+    else Resolve Soft Freeze, Batch Hold, or expired-lot supervisor hold in SCR-09 (AC-03)
+        U->>UI: Choose Re-allocate/Resume, Short-Shipped (>=1 eligible good unit), or Cancel + mandatory Reason Code
+        UI->>S: Submit hold resolution
+        S->>D: Lock warehouse, order & quants; re-allocate/resume, advance Short-Shipped, or cancel routing expired/held lots to Quarantine & good units to Putback Task
+        Note over S,D: persists outbound_orders, outbound_order_allocations, stock_quants, stock_ledger_entries, warehouse_tasks (informs data-model indexes)
+        D-->>S: Resolution committed
+        S-->>UI: Supervisor hold cleared and order updated
+    else Reclaim stalled In Picking task in SCR-09 (AC-03 / ADR-0005)
+        U->>UI: Submit reclaim with mandatory Reason Code (and Cart Recovery vs Post-Pick Cancel if cart non-empty)
+        UI->>S: Request stalled-pick reclaim
+        S->>D: Lock warehouse, order, picking task & worker cart
+        S->>D: If cart empty release task to open (Allocated); if non-empty spawn bound cart-origin Putback Task + either Cart Recovery (re-allocate or New) or Post-Pick Cancel
+        Note over S,D: persists outbound_orders, warehouse_tasks, outbound_order_allocations, stock_quants (informs data-model indexes)
+        D-->>S: Reclaim committed
+        S-->>UI: Picking task reclaimed without stranding virtual-cart stock
+    else Reassign cart-origin Putback Task in SCR-09 (AC-03)
+        U->>UI: Confirm physical handoff & select free target Picker / Storekeeper
+        UI->>S: Request cart-origin Putback Task reassignment
+        S->>D: Verify target worker has zero active floor tasks; transfer bound stock cart_user_A -> cart_user_B & reassign task
+        Note over S,D: persists warehouse_tasks, outbound_order_allocations, stock_quants, stock_ledger_entries (informs data-model indexes)
+        D-->>S: Reassignment committed
+        S-->>UI: Putback Task and cart stock transferred atomically
+    else Unauthorized role, missing Reason Code, or invalid state (AC-15 / AC-03)
+        S-->>UI: Authorization or validation denial (zero mutation)
+    end
+    Note over U,S: Postcondition: Priority, discrepancy/hold resolution, reclaim, or cart handoff is committed atomically with zero stranded cart or staging balances
+```
+
+### US-03: Snake-route picking execution, Short-Pick recovery & Packing drop-off
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,S: Precondition: Authenticated Picker / Storekeeper with zero active In Progress floor tasks opens SCR-03 (complements Critical flow 1)
+    U->>UI: Claim VIP-first open picking task in SCR-03
+    UI->>S: Request atomic picking claim
+    S->>D: Verify active role, rate limit & max-1 active task; lock open task FOR UPDATE SKIP LOCKED & transition order to In Picking
+    Note over S,D: persists warehouse_tasks, outbound_orders (informs data-model indexes)
+    D-->>S: Claimed task + advisory Pick Sequence snake-route stops
+    S-->>UI: Open SCR-04 with allocated Storage Bin stops
+
+    U->>UI: Scan allocated Storage Bin + SKU / Packaging / QR (+ Batch confirm) and quantity in SCR-04
+    UI->>S: Submit pick transfer to virtual cart
+    S->>D: Lock warehouse, order, task & Storage Bin; verify order not Cancelled, Bin unfrozen, Batch not held/expired
+    S->>D: Move picked Base UoM quantity Storage Bin -> cart_user_<id> preserving per-order bound transit reservation & ledger
+    Note over S,D: persists outbound_order_allocations, stock_quants, stock_ledger_entries (informs data-model indexes)
+    D-->>S: Pick transfer committed
+    S-->>UI: Updated remaining stops
+
+    U->>UI: Select or scan active unfrozen Packing Zone Bin & confirm drop-off in SCR-04
+    UI->>S: Submit Packing Bin drop-off
+    S->>D: Verify active unfrozen Packing Bin & order not Cancelled; move bound cart stock -> Packing Bin, complete picking task & set order Picked
+    Note over S,D: persists outbound_orders, warehouse_tasks, outbound_order_allocations, stock_quants, stock_ledger_entries (informs data-model indexes)
+    D-->>S: Drop-off committed
+    S-->>UI: Order Picked; return to SCR-03
+
+    alt Task already claimed, worker already holds an active floor task, or unauthorized role (AC-12 / AC-15)
+        S-->>UI: Claim denial without mutation
+    else Malformed barcode, wrong Bin/SKU/Batch, over-pick, or Order Cancelled mid-pick (AC-06 / AC-03)
+        S-->>UI: Scan blocked with plain-language reason or Order Cancelled notice (zero mutation)
+    else Source Bin Soft Freeze or Batch Hold / warehouse-local expiry detected at claim or scan (AC-06 / AC-16b/c)
+        S->>D: Attempt alternate-Bin FEFO/FIFO Allocation; if none found set non-destructive supervisor hold
+        Note over S,D: persists outbound_orders, outbound_order_allocations, stock_quants (informs data-model indexes)
+        D-->>S: Alternate stop added or supervisor hold set
+        S-->>UI: Render alternate stop or supervisor hold notice
+    else Short-Pick reported (found < allocated) (AC-05)
+        S->>D: Move positive found qty -> cart_user_<id>, Soft Freeze source Bin, release shortfall, upsert <=1 open blind_recount task & run partial alternate-Bin FEFO/FIFO Allocation
+        Note over S,D: persists bins, warehouse_tasks, outbound_order_allocations, stock_quants, stock_ledger_entries (informs data-model indexes)
+        D-->>S: Short-Pick recovery committed
+        S-->>UI: Alternate stops added, Short-Shipped prompt (mandatory Reason Code, requires >=1 total picked unit), or 0-qty auto-cancel
+    else Invalid/inactive/frozen Packing Bin or zero-unit Short-Shipped attempt (AC-06)
+        S-->>UI: Drop-off blocked with plain-language explanation (zero mutation)
+    end
+    Note over U,S: Postcondition: Order is Picked at Packing Bin (full or Short-Shipped), placed on supervisor hold, or auto-cancelled on 0 total picked units
+```
+
+### US-04: Checker item-by-item verification & discrepancy hold
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,S: Precondition: Authenticated Checker opens a Picked Outbound Order staged at a Packing Zone Bin in SCR-05
+    U->>UI: Scan picked items via 3-way input (SKU/Packaging/QR + Batch confirm) in SCR-05
+    UI->>UI: Track scanned counts in client-local verification buffer (zero intermediate writes)
+    U->>UI: Submit atomic verification confirmation when 100% picked quantities match
+    UI->>S: Confirm Checker verification
+    S->>D: Verify active Checker role, rate limit, order status = Picked & hold_kind IS NULL
+    S->>D: Re-validate Batch Hold and warehouse-local expiry for all picked lots
+    D-->>S: All picked lots eligible
+    S->>D: Transition order Picked -> Checked, record Checker verification audit & preserve bound Packing Bin reservation
+    Note over S,D: persists outbound_orders (informs data-model indexes)
+    D-->>S: Checked committed
+    S-->>UI: Verification confirmed (Checked)
+    UI-->>U: Return to SCR-01
+
+    alt Unauthorized role or order not in Picked state (AC-15)
+        S-->>UI: Authorization or state denial (zero mutation)
+    else Scanned counts do not match 100% locally (AC-07)
+        UI-->>U: Block confirmation inline until counts match or discrepancy is flagged
+    else Picked lot became under Batch Hold or expired in warehouse-local time (AC-07 / AC-16c)
+        S->>D: Place order on non-destructive supervisor hold blocking packing
+        Note over S,D: persists outbound_orders (informs data-model indexes)
+        D-->>S: Supervisor hold saved
+        S-->>UI: Verification blocked; order routed to Supervisor Hold in SCR-01
+    else Checker logs physical shortage or damaged items with mandatory Reason Code (AC-08)
+        U->>UI: Submit discrepancy report + mandatory Reason Code (and note if other) in SCR-05
+        UI->>S: Record Checker discrepancy
+        S->>D: Persist discrepancy lines and set Checker discrepancy hold blocking packing
+        Note over S,D: persists outbound_orders, outbound_discrepancies (informs data-model indexes)
+        D-->>S: Discrepancy hold saved
+        S-->>UI: Order placed on Checker Discrepancy Hold for Supervisor resolution in SCR-09
+    end
+    Note over U,S: Postcondition: Order is Checked (ready for Packer) or held for Warehouse Manager / Supervisor resolution in SCR-09
+```
+
+### US-05: Packer multi-parcel boxing, client-side label printing & Expedition staging
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,S: Precondition: Authenticated Packer opens a Checked Outbound Order (not on hold) staged at a Packing Bin in SCR-06
+    U->>UI: Assign 100% verified units across 1..N numbered Shipping Parcels (1/N..N/N) in SCR-06
+    U->>UI: Optional — open SCR-07 to preview/print vector Code128/QR labels (58x40 mm, 100x50 mm, custom mm, or A4)
+    UI->>UI: Validate label bounds (width 30..210 mm, height 20..297 mm) & render browser-local vector PDF (non-blocking)
+    U->>UI: Select or scan active unfrozen Expedition Zone Bin & confirm staging in SCR-06
+    UI->>S: Submit parcel assignments and Expedition staging
+    S->>D: Verify active Packer role, rate limit, status = Checked, hold_kind IS NULL, N >= 1 & 100% units assigned
+    S->>D: Validate active unfrozen Expedition Bin & re-validate Batch Hold / warehouse-local expiry for all lots
+    S->>D: Lock parcel count N, move bound stock Packing Bin -> Expedition Bin & transition order Checked -> Packed
+    Note over S,D: persists outbound_orders, outbound_shipping_parcels, outbound_shipping_parcel_items, outbound_order_allocations, stock_quants, stock_ledger_entries (informs data-model indexes)
+    D-->>S: Packed & staged committed
+    S-->>UI: Order Packed (N parcels staged at Expedition Bin)
+    UI-->>U: Return to SCR-01
+
+    alt Unauthorized role or order not Checked / under hold (AC-10 / AC-15)
+        S-->>UI: Authorization or state denial (zero mutation)
+    else Zero Shipping Parcels or unassigned verified units (AC-10)
+        S-->>UI: Validation error naming incomplete parcel assignment (zero mutation)
+    else Custom label millimeter dimensions outside 30..210 mm x 20..297 mm in SCR-07 (AC-10)
+        UI-->>U: Inline dimension bounds error preserving caller packing state
+    else Invalid, inactive, or Soft Freeze Expedition Bin (AC-10)
+        S-->>UI: Staging blocked naming Expedition Bin violation (zero mutation)
+    else Packed lot became under Batch Hold or expired in warehouse-local time (AC-16c)
+        S->>D: Place order on non-destructive supervisor hold
+        Note over S,D: persists outbound_orders (informs data-model indexes)
+        D-->>S: Supervisor hold saved
+        S-->>UI: Staging blocked; order routed to Supervisor Hold in SCR-01
+    else Non-mutating Packed label re-print by Packer or Loader / Shipper in SCR-07 (AC-09)
+        U->>UI: Open SCR-07 on Packed order to re-print existing parcel labels
+        UI->>S: Fetch locked Shipping Parcel label metadata
+        S->>D: Read locked parcels for warehouse-scoped order
+        D-->>S: Locked parcel metadata
+        S-->>UI: Return metadata for browser-local PDF re-print (zero state/parcel mutation)
+    end
+    Note over U,S: Postcondition: Order is Packed at Expedition Bin with locked N Shipping Parcels, or held for Supervisor resolution
+```
+
+### US-06: Loader / Shipper parcel scan verification & single-winner Shipped write-off
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,S: Precondition: Authenticated Loader / Shipper opens a Packed Outbound Order with N Shipping Parcels at an Expedition Bin in SCR-08 (complements Critical flow 2)
+    U->>UI: Scan each distinct Shipping Parcel label (1/N..N/N) via 3-way input in SCR-08 (optional SCR-07 re-print)
+    UI->>UI: Track distinct scanned parcel identifiers in client-local loading buffer
+    U->>UI: Confirm atomic loading onto outbound transport
+    UI->>S: Submit loading confirmation with all N distinct scanned parcel identifiers
+    S->>D: Verify active Loader / Shipper role, rate limit & lock warehouse + order
+    S->>D: Verify status = Packed, hold_kind IS NULL, all N distinct parcels belong to this order & re-validate Batch Hold / warehouse-local expiry
+    S->>D: Release order bound transit reservation, write off Expedition Bin -> shipped & execute single-winner Packed -> Shipped update
+    Note over S,D: persists outbound_orders, outbound_order_allocations, stock_quants, stock_ledger_entries (informs data-model indexes)
+    D-->>S: Terminal Shipped committed
+    S-->>UI: Order Shipped (zero-sum ledger balanced)
+    UI-->>U: Display Shipped confirmation & return to SCR-01
+
+    alt Unauthorized role or non-member warehouse (AC-15)
+        S-->>UI: Authorization denial or hide-existence Not Found (zero mutation)
+    else Scanned parcel belongs to another Outbound Order or fewer than N distinct parcels scanned (AC-12)
+        UI-->>U: Reject wrong-order parcel or block confirmation until all N distinct parcels are scanned
+    else Packed lot became under Batch Hold or expired in warehouse-local time (AC-11 / AC-16c)
+        S->>D: Place order on non-destructive supervisor hold blocking shipment
+        Note over S,D: persists outbound_orders (informs data-model indexes)
+        D-->>S: Supervisor hold saved
+        S-->>UI: Shipment blocked; order routed to Supervisor Hold in SCR-01
+    else Duplicate or concurrent confirmation race, or attempt to edit/cancel terminal Shipped order (AC-11 / AC-12)
+        S-->>UI: Conflict / terminal-state rejection (zero double decrement)
+    end
+    Note over U,S: Postcondition: Order is terminally Shipped with zero-sum Expedition -> shipped ledger entries, or held for Supervisor resolution without stock loss
+```
+
+### US-07: Putback Task execution for post-pick cancelled orders
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,S: Precondition: Post-pick Cancelled order spawned Putback Tasks (cart-origin already In Progress / bound_pending for holding worker; staging-origin open in SCR-03)
+    U->>UI: Resume bound cart-origin Putback Task or claim open staging-origin Putback Task in SCR-03
+    UI->>S: Open or claim Putback Task
+    S->>D: Verify active Picker / Storekeeper role, rate limit & max-1 active floor task; if staging-origin lock FOR UPDATE SKIP LOCKED & lazily re-evaluate Putaway Rule if Needs Target Bin
+    Note over S,D: persists warehouse_tasks, stock_quants (informs data-model indexes)
+    D-->>S: Active Putback Task + suggested Storage Bin (or Needs Target Bin)
+    S-->>UI: Open SCR-10 Putback Task Execution Terminal
+
+    opt Staging-origin task (Packing or Expedition Bin)
+        U->>UI: Confirm source staging pickup in SCR-10
+        UI->>S: Move cancelled transit stock staging Bin -> cart_user_<id>
+        S->>D: Transfer bound stock staging Bin -> cart_user_<id> preserving per-order reservation
+        Note over S,D: persists outbound_order_allocations, stock_quants, stock_ledger_entries (informs data-model indexes)
+        D-->>S: Stock in cart_user_<id>
+        S-->>UI: Ready for Storage Bin placement
+    end
+
+    U->>UI: Scan suggested Storage Bin (or manual override Storage Bin + mandatory Reason Code) & confirm placement in SCR-10
+    UI->>S: Complete Putback Task placement
+    S->>D: Validate target Bin active, unfrozen, Storage, static-SKU & capacity valid; clear cancelled order bound reservation, return to Available Stock, release expected commitment & auto-promote next bound_pending cart Putback Task if any
+    Note over S,D: persists warehouse_tasks, outbound_order_allocations, stock_quants, stock_ledger_entries (informs data-model indexes)
+    D-->>S: Putback completed
+    S-->>UI: Putback Task completed; return to SCR-03 (or next promoted cart Putback Task)
+
+    alt Already claimed, worker holds another active floor task, or unauthorized role (AC-12 / AC-13b / AC-15)
+        S-->>UI: Claim or execution denial without mutation
+    else Suggested Storage Bin received Soft Freeze before placement (AC-13 / AC-16b)
+        S->>D: Auto-redirect to next eligible Storage Bin via Putaway Rule (or flag Needs Target Bin)
+        Note over S,D: persists warehouse_tasks, stock_quants (informs data-model indexes)
+        D-->>S: Updated target Bin or Needs Target Bin
+        S-->>UI: Display redirected Storage Bin or Needs Target Bin override prompt
+    else Invalid/inactive/frozen/non-Storage/wrong-static-SKU/over-capacity Bin or missing override Reason Code (AC-13b)
+        S-->>UI: Placement blocked with plain-language violation (zero mutation)
+    else Abort staging-origin Putback Task (AC-13)
+        U->>UI: Abort staging-origin task in SCR-10
+        UI->>S: Request staging-origin abort
+        S->>D: Return any cart stock to source staging Bin & re-queue task as open
+        Note over S,D: persists warehouse_tasks, stock_quants, stock_ledger_entries (informs data-model indexes)
+        D-->>S: Re-queued open
+        S-->>UI: Task returned to SCR-03
+    else Attempt to abort cart-origin Putback Task (AC-13b)
+        S-->>UI: Abort blocked — cart-origin task must be completed or supervisor-reassigned in SCR-09
+    end
+    Note over U,S: Postcondition: Cancelled transit stock is returned to sellable Available Stock with zero-sum ledger entries and expected commitments released
+```
+
+### US-08: Live outbound directory, task queue polling & Active Task/Cart Banner
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,S: Precondition: Authenticated warehouse member holding any of the 9 operational roles opens SCR-01 or SCR-03 in uk (default) or en
+    U->>UI: Open SCR-01 Outbound Orders Directory or SCR-03 Picking & Putback Task Queue with search/filter criteria
+    UI->>S: Request warehouse-scoped orders or tasks list
+    S->>D: Verify active warehouse membership & query tenant-scoped records matching filters (status, Partner, SKU, VIP, Short-Shipped, discrepancy, assignee)
+    D-->>S: Warehouse-scoped page + active-work banner status
+    S-->>UI: Render bilingual responsive list with role-permitted actions only
+    UI-->>U: Display SCR-01 or SCR-03 (desktop & mobile parity)
+
+    loop Periodic auto-refresh every 8-10s while tab visible and user idle <= 90s
+        UI->>S: Poll warehouse-scoped directory or queue
+        S->>D: Read updated warehouse-scoped records
+        D-->>S: Fresh snapshot
+        S-->>UI: Update list without layout shift
+    end
+
+    alt Browser tab hidden or user idle > 90 seconds (AC-14)
+        UI->>UI: Pause background polling completely (0 requests until visible/active)
+    else Authenticated caller lacks active membership in target warehouse (AC-15)
+        S-->>UI: Hide-existence Not Found with zero disclosure
+    else Member holds In Progress picking/Putback Task, bound_pending task, or non-empty cart_user_<id> after switching roles (AC-16e)
+        UI-->>U: Display persistent Active Task/Cart Banner with direct Resume path to SCR-04 or SCR-10
+    end
+    Note over U,S: Postcondition: All 9 roles see accurate warehouse-scoped outbound state with zero idle compute burn and zero cross-tenant leakage
+```
+
+### Cross-cutting: AC-16 cross-context reservation, bin-occupancy & active-work guards
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,S: Precondition: Outbound operates alongside inventory, topology, catalog, tasks, and warehouses via central Composition Root IoC ports (ADR-0007)
+
+    alt Manual Storage Bin move of allocated stock (AC-16a)
+        U->>UI: Submit manual stock move between Storage Bins
+        UI->>S: Request manual Storage Bin transfer
+        S->>D: Lock warehouse, bins, quants & outbound allocations; check if stock belongs to an active In Picking order
+        D-->>S: No In Picking lock; affected Allocated orders ordered oldest-first
+        S->>D: Retarget affected Allocated order pointers to destination Storage Bin (oldest-first) & move stock with zero-sum ledger
+        Note over S,D: persists outbound_order_allocations, stock_quants, stock_ledger_entries (informs data-model indexes)
+        D-->>S: Move & retarget committed
+        S-->>UI: Manual move completed with outbound allocations updated (or blocked & rolled back if In Picking)
+    else Deactivate or Soft Freeze last active Packing, Expedition, or Quarantine Bin (AC-16b)
+        U->>UI: Request Bin deactivation or Soft Freeze in topology
+        UI->>S: Validate bin occupancy against outbound in-flight orders & open discrepancy holds
+        S->>D: Count remaining active unfrozen Bins of same Zone type & check in-flight outbound orders / open Checker discrepancy holds
+        D-->>S: Last active Bin required by in-flight outbound work
+        S-->>UI: Block deactivation or Soft Freeze with plain-language explanation (zero mutation)
+    else Revoke Picker / Storekeeper role, remove member, or voluntary warehouse departure (AC-16d)
+        U->>UI: Request role revocation, member removal, or warehouse departure
+        UI->>S: Query active-work guard across picking/putback tasks (in_progress or bound_pending) & cart_user_<id>
+        S->>D: Check active floor tasks and virtual-cart balances for target member
+        D-->>S: Active task or non-empty virtual cart found
+        S-->>UI: Block role/member mutation until active task and cart are cleared or supervisor-reclaimed
+    end
+    Note over U,S: Postcondition: Outbound reservations, required staging/quarantine bins, and active worker carts remain protected across all neighboring modules
+```
+
 ## 7. Deployment view
 
 `outbound-fulfillment` deploys inside the existing single Next.js 16 App Router application on Vercel Free (serverless/edge-proxied Node.js 26 runtime, zero extra worker containers) backed by Neon Free PostgreSQL 18 (pooled WebSocket driver via `@neondatabase/serverless` + `ws`, 1 GB storage, 100 CU-hrs/mo, 5-min scale-to-zero) in production and Docker `postgres:18-alpine` (`pg.Pool`) in local dev and CI. Client-side barcode scanning (`BarcodeDetector` / USB wedge / `Simulate Scan`) and vector `Shipping Parcel` PDF generation (`jsbarcode` + `qrcode` + `pdf-lib`) execute 100% in the user's browser with zero external print or carrier infrastructure.
