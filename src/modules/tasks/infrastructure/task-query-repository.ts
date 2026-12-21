@@ -1,17 +1,20 @@
-import { and, asc, eq, gt, ilike, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, or } from "drizzle-orm";
 import { getDatabase } from "@/shared/db/client";
-import { batches, bins, skus, users, warehouseTasks } from "@/shared/db/schema";
+import { batches, bins, outboundOrders, skus, users, warehouseTasks } from "@/shared/db/schema";
 import { isValidUuid } from "@/shared/ids";
-import type { WarehouseTaskStatus } from "../domain";
+import type { WarehouseTaskStatus, WarehouseTaskType } from "../domain";
 import { clampTaskCursorLimit, type TaskCursorPage } from "./types";
 
 export interface WarehouseTaskDirectoryItem {
   readonly id: string;
   readonly warehouseId: string;
-  readonly taskType: "putaway";
+  readonly taskType: WarehouseTaskType;
   readonly status: WarehouseTaskStatus;
   readonly needsTargetBin: boolean;
   readonly sourceOrigin: string;
+  readonly outboundOrderId?: string | null;
+  readonly outboundOrderNumber?: string | null;
+  readonly isVip?: boolean;
   readonly sourceBinId: string;
   readonly sourceBinAddress: string;
   readonly targetBinId: string | null;
@@ -33,6 +36,7 @@ export class TaskQueryRepository {
     warehouseId: string,
     filters: {
       readonly status?: WarehouseTaskStatus;
+      readonly taskType?: WarehouseTaskType;
       readonly skuId?: string;
       readonly assignedToUserId?: string;
       readonly needsTargetBin?: boolean;
@@ -47,6 +51,9 @@ export class TaskQueryRepository {
 
     if (filters.status) {
       conditions.push(eq(warehouseTasks.status, filters.status));
+    }
+    if (filters.taskType) {
+      conditions.push(eq(warehouseTasks.taskType, filters.taskType));
     }
     if (filters.skuId && isValidUuid(filters.skuId)) {
       conditions.push(eq(warehouseTasks.skuId, filters.skuId));
@@ -88,6 +95,9 @@ export class TaskQueryRepository {
         status: warehouseTasks.status,
         needsTargetBin: warehouseTasks.needsTargetBin,
         sourceOrigin: warehouseTasks.sourceOrigin,
+        outboundOrderId: warehouseTasks.outboundOrderId,
+        outboundOrderNumber: outboundOrders.orderNumber,
+        isVip: warehouseTasks.isVip,
         sourceBinId: warehouseTasks.sourceBinId,
         targetBinId: warehouseTasks.targetBinId,
         skuId: warehouseTasks.skuId,
@@ -102,9 +112,16 @@ export class TaskQueryRepository {
         createdAt: warehouseTasks.createdAt,
       })
       .from(warehouseTasks)
-      .innerJoin(
+      .leftJoin(
         skus,
         and(eq(skus.warehouseId, warehouseTasks.warehouseId), eq(skus.id, warehouseTasks.skuId)),
+      )
+      .leftJoin(
+        outboundOrders,
+        and(
+          eq(outboundOrders.warehouseId, warehouseTasks.warehouseId),
+          eq(outboundOrders.id, warehouseTasks.outboundOrderId),
+        ),
       )
       .leftJoin(
         batches,
@@ -115,7 +132,7 @@ export class TaskQueryRepository {
       )
       .leftJoin(users, eq(users.id, warehouseTasks.assignedToUserId))
       .where(and(...conditions))
-      .orderBy(asc(warehouseTasks.createdAt), asc(warehouseTasks.id))
+      .orderBy(desc(warehouseTasks.isVip), asc(warehouseTasks.createdAt), asc(warehouseTasks.id))
       .limit(limit + 1);
 
     const hasNext = rows.length > limit;
@@ -133,8 +150,10 @@ export class TaskQueryRepository {
         ...row,
         sourceBinId: row.sourceBinId ?? "",
         skuId: row.skuId ?? "",
+        skuCode: row.skuCode ?? "",
+        skuName: row.skuName ?? "",
         quantity: row.quantity ?? 0,
-        taskType: "putaway" as const,
+        taskType: row.taskType as WarehouseTaskType,
         status: row.status as WarehouseTaskStatus,
         sourceBinAddress: row.sourceBinId
           ? (binAddressMap.get(row.sourceBinId) ?? row.sourceBinId)
@@ -161,6 +180,9 @@ export class TaskQueryRepository {
         status: warehouseTasks.status,
         needsTargetBin: warehouseTasks.needsTargetBin,
         sourceOrigin: warehouseTasks.sourceOrigin,
+        outboundOrderId: warehouseTasks.outboundOrderId,
+        outboundOrderNumber: outboundOrders.orderNumber,
+        isVip: warehouseTasks.isVip,
         sourceBinId: warehouseTasks.sourceBinId,
         targetBinId: warehouseTasks.targetBinId,
         skuId: warehouseTasks.skuId,
@@ -175,9 +197,16 @@ export class TaskQueryRepository {
         createdAt: warehouseTasks.createdAt,
       })
       .from(warehouseTasks)
-      .innerJoin(
+      .leftJoin(
         skus,
         and(eq(skus.warehouseId, warehouseTasks.warehouseId), eq(skus.id, warehouseTasks.skuId)),
+      )
+      .leftJoin(
+        outboundOrders,
+        and(
+          eq(outboundOrders.warehouseId, warehouseTasks.warehouseId),
+          eq(outboundOrders.id, warehouseTasks.outboundOrderId),
+        ),
       )
       .leftJoin(
         batches,
@@ -212,8 +241,10 @@ export class TaskQueryRepository {
       ...row,
       sourceBinId: row.sourceBinId ?? "",
       skuId: row.skuId ?? "",
+      skuCode: row.skuCode ?? "",
+      skuName: row.skuName ?? "",
       quantity: row.quantity ?? 0,
-      taskType: "putaway" as const,
+      taskType: row.taskType as WarehouseTaskType,
       status: row.status as WarehouseTaskStatus,
       sourceBinAddress: row.sourceBinId
         ? (binAddressMap.get(row.sourceBinId) ?? row.sourceBinId)

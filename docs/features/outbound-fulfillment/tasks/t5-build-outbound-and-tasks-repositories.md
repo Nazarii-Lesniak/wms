@@ -18,8 +18,8 @@ files_hint:
 owner: "Backend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T5 — Build outbound Drizzle repositories and extend tasks repositories

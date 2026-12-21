@@ -38,6 +38,8 @@ export interface WarehouseTaskEntity {
   readonly sourceOrigin: WarehouseTaskOrigin;
   readonly sourceReceiptBatchId: string | null;
   readonly sourceDispositionId: string | null;
+  readonly outboundOrderId?: string | null;
+  readonly isVip?: boolean;
   readonly sourceBinId: string;
   readonly targetBinId: string | null;
   readonly expectedCommitmentId: string | null;

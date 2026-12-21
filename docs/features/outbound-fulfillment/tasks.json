@@ -116,7 +116,7 @@
         "src/modules/tasks/infrastructure/task-query-repository.ts"
       ],
       "file": "docs/features/outbound-fulfillment/tasks/t5-build-outbound-and-tasks-repositories.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T6",
