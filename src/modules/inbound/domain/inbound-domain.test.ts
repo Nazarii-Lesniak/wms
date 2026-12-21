@@ -213,13 +213,15 @@ describe("T2: inbound domain state machine & invariants", () => {
     expect(exactGood.nextStatus).toBe("received");
     expect(exactGood.requiresDiscrepancyReason).toBe(false);
 
-    // 8 good + 2 defect = 10 total received vs 10 expected: no shortage/surplus -> no discrepancy reason required (AC-04)
+    // 8 good + 2 defect = 10 total received vs 10 expected: no shortage/surplus (no reason code required),
+    // but quality exception still routes to discrepancy for supervisor review (AC-04 / AC-08).
     const exactWithDefect = evaluateFinishReceiving({
       lines: [{ expectedQuantity: 10, goodQuantity: 8, defectQuantity: 2, quarantineQuantity: 0 }],
     });
     expect(exactWithDefect.totalShortage).toBe(0);
     expect(exactWithDefect.totalSurplus).toBe(0);
-    expect(exactWithDefect.nextStatus).toBe("received");
+    expect(exactWithDefect.hasQualityException).toBe(true);
+    expect(exactWithDefect.nextStatus).toBe("discrepancy");
     expect(exactWithDefect.requiresDiscrepancyReason).toBe(false);
 
     const surplus = evaluateFinishReceiving({

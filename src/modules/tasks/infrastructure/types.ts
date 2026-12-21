@@ -21,15 +21,7 @@ export function clampTaskCursorLimit(limit: number | undefined): number {
   return Math.max(1, Math.min(TASK_CURSOR_MAX_LIMIT, Math.trunc(limit)));
 }
 
-export function isSingleActiveTaskViolation(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) {
-    return false;
-  }
-  const pgError = error as { readonly code?: string; readonly constraint?: string };
-  return (
-    pgError.code === "23505" && pgError.constraint === "uq_warehouse_tasks_single_active_per_worker"
-  );
-}
+export { isSingleActiveTaskViolation } from "../domain";
 
 export interface TaskCursorPage<TItem> {
   readonly items: readonly TItem[];

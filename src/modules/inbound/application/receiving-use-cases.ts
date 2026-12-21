@@ -4,6 +4,7 @@ import {
   canReceiveAgainstAsn,
   canStartReceiving,
   DISCREPANCY_REASON_CODES,
+  type DiscrepancyReasonCode,
   evaluateBatchForReceiving,
   evaluateFinishReceiving,
   RECEIPT_EXCEPTION_REASON_CODES,
@@ -448,20 +449,28 @@ export async function finishReceivingAsnUseCase(
       }),
     });
 
-    if (evaluation.requiresDiscrepancyReason) {
-      const reasonResult = validateReasonCodeSelection({
-        allowedCodes: DISCREPANCY_REASON_CODES,
-        reasonCode: input.discrepancyReasonCode,
-        reasonExplanation: input.discrepancyReasonExplanation,
-        field: "discrepancyReasonCode",
-      });
-      if (!reasonResult.ok) {
-        return reasonResult;
+    if (evaluation.nextStatus === "discrepancy") {
+      let discrepancyReasonCode: DiscrepancyReasonCode | null = null;
+      let discrepancyReasonExplanation: string | null = null;
+
+      if (evaluation.requiresDiscrepancyReason || input.discrepancyReasonCode) {
+        const reasonResult = validateReasonCodeSelection({
+          allowedCodes: DISCREPANCY_REASON_CODES,
+          reasonCode: input.discrepancyReasonCode,
+          reasonExplanation: input.discrepancyReasonExplanation,
+          field: "discrepancyReasonCode",
+        });
+        if (!reasonResult.ok) {
+          return reasonResult;
+        }
+        discrepancyReasonCode = reasonResult.value.reasonCode;
+        discrepancyReasonExplanation = reasonResult.value.reasonExplanation;
       }
+
       const updated = await ports.asns.updateAsnStatusInTx(transaction, input.warehouseId, asn.id, {
         status: "discrepancy",
-        discrepancyReasonCode: reasonResult.value.reasonCode,
-        discrepancyReasonExplanation: reasonResult.value.reasonExplanation,
+        discrepancyReasonCode,
+        discrepancyReasonExplanation,
         receivingFinishedAt: ports.now(),
       });
       if (!updated) {

@@ -1,4 +1,3 @@
-import { and, eq } from "drizzle-orm";
 import { consumeRateLimit } from "@/modules/auth";
 import { ensureOrCreateBatchInTx } from "@/modules/catalog";
 import {
@@ -8,8 +7,7 @@ import {
   writeOffToLostAndFoundInTx,
 } from "@/modules/inventory";
 import { lockWarehouseForUpdate, requireWarehouseContext } from "@/modules/warehouses";
-import { batches, bins, partners, skuPackaging, skus, warehouses, zones } from "@/shared/db/schema";
-import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
+import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/transaction";
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
 import { generateUuidV7, isValidUuid } from "@/shared/ids";
 import {
@@ -33,6 +31,7 @@ import {
 import type { AsnStatus } from "./domain";
 import {
   AsnRepository,
+  InboundLookupRepository,
   InboundQueryRepository,
   QuarantineDispositionRepository,
   ReceiptBatchRepository,
@@ -48,11 +47,12 @@ export function buildDefaultInboundPorts(): InboundAppPorts {
   const asnRepo = new AsnRepository();
   const receiptRepo = new ReceiptBatchRepository();
   const dispositionRepo = new QuarantineDispositionRepository();
+  const lookupRepo = new InboundLookupRepository();
 
   return {
     generateId: () => generateUuidV7(),
     now: () => new Date(),
-    runInTransaction: (work) => withTransaction((transaction) => work(transaction)),
+    runInTransaction: (work) => withResultTransaction((transaction) => work(transaction)),
     requireWarehouseMember: async (userId, warehouseId) => {
       const warehouseContext = await requireWarehouseContext(userId, warehouseId);
       if (!warehouseContext.ok) {
@@ -70,12 +70,8 @@ export function buildDefaultInboundPorts(): InboundAppPorts {
       if (!locked) {
         return null;
       }
-      const rows = await tx
-        .select({ timezone: warehouses.timezone })
-        .from(warehouses)
-        .where(eq(warehouses.id, warehouseId))
-        .limit(1);
-      return { id: locked.id, timezone: rows[0]?.timezone ?? "Europe/Kyiv" };
+      const timezone = await lookupRepo.findWarehouseTimezoneInTx(tx, warehouseId);
+      return { id: locked.id, timezone };
     },
     consumeWriteRateLimit: async (warehouseId, userId) => {
       const result = await consumeRateLimit({
@@ -88,82 +84,20 @@ export function buildDefaultInboundPorts(): InboundAppPorts {
       };
     },
     catalog: {
-      findActiveSupplierPartnerInTx: async (transaction, warehouseId, partnerId) => {
-        const tx = transaction as DatabaseTransaction;
-        const rows = await tx
-          .select({ id: partners.id, isActive: partners.isActive, roleType: partners.roleType })
-          .from(partners)
-          .where(and(eq(partners.warehouseId, warehouseId), eq(partners.id, partnerId)))
-          .limit(1);
-        return rows[0] ?? null;
-      },
-      findSkuInTx: async (transaction, warehouseId, skuId) => {
-        const tx = transaction as DatabaseTransaction;
-        const rows = await tx
-          .select({
-            id: skus.id,
-            isActive: skus.isActive,
-            trackBatches: skus.trackBatches,
-            requiresExpiry: skus.requiresExpiry,
-          })
-          .from(skus)
-          .where(and(eq(skus.warehouseId, warehouseId), eq(skus.id, skuId)))
-          .limit(1);
-        return rows[0] ?? null;
-      },
-      findPackagingInTx: async (transaction, warehouseId, packagingId) => {
-        const tx = transaction as DatabaseTransaction;
-        const rows = await tx
-          .select({
-            id: skuPackaging.id,
-            skuId: skuPackaging.skuId,
-            isActive: skuPackaging.isActive,
-            baseUomMultiplier: skuPackaging.baseUomMultiplier,
-          })
-          .from(skuPackaging)
-          .where(and(eq(skuPackaging.warehouseId, warehouseId), eq(skuPackaging.id, packagingId)))
-          .limit(1);
-        return rows[0] ?? null;
-      },
-      findBatchByCodeInTx: async (transaction, warehouseId, skuId, batchNumber) => {
-        const tx = transaction as DatabaseTransaction;
-        const rows = await tx
-          .select({
-            id: batches.id,
-            expiryDate: batches.expiryDate,
-            isHeld: batches.isHeld,
-          })
-          .from(batches)
-          .where(
-            and(
-              eq(batches.warehouseId, warehouseId),
-              eq(batches.skuId, skuId),
-              eq(batches.batchNumber, batchNumber),
-            ),
-          )
-          .limit(1);
-        return rows[0] ?? null;
-      },
+      findActiveSupplierPartnerInTx: (transaction, warehouseId, partnerId) =>
+        lookupRepo.findActiveSupplierPartnerInTx(transaction, warehouseId, partnerId),
+      findSkuInTx: (transaction, warehouseId, skuId) =>
+        lookupRepo.findSkuInTx(transaction, warehouseId, skuId),
+      findPackagingInTx: (transaction, warehouseId, packagingId) =>
+        lookupRepo.findPackagingInTx(transaction, warehouseId, packagingId),
+      findBatchByCodeInTx: (transaction, warehouseId, skuId, batchNumber) =>
+        lookupRepo.findBatchByCodeInTx(transaction, warehouseId, skuId, batchNumber),
       ensureOrCreateBatchInTx: (transaction, input) =>
         ensureOrCreateBatchInTx(transaction as DatabaseTransaction, input),
     },
     topology: {
-      findBinByIdInTx: async (transaction, warehouseId, binId) => {
-        const tx = transaction as DatabaseTransaction;
-        const rows = await tx
-          .select({
-            id: bins.id,
-            canonicalAddress: bins.canonicalAddress,
-            zoneType: zones.zoneType,
-            isActive: bins.isActive,
-            isFrozen: bins.isFrozen,
-          })
-          .from(bins)
-          .innerJoin(zones, and(eq(zones.warehouseId, bins.warehouseId), eq(zones.id, bins.zoneId)))
-          .where(and(eq(bins.warehouseId, warehouseId), eq(bins.id, binId)))
-          .limit(1);
-        return rows[0] ?? null;
-      },
+      findBinByIdInTx: (transaction, warehouseId, binId) =>
+        lookupRepo.findBinByIdInTx(transaction, warehouseId, binId),
     },
     inventory: {
       postReceiptInTx: (transaction, input) =>

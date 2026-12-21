@@ -1,4 +1,3 @@
-import { and, eq } from "drizzle-orm";
 import { consumeRateLimit } from "@/modules/auth";
 import {
   createExpectedCommitmentForBinInTx,
@@ -7,8 +6,7 @@ import {
   suggestAndCommitPutawayInTx,
 } from "@/modules/inventory";
 import { lockWarehouseForUpdate, requireWarehouseContext } from "@/modules/warehouses";
-import { bins, zones } from "@/shared/db/schema";
-import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
+import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/transaction";
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
 import { generateUuidV7, isValidUuid } from "@/shared/ids";
 import {
@@ -22,15 +20,16 @@ import {
   type TasksAppPorts,
 } from "./application";
 import type { WarehouseTaskOrigin, WarehouseTaskStatus } from "./domain";
-import { TaskQueryRepository, WarehouseTaskRepository } from "./infrastructure";
+import { TaskQueryRepository, TasksLookupRepository, WarehouseTaskRepository } from "./infrastructure";
 
 export function buildDefaultTasksPorts(): TasksAppPorts {
   const taskRepo = new WarehouseTaskRepository();
+  const lookupRepo = new TasksLookupRepository();
 
   return {
     generateId: () => generateUuidV7(),
     now: () => new Date(),
-    runInTransaction: (work) => withTransaction((transaction) => work(transaction)),
+    runInTransaction: (work) => withResultTransaction((transaction) => work(transaction)),
     requireWarehouseMember: async (userId, warehouseId) => {
       const warehouseContext = await requireWarehouseContext(userId, warehouseId);
       if (!warehouseContext.ok) {
@@ -79,74 +78,10 @@ export function buildDefaultTasksPorts(): TasksAppPorts {
       },
     },
     topology: {
-      findBinByIdInTx: async (transaction, warehouseId, binId) => {
-        const tx = transaction as DatabaseTransaction;
-        const rows = await tx
-          .select({
-            id: bins.id,
-            canonicalAddress: bins.canonicalAddress,
-            zoneType: zones.zoneType,
-            isActive: bins.isActive,
-            isFrozen: bins.isFrozen,
-          })
-          .from(bins)
-          .innerJoin(zones, and(eq(zones.warehouseId, bins.warehouseId), eq(zones.id, bins.zoneId)))
-          .where(and(eq(bins.warehouseId, warehouseId), eq(bins.id, binId)))
-          .limit(1);
-        return rows[0] ?? null;
-      },
-      findFallbackSourceZoneBinInTx: async (transaction, warehouseId, preferredBinId) => {
-        const tx = transaction as DatabaseTransaction;
-        const preferredRows = await tx
-          .select({
-            id: bins.id,
-            canonicalAddress: bins.canonicalAddress,
-            zoneId: bins.zoneId,
-            zoneType: zones.zoneType,
-            isActive: bins.isActive,
-            isFrozen: bins.isFrozen,
-          })
-          .from(bins)
-          .innerJoin(zones, and(eq(zones.warehouseId, bins.warehouseId), eq(zones.id, bins.zoneId)))
-          .where(and(eq(bins.warehouseId, warehouseId), eq(bins.id, preferredBinId)))
-          .limit(1);
-        const preferred = preferredRows[0];
-        if (!preferred) {
-          return null;
-        }
-        if (preferred.isActive && !preferred.isFrozen) {
-          return { id: preferred.id, canonicalAddress: preferred.canonicalAddress };
-        }
-        const sameZoneRows = await tx
-          .select({ id: bins.id, canonicalAddress: bins.canonicalAddress })
-          .from(bins)
-          .where(
-            and(
-              eq(bins.warehouseId, warehouseId),
-              eq(bins.zoneId, preferred.zoneId),
-              eq(bins.isActive, true),
-              eq(bins.isFrozen, false),
-            ),
-          )
-          .limit(1);
-        if (sameZoneRows[0]) {
-          return sameZoneRows[0];
-        }
-        const sameZoneTypeRows = await tx
-          .select({ id: bins.id, canonicalAddress: bins.canonicalAddress })
-          .from(bins)
-          .innerJoin(zones, and(eq(zones.warehouseId, bins.warehouseId), eq(zones.id, bins.zoneId)))
-          .where(
-            and(
-              eq(bins.warehouseId, warehouseId),
-              eq(zones.zoneType, preferred.zoneType),
-              eq(bins.isActive, true),
-              eq(bins.isFrozen, false),
-            ),
-          )
-          .limit(1);
-        return sameZoneTypeRows[0] ?? null;
-      },
+      findBinByIdInTx: (transaction, warehouseId, binId) =>
+        lookupRepo.findBinByIdInTx(transaction, warehouseId, binId),
+      findFallbackSourceZoneBinInTx: (transaction, warehouseId, preferredBinId) =>
+        lookupRepo.findFallbackSourceZoneBinInTx(transaction, warehouseId, preferredBinId),
     },
     tasks: {
       insertTaskInTx: (tx, input) => taskRepo.insertTaskInTx(tx, input),

@@ -188,7 +188,7 @@ export async function createAsnUseCase(
     input.warehouseId,
     input.actorUserId,
     ASN_MANAGER_ROLES,
-    "Only Owner, Manager, or Dispatcher can create ASNs.",
+    "Only WMS Operator / Dispatcher can create ASNs.",
   );
   if (!guard.ok) {
     return guard;
@@ -256,7 +256,7 @@ export async function updateDraftAsnUseCase(
     input.warehouseId,
     input.actorUserId,
     ASN_MANAGER_ROLES,
-    "Only Owner, Manager, or Dispatcher can update ASNs.",
+    "Only WMS Operator / Dispatcher can update ASNs.",
   );
   if (!guard.ok) {
     return guard;
@@ -330,7 +330,7 @@ export async function deleteDraftAsnUseCase(
     input.warehouseId,
     input.actorUserId,
     ASN_MANAGER_ROLES,
-    "Only Owner, Manager, or Dispatcher can delete Draft ASNs.",
+    "Only WMS Operator / Dispatcher can delete Draft ASNs.",
   );
   if (!guard.ok) {
     return guard;
@@ -378,7 +378,7 @@ export async function releaseAsnUseCase(
     input.warehouseId,
     input.actorUserId,
     ASN_MANAGER_ROLES,
-    "Only Owner, Manager, or Dispatcher can release ASNs.",
+    "Only WMS Operator / Dispatcher can release ASNs.",
   );
   if (!guard.ok) {
     return guard;
@@ -442,7 +442,7 @@ export async function cancelAsnUseCase(
     input.warehouseId,
     input.actorUserId,
     ASN_MANAGER_ROLES,
-    "Only Owner, Manager, or Dispatcher can cancel Expected ASNs.",
+    "Only WMS Operator / Dispatcher can cancel Expected ASNs.",
   );
   if (!guard.ok) {
     return guard;

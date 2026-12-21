@@ -172,9 +172,10 @@ export function evaluateFinishReceiving(input: {
   }
 
   const requiresDiscrepancyReason = totalShortage > 0 || totalSurplus > 0;
+  const hasDiscrepancy = requiresDiscrepancyReason || hasQualityException;
 
   return {
-    nextStatus: requiresDiscrepancyReason ? "discrepancy" : "received",
+    nextStatus: hasDiscrepancy ? "discrepancy" : "received",
     totalExpected,
     totalReceived,
     totalShortage,
@@ -184,11 +185,26 @@ export function evaluateFinishReceiving(input: {
   };
 }
 
+function unwrapPgError(error: unknown): { code?: string; constraint?: string } | null {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current && typeof current === "object"; depth += 1) {
+    const candidate = current as { code?: unknown; constraint?: unknown; cause?: unknown };
+    if (typeof candidate.code === "string") {
+      return {
+        code: candidate.code,
+        constraint: typeof candidate.constraint === "string" ? candidate.constraint : undefined,
+      };
+    }
+    current = candidate.cause;
+  }
+  return null;
+}
+
 export function isDuplicateAsnNumberError(error: unknown): boolean {
-  if (!error || typeof error !== "object") {
+  const pgError = unwrapPgError(error);
+  if (!pgError) {
     return false;
   }
-  const pgError = error as { code?: string; constraint?: string };
   return (
     pgError.code === "23505" &&
     (!pgError.constraint || pgError.constraint === "uq_asns_warehouse_asn_number")

@@ -473,4 +473,161 @@ describe("T6: inbound application use cases", () => {
     expect(toctouRes.ok).toBe(false);
     if (!toctouRes.ok) expect(toctouRes.error.code).toBe("FORBIDDEN");
   });
+
+  it("transitions 1:1 good + defect ASN to discrepancy without requiring discrepancyReasonCode (AC-04/AC-08)", async () => {
+    const ports = buildMockPorts({ activeRole: "receiver", asnStatus: "in_receiving" });
+    ports.receiptBatches.listByAsnInTx = async () => [
+      {
+        id: "rcpt-good",
+        warehouseId: "wh-1",
+        asnId: "asn-1",
+        asnLineId: "line-1",
+        idempotencyKey: "k-1",
+        skuId: "sku-1",
+        skuPackagingId: null,
+        batchId: null,
+        qualityStatus: "good",
+        autoQuarantinedReason: null,
+        targetBinId: "bin-receiving",
+        quantity: 8,
+        reasonCode: null,
+        reasonExplanation: null,
+        receivedByUserId: "user-1",
+        createdAt: new Date("2026-12-15T10:00:00Z"),
+      },
+      {
+        id: "rcpt-defect",
+        warehouseId: "wh-1",
+        asnId: "asn-1",
+        asnLineId: "line-1",
+        idempotencyKey: "k-2",
+        skuId: "sku-1",
+        skuPackagingId: null,
+        batchId: null,
+        qualityStatus: "defect",
+        autoQuarantinedReason: null,
+        targetBinId: "bin-quarantine",
+        quantity: 2,
+        reasonCode: "damaged_in_transit",
+        reasonExplanation: null,
+        receivedByUserId: "user-1",
+        createdAt: new Date("2026-12-15T10:01:00Z"),
+      },
+    ];
+
+    const finished = await finishReceivingAsnUseCase(ports, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      asnId: "asn-1",
+    });
+    expect(finished.ok).toBe(true);
+    if (finished.ok) {
+      expect(finished.value.status).toBe("discrepancy");
+    }
+  });
+
+  it("enforces write rate limit (429 RATE_LIMITED), rejects wrong-zone/frozen bins, and rejects cross-ASN idempotency collisions", async () => {
+    // Rate limit rejection
+    const rateLimitedPorts = buildMockPorts({ activeRole: "receiver", asnStatus: "in_receiving" });
+    rateLimitedPorts.consumeWriteRateLimit = async () => ({
+      allowed: false,
+      retryAfterSeconds: 30,
+    });
+    const rateLimited = await confirmReceiptBatchUseCase(rateLimitedPorts, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      asnId: "asn-1",
+      asnLineId: "line-1",
+      idempotencyKey: "01950000-0000-7000-8000-000000000099",
+      qualityStatus: "good",
+      targetBinId: "bin-receiving",
+      quantity: 2,
+    });
+    expect(rateLimited.ok).toBe(false);
+    if (!rateLimited.ok) {
+      expect(rateLimited.error.code).toBe("RATE_LIMITED");
+    }
+
+    // Wrong-zone bin rejection (good -> quarantine bin)
+    const wrongZone = await confirmReceiptBatchUseCase(
+      buildMockPorts({ activeRole: "receiver", asnStatus: "in_receiving" }),
+      {
+        warehouseId: "wh-1",
+        actorUserId: "user-1",
+        asnId: "asn-1",
+        asnLineId: "line-1",
+        idempotencyKey: "01950000-0000-7000-8000-000000000098",
+        batchCode: "LOT-2027-01",
+        expiryDate: "2027-06-01",
+        qualityStatus: "good",
+        targetBinId: "bin-quarantine",
+        quantity: 2,
+      },
+    );
+    expect(wrongZone.ok).toBe(false);
+    if (!wrongZone.ok) {
+      expect(wrongZone.error.code).toBe("CONFLICT");
+    }
+
+    // Frozen bin rejection
+    const frozenPorts = buildMockPorts({ activeRole: "receiver", asnStatus: "in_receiving" });
+    frozenPorts.topology.findBinByIdInTx = async () => ({
+      id: "bin-receiving",
+      canonicalAddress: "RCV-01-01",
+      zoneType: "receiving",
+      isActive: true,
+      isFrozen: true,
+    });
+    const frozen = await confirmReceiptBatchUseCase(frozenPorts, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      asnId: "asn-1",
+      asnLineId: "line-1",
+      idempotencyKey: "01950000-0000-7000-8000-000000000097",
+      batchCode: "LOT-2027-01",
+      expiryDate: "2027-06-01",
+      qualityStatus: "good",
+      targetBinId: "bin-receiving",
+      quantity: 2,
+    });
+    expect(frozen.ok).toBe(false);
+    if (!frozen.ok) {
+      expect(frozen.error.code).toBe("LOCATION_FROZEN");
+    }
+
+    // Cross-ASN idempotency collision
+    const collisionPorts = buildMockPorts({ activeRole: "receiver", asnStatus: "in_receiving" });
+    collisionPorts.receiptBatches.findByIdempotencyKeyInTx = async () => ({
+      id: "rcpt-other",
+      warehouseId: "wh-1",
+      asnId: "asn-other",
+      asnLineId: "line-other",
+      idempotencyKey: "01950000-0000-7000-8000-000000000096",
+      skuId: "sku-1",
+      skuPackagingId: null,
+      batchId: null,
+      qualityStatus: "good",
+      autoQuarantinedReason: null,
+      targetBinId: "bin-receiving",
+      quantity: 2,
+      reasonCode: null,
+      reasonExplanation: null,
+      receivedByUserId: "user-1",
+      createdAt: new Date("2026-12-15T10:00:00Z"),
+    });
+    const collision = await confirmReceiptBatchUseCase(collisionPorts, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      asnId: "asn-1",
+      asnLineId: "line-1",
+      idempotencyKey: "01950000-0000-7000-8000-000000000096",
+      qualityStatus: "good",
+      targetBinId: "bin-receiving",
+      quantity: 2,
+    });
+    expect(collision.ok).toBe(false);
+    if (!collision.ok) {
+      expect(collision.error.code).toBe("CONFLICT");
+    }
+  });
 });

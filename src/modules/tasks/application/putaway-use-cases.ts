@@ -699,7 +699,7 @@ export async function reclaimPutawayTaskUseCase(
     input.warehouseId,
     input.actorUserId,
     SUPERVISOR_ROLES,
-    "Only Owner or Manager / Supervisor can reclaim putaway tasks.",
+    "Only Warehouse Manager / Supervisor can reclaim putaway tasks.",
   );
   if (!guard.ok) {
     return guard;

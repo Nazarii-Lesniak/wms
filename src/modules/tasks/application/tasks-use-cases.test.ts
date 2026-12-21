@@ -297,4 +297,77 @@ describe("T7: tasks application use cases", () => {
     expect(transferredReasonCode).toBe("putaway_reclaim");
     expect(releasedCommitmentId).toBe("exp-1");
   });
+
+  it("enforces write rate limit, single-active-task guard, and frozen/non-storage override rejection", async () => {
+    const ratePorts = buildMockPorts({ taskStatus: "open" });
+    ratePorts.consumeWriteRateLimit = async () => ({ allowed: false, retryAfterSeconds: 20 });
+    const rateLimited = await claimPutawayTaskUseCase(ratePorts, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      taskId: "task-1",
+    });
+    expect(rateLimited.ok).toBe(false);
+    if (!rateLimited.ok) {
+      expect(rateLimited.error.code).toBe("RATE_LIMITED");
+    }
+
+    const activeConflict = await claimPutawayTaskUseCase(
+      buildMockPorts({ taskStatus: "open", hasActiveTask: true }),
+      {
+        warehouseId: "wh-1",
+        actorUserId: "user-1",
+        taskId: "task-1",
+      },
+    );
+    expect(activeConflict.ok).toBe(false);
+    if (!activeConflict.ok) {
+      expect(activeConflict.error.code).toBe("CONFLICT");
+    }
+
+    const frozenPorts = buildMockPorts({
+      taskStatus: "in_progress",
+      assignedToUserId: "user-1",
+    });
+    frozenPorts.topology.findBinByIdInTx = async () => ({
+      id: "bin-frozen",
+      canonicalAddress: "STG-02-01",
+      zoneType: "storage",
+      isActive: true,
+      isFrozen: true,
+    });
+    const frozenOverride = await overridePutawayTargetUseCase(frozenPorts, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      taskId: "task-1",
+      targetBinId: "bin-frozen",
+      reasonCode: "bin_obstructed",
+    });
+    expect(frozenOverride.ok).toBe(false);
+    if (!frozenOverride.ok) {
+      expect(frozenOverride.error.code).toBe("LOCATION_FROZEN");
+    }
+
+    const nonStoragePorts = buildMockPorts({
+      taskStatus: "in_progress",
+      assignedToUserId: "user-1",
+    });
+    nonStoragePorts.topology.findBinByIdInTx = async () => ({
+      id: "bin-rcv-2",
+      canonicalAddress: "RCV-02-01",
+      zoneType: "receiving",
+      isActive: true,
+      isFrozen: false,
+    });
+    const nonStorageOverride = await overridePutawayTargetUseCase(nonStoragePorts, {
+      warehouseId: "wh-1",
+      actorUserId: "user-1",
+      taskId: "task-1",
+      targetBinId: "bin-rcv-2",
+      reasonCode: "bin_obstructed",
+    });
+    expect(nonStorageOverride.ok).toBe(false);
+    if (!nonStorageOverride.ok) {
+      expect(nonStorageOverride.error.code).toBe("CONFLICT");
+    }
+  });
 });

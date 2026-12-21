@@ -5,6 +5,7 @@ export {
   InboundQueryRepository,
   type QuarantineDispositionDirectoryItem,
 } from "./inbound-query-repository";
+export { InboundLookupRepository } from "./lookup-repository";
 export { QuarantineDispositionRepository } from "./quarantine-disposition-repository";
 export { ReceiptBatchRepository } from "./receipt-batch-repository";
 export {

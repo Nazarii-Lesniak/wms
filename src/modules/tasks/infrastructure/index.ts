@@ -1,3 +1,4 @@
+export { TasksLookupRepository } from "./lookup-repository";
 export {
   TaskQueryRepository,
   type WarehouseTaskDirectoryItem,

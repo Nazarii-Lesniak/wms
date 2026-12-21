@@ -46,7 +46,7 @@ async function requireSupervisorAndRateLimit(
   }
   if (!SUPERVISOR_ROLES.has(member.value.activeRole)) {
     return err(
-      createAppError("FORBIDDEN", "Only Owner or Manager / Supervisor can execute this action."),
+      createAppError("FORBIDDEN", "Only Warehouse Manager / Supervisor can execute this action."),
     );
   }
   const rate = await ports.consumeWriteRateLimit(warehouseId, actorUserId);

@@ -24,16 +24,7 @@ export function clampInboundCursorLimit(limit: number | undefined): number {
   return Math.max(1, Math.min(INBOUND_CURSOR_MAX_LIMIT, Math.trunc(limit)));
 }
 
-export function isDuplicateAsnNumberError(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) {
-    return false;
-  }
-  const pgError = error as { readonly code?: string; readonly constraint?: string };
-  return (
-    pgError.code === "23505" &&
-    (!pgError.constraint || pgError.constraint === "uq_asns_warehouse_asn_number")
-  );
-}
+export { isDuplicateAsnNumberError } from "../domain";
 
 export interface InboundCursorPage<TItem> {
   readonly items: readonly TItem[];

@@ -317,6 +317,7 @@ export const expectedCommitments = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    unique("uq_expected_commitments_warehouse_id_id").on(table.warehouseId, table.id),
     foreignKey({
       name: "fk_expected_commitments_warehouse_bin",
       columns: [table.warehouseId, table.binId],

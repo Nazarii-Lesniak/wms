@@ -21,3 +21,40 @@ export async function withTransaction<TResult>(
   const database = getDatabase();
   return database.transaction((transaction) => callback(transaction));
 }
+
+class ResultRollbackError<TResult> extends Error {
+  readonly result: TResult;
+
+  constructor(result: TResult) {
+    super("ROLLBACK_RESULT");
+    this.result = result;
+  }
+}
+
+/**
+ * Executes a callback in a PostgreSQL transaction and rolls back whenever the callback
+ * resolves to a `Result`-shaped `{ ok: false }` object so partial writes never commit.
+ */
+export async function withResultTransaction<TResult>(
+  callback: (transaction: DatabaseTransaction) => Promise<TResult>,
+): Promise<TResult> {
+  try {
+    return await withTransaction(async (transaction) => {
+      const result = await callback(transaction);
+      if (
+        typeof result === "object" &&
+        result !== null &&
+        "ok" in result &&
+        (result as { readonly ok: unknown }).ok === false
+      ) {
+        throw new ResultRollbackError(result);
+      }
+      return result;
+    });
+  } catch (error) {
+    if (error instanceof ResultRollbackError) {
+      return error.result as TResult;
+    }
+    throw error;
+  }
+}
