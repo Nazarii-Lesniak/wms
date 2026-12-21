@@ -234,7 +234,7 @@ test.describe("T13: inbound-receiving desktop & mobile (Pixel 7) E2E", () => {
     await page
       .getByLabel(/Reason Code/i)
       .first()
-      .selectOption("quality_hold");
+      .selectOption("quality_defect");
     await page.getByRole("button", { name: /Confirm Receipt Batch/i }).click();
     await expect(page.getByText(/Receipt batch posted/i)).toBeVisible({ timeout: 10_000 });
 

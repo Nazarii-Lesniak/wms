@@ -578,7 +578,7 @@ describe("T13: inbound concurrency, idempotency, and RBAC integration", () => {
       quantity: 2,
       batchCode: `LOT-OK-${suffix}`,
       expiryDate: "2028-06-01",
-      reasonCode: "quality_hold",
+      reasonCode: "quality_defect",
       reasonExplanation: "Pending QA check",
     });
     expect(freshQuarantineReceipt.ok).toBe(true);
