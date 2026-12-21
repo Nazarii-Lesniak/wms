@@ -41,12 +41,14 @@ export interface QuarantineDispositionClientProps {
   readonly warehouseId: string;
   readonly dispositions: readonly QuarantineDispositionDirectoryItem[];
   readonly quarantineStock: readonly QuarantineStockOption[];
+  readonly warehouseLocalDate?: string;
 }
 
 export function QuarantineDispositionClient({
   warehouseId,
   dispositions,
   quarantineStock,
+  warehouseLocalDate,
 }: QuarantineDispositionClientProps) {
   const t = useTranslations("inbound");
   const router = useRouter();
@@ -68,7 +70,8 @@ export function QuarantineDispositionClient({
   }, [quarantineStock, selectedKey]);
 
   const selectedStock = quarantineStock.find((item) => item.key === selectedKey) ?? null;
-  const todayLocal = new Date().toISOString().slice(0, 10);
+  const todayLocal =
+    warehouseLocalDate ?? new Intl.DateTimeFormat("en-CA").format(new Date());
 
   function mapErrorMessage(errorCode?: string): string {
     if (

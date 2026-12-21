@@ -183,6 +183,7 @@ export async function createQuarantineDispositionUseCase(
     {
       readonly disposition: InboundQuarantineDispositionRecord;
       readonly spawnedTaskId: string | null;
+      readonly spawnedTargetBinId: string | null;
       readonly needsTargetBin: boolean;
     },
     AppError
@@ -308,6 +309,7 @@ export async function createQuarantineDispositionUseCase(
     });
 
     let spawnedTaskId: string | null = null;
+    let spawnedTargetBinId: string | null = null;
     let needsTargetBin = false;
     if (action === "release_to_good") {
       const taskResult = await ports.taskCreation.createPutawayTaskInTx(transaction, {
@@ -322,12 +324,14 @@ export async function createQuarantineDispositionUseCase(
         quantity: input.quantity,
       });
       spawnedTaskId = taskResult.taskId;
+      spawnedTargetBinId = taskResult.targetBinId ?? null;
       needsTargetBin = taskResult.needsTargetBin;
     }
 
     return ok({
       disposition,
       spawnedTaskId,
+      spawnedTargetBinId,
       needsTargetBin,
     });
   });

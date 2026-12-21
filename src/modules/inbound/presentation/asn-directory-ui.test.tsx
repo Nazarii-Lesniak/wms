@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { PollingQueryProvider } from "@/shared/polling";
-import { AsnDirectoryClient } from "./asn-directory-client";
+import { AsnDirectoryClient, parseAsnDetailToEditingData } from "./asn-directory-client";
 import { AsnFormDialog } from "./asn-form-dialog";
 
 const enMessages = JSON.parse(
@@ -168,5 +168,27 @@ describe("T10 & RF5: SCR-01 ASN Directory and SCR-02 ASN Form", () => {
     expect(html).toContain("Box 12 (x12)");
     expect(html).toContain('maxLength="1000"');
     expect(html).toContain("Expected Quantity (Base UoM)");
+  });
+
+  it("unwraps OpenAPI AsnDetail { asn, lines, receiptBatches } envelope into EditingAsnData (AC-01, S1-02)", () => {
+    const parsed = parseAsnDetailToEditingData({
+      asn: {
+        id: "asn-99",
+        asnNumber: "ASN-2026-99",
+        partnerId: "partner-99",
+        expectedArrivalDate: "2026-12-30",
+        notes: "Wrapped envelope",
+      },
+      lines: [{ skuId: "sku-99", skuPackagingId: null, expectedQuantity: 15 }],
+      receiptBatches: [],
+    });
+    expect(parsed).toEqual({
+      id: "asn-99",
+      asnNumber: "ASN-2026-99",
+      partnerId: "partner-99",
+      expectedArrivalDate: "2026-12-30",
+      notes: "Wrapped envelope",
+      lines: [{ skuId: "sku-99", skuPackagingId: null, expectedQuantity: 15 }],
+    });
   });
 });

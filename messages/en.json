@@ -961,6 +961,8 @@
     "close": "Cancel",
     "validationTitle": "Validation",
     "retry": "Retry",
+    "scanSkuMatched": "Matched item: {address}",
+    "scanSkuNotFound": "No ASN SKU or packaging matches the scanned code.",
     "columns": {
       "asn": "ASN",
       "supplier": "Supplier",

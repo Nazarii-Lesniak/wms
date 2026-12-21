@@ -961,6 +961,8 @@
     "close": "Скасувати",
     "validationTitle": "Валідація",
     "retry": "Повторити",
+    "scanSkuMatched": "Знайдено позицію: {address}",
+    "scanSkuNotFound": "Жоден SKU або пакування в ASN не відповідає коду.",
     "columns": {
       "asn": "ASN",
       "supplier": "Постачальник",

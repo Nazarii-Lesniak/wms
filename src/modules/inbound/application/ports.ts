@@ -85,7 +85,11 @@ export interface InboundTaskCreationPort {
       readonly batchId: string | null;
       readonly quantity: number;
     },
-  ): Promise<{ readonly taskId: string; readonly needsTargetBin: boolean }>;
+  ): Promise<{
+    readonly taskId: string;
+    readonly targetBinId?: string | null;
+    readonly needsTargetBin: boolean;
+  }>;
   findSpawnedTaskByReceiptBatchInTx?(
     transaction: unknown,
     warehouseId: string,
@@ -95,7 +99,7 @@ export interface InboundTaskCreationPort {
 
 export const noopInboundTaskCreationPort: InboundTaskCreationPort = {
   async createPutawayTaskInTx() {
-    return { taskId: "noop-task", needsTargetBin: true };
+    return { taskId: "noop-task", targetBinId: null, needsTargetBin: true };
   },
 };
 

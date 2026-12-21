@@ -357,34 +357,52 @@ describe("T13: tasks FOR UPDATE SKIP LOCKED concurrency & active-work guard inte
     });
     expect(reclaimRes.ok).toBe(true);
 
-    // AC-14b: softFreezeBin on target Storage bin redirects or flips needsTargetBin = true
-    const { getWarehouseTaskDetail } = await import("../service");
-    const beforeFreeze = await getWarehouseTaskDetail(ownerId, warehouseId, secondTaskId);
-    expect(beforeFreeze.ok).toBe(true);
-    const frozenTargetBinId =
-      beforeFreeze.ok && beforeFreeze.value.targetBinId
-        ? beforeFreeze.value.targetBinId
-        : stgBin1.value.id;
-    const freezeTargetRes = await softFreezeBin(ownerId, warehouseId, frozenTargetBinId, {
-      reasonCode: "damage",
-      note: "Target storage bin frozen for audit",
-    });
-    expect(freezeTargetRes.ok).toBe(true);
-    const afterFreeze = await getWarehouseTaskDetail(ownerId, warehouseId, secondTaskId);
-    expect(afterFreeze.ok).toBe(true);
-    if (afterFreeze.ok) {
-      expect(
-        afterFreeze.value.targetBinId !== frozenTargetBinId || afterFreeze.value.needsTargetBin,
-      ).toBe(true);
-    }
-
-    // Pick up stock BEFORE freezing source bin, then freeze rcvBin -> abort blocks with CONFLICT (no fallback receiving bin)
-    const claimForAbort = await claimPutawayTask({
+    // AC-14b: re-claim assigns a non-null Storage targetBinId; freezing it redirects to the remaining unfrozen Storage bin,
+    // and freezing the redirected Storage bin falls back to needsTargetBin = true with targetBinId = null.
+    const claimForFreeze = await claimPutawayTask({
       warehouseId,
       actorUserId: worker2Id,
       taskId: secondTaskId,
     });
-    expect(claimForAbort.ok).toBe(true);
+    expect(claimForFreeze.ok).toBe(true);
+
+    const { getWarehouseTaskDetail } = await import("../service");
+    const beforeFreeze = await getWarehouseTaskDetail(ownerId, warehouseId, secondTaskId);
+    expect(beforeFreeze.ok).toBe(true);
+    const firstTargetBinId = beforeFreeze.ok ? beforeFreeze.value.targetBinId : null;
+    expect(firstTargetBinId).toBeTruthy();
+
+    if (firstTargetBinId) {
+      const freezeFirstTarget = await softFreezeBin(ownerId, warehouseId, firstTargetBinId, {
+        reasonCode: "damage",
+        note: "First target storage bin frozen for audit",
+      });
+      expect(freezeFirstTarget.ok).toBe(true);
+
+      const afterFirstFreeze = await getWarehouseTaskDetail(ownerId, warehouseId, secondTaskId);
+      expect(afterFirstFreeze.ok).toBe(true);
+      if (afterFirstFreeze.ok) {
+        expect(afterFirstFreeze.value.targetBinId).toBeTruthy();
+        expect(afterFirstFreeze.value.targetBinId).not.toBe(firstTargetBinId);
+        expect(afterFirstFreeze.value.needsTargetBin).toBe(false);
+
+        const secondTargetBinId = afterFirstFreeze.value.targetBinId as string;
+        const freezeSecondTarget = await softFreezeBin(ownerId, warehouseId, secondTargetBinId, {
+          reasonCode: "damage",
+          note: "Second target storage bin frozen for audit",
+        });
+        expect(freezeSecondTarget.ok).toBe(true);
+
+        const afterSecondFreeze = await getWarehouseTaskDetail(ownerId, warehouseId, secondTaskId);
+        expect(afterSecondFreeze.ok).toBe(true);
+        if (afterSecondFreeze.ok) {
+          expect(afterSecondFreeze.value.targetBinId).toBeNull();
+          expect(afterSecondFreeze.value.needsTargetBin).toBe(true);
+        }
+      }
+    }
+
+    // Pick up stock BEFORE freezing source bin, then freeze rcvBin -> abort blocks with CONFLICT (no fallback receiving bin)
     const pickupForAbort = await pickupPutawayTask({
       warehouseId,
       actorUserId: worker2Id,

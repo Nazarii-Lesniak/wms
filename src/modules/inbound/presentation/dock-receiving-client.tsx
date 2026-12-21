@@ -423,8 +423,8 @@ export function DockReceivingClient({
             scanLabel={tScan("button")}
             cameraLabel={tScan("camera")}
             simulateLabel={tScan("simulate")}
-            matchedLabel={(address) => tScan("matched", { address })}
-            notFoundLabel={tScan("notFound")}
+            matchedLabel={(address) => t("scanSkuMatched", { address })}
+            notFoundLabel={t("scanSkuNotFound")}
             options={[
               ...asn.lines.map((l) => ({
                 id: l.barcode ?? l.skuCode,

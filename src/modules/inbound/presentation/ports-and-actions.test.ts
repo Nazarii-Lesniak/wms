@@ -301,7 +301,12 @@ describe("T9 & RF3: inbound/tasks Route Handlers, Server Actions & HTTP helpers"
     );
 
     createQuarantineDispositionMock.mockResolvedValueOnce(
-      ok({ disposition: { id: "d1" }, spawnedTaskId: TASK_ID, needsTargetBin: true }),
+      ok({
+        disposition: { id: "d1" },
+        spawnedTaskId: TASK_ID,
+        spawnedTargetBinId: BIN_ID,
+        needsTargetBin: false,
+      }),
     );
     const dispPostRes = await postDispositionRoute(
       new NextRequest(`http://localhost/api/w/${WH_ID}/inbound/quarantine/dispositions`, {
@@ -323,8 +328,8 @@ describe("T9 & RF3: inbound/tasks Route Handlers, Server Actions & HTTP helpers"
       spawnedTask: {
         id: TASK_ID,
         status: "open",
-        needsTargetBin: true,
-        targetBinId: null,
+        needsTargetBin: false,
+        targetBinId: BIN_ID,
       },
     });
 

@@ -108,7 +108,7 @@ export async function POST(
             id: result.value.spawnedTaskId,
             status: "open" as const,
             needsTargetBin: result.value.needsTargetBin,
-            targetBinId: null,
+            targetBinId: result.value.spawnedTargetBinId,
           }
         : null,
     },

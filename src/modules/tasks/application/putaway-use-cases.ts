@@ -73,7 +73,11 @@ export async function createPutawayTaskInTxUseCase(
     readonly batchId: string | null;
     readonly quantity: number;
   },
-): Promise<{ readonly taskId: string; readonly needsTargetBin: boolean }> {
+): Promise<{
+  readonly taskId: string;
+  readonly targetBinId: string | null;
+  readonly needsTargetBin: boolean;
+}> {
   const taskId = ports.generateId();
   const suggestion = await ports.inventory.suggestAndCommitPutawayInTx(transaction, {
     warehouseId: input.warehouseId,
@@ -108,6 +112,7 @@ export async function createPutawayTaskInTxUseCase(
 
   return {
     taskId: created.id,
+    targetBinId: created.targetBinId,
     needsTargetBin: created.needsTargetBin,
   };
 }

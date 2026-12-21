@@ -60,6 +60,42 @@ function statusBadgeTone(status: AsnStatus) {
   }
 }
 
+export function parseAsnDetailToEditingData(payload: unknown): EditingAsnData {
+  const record = payload as {
+    readonly asn?: {
+      readonly id: string;
+      readonly asnNumber: string;
+      readonly partnerId: string;
+      readonly expectedArrivalDate: string | null;
+      readonly notes: string | null;
+    };
+    readonly id?: string;
+    readonly asnNumber?: string;
+    readonly partnerId?: string;
+    readonly expectedArrivalDate?: string | null;
+    readonly notes?: string | null;
+    readonly lines?: EditingAsnData["lines"];
+  };
+  if (record.asn) {
+    return {
+      id: record.asn.id,
+      asnNumber: record.asn.asnNumber,
+      partnerId: record.asn.partnerId,
+      expectedArrivalDate: record.asn.expectedArrivalDate ?? null,
+      notes: record.asn.notes ?? null,
+      lines: record.lines ?? [],
+    };
+  }
+  return {
+    id: record.id ?? "",
+    asnNumber: record.asnNumber ?? "",
+    partnerId: record.partnerId ?? "",
+    expectedArrivalDate: record.expectedArrivalDate ?? null,
+    notes: record.notes ?? null,
+    lines: record.lines ?? [],
+  };
+}
+
 export function AsnDirectoryClient({
   warehouseId,
   locale,
@@ -186,7 +222,7 @@ export function AsnDirectoryClient({
         setErrorMessage(t("errors.NOT_FOUND"));
         return;
       }
-      const detail = (await response.json()) as EditingAsnData;
+      const detail = parseAsnDetailToEditingData(await response.json());
       setEditingAsn(detail);
       setCreateOpen(true);
     } finally {

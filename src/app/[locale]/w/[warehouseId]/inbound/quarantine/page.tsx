@@ -80,6 +80,10 @@ export default async function WarehouseQuarantinePage({
         }))
     : [];
 
+  const warehouseLocalDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: context.warehouse.timezone,
+  }).format(new Date());
+
   return (
     <div className="space-y-4">
       <RoleClampedSync pending={context.roleClamped} />
@@ -87,6 +91,7 @@ export default async function WarehouseQuarantinePage({
         warehouseId={warehouseId}
         dispositions={dispositionsResult.value.items}
         quarantineStock={quarantineStock}
+        warehouseLocalDate={warehouseLocalDate}
       />
     </div>
   );

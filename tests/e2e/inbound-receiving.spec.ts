@@ -186,14 +186,23 @@ test.describe("T13: inbound-receiving desktop & mobile (Pixel 7) E2E", () => {
     await editDialog.getByRole("button", { name: /Save/i }).click();
     await expect(page.getByText(asnNumber)).toBeVisible({ timeout: 10_000 });
 
-    // Open LabelPrintDialog (SCR-04) and verify custom dimension validation (AC-07)
+    // Open LabelPrintDialog (SCR-04) and verify custom dimension & >50 A4 validation (AC-07)
     await page.getByRole("button", { name: "Print Labels" }).click();
     const labelDialog = page.getByRole("dialog");
     await labelDialog.getByLabel(/Printer Layout/i).selectOption("custom");
     await labelDialog.getByLabel(/Width/i).fill("999");
     await labelDialog.getByRole("button", { name: /Download PDF/i }).click();
-    await expect(labelDialog.getByText(/Width must be/i)).toBeVisible({ timeout: 5_000 });
-    await labelDialog.getByRole("button", { name: /Close/i }).click();
+    await expect(
+      labelDialog.getByRole("alert").filter({ hasText: /Width must be/i }),
+    ).toBeVisible({ timeout: 5_000 });
+
+    await labelDialog.getByLabel(/Printer Layout/i).selectOption("a4_sheet");
+    await labelDialog.getByLabel(/Copies per item/i).fill("51");
+    await labelDialog.getByRole("button", { name: /Download PDF/i }).click();
+    await expect(
+      labelDialog.getByRole("alert").filter({ hasText: /Copies per item|cannot exceed 50/i }),
+    ).toBeVisible({ timeout: 5_000 });
+    await labelDialog.getByRole("button", { name: "Close", exact: true }).last().click();
 
     // Release ASN to Expected
     await page.getByRole("button", { name: "Release" }).first().click();
@@ -242,15 +251,62 @@ test.describe("T13: inbound-receiving desktop & mobile (Pixel 7) E2E", () => {
       timeout: 10_000,
     });
 
-    // 8. SCR-07 & SCR-08: Picker claims Putaway Task, verifies pre-pickup Abort, confirms pickup (ActiveCartBanner), and completes placement
+    // 8. SCR-07, SCR-08, SCR-09, ActiveCartBanner (AC-14f), and polling pause (AC-12)
     await switchRole("picker");
     await page.goto(`${warehouseBaseEn}/tasks`);
     await assertLayoutAndTouchTargets();
+
+    // Verify visibilitychange pauses polling and renders polling-paused banner (AC-12)
+    let hiddenTaskRequests = 0;
+    page.on("request", (req) => {
+      if (req.url().includes("/tasks") && req.method() === "GET") {
+        hiddenTaskRequests += 1;
+      }
+    });
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => "hidden",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(page.getByText(/Auto-refresh paused/i)).toBeVisible({ timeout: 5_000 });
+    const countWhenHidden = hiddenTaskRequests;
+    await page.waitForTimeout(1_000);
+    expect(hiddenTaskRequests).toBe(countWhenHidden);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => "visible",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
     await page.getByRole("button", { name: /Claim Task/i }).first().click();
     await page.waitForURL("**/tasks/*", { timeout: 15_000 });
     await assertLayoutAndTouchTargets();
 
     await expect(page.getByRole("button", { name: /Abort/i })).toBeVisible();
+    await page.getByRole("button", { name: /Simulate/i }).first().click();
+    await expect(page.getByRole("button", { name: /Confirm Storage Placement/i })).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // Switch role while holding picked-up cart stock -> ActiveCartBanner visible (AC-14f) & supervisor SCR-09 Reclaim (AC-11)
+    await switchRole("warehouse_manager");
+    await page.goto(`${warehouseBaseEn}/tasks`);
+    await expect(page.getByText(/Active cart|Resume/i).first()).toBeVisible({ timeout: 10_000 });
+    await page.getByRole("button", { name: "Reclaim" }).first().click();
+    const reclaimDialog = page.getByRole("dialog");
+    await reclaimDialog.getByLabel(/Reclaim Reason Code/i).selectOption("worker_off_shift");
+    await reclaimDialog.getByRole("button", { name: /Confirm Reclaim/i }).click();
+    await expect(reclaimDialog).toBeHidden({ timeout: 10_000 });
+
+    // Re-claim as picker and complete full pickup -> placement cycle
+    await switchRole("picker");
+    await page.goto(`${warehouseBaseEn}/tasks`);
+    await page.getByRole("button", { name: /Claim Task/i }).first().click();
+    await page.waitForURL("**/tasks/*", { timeout: 15_000 });
     await page.getByRole("button", { name: /Simulate/i }).first().click();
     await expect(page.getByRole("button", { name: /Confirm Storage Placement/i })).toBeVisible({
       timeout: 10_000,
