@@ -47,7 +47,7 @@ vi.mock("@radix-ui/react-dialog", () => ({
 describe("SCR-04 LabelPrintDialog component", () => {
   it("renders localized Ukrainian copy, semantic surface tokens, and Code128/QR preview (AC-06, AC-07, S1-20)", () => {
     const html = renderToStaticMarkup(
-      <NextIntlClientProvider locale="uk" messages={ukMessages}>
+      <NextIntlClientProvider locale="uk" timeZone="Europe/Kyiv" messages={ukMessages}>
         <LabelPrintDialog
           open={true}
           onOpenChange={vi.fn()}
@@ -68,7 +68,17 @@ describe("SCR-04 LabelPrintDialog component", () => {
     );
 
     expect(html).toContain("SKU-01");
+    expect(html).toContain("Виберіть SKU або комірки");
     expect(html).not.toContain("bg-white");
     expect(html).not.toContain("Printer Layout");
+  });
+
+  it("renders localized empty preview state when zero items are provided (S2-04)", () => {
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="uk" timeZone="Europe/Kyiv" messages={ukMessages}>
+        <LabelPrintDialog open={true} onOpenChange={vi.fn()} items={[]} />
+      </NextIntlClientProvider>,
+    );
+    expect(html).toContain("Не вибрано жодної етикетки для перегляду.");
   });
 });

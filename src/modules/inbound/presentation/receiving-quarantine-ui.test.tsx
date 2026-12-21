@@ -220,4 +220,64 @@ describe("T11 & RF5: SCR-03 Dock Receiving, SCR-05 Discrepancy Review, SCR-06 Qu
     expect(quarHtml).toContain("Expired");
     expect(quarHtml).toContain("Soft Freeze");
   });
+
+  it("shows discrepancy reason selector on SCR-03 when offsetting per-line variances sum to zero (AC-04, S1-07)", () => {
+    const offsettingHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" timeZone="Europe/Kyiv" messages={enMessages}>
+        <DockReceivingClient
+          warehouseId="wh-1"
+          locale="en"
+          warehouseLocalDate="2026-12-21"
+          asn={{
+            id: "asn-offset",
+            warehouseId: "wh-1",
+            asnNumber: "ASN-OFFSET",
+            partnerId: "p-1",
+            partnerName: "Acme",
+            status: "in_receiving",
+            expectedArrivalDate: "2026-12-21",
+            notes: null,
+            discrepancyReasonCode: null,
+            discrepancyReasonExplanation: null,
+            closureReasonCode: null,
+            closureReasonExplanation: null,
+            lines: [
+              {
+                id: "line-1",
+                skuId: "sku-1",
+                skuCode: "SKU-1",
+                skuName: "Coffee",
+                barcode: "4820001",
+                isBatchTracked: false,
+                isExpiryTracked: false,
+                skuPackagingId: null,
+                expectedQuantity: 10,
+                goodQuantity: 12,
+                defectQuantity: 0,
+                quarantineQuantity: 0,
+              },
+              {
+                id: "line-2",
+                skuId: "sku-2",
+                skuCode: "SKU-2",
+                skuName: "Tea",
+                barcode: "4820002",
+                isBatchTracked: false,
+                isExpiryTracked: false,
+                skuPackagingId: null,
+                expectedQuantity: 10,
+                goodQuantity: 8,
+                defectQuantity: 0,
+                quarantineQuantity: 0,
+              },
+            ],
+            receiptBatches: [],
+          }}
+          receivingBins={[{ id: "bin-rcv", label: "RCV-01" }]}
+          quarantineBins={[{ id: "bin-qrt", label: "QRT-01" }]}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(offsettingHtml).toContain("Discrepancy Reason (if variance)");
+  });
 });

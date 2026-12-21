@@ -135,6 +135,15 @@ test.describe("T13: inbound-receiving desktop & mobile (Pixel 7) E2E", () => {
       await zoneDialog.getByLabel(/Zone type/i).selectOption(zoneType);
       await zoneDialog.getByRole("button", { name: "Save" }).click();
       await expect(page.getByText("Zone created.")).toBeVisible({ timeout: 10_000 });
+
+      await page.getByRole("button", { name: "Create Bin" }).first().click();
+      const binDialog = page.getByRole("dialog", { name: /Create.*Bin/i });
+      await binDialog.getByLabel(/Zone/i).selectOption({ label: `${code} — ${name}` });
+      await binDialog.getByLabel(/Aisle/i).fill("01");
+      await binDialog.getByLabel(/Rack/i).fill("01");
+      await binDialog.getByLabel(/Slot/i).fill("A");
+      await binDialog.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Bin created.")).toBeVisible({ timeout: 10_000 });
     }
 
     await page.goto(`${warehouseBaseEn}/partners`);
@@ -148,26 +157,105 @@ test.describe("T13: inbound-receiving desktop & mobile (Pixel 7) E2E", () => {
     await partnerDialog.getByLabel(/Role/i).selectOption("supplier");
     await partnerDialog.getByRole("button", { name: "Save" }).click();
 
+    const skuCode = `SKU-${suffix.slice(-4)}`;
     await page.goto(`${warehouseBaseEn}/catalog`);
     await page.getByRole("button", { name: "Create SKU" }).first().click();
     const skuDialog = page.getByRole("dialog", { name: "Create SKU" });
-    await skuDialog.getByLabel(/SKU Code/i).fill(`SKU-${suffix.slice(-4)}`);
+    await skuDialog.getByLabel(/SKU Code/i).fill(skuCode);
     await skuDialog.getByLabel(/^Name/i).fill("Inbound E2E SKU");
     await skuDialog.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("SKU created.")).toBeVisible({ timeout: 10_000 });
 
-    // 4. SCR-01 & SCR-02: Operator creates and releases ASN
+    // 4. SCR-01, SCR-02 & SCR-04: Operator creates Draft ASN, edits it, tests LabelPrintDialog validation, and releases ASN
+    const asnNumber = `ASN-${suffix.slice(-5)}`;
     await page.goto(`${warehouseBaseEn}/inbound`);
     await switchRole("wms_operator");
     await assertLayoutAndTouchTargets();
 
-    // 5. SCR-06 & SCR-07: Verify Quarantine and Putaway Queue screens render and pass layout checks
-    await switchRole("warehouse_manager");
-    await page.goto(`${warehouseBaseEn}/inbound/quarantine`);
+    await page.getByRole("button", { name: "Create ASN" }).first().click();
+    const asnDialog = page.getByRole("dialog");
+    await asnDialog.getByLabel(/ASN Number/i).fill(asnNumber);
+    await asnDialog.getByLabel(/Expected Quantity/i).fill("10");
+    await asnDialog.getByRole("button", { name: /Save/i }).click();
+    await expect(page.getByText(asnNumber)).toBeVisible({ timeout: 10_000 });
+
+    // Edit Draft ASN
+    await page.getByRole("button", { name: "Edit ASN" }).first().click();
+    const editDialog = page.getByRole("dialog");
+    await editDialog.getByLabel(/Notes/i).fill("Updated draft notes");
+    await editDialog.getByRole("button", { name: /Save/i }).click();
+    await expect(page.getByText(asnNumber)).toBeVisible({ timeout: 10_000 });
+
+    // Open LabelPrintDialog (SCR-04) and verify custom dimension validation (AC-07)
+    await page.getByRole("button", { name: "Print Labels" }).click();
+    const labelDialog = page.getByRole("dialog");
+    await labelDialog.getByLabel(/Printer Layout/i).selectOption("custom");
+    await labelDialog.getByLabel(/Width/i).fill("999");
+    await labelDialog.getByRole("button", { name: /Download PDF/i }).click();
+    await expect(labelDialog.getByText(/Width must be/i)).toBeVisible({ timeout: 5_000 });
+    await labelDialog.getByRole("button", { name: /Close/i }).click();
+
+    // Release ASN to Expected
+    await page.getByRole("button", { name: "Release" }).first().click();
+    await expect(page.getByText("Expected")).toBeVisible({ timeout: 10_000 });
+
+    // 5. SCR-03: Receiver starts receiving, receives good + quarantine units, and finishes into Discrepancy
+    await switchRole("receiver");
+    await page.getByRole("button", { name: /Start Receiving/i }).first().click();
+    await page.waitForURL("**/inbound/*/receive", { timeout: 15_000 });
     await assertLayoutAndTouchTargets();
 
+    // Receive 6 good units into RCV bin
+    await page.getByLabel(/Quantity/i).fill("6");
+    await page.getByRole("button", { name: /Confirm Receipt Batch/i }).click();
+    await expect(page.getByText(/Receipt batch posted/i)).toBeVisible({ timeout: 10_000 });
+
+    // Receive 2 quarantine units into QRT bin
+    await page.getByLabel(/Quality Status/i).selectOption("quarantine");
+    await page.getByLabel(/Quantity/i).fill("2");
+    await page.getByLabel(/Reason Code/i).first().selectOption("quality_hold");
+    await page.getByRole("button", { name: /Confirm Receipt Batch/i }).click();
+    await expect(page.getByText(/Receipt batch posted/i)).toBeVisible({ timeout: 10_000 });
+
+    // Finish Receiving with shortage (8 received vs 10 expected) -> Discrepancy
+    await page.getByLabel(/Discrepancy Reason/i).selectOption("supplier_shortage");
+    await page.getByRole("button", { name: /Finish Receiving/i }).click();
+    await page.waitForURL("**/inbound", { timeout: 15_000 });
+
+    // 6. SCR-05: Manager reviews Discrepancy and closes ASN
+    await switchRole("warehouse_manager");
+    await page.getByRole("link", { name: /Review Discrepancy/i }).first().click();
+    await page.waitForURL("**/inbound/*/discrepancy", { timeout: 15_000 });
+    await assertLayoutAndTouchTargets();
+    await page.getByLabel(/Closure Reason Code/i).selectOption("approved_shortage");
+    await page.getByRole("button", { name: /Close Discrepancy/i }).click();
+    await page.waitForURL("**/inbound", { timeout: 15_000 });
+
+    // 7. SCR-06: Manager runs Quarantine Disposition (release_to_good)
+    await page.goto(`${warehouseBaseEn}/inbound/quarantine`);
+    await assertLayoutAndTouchTargets();
+    await page.getByLabel(/Disposition Action/i).selectOption("release_to_good");
+    await page.getByLabel(/Quantity/i).fill("2");
+    await page.getByLabel(/Disposition Reason Code/i).selectOption("qa_passed");
+    await page.getByRole("button", { name: /Execute Disposition/i }).click();
+    await expect(page.getByText(/Quarantine disposition recorded/i)).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // 8. SCR-07 & SCR-08: Picker claims Putaway Task, verifies pre-pickup Abort, confirms pickup (ActiveCartBanner), and completes placement
     await switchRole("picker");
     await page.goto(`${warehouseBaseEn}/tasks`);
     await assertLayoutAndTouchTargets();
+    await page.getByRole("button", { name: /Claim Task/i }).first().click();
+    await page.waitForURL("**/tasks/*", { timeout: 15_000 });
+    await assertLayoutAndTouchTargets();
+
+    await expect(page.getByRole("button", { name: /Abort/i })).toBeVisible();
+    await page.getByRole("button", { name: /Simulate/i }).first().click();
+    await expect(page.getByRole("button", { name: /Confirm Storage Placement/i })).toBeVisible({
+      timeout: 10_000,
+    });
+    await page.getByRole("button", { name: /Simulate/i }).first().click();
+    await page.waitForURL("**/tasks", { timeout: 15_000 });
   });
 });

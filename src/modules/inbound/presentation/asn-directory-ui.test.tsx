@@ -111,8 +111,27 @@ describe("T10 & RF5: SCR-01 ASN Directory and SCR-02 ASN Form", () => {
     );
 
     expect(receiverHtml).toContain("Вхідні ASN");
+    expect(receiverHtml).toContain("Друк етикеток");
     expect(receiverHtml).not.toContain("Створити ASN");
     expect(receiverHtml).not.toContain("Редагувати ASN");
+
+    // Unauthorized role (checker) does not see Print Labels button (AC-13, S1-09)
+    const checkerHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" timeZone="Europe/Kyiv" messages={enMessages}>
+        <PollingQueryProvider>
+          <AsnDirectoryClient
+            warehouseId="wh-1"
+            locale="en"
+            activeRole="checker"
+            initialItems={[draftRow]}
+            initialNextCursor={null}
+            partners={[]}
+            skus={[]}
+          />
+        </PollingQueryProvider>
+      </NextIntlClientProvider>,
+    );
+    expect(checkerHtml).not.toContain("Print Labels");
   });
 
   it("renders SCR-02 create/edit ASN form dialog with packaging selector, line remove, and maxLength=1000", () => {

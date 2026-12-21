@@ -77,11 +77,66 @@ describe("T12 & RF5: SCR-07 Putaway Queue, SCR-08 Execution, SCR-09 Reclaim Dial
     expect(managerHtml).toContain("Putaway Queue");
     expect(managerHtml).toContain("Reclaim");
     expect(managerHtml).toContain("Search SKU code or name...");
+    expect(managerHtml).toContain("All assignees");
+    // warehouse_manager cannot open Print Labels (AC-13, S1-09)
+    expect(managerHtml).not.toContain("Print Labels");
+
+    // Non-owning picker does not see Open Task on another picker's in_progress task (S2-03)
+    const otherPickerHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" timeZone="Europe/Kyiv" messages={enMessages}>
+        <PollingQueryProvider>
+          <PutawayQueueClient
+            warehouseId="wh-1"
+            locale="en"
+            activeRole="picker"
+            currentUserId="user-other"
+            initialItems={[taskItem]}
+            storageBins={[{ id: "bin-stg", label: "STG-01" }]}
+          />
+        </PollingQueryProvider>
+      </NextIntlClientProvider>,
+    );
+    expect(otherPickerHtml).toContain("Print Labels");
+    expect(otherPickerHtml).not.toContain("Open Task");
   });
 
-  it("renders SCR-08 Step 2 needsTargetBin warning in uk and SCR-09 reclaim worker/cart info alert", () => {
+  it("renders SCR-08 Step 1 pre-pickup Abort button (AC-09, S1-08) and Step 2 needsTargetBin warning + SCR-09 reclaim alert", () => {
+    const prePickupHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" timeZone="Europe/Kyiv" messages={enMessages}>
+        <PutawayExecutionClient
+          warehouseId="wh-1"
+          locale="en"
+          task={{
+            id: "task-1",
+            warehouseId: "wh-1",
+            taskType: "putaway",
+            status: "in_progress",
+            needsTargetBin: false,
+            sourceOrigin: "inbound_receipt",
+            sourceBinId: "bin-rcv",
+            sourceBinAddress: "RCV-01",
+            targetBinId: "bin-stg",
+            targetBinAddress: "STG-01",
+            skuId: "sku-1",
+            skuCode: "SKU-1",
+            skuName: "Coffee",
+            batchId: null,
+            batchNumber: null,
+            quantity: 10,
+            assignedToUserId: "user-1",
+            assignedToDisplayName: "Petro",
+            pickedUpAt: null,
+            createdAt: new Date("2026-12-15T10:00:00Z"),
+          }}
+          storageBins={[{ id: "bin-stg", label: "STG-01" }]}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(prePickupHtml).toContain("Confirm Source Pickup");
+    expect(prePickupHtml).toContain("Abort &amp; Return to Zone");
+
     const execHtml = renderToStaticMarkup(
-      <NextIntlClientProvider locale="uk" messages={ukMessages}>
+      <NextIntlClientProvider locale="uk" timeZone="Europe/Kyiv" messages={ukMessages}>
         <PutawayExecutionClient
           warehouseId="wh-1"
           locale="uk"

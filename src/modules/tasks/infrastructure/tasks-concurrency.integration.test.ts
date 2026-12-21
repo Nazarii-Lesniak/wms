@@ -257,7 +257,7 @@ describe("T13: tasks FOR UPDATE SKIP LOCKED concurrency & active-work guard inte
       expect(secondClaim.error.code).toBe("CONFLICT");
     }
 
-    // Poaching rejection (AC-14a)
+    // Non-assignee pickup rejected (FORBIDDEN)
     const poachPickup = await pickupPutawayTask({
       warehouseId,
       actorUserId: loserId,
@@ -267,6 +267,21 @@ describe("T13: tasks FOR UPDATE SKIP LOCKED concurrency & active-work guard inte
     expect(poachPickup.ok).toBe(false);
     if (!poachPickup.ok) {
       expect(poachPickup.error.code).toBe("FORBIDDEN");
+    }
+
+    // AC-14a: manual stock move poaching staged Receiving good stock is blocked with CONFLICT
+    const { createManualStockMove } = await import("@/modules/inventory");
+    const poachMove = await createManualStockMove(loserId, warehouseId, {
+      skuId: skuRes.value.id,
+      batchId: null,
+      qualityStatus: "good",
+      sourceBinId: rcvBin.value.id,
+      destinationBinId: stgBin2.value.id,
+      quantity: 1,
+    });
+    expect(poachMove.ok).toBe(false);
+    if (!poachMove.ok) {
+      expect(poachMove.error.code).toBe("CONFLICT");
     }
 
     // AC-14d: block role revocation, member removal, and leaveWarehouse while holding active task
@@ -296,7 +311,7 @@ describe("T13: tasks FOR UPDATE SKIP LOCKED concurrency & active-work guard inte
       actorUserId: winnerId,
       taskId,
       targetBinId: stgBin2.value.id,
-      reasonCode: "bin_blocked",
+      reasonCode: "bin_obstructed",
       reasonExplanation: "Aisle congested",
     });
     expect(overrideRes.ok).toBe(true);
@@ -337,30 +352,53 @@ describe("T13: tasks FOR UPDATE SKIP LOCKED concurrency & active-work guard inte
       warehouseId,
       actorUserId: ownerId,
       taskId: secondTaskId,
-      reasonCode: "worker_unavailable",
+      reasonCode: "worker_off_shift",
       reasonExplanation: "Shift ended",
     });
     expect(reclaimRes.ok).toBe(true);
 
-    // softFreezeBin syncs open tasks targeting/sourcing frozen bin
-    const freezeRes = await softFreezeBin(ownerId, warehouseId, rcvBin.value.id, {
+    // AC-14b: softFreezeBin on target Storage bin redirects or flips needsTargetBin = true
+    const { getWarehouseTaskDetail } = await import("../service");
+    const beforeFreeze = await getWarehouseTaskDetail(ownerId, warehouseId, secondTaskId);
+    expect(beforeFreeze.ok).toBe(true);
+    const frozenTargetBinId =
+      beforeFreeze.ok && beforeFreeze.value.targetBinId
+        ? beforeFreeze.value.targetBinId
+        : stgBin1.value.id;
+    const freezeTargetRes = await softFreezeBin(ownerId, warehouseId, frozenTargetBinId, {
       reasonCode: "damage",
-      note: "Frozen for audit",
+      note: "Target storage bin frozen for audit",
     });
-    expect(freezeRes.ok).toBe(true);
+    expect(freezeTargetRes.ok).toBe(true);
+    const afterFreeze = await getWarehouseTaskDetail(ownerId, warehouseId, secondTaskId);
+    expect(afterFreeze.ok).toBe(true);
+    if (afterFreeze.ok) {
+      expect(
+        afterFreeze.value.targetBinId !== frozenTargetBinId || afterFreeze.value.needsTargetBin,
+      ).toBe(true);
+    }
 
-    // Abort on frozen source with no fallback source-zone bin blocks with CONFLICT
-    await claimPutawayTask({
+    // Pick up stock BEFORE freezing source bin, then freeze rcvBin -> abort blocks with CONFLICT (no fallback receiving bin)
+    const claimForAbort = await claimPutawayTask({
       warehouseId,
       actorUserId: worker2Id,
       taskId: secondTaskId,
     });
-    await pickupPutawayTask({
+    expect(claimForAbort.ok).toBe(true);
+    const pickupForAbort = await pickupPutawayTask({
       warehouseId,
       actorUserId: worker2Id,
       taskId: secondTaskId,
       scannedSourceBinId: rcvBin.value.id,
     });
+    expect(pickupForAbort.ok).toBe(true);
+
+    const freezeSourceRes = await softFreezeBin(ownerId, warehouseId, rcvBin.value.id, {
+      reasonCode: "damage",
+      note: "Source receiving bin frozen",
+    });
+    expect(freezeSourceRes.ok).toBe(true);
+
     const blockedAbort = await abortPutawayTask({
       warehouseId,
       actorUserId: worker2Id,

@@ -18,6 +18,58 @@ export function shouldPollNow(input: {
   return input.nowMs - input.lastActivityAtMs <= threshold;
 }
 
+export interface IdleVisibilityTarget {
+  readonly addWindowListener: (type: string, listener: () => void) => void;
+  readonly removeWindowListener: (type: string, listener: () => void) => void;
+  readonly addDocumentListener: (type: string, listener: () => void) => void;
+  readonly removeDocumentListener: (type: string, listener: () => void) => void;
+  readonly getVisibilityState: () => string;
+  readonly now: () => number;
+  readonly setIntervalFn: (callback: () => void, ms: number) => unknown;
+  readonly clearIntervalFn: (id: unknown) => void;
+}
+
+export function attachIdleVisibilityGate(
+  target: IdleVisibilityTarget,
+  onChange: (active: boolean) => void,
+  idleTimeoutMs: number = DEFAULT_IDLE_TIMEOUT_MS,
+): () => void {
+  let lastActivityAtMs = target.now();
+
+  const evaluate = () => {
+    const active = shouldPollNow({
+      isVisible: target.getVisibilityState() === "visible",
+      lastActivityAtMs,
+      nowMs: target.now(),
+      idleTimeoutMs,
+    });
+    onChange(active);
+  };
+
+  const recordActivity = () => {
+    lastActivityAtMs = target.now();
+    evaluate();
+  };
+
+  target.addWindowListener("pointerdown", recordActivity);
+  target.addWindowListener("keydown", recordActivity);
+  target.addWindowListener("scroll", recordActivity);
+  target.addWindowListener("touchstart", recordActivity);
+  target.addDocumentListener("visibilitychange", evaluate);
+
+  evaluate();
+  const timer = target.setIntervalFn(evaluate, 5_000);
+
+  return () => {
+    target.removeWindowListener("pointerdown", recordActivity);
+    target.removeWindowListener("keydown", recordActivity);
+    target.removeWindowListener("scroll", recordActivity);
+    target.removeWindowListener("touchstart", recordActivity);
+    target.removeDocumentListener("visibilitychange", evaluate);
+    target.clearIntervalFn(timer);
+  };
+}
+
 export function useIdleVisibilityGate(idleTimeoutMs: number = DEFAULT_IDLE_TIMEOUT_MS): {
   isPollingActive: boolean;
   refetchInterval: number | false;
@@ -29,40 +81,21 @@ export function useIdleVisibilityGate(idleTimeoutMs: number = DEFAULT_IDLE_TIMEO
       return;
     }
 
-    let lastActivityAtMs = Date.now();
-
-    const evaluate = () => {
-      const active = shouldPollNow({
-        isVisible: document.visibilityState === "visible",
-        lastActivityAtMs,
-        nowMs: Date.now(),
-        idleTimeoutMs,
-      });
-      setIsPollingActive(active);
-    };
-
-    const recordActivity = () => {
-      lastActivityAtMs = Date.now();
-      evaluate();
-    };
-
-    window.addEventListener("pointerdown", recordActivity, { passive: true });
-    window.addEventListener("keydown", recordActivity, { passive: true });
-    window.addEventListener("scroll", recordActivity, { passive: true });
-    window.addEventListener("touchstart", recordActivity, { passive: true });
-    document.addEventListener("visibilitychange", evaluate);
-
-    evaluate();
-    const timer = window.setInterval(evaluate, 5_000);
-
-    return () => {
-      window.removeEventListener("pointerdown", recordActivity);
-      window.removeEventListener("keydown", recordActivity);
-      window.removeEventListener("scroll", recordActivity);
-      window.removeEventListener("touchstart", recordActivity);
-      document.removeEventListener("visibilitychange", evaluate);
-      window.clearInterval(timer);
-    };
+    return attachIdleVisibilityGate(
+      {
+        addWindowListener: (type, listener) =>
+          window.addEventListener(type, listener, { passive: true }),
+        removeWindowListener: (type, listener) => window.removeEventListener(type, listener),
+        addDocumentListener: (type, listener) => document.addEventListener(type, listener),
+        removeDocumentListener: (type, listener) => document.removeEventListener(type, listener),
+        getVisibilityState: () => document.visibilityState,
+        now: () => Date.now(),
+        setIntervalFn: (cb, ms) => window.setInterval(cb, ms),
+        clearIntervalFn: (id) => window.clearInterval(id as number),
+      },
+      setIsPollingActive,
+      idleTimeoutMs,
+    );
   }, [idleTimeoutMs]);
 
   return {

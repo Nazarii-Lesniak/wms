@@ -235,7 +235,7 @@ describe("T13: inbound concurrency, idempotency, and RBAC integration", () => {
     });
     expect(finishToDiscrepancy.ok).toBe(true);
     if (finishToDiscrepancy.ok) {
-      expect(finishToDiscrepancy.value.status).toBe("discrepancy_review");
+      expect(finishToDiscrepancy.value.status).toBe("discrepancy");
     }
 
     await switchActiveRole(ownerId, warehouseId, { targetRole: "warehouse_manager" });
@@ -501,9 +501,9 @@ describe("T13: inbound concurrency, idempotency, and RBAC integration", () => {
       skuId: skuRes.value.id,
       batchId,
       sourceQualityStatus: "quarantine",
-      action: "write_off",
+      action: "write_off_scrap",
       quantity: 1,
-      reasonCode: "quality_defect",
+      reasonCode: "damaged_beyond_repair",
       reasonExplanation: "Unauthorized check",
     });
     expect(forbiddenDisp.ok).toBe(false);
@@ -511,9 +511,9 @@ describe("T13: inbound concurrency, idempotency, and RBAC integration", () => {
       expect(forbiddenDisp.error.code).toBe("FORBIDDEN");
     }
 
-    // Manager runs all 3 quarantine dispositions: release_to_good, return_to_supplier, write_off
+    // AC-08 / AC-14c: Manager cannot release an EXPIRED batch to good
     await switchActiveRole(ownerId, warehouseId, { targetRole: "warehouse_manager" });
-    const d1 = await createQuarantineDisposition({
+    const blockedExpiredRelease = await createQuarantineDisposition({
       warehouseId,
       actorUserId: ownerId,
       quarantineBinId: qrtBin.value.id,
@@ -522,10 +522,16 @@ describe("T13: inbound concurrency, idempotency, and RBAC integration", () => {
       sourceQualityStatus: "quarantine",
       action: "release_to_good",
       quantity: 2,
-      reasonCode: "quality_hold",
-      reasonExplanation: "Cleared sample",
+      reasonCode: "qa_passed",
+      reasonExplanation: "Should fail because batch is expired",
     });
-    const d2 = await createQuarantineDisposition({
+    expect(blockedExpiredRelease.ok).toBe(false);
+    if (!blockedExpiredRelease.ok) {
+      expect(blockedExpiredRelease.error.code).toBe("CONFLICT");
+    }
+
+    // Manager runs return_to_supplier and write_off_scrap on expired quarantine lot
+    const dReturn = await createQuarantineDisposition({
       warehouseId,
       actorUserId: ownerId,
       quarantineBinId: qrtBin.value.id,
@@ -533,22 +539,61 @@ describe("T13: inbound concurrency, idempotency, and RBAC integration", () => {
       batchId,
       sourceQualityStatus: "quarantine",
       action: "return_to_supplier",
-      quantity: 2,
-      reasonCode: "supplier_claim_opened",
-      reasonExplanation: "Returned batch",
+      quantity: 3,
+      reasonCode: "supplier_rma_approved",
+      reasonExplanation: "Returned expired batch",
     });
-    const d3 = await createQuarantineDisposition({
+    const dScrap = await createQuarantineDisposition({
       warehouseId,
       actorUserId: ownerId,
       quarantineBinId: qrtBin.value.id,
       skuId: skuRes.value.id,
       batchId,
       sourceQualityStatus: "quarantine",
-      action: "write_off",
-      quantity: 2,
-      reasonCode: "quality_defect",
-      reasonExplanation: "Damaged units",
+      action: "write_off_scrap",
+      quantity: 3,
+      reasonCode: "expired_stock",
+      reasonExplanation: "Scrapped remaining expired units",
     });
-    expect(d1.ok && d2.ok && d3.ok).toBe(true);
+    expect(dReturn.ok && dScrap.ok).toBe(true);
+
+    // Non-expired unheld quarantine lot CAN be released to good and spawns a Putaway Task (AC-08)
+    await switchActiveRole(ownerId, warehouseId, { targetRole: "receiver" });
+    const freshQuarantineReceipt = await confirmReceiptBatch({
+      warehouseId,
+      actorUserId: ownerId,
+      asnId: asnRes.value.asn.id,
+      asnLineId: asnRes.value.lines[0]?.id ?? "",
+      idempotencyKey: generateUuidV7(),
+      qualityStatus: "quarantine",
+      targetBinId: qrtBin.value.id,
+      quantity: 2,
+      batchCode: `LOT-OK-${suffix}`,
+      expiryDate: "2028-06-01",
+      reasonCode: "quality_hold",
+      reasonExplanation: "Pending QA check",
+    });
+    expect(freshQuarantineReceipt.ok).toBe(true);
+    if (!freshQuarantineReceipt.ok) {
+      return;
+    }
+
+    await switchActiveRole(ownerId, warehouseId, { targetRole: "warehouse_manager" });
+    const dRelease = await createQuarantineDisposition({
+      warehouseId,
+      actorUserId: ownerId,
+      quarantineBinId: qrtBin.value.id,
+      skuId: skuRes.value.id,
+      batchId: freshQuarantineReceipt.value.receiptBatch.batchId,
+      sourceQualityStatus: "quarantine",
+      action: "release_to_good",
+      quantity: 2,
+      reasonCode: "qa_passed",
+      reasonExplanation: "QA cleared unheld non-expired batch",
+    });
+    expect(dRelease.ok).toBe(true);
+    if (dRelease.ok) {
+      expect(dRelease.value.spawnedTaskId).toBeTruthy();
+    }
   });
 });
