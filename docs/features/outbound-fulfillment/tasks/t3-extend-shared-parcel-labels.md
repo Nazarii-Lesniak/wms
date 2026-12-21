@@ -14,8 +14,8 @@ files_hint:
 owner: "Frontend Lead"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T3 — Extend shared LabelPrintDialog with shipping_parcel 1/N..N/N mode

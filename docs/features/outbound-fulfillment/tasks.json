@@ -72,7 +72,7 @@
         "src/shared/labels/labels.test.ts"
       ],
       "file": "docs/features/outbound-fulfillment/tasks/t3-extend-shared-parcel-labels.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T4",

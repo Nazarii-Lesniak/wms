@@ -23,6 +23,7 @@ export interface LabelPrintDialogProps {
   readonly items: readonly LabelItemInput[];
   readonly warehouseId?: string;
   readonly title?: string;
+  readonly mode?: "standard" | "shipping_parcel";
 }
 
 interface LabelMetadataApiItem {
@@ -112,10 +113,19 @@ function LabelSvgPreview({
     >
       <rect width="220" height="120" fill="#ffffff" />
       <text x="12" y="22" fontFamily="sans-serif" fontSize="11" fontWeight="700" fill="#111111">
-        {item.code}
+        {item.kind === "shipping_parcel" &&
+        item.parcelSequence !== undefined &&
+        item.totalParcels !== undefined
+          ? `${item.orderNumber ?? item.title} · ${item.parcelSequence}/${item.totalParcels}`
+          : item.code}
       </text>
       <text x="12" y="36" fontFamily="sans-serif" fontSize="9" fill="#444444">
-        {item.title.slice(0, 28)}
+        {item.kind === "shipping_parcel"
+          ? [item.partnerName ?? "", item.expeditionBinCode ?? ""]
+              .filter(Boolean)
+              .join(" · ")
+              .slice(0, 28)
+          : item.title.slice(0, 28)}
       </text>
       <svg
         x="12"
@@ -144,6 +154,7 @@ export function LabelPrintDialog({
   items,
   warehouseId,
   title,
+  mode = "standard",
 }: LabelPrintDialogProps) {
   const t = useTranslations("labels");
 
@@ -167,7 +178,7 @@ export function LabelPrintDialog({
   const [isGenerating, setIsGenerating] = useState(false);
 
   useEffect(() => {
-    if (!open || !warehouseId) {
+    if (!open || !warehouseId || mode === "shipping_parcel") {
       return;
     }
     let cancelled = false;
@@ -207,7 +218,7 @@ export function LabelPrintDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, warehouseId, pickerKind, pickerSearch, t]);
+  }, [open, warehouseId, mode, pickerKind, pickerSearch, t]);
 
   const effectiveItems = useMemo<readonly LabelItemInput[]>(() => {
     if (selectedMetadataKeys.length > 0) {

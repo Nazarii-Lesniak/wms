@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|---|---|
 | T1 | Promote outbound-fulfillment SQL migrations and Drizzle schemas | migration | Backend Lead | M | — | done | COMMIT |
 | T2 | Implement outbound and tasks domain state machines and invariants | domain | Backend Lead | M | — | done | COMMIT |
-| T3 | Extend shared LabelPrintDialog with shipping_parcel 1/N..N/N mode | ui | Frontend Lead | S | — | todo | — |
+| T3 | Extend shared LabelPrintDialog with shipping_parcel 1/N..N/N mode | ui | Frontend Lead | S | — | done | COMMIT |
 | T4 | Extend auth, inventory, topology, and warehouses cross-module facades | infra | Backend Lead | M | T1, T2 | todo | — |
 | T5 | Build outbound Drizzle repositories and extend tasks repositories | infra | Backend Lead | M | T1, T2 | todo | — |
 | T6 | Implement outbound order CRUD, FEFO/FIFO allocation, cancel, and VIP use cases | app | Backend Lead | M | T2, T4, T5 | todo | — |

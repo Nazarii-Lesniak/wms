@@ -9,7 +9,7 @@ export const LABEL_MAX_HEIGHT_MM = 297;
 export const LABEL_MAX_COUNT_PER_SHEET = 50;
 
 export type LabelLayout = "thermal_58x40" | "thermal_100x50" | "custom" | "a4_sheet";
-export type LabelEntityKind = "sku" | "bin";
+export type LabelEntityKind = "sku" | "bin" | "shipping_parcel";
 export type BarcodeFormat = "code128" | "qr";
 
 export interface LabelItemInput {
@@ -20,6 +20,25 @@ export interface LabelItemInput {
   batchCode: string | null;
   expiryDate: string | null;
   copies: number;
+  preferredFormat?: BarcodeFormat;
+  parcelSequence?: number;
+  totalParcels?: number;
+  orderNumber?: string;
+  partnerName?: string;
+  expeditionBinCode?: string | null;
+}
+
+export function sanitizeLabelText(value: string): string {
+  // Strip C0/DEL control characters and normalize whitespace before SVG/PDF escaping.
+  let cleaned = "";
+  for (const ch of value) {
+    const code = ch.charCodeAt(0);
+    if ((code >= 0 && code <= 31) || code === 127) {
+      continue;
+    }
+    cleaned += ch;
+  }
+  return cleaned.replace(/\s+/g, " ").trim();
 }
 
 export interface LabelPrintRequest {
@@ -182,11 +201,100 @@ export function renderLabelSvg(item: {
   barcode: string | null;
   batchCode: string | null;
   expiryDate: string | null;
+  preferredFormat?: BarcodeFormat;
+  parcelSequence?: number;
+  totalParcels?: number;
+  orderNumber?: string;
+  partnerName?: string;
+  expeditionBinCode?: string | null;
 }): RenderedBarcodeMatrix {
+  if (item.kind === "shipping_parcel") {
+    const parcelLabel =
+      item.parcelSequence !== undefined && item.totalParcels !== undefined
+        ? `${item.parcelSequence}/${item.totalParcels}`
+        : "";
+    const orderText = escapeXml(
+      truncateText(sanitizeLabelText(item.orderNumber ?? item.title), 24),
+    );
+    const partnerText = escapeXml(truncateText(sanitizeLabelText(item.partnerName ?? ""), 28));
+    const binText = item.expeditionBinCode
+      ? escapeXml(truncateText(sanitizeLabelText(item.expeditionBinCode), 20))
+      : "";
+    const barcodeValue = sanitizeLabelText(item.barcode ?? item.code) || "PARCEL";
+    const encodedSafe = escapeXml(truncateText(barcodeValue, 28));
+    const parcelBadge = escapeXml(parcelLabel);
+
+    if (item.preferredFormat === "qr") {
+      const qr = QRCode.create(barcodeValue, { errorCorrectionLevel: "M" });
+      const size = qr.modules.size;
+      const modules = Array.from(qr.modules.data);
+      const quietZone = 4;
+      const total = size + quietZone * 2;
+      const rects: string[] = [];
+      for (let row = 0; row < size; row += 1) {
+        for (let col = 0; col < size; col += 1) {
+          if (modules[row * size + col]) {
+            rects.push(
+              `<rect x="${col + quietZone}" y="${row + quietZone}" width="1" height="1" />`,
+            );
+          }
+        }
+      }
+      const svgMarkup = [
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 120" role="img" aria-label="${encodedSafe}">`,
+        `<rect width="220" height="120" fill="#ffffff" />`,
+        `<svg x="10" y="12" width="84" height="84" viewBox="0 0 ${total} ${total}" fill="#111111">${rects.join("")}</svg>`,
+        `<text x="104" y="28" font-family="sans-serif" font-size="12" font-weight="700" fill="#111111">${orderText}${parcelBadge ? ` · ${parcelBadge}` : ""}</text>`,
+        `<text x="104" y="48" font-family="sans-serif" font-size="9" fill="#333333">${partnerText}</text>`,
+        binText
+          ? `<text x="104" y="68" font-family="sans-serif" font-size="9" fill="#555555">${binText}</text>`
+          : "",
+        `<text x="104" y="90" font-family="monospace" font-size="8" fill="#111111">${encodedSafe}</text>`,
+        `</svg>`,
+      ].join("");
+
+      return {
+        format: "qr",
+        encodedValue: barcodeValue,
+        qrSize: size,
+        qrModules: modules,
+        svgMarkup,
+      };
+    }
+
+    const bits = encodeCode128Bits(barcodeValue);
+    const quiet = 10;
+    const totalWidth = bits.length + quiet * 2;
+    const barRects: string[] = [];
+    for (let index = 0; index < bits.length; index += 1) {
+      if (bits[index] === "1") {
+        barRects.push(`<rect x="${index + quiet}" y="0" width="1" height="44" />`);
+      }
+    }
+    const headerLine = [orderText, parcelBadge].filter(Boolean).join(" · ");
+    const subLine = [partnerText, binText].filter(Boolean).join(" · ");
+    const svgMarkup = [
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 120" role="img" aria-label="${encodedSafe}">`,
+      `<rect width="220" height="120" fill="#ffffff" />`,
+      `<text x="12" y="20" font-family="sans-serif" font-size="11" font-weight="700" fill="#111111">${headerLine}</text>`,
+      `<text x="12" y="34" font-family="sans-serif" font-size="9" fill="#444444">${subLine}</text>`,
+      `<svg x="12" y="42" width="196" height="48" viewBox="0 0 ${totalWidth} 44" preserveAspectRatio="none" fill="#111111">${barRects.join("")}</svg>`,
+      `<text x="110" y="106" text-anchor="middle" font-family="monospace" font-size="9" fill="#111111">${encodedSafe}</text>`,
+      `</svg>`,
+    ].join("");
+
+    return {
+      format: "code128",
+      encodedValue: barcodeValue,
+      code128Bits: bits,
+      svgMarkup,
+    };
+  }
+
   const hasBatch =
     item.kind === "sku" && Boolean(item.batchCode && item.batchCode.trim().length > 0);
-  const titleText = escapeXml(truncateText(item.title, 28));
-  const codeText = escapeXml(truncateText(item.code, 26));
+  const titleText = escapeXml(truncateText(sanitizeLabelText(item.title), 28));
+  const codeText = escapeXml(truncateText(sanitizeLabelText(item.code), 26));
 
   if (hasBatch && item.batchCode) {
     const payload = buildStructuredBatchQrPayload({

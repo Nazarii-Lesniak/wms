@@ -9,6 +9,7 @@ import {
   LABEL_MIN_WIDTH_MM,
   parseStructuredBatchQrPayload,
   renderLabelSvg,
+  sanitizeLabelText,
   validateLabelPrintRequest,
 } from "./index";
 
@@ -254,5 +255,84 @@ describe("T3: browser-local label generator (AC-06, AC-07)", () => {
     const elapsedMs = performance.now() - startedAt;
     expect(a4Pdf.byteLength).toBeGreaterThan(500);
     expect(elapsedMs).toBeLessThanOrEqual(400);
+  });
+
+  it("renders sanitized shipping_parcel 1/N..N/N Code128/QR labels and generates PDF (T3, AC-09, AC-10)", async () => {
+    expect(sanitizeLabelText("  ТОВ <script>alert(1)</script>\u0007 Партнер  ")).toBe(
+      "ТОВ <script>alert(1)</script> Партнер",
+    );
+
+    const parcelCode128 = renderLabelSvg({
+      kind: "shipping_parcel",
+      code: "ORD-2026-001-P1",
+      title: "ORD-2026-001",
+      barcode: "ORD-2026-001-P1",
+      batchCode: null,
+      expiryDate: null,
+      parcelSequence: 1,
+      totalParcels: 3,
+      orderNumber: "ORD-2026-001",
+      partnerName: 'ТОВ "Агро<Світ>"\u0000',
+      expeditionBinCode: "EXP-01-01-1-A",
+    });
+    expect(parcelCode128.format).toBe("code128");
+    expect(parcelCode128.svgMarkup).toContain("1/3");
+    expect(parcelCode128.svgMarkup).toContain("EXP-01-01-1-A");
+    expect(parcelCode128.svgMarkup).not.toContain("<Світ>");
+    expect(parcelCode128.svgMarkup).toContain("&lt;Світ&gt;");
+
+    const parcelQr = renderLabelSvg({
+      kind: "shipping_parcel",
+      code: "ORD-2026-001-P2",
+      title: "ORD-2026-001",
+      barcode: "ORD-2026-001-P2",
+      batchCode: null,
+      expiryDate: null,
+      preferredFormat: "qr",
+      parcelSequence: 2,
+      totalParcels: 3,
+      orderNumber: "ORD-2026-001",
+      partnerName: "ТОВ АгроСвіт",
+      expeditionBinCode: "EXP-01-01-1-A",
+    });
+    expect(parcelQr.format).toBe("qr");
+    expect(parcelQr.svgMarkup).toContain("2/3");
+
+    const pdfBytes = await generateLabelsPdf({
+      layout: "thermal_100x50",
+      widthMm: 100,
+      heightMm: 50,
+      items: [
+        {
+          kind: "shipping_parcel",
+          code: "ORD-2026-001-P1",
+          title: "ORD-2026-001",
+          barcode: "ORD-2026-001-P1",
+          batchCode: null,
+          expiryDate: null,
+          parcelSequence: 1,
+          totalParcels: 2,
+          orderNumber: "ORD-2026-001",
+          partnerName: "ТОВ АгроСвіт",
+          expeditionBinCode: "EXP-01-01-1-A",
+          copies: 1,
+        },
+        {
+          kind: "shipping_parcel",
+          code: "ORD-2026-001-P2",
+          title: "ORD-2026-001",
+          barcode: "ORD-2026-001-P2",
+          batchCode: null,
+          expiryDate: null,
+          parcelSequence: 2,
+          totalParcels: 2,
+          orderNumber: "ORD-2026-001",
+          partnerName: "ТОВ АгроСвіт",
+          expeditionBinCode: "EXP-01-01-1-A",
+          copies: 1,
+        },
+      ],
+    });
+    expect(String.fromCharCode(...pdfBytes.slice(0, 5))).toBe("%PDF-");
   });
 });

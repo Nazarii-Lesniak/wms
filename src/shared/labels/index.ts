@@ -14,6 +14,7 @@ export {
   type RenderedBarcodeMatrix,
   renderLabelSvg,
   type StructuredBatchQrPayload,
+  sanitizeLabelText,
   validateLabelPrintRequest,
 } from "./barcode-svg";
 export { LabelPrintDialog, type LabelPrintDialogProps } from "./label-print-dialog";
