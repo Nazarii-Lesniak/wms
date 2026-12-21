@@ -25,9 +25,17 @@ export {
   relocateOutboundAllocatedStockInTx,
 } from "./infrastructure/cross-module-adapters";
 export {
+  CheckerTerminal,
+  type CheckerTerminalProps,
+} from "./presentation/checker-terminal";
+export {
   mapOutboundErrorToHttpStatus,
   toOutboundErrorEnvelope,
 } from "./presentation/http-helpers";
+export {
+  LoaderTerminal,
+  type LoaderTerminalProps,
+} from "./presentation/loader-terminal";
 export {
   OutboundOrderFormDialog,
   type OutboundOrderFormDialogProps,
@@ -38,6 +46,11 @@ export {
   OutboundOrdersDirectory,
   type OutboundOrdersDirectoryProps,
 } from "./presentation/outbound-orders-directory";
+export {
+  type ExpeditionBinOption,
+  PackerTerminal,
+  type PackerTerminalProps,
+} from "./presentation/packer-terminal";
 export {
   type PackingBinOption,
   PickingTerminal,

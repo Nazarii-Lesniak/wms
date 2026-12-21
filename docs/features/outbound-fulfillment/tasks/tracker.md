@@ -21,7 +21,7 @@
 | T11 | Implement outbound and tasks Route Handlers and Server Actions | ports | Backend Lead | M | T6, T7, T8, T9 | done | COMMIT |
 | T12 | Build Outbound Orders Directory (SCR-01), Create/Edit (SCR-02), and Supervisor Dialog (SCR-09) | ui | Frontend Lead | M | T3, T10, T11 | done | COMMIT |
 | T13 | Build Snake-Route Picking Terminal (SCR-04) | ui | Frontend Lead | M | T10, T11 | done | COMMIT |
-| T14 | Build Checker (SCR-05), Packer (SCR-06/SCR-07), and Loader/Shipper (SCR-08) terminals | ui | Frontend Lead | M | T3, T10, T11 | todo | — |
+| T14 | Build Checker (SCR-05), Packer (SCR-06/SCR-07), and Loader/Shipper (SCR-08) terminals | ui | Frontend Lead | M | T3, T10, T11 | done | COMMIT |
 | T15 | Extend Picking & Putback Queue (SCR-03) and build Putback Terminal (SCR-10) | ui | Frontend Lead | M | T3, T10, T11 | todo | — |
 | T16 | Add PostgreSQL 18 concurrency integration suite and Playwright desktop/mobile E2E tests | tests | QA / Tech Lead | M | T10, T11, T12, T13, T14, T15 | todo | — |
 

@@ -259,7 +259,7 @@
         "src/modules/outbound/presentation/loader-terminal.tsx"
       ],
       "file": "docs/features/outbound-fulfillment/tasks/t14-build-check-pack-ship-terminals-ui.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T15",
