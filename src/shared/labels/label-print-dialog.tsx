@@ -26,11 +26,12 @@ export interface LabelPrintDialogProps {
 }
 
 interface LabelMetadataApiItem {
-  readonly kind: "sku" | "bin";
-  readonly id: string;
-  readonly code: string;
-  readonly title: string;
-  readonly barcode: string | null;
+  readonly entityType: "sku" | "bin";
+  readonly entityId: string;
+  readonly primaryCode: string;
+  readonly barcodeValue: string;
+  readonly barcodeKind: "code128" | "qr";
+  readonly displayName: string;
   readonly batchCode: string | null;
   readonly expiryDate: string | null;
 }
@@ -173,7 +174,7 @@ export function LabelPrintDialog({
     setPickerLoading(true);
     setPickerError(null);
 
-    const params = new URLSearchParams({ kind: pickerKind, limit: "25" });
+    const params = new URLSearchParams({ entityType: pickerKind, limit: "25" });
     if (pickerSearch.trim()) {
       params.set("search", pickerSearch.trim());
     }
@@ -211,16 +212,20 @@ export function LabelPrintDialog({
   const effectiveItems = useMemo<readonly LabelItemInput[]>(() => {
     if (selectedMetadataKeys.length > 0) {
       return metadataItems
-        .filter((item) => selectedMetadataKeys.includes(`${item.kind}:${item.id}`))
+        .filter((item) => selectedMetadataKeys.includes(`${item.entityType}:${item.entityId}`))
         .map((item) => ({
-          kind: item.kind,
-          code: item.code,
-          title: item.title,
-          barcode: item.barcode,
+          kind: item.entityType,
+          code: item.primaryCode,
+          title: item.displayName,
+          barcode: item.barcodeValue,
           batchCode:
-            item.kind === "sku" && batchOverride.trim() ? batchOverride.trim() : item.batchCode,
+            item.entityType === "sku" && batchOverride.trim()
+              ? batchOverride.trim()
+              : item.batchCode,
           expiryDate:
-            item.kind === "sku" && expiryOverride.trim() ? expiryOverride.trim() : item.expiryDate,
+            item.entityType === "sku" && expiryOverride.trim()
+              ? expiryOverride.trim()
+              : item.expiryDate,
           copies: 1,
         }));
     }
@@ -456,7 +461,7 @@ export function LabelPrintDialog({
               {metadataItems.length > 0 ? (
                 <div className="max-h-32 space-y-1 overflow-y-auto pt-1">
                   {metadataItems.map((meta) => {
-                    const key = `${meta.kind}:${meta.id}`;
+                    const key = `${meta.entityType}:${meta.entityId}`;
                     const checked = selectedMetadataKeys.includes(key);
                     return (
                       <label
@@ -468,8 +473,10 @@ export function LabelPrintDialog({
                           checked={checked}
                           onChange={() => toggleMetadataSelection(key)}
                         />
-                        <span className="font-mono font-medium">{meta.code}</span>
-                        <span className="truncate text-[var(--color-ink-muted)]">{meta.title}</span>
+                        <span className="font-mono font-medium">{meta.primaryCode}</span>
+                        <span className="truncate text-[var(--color-ink-muted)]">
+                          {meta.displayName}
+                        </span>
                       </label>
                     );
                   })}

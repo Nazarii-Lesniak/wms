@@ -13,7 +13,7 @@ import {
 const createDispositionSchema = z.object({
   quarantineBinId: z.string().uuid(),
   skuId: z.string().uuid(),
-  batchId: z.string().uuid().nullable(),
+  batchId: z.string().uuid().nullable().optional(),
   sourceQualityStatus: z.enum(["defect", "quarantine"]),
   action: z.enum(["release_to_good", "write_off_scrap", "return_to_supplier"]),
   quantity: z.number().int().positive().max(MAX_POSTGRES_INT4),
@@ -37,7 +37,7 @@ export async function GET(
   const searchParams = request.nextUrl.searchParams;
   const skuId = searchParams.get("skuId") ?? undefined;
   const quarantineBinId = searchParams.get("quarantineBinId") ?? undefined;
-  const cursor = searchParams.get("cursor") ?? undefined;
+  const cursor = searchParams.get("after") ?? searchParams.get("cursor") ?? undefined;
   const limitParam = searchParams.get("limit");
   const limit = limitParam ? Number(limitParam) : undefined;
 
@@ -91,6 +91,7 @@ export async function POST(
 
   const result = await createQuarantineDisposition({
     ...parsed.data,
+    batchId: parsed.data.batchId ?? null,
     warehouseId,
     actorUserId: session.user.id,
   });
@@ -99,5 +100,18 @@ export async function POST(
       status: mapAppErrorToHttpStatus(result.error.code),
     });
   }
-  return NextResponse.json(result.value, { status: 201 });
+  return NextResponse.json(
+    {
+      disposition: result.value.disposition,
+      spawnedTask: result.value.spawnedTaskId
+        ? {
+            id: result.value.spawnedTaskId,
+            status: "open" as const,
+            needsTargetBin: result.value.needsTargetBin,
+            targetBinId: null,
+          }
+        : null,
+    },
+    { status: 201 },
+  );
 }

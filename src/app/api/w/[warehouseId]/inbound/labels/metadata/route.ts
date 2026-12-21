@@ -48,5 +48,15 @@ export async function GET(
       status: mapAppErrorToHttpStatus(result.error.code),
     });
   }
-  return NextResponse.json({ items: result.value }, { status: 200 });
+  const items = result.value.map((item) => ({
+    entityType: item.kind,
+    entityId: item.id,
+    primaryCode: item.code,
+    barcodeValue: item.barcode ?? item.code,
+    barcodeKind: item.batchCode ? ("qr" as const) : ("code128" as const),
+    displayName: item.title,
+    batchCode: item.batchCode,
+    expiryDate: item.expiryDate,
+  }));
+  return NextResponse.json({ items }, { status: 200 });
 }

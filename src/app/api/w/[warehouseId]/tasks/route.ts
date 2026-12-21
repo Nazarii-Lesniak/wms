@@ -24,7 +24,7 @@ export async function GET(
   const needsTargetBin =
     needsTargetBinParam === "true" ? true : needsTargetBinParam === "false" ? false : undefined;
   const search = searchParams.get("search") ?? undefined;
-  const cursor = searchParams.get("cursor") ?? undefined;
+  const cursor = searchParams.get("after") ?? searchParams.get("cursor") ?? undefined;
   const limitParam = searchParams.get("limit");
   const limit = limitParam ? Number(limitParam) : undefined;
 

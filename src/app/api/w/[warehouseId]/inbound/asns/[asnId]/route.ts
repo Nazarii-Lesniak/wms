@@ -12,7 +12,7 @@ import {
 } from "@/modules/inbound";
 
 const updateAsnBodySchema = z.object({
-  asnNumber: z.string().trim().min(1).max(40),
+  asnNumber: z.string().trim().min(1).max(40).optional(),
   partnerId: z.string().uuid(),
   expectedArrivalDate: z
     .string()
@@ -50,7 +50,19 @@ export async function GET(
       status: mapAppErrorToHttpStatus(result.error.code),
     });
   }
-  return NextResponse.json(result.value, { status: 200 });
+  const detail = result.value;
+  if ("asn" in detail && detail.asn) {
+    return NextResponse.json(detail, { status: 200 });
+  }
+  const { lines, receiptBatches, ...asnFields } = detail;
+  return NextResponse.json(
+    {
+      asn: asnFields,
+      lines,
+      receiptBatches,
+    },
+    { status: 200 },
+  );
 }
 
 export async function PATCH(
@@ -87,10 +99,21 @@ export async function PATCH(
     );
   }
 
+  let resolvedAsnNumber = parsed.data.asnNumber;
+  if (!resolvedAsnNumber) {
+    const existing = await getAsnDetail(session.user.id, warehouseId, asnId);
+    if (!existing.ok) {
+      return NextResponse.json(toErrorEnvelope(existing.error), {
+        status: mapAppErrorToHttpStatus(existing.error.code),
+      });
+    }
+    resolvedAsnNumber = existing.value.asnNumber;
+  }
+
   const result = await updateDraftAsn(asnId, {
     warehouseId,
     actorUserId: session.user.id,
-    asnNumber: parsed.data.asnNumber,
+    asnNumber: resolvedAsnNumber,
     partnerId: parsed.data.partnerId,
     expectedArrivalDate: parsed.data.expectedArrivalDate ?? null,
     notes: parsed.data.notes ?? null,
@@ -101,7 +124,14 @@ export async function PATCH(
       status: mapAppErrorToHttpStatus(result.error.code),
     });
   }
-  return NextResponse.json(result.value, { status: 200 });
+  return NextResponse.json(
+    {
+      asn: result.value.asn,
+      lines: result.value.lines,
+      receiptBatches: [],
+    },
+    { status: 200 },
+  );
 }
 
 export async function DELETE(

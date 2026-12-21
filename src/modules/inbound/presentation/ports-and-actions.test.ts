@@ -245,20 +245,28 @@ describe("T9 & RF3: inbound/tasks Route Handlers, Server Actions & HTTP helpers"
 
   it("handles GET/PATCH/DELETE /asns/[asnId] returning 204 on DELETE and GET/POST dispositions, labels, tasks", async () => {
     getAsnDetailMock.mockResolvedValueOnce(
-      ok({ asn: { id: ASN_ID }, lines: [], receiptBatches: [] }),
+      ok({ id: ASN_ID, asnNumber: "ASN-1", lines: [], receiptBatches: [] }),
     );
     const detailRes = await getAsnDetailRoute(
       new NextRequest(`http://localhost/api/w/${WH_ID}/inbound/asns/${ASN_ID}`),
       { params: Promise.resolve({ warehouseId: WH_ID, asnId: ASN_ID }) },
     );
     expect(detailRes.status).toBe(200);
+    await expect(detailRes.json()).resolves.toEqual({
+      asn: { id: ASN_ID, asnNumber: "ASN-1" },
+      lines: [],
+      receiptBatches: [],
+    });
 
+    // PATCH without asnNumber (per OpenAPI AsnUpdate) resolves existing asnNumber
+    getAsnDetailMock.mockResolvedValueOnce(
+      ok({ id: ASN_ID, asnNumber: "ASN-1", lines: [], receiptBatches: [] }),
+    );
     updateDraftAsnMock.mockResolvedValueOnce(err(createAppError("FORBIDDEN", "Dispatcher only")));
     const patchRes = await patchAsnRoute(
       new NextRequest(`http://localhost/api/w/${WH_ID}/inbound/asns/${ASN_ID}`, {
         method: "PATCH",
         body: JSON.stringify({
-          asnNumber: "ASN-1",
           partnerId: PARTNER_ID,
           lines: [{ skuId: SKU_ID, expectedQuantity: 2 }],
         }),
@@ -293,7 +301,7 @@ describe("T9 & RF3: inbound/tasks Route Handlers, Server Actions & HTTP helpers"
     );
 
     createQuarantineDispositionMock.mockResolvedValueOnce(
-      ok({ disposition: { id: "d1" }, spawnedTaskId: null, needsTargetBin: false }),
+      ok({ disposition: { id: "d1" }, spawnedTaskId: TASK_ID, needsTargetBin: true }),
     );
     const dispPostRes = await postDispositionRoute(
       new NextRequest(`http://localhost/api/w/${WH_ID}/inbound/quarantine/dispositions`, {
@@ -301,18 +309,38 @@ describe("T9 & RF3: inbound/tasks Route Handlers, Server Actions & HTTP helpers"
         body: JSON.stringify({
           quarantineBinId: BIN_ID,
           skuId: SKU_ID,
-          batchId: null,
           sourceQualityStatus: "quarantine",
-          action: "write_off_scrap",
+          action: "release_to_good",
           quantity: 1,
-          reasonCode: "damaged_beyond_repair",
+          reasonCode: "qa_passed",
         }),
       }),
       { params: Promise.resolve({ warehouseId: WH_ID }) },
     );
     expect(dispPostRes.status).toBe(201);
+    await expect(dispPostRes.json()).resolves.toEqual({
+      disposition: { id: "d1" },
+      spawnedTask: {
+        id: TASK_ID,
+        status: "open",
+        needsTargetBin: true,
+        targetBinId: null,
+      },
+    });
 
-    listLabelMetadataMock.mockResolvedValueOnce(ok([]));
+    listLabelMetadataMock.mockResolvedValueOnce(
+      ok([
+        {
+          kind: "bin",
+          id: BIN_ID,
+          code: "RCV-01-01",
+          title: "Receiving",
+          barcode: "RCV-01-01",
+          batchCode: null,
+          expiryDate: null,
+        },
+      ]),
+    );
     const labelRes = await getLabelMetadataRoute(
       new NextRequest(
         `http://localhost/api/w/${WH_ID}/inbound/labels/metadata?entityType=bin&entityIds=${BIN_ID}&batchId=${ASN_ID}`,
@@ -320,6 +348,20 @@ describe("T9 & RF3: inbound/tasks Route Handlers, Server Actions & HTTP helpers"
       { params: Promise.resolve({ warehouseId: WH_ID }) },
     );
     expect(labelRes.status).toBe(200);
+    await expect(labelRes.json()).resolves.toEqual({
+      items: [
+        {
+          entityType: "bin",
+          entityId: BIN_ID,
+          primaryCode: "RCV-01-01",
+          barcodeValue: "RCV-01-01",
+          barcodeKind: "code128",
+          displayName: "Receiving",
+          batchCode: null,
+          expiryDate: null,
+        },
+      ],
+    });
     expect(listLabelMetadataMock).toHaveBeenCalledWith(
       USER_ID,
       WH_ID,

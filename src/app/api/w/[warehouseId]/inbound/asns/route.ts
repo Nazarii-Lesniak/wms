@@ -50,7 +50,7 @@ export async function GET(
   const partnerId = searchParams.get("partnerId") ?? undefined;
   const skuId = searchParams.get("skuId") ?? undefined;
   const search = searchParams.get("search") ?? undefined;
-  const cursor = searchParams.get("cursor") ?? undefined;
+  const cursor = searchParams.get("after") ?? searchParams.get("cursor") ?? undefined;
   const limitParam = searchParams.get("limit");
   const limit = limitParam ? Number(limitParam) : undefined;
 
@@ -119,5 +119,12 @@ export async function POST(
       status: mapAppErrorToHttpStatus(result.error.code),
     });
   }
-  return NextResponse.json(result.value, { status: 201 });
+  return NextResponse.json(
+    {
+      asn: result.value.asn,
+      lines: result.value.lines,
+      receiptBatches: [],
+    },
+    { status: 201 },
+  );
 }
