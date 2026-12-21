@@ -1,12 +1,25 @@
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
 
-export const WAREHOUSE_TASK_TYPES = ["putaway"] as const;
+export const WAREHOUSE_TASK_TYPES = ["putaway", "pick", "putback", "blind_recount"] as const;
 export type WarehouseTaskType = (typeof WAREHOUSE_TASK_TYPES)[number];
 
-export const WAREHOUSE_TASK_STATUSES = ["open", "in_progress", "completed", "cancelled"] as const;
+export const WAREHOUSE_TASK_STATUSES = [
+  "open",
+  "in_progress",
+  "bound_pending",
+  "completed",
+  "cancelled",
+] as const;
 export type WarehouseTaskStatus = (typeof WAREHOUSE_TASK_STATUSES)[number];
 
-export const WAREHOUSE_TASK_ORIGINS = ["inbound_receipt", "quarantine_release"] as const;
+export const WAREHOUSE_TASK_ORIGINS = [
+  "inbound_receipt",
+  "quarantine_release",
+  "outbound_order",
+  "outbound_cancel_cart",
+  "outbound_cancel_staging",
+  "short_pick_freeze",
+] as const;
 export type WarehouseTaskOrigin = (typeof WAREHOUSE_TASK_ORIGINS)[number];
 
 export function assertTaskCanClaim(input: {
@@ -106,10 +119,31 @@ export function assertTaskCanOverrideTarget(input: {
 }
 
 export function assertTaskCanAbort(input: {
+  taskType?: WarehouseTaskType;
+  sourceOrigin?: WarehouseTaskOrigin;
   taskStatus: WarehouseTaskStatus;
   assignedToUserId: string | null;
   actorUserId: string;
 }): Result<void, AppError> {
+  if (input.taskType === "pick" || input.taskType === "blind_recount") {
+    return err(
+      createAppError(
+        "CONFLICT",
+        `Task type '${input.taskType}' cannot be aborted via putaway/putback abort.`,
+        {
+          taskType: input.taskType,
+        },
+      ),
+    );
+  }
+  if (input.sourceOrigin === "outbound_cancel_cart") {
+    return err(
+      createAppError(
+        "CONFLICT",
+        "Cart-origin Putback tasks cannot be aborted; complete placement or ask a supervisor to reassign after physical handoff.",
+      ),
+    );
+  }
   return assertActiveAssignee(input);
 }
 

@@ -4,12 +4,13 @@ import type {
   PutawayReclaimReasonCode,
   WarehouseTaskOrigin,
   WarehouseTaskStatus,
+  WarehouseTaskType,
 } from "../domain";
 
 export interface WarehouseTaskSnapshot {
   readonly id: string;
   readonly warehouseId: string;
-  readonly taskType: "putaway";
+  readonly taskType: WarehouseTaskType;
   readonly status: WarehouseTaskStatus;
   readonly needsTargetBin: boolean;
   readonly sourceOrigin: WarehouseTaskOrigin;
