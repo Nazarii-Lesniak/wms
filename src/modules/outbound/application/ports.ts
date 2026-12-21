@@ -114,6 +114,12 @@ export interface OutboundAppPorts {
         readonly isFrozen: boolean;
       }[]
     >;
+    applyAutomaticShortPickFreezeInTx?(
+      transaction: unknown,
+      warehouseId: string,
+      binId: string,
+      actorUserId: string,
+    ): Promise<void>;
   };
   readonly inventory: {
     allocateStockFefoFifoInTx(
@@ -507,6 +513,12 @@ export interface OutboundAppPorts {
       transaction: unknown,
       warehouseId: string,
       outboundOrderId: string,
+    ): Promise<number>;
+    completePickTasksByOutboundOrderInTx?(
+      transaction: unknown,
+      warehouseId: string,
+      outboundOrderId: string,
+      completedAt: Date,
     ): Promise<number>;
     findByOutboundOrderIdInTxForUpdate(
       transaction: unknown,

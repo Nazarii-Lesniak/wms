@@ -11,8 +11,8 @@ files_hint:
 owner: "Backend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T7 — Implement outbound picking and atomic Short-Pick recovery use cases

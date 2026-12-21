@@ -145,7 +145,7 @@
         "src/modules/outbound/application/short-pick.ts"
       ],
       "file": "docs/features/outbound-fulfillment/tasks/t7-implement-picking-and-short-pick-use-cases.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T8",

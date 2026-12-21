@@ -474,6 +474,32 @@ export class WarehouseTaskRepository {
     return rows.length;
   }
 
+  async completePickTasksByOutboundOrderInTx(
+    transaction: unknown,
+    warehouseId: string,
+    outboundOrderId: string,
+    completedAt: Date,
+  ): Promise<number> {
+    const tx = toDrizzleTransaction(transaction);
+    const rows = await tx
+      .update(warehouseTasks)
+      .set({
+        status: "completed",
+        completedAt,
+        updatedAt: completedAt,
+      })
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, warehouseId),
+          eq(warehouseTasks.outboundOrderId, outboundOrderId),
+          eq(warehouseTasks.taskType, "pick"),
+          eq(warehouseTasks.status, "in_progress"),
+        ),
+      )
+      .returning({ id: warehouseTasks.id });
+    return rows.length;
+  }
+
   async promoteNextBoundPendingPutbackInTx(
     transaction: unknown,
     warehouseId: string,
