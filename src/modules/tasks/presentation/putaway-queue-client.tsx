@@ -18,7 +18,7 @@ import {
   Toast,
 } from "@/shared/ui";
 import type { WarehouseTaskDirectoryItem } from "../infrastructure";
-import { claimPutawayTaskAction } from "./actions";
+import { claimOutboundTaskAction, claimPutawayTaskAction } from "./actions";
 import { ReclaimTaskDialog } from "./reclaim-task-dialog";
 
 export interface PutawayQueueClientProps {
@@ -45,6 +45,7 @@ export function PutawayQueueClient({
 
   const [items, setItems] = useState<readonly WarehouseTaskDirectoryItem[]>(initialItems);
   const [statusFilter, setStatusFilter] = useState("");
+  const [taskTypeFilter, setTaskTypeFilter] = useState("");
   const [assigneeFilter, setAssigneeFilter] = useState("");
   const [search, setSearch] = useState("");
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
@@ -56,7 +57,13 @@ export function PutawayQueueClient({
   const canClaim = activeRole === "picker";
   const canReclaim = activeRole === "warehouse_manager";
   const canPrintLabels = ["receiver", "wms_operator", "picker"].includes(activeRole);
-  const isUnfiltered = !statusFilter && !assigneeFilter && !search.trim();
+  const isUnfiltered = !statusFilter && !taskTypeFilter && !assigneeFilter && !search.trim();
+  const hasActiveTaskForCurrentUser = Boolean(
+    currentUserId &&
+      items.some(
+        (item) => item.status === "in_progress" && item.assignedToUserId === currentUserId,
+      ),
+  );
 
   const assigneeOptions =
     assignees ??
@@ -81,16 +88,17 @@ export function PutawayQueueClient({
   }, [initialItems, isUnfiltered]);
 
   const { data: polledPage, refetch } = useQuery({
-    queryKey: ["tasks-queue", warehouseId, statusFilter, assigneeFilter, search],
+    queryKey: ["tasks-queue", warehouseId, statusFilter, taskTypeFilter, assigneeFilter, search],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (statusFilter) params.set("status", statusFilter);
+      if (taskTypeFilter) params.set("taskType", taskTypeFilter);
       if (assigneeFilter) params.set("assignedToUserId", assigneeFilter);
       if (search.trim()) params.set("search", search.trim());
       const response = await fetch(`/api/w/${warehouseId}/tasks?${params.toString()}`, {
         cache: "no-store",
       });
-      if (!response.ok) {
+      if (response.status < 200 || response.status >= 300) {
         throw new Error("Failed to fetch tasks.");
       }
       return (await response.json()) as { items?: WarehouseTaskDirectoryItem[] };
@@ -125,17 +133,30 @@ export function PutawayQueueClient({
     return t("errors.GENERIC");
   }
 
-  async function handleClaim(taskId: string) {
+  function resolveTaskHref(row: WarehouseTaskDirectoryItem): string {
+    if (row.taskType === "pick" && row.outboundOrderId) {
+      return `/${locale}/w/${warehouseId}/outbound/${row.outboundOrderId}/pick`;
+    }
+    if (row.taskType === "putback") {
+      return `/${locale}/w/${warehouseId}/tasks/${row.id}/putback`;
+    }
+    return `/${locale}/w/${warehouseId}/tasks/${row.id}`;
+  }
+
+  async function handleClaim(row: WarehouseTaskDirectoryItem) {
     setErrorMessage(null);
-    setPendingTaskId(taskId);
+    setPendingTaskId(row.id);
     try {
-      const result = await claimPutawayTaskAction(warehouseId, taskId);
+      const result =
+        row.taskType === "pick" || row.taskType === "putback"
+          ? await claimOutboundTaskAction(warehouseId, row.id)
+          : await claimPutawayTaskAction(warehouseId, row.id);
       if (!result.ok) {
         setErrorMessage(mapErrorMessage(result.errorCode));
         return;
       }
       setToastMessage(t("claim"));
-      router.push(`/${locale}/w/${warehouseId}/tasks/${taskId}`);
+      router.push(resolveTaskHref(row));
       router.refresh();
     } finally {
       setPendingTaskId(null);
@@ -148,8 +169,8 @@ export function PutawayQueueClient({
         {row.status === "open" && canClaim ? (
           <Button
             type="button"
-            disabled={pendingTaskId === row.id}
-            onClick={() => handleClaim(row.id)}
+            disabled={pendingTaskId === row.id || hasActiveTaskForCurrentUser}
+            onClick={() => handleClaim(row)}
           >
             {t("claim")}
           </Button>
@@ -158,7 +179,7 @@ export function PutawayQueueClient({
         canClaim &&
         (!currentUserId || row.assignedToUserId === currentUserId) ? (
           <Link
-            href={`/${locale}/w/${warehouseId}/tasks/${row.id}`}
+            href={resolveTaskHref(row)}
             className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
           >
             {t("openTask")}
@@ -188,6 +209,11 @@ export function PutawayQueueClient({
       </div>
 
       {!isPollingActive ? <ErrorAlert variant="info" message={t("pollingPaused")} /> : null}
+      {hasActiveTaskForCurrentUser ? (
+        <div data-testid="single-active-task-warning">
+          <ErrorAlert variant="warning" message={t("errors.CONFLICT")} />
+        </div>
+      ) : null}
       {errorMessage ? <ErrorAlert variant="error" message={errorMessage} /> : null}
 
       <FilterBar
@@ -195,7 +221,7 @@ export function PutawayQueueClient({
         searchPlaceholder={t("searchPlaceholder")}
         searchAriaLabel={t("searchPlaceholder")}
         onSearchChange={setSearch}
-        activeFilterCount={[statusFilter, assigneeFilter].filter(Boolean).length}
+        activeFilterCount={[statusFilter, taskTypeFilter, assigneeFilter].filter(Boolean).length}
         filters={
           <>
             <SelectField
@@ -206,8 +232,21 @@ export function PutawayQueueClient({
                 { value: "", label: t("allStatuses") },
                 { value: "open", label: t("statuses.open") },
                 { value: "in_progress", label: t("statuses.in_progress") },
+                { value: "bound_pending", label: "bound_pending" },
                 { value: "completed", label: t("statuses.completed") },
                 { value: "cancelled", label: t("statuses.cancelled") },
+              ]}
+            />
+            <SelectField
+              label="Task Type"
+              value={taskTypeFilter}
+              onChange={(event) => setTaskTypeFilter(event.target.value)}
+              options={[
+                { value: "", label: t("allStatuses") },
+                { value: "putaway", label: "putaway" },
+                { value: "pick", label: "pick" },
+                { value: "putback", label: "putback" },
+                { value: "blind_recount", label: "blind_recount" },
               ]}
             />
             <SelectField
@@ -227,6 +266,7 @@ export function PutawayQueueClient({
         filtersLabel={t("filters")}
         onReset={() => {
           setStatusFilter("");
+          setTaskTypeFilter("");
           setAssigneeFilter("");
           setSearch("");
         }}
@@ -241,7 +281,13 @@ export function PutawayQueueClient({
           {
             key: "sku",
             header: t("columns.sku"),
-            renderCell: (row) => `${row.skuCode} — ${row.skuName}`,
+            renderCell: (row) => (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span>{`${row.skuCode} — ${row.skuName}`}</span>
+                {row.isVip ? <StatusBadge variant="warning">VIP</StatusBadge> : null}
+                <StatusBadge variant="neutral">{row.taskType}</StatusBadge>
+              </div>
+            ),
           },
           { key: "source", header: t("columns.source"), renderCell: (row) => row.sourceBinAddress },
           {
@@ -260,7 +306,7 @@ export function PutawayQueueClient({
             header: t("columns.status"),
             renderCell: (row) => (
               <StatusBadge variant={row.status === "completed" ? "success" : "info"}>
-                {t(`statuses.${row.status}`)}
+                {row.status === "bound_pending" ? "bound_pending" : t(`statuses.${row.status}`)}
               </StatusBadge>
             ),
           },
@@ -280,7 +326,7 @@ export function PutawayQueueClient({
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium">{row.skuCode}</span>
               <StatusBadge variant={row.status === "completed" ? "success" : "info"}>
-                {t(`statuses.${row.status}`)}
+                {row.status === "bound_pending" ? "bound_pending" : t(`statuses.${row.status}`)}
               </StatusBadge>
             </div>
             <p className="text-xs text-[var(--color-ink-muted)]">

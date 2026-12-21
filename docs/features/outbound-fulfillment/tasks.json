@@ -274,7 +274,7 @@
         "src/modules/tasks/presentation/putback-terminal.tsx"
       ],
       "file": "docs/features/outbound-fulfillment/tasks/t15-build-queue-and-putback-terminal-ui.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T16",
