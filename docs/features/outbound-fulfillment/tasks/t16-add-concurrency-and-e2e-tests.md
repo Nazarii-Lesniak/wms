@@ -12,8 +12,8 @@ files_hint:
 owner: "QA / Tech Lead"
 estimate: "M"
 context_budget: "L"   # justified: final cross-cutting verification task covering QG-1 concurrency, QG-2 NFRs/mobile E2E, and QG-3 9-role authz matrix across AC-01..AC-16
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T16 — Add PostgreSQL 18 concurrency integration suite and Playwright desktop/mobile E2E tests
