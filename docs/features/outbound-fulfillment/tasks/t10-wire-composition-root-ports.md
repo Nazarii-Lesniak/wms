@@ -12,8 +12,8 @@ files_hint:
 owner: "Tech Lead"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T10 — Wire outbound AC-16 IoC ports in src/instrumentation.ts and public barrel

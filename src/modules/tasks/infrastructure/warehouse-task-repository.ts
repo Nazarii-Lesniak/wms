@@ -140,9 +140,10 @@ export class WarehouseTaskRepository {
         and(
           eq(warehouseTasks.warehouseId, warehouseId),
           eq(warehouseTasks.assignedToUserId, workerUserId),
-          eq(warehouseTasks.status, "in_progress"),
+          inArray(warehouseTasks.status, ["in_progress", "bound_pending"]),
         ),
       )
+      .orderBy(sql`CASE WHEN ${warehouseTasks.status} = 'in_progress' THEN 0 ELSE 1 END`)
       .limit(1);
     return rows[0] ? mapTaskRecord(rows[0]) : null;
   }

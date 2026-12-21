@@ -1,0 +1,382 @@
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { releaseStockAllocationInTx, suggestAndCommitPutawayInTx } from "@/modules/inventory";
+import type { OutboundTaskLifecyclePort } from "@/modules/tasks";
+import type { ZoneType } from "@/modules/topology";
+import {
+  outboundOrderAllocations,
+  outboundOrderLines,
+  outboundOrders,
+  warehouseTasks,
+} from "@/shared/db/schema";
+import type { DatabaseTransaction } from "@/shared/db/transaction";
+import { createAppError, err, ok, type Result } from "@/shared/errors";
+import { generateUuidV7 } from "@/shared/ids";
+import { OutboundAllocationRepository } from "./outbound-allocation-repository";
+import { OutboundDiscrepancyRepository } from "./outbound-discrepancy-repository";
+import { OutboundOrderRepository } from "./outbound-order-repository";
+import { toDrizzleTransaction } from "./types";
+
+export async function relocateOutboundAllocatedStockInTx(
+  transaction: unknown,
+  input: {
+    readonly warehouseId: string;
+    readonly sourceBinId: string;
+    readonly destinationBinId: string;
+    readonly skuId: string;
+    readonly batchId: string | null;
+    readonly qualityStatus: "good" | "defect" | "quarantine";
+    readonly relocatedQuantity: number;
+    readonly actorUserId: string;
+  },
+): Promise<Result<void, ReturnType<typeof createAppError>>> {
+  if (input.qualityStatus !== "good" || input.relocatedQuantity <= 0) {
+    return ok(undefined);
+  }
+
+  const allocationRepo = new OutboundAllocationRepository();
+  const rows = await allocationRepo.listActiveStorageAllocationsOldestFirstInTxForUpdate(
+    transaction,
+    input.warehouseId,
+    input.sourceBinId,
+    input.skuId,
+    input.batchId,
+  );
+
+  if (rows.some((row) => row.orderStatus === "in_picking")) {
+    return err(
+      createAppError(
+        "CONFLICT",
+        "Cannot manually move stock currently allocated to an active In Picking outbound order.",
+        { reason: "outbound_in_picking_allocated_block" },
+      ),
+    );
+  }
+
+  const allocatedRows = rows.filter((row) => row.orderStatus === "allocated");
+  let remainingToRelocate = input.relocatedQuantity;
+
+  for (const row of allocatedRows) {
+    if (remainingToRelocate <= 0) break;
+
+    if (row.quantity <= remainingToRelocate) {
+      await allocationRepo.updateAllocationInTx(transaction, input.warehouseId, row.id, {
+        locationId: input.destinationBinId,
+      });
+      remainingToRelocate -= row.quantity;
+    } else {
+      await allocationRepo.updateAllocationInTx(transaction, input.warehouseId, row.id, {
+        quantity: row.quantity - remainingToRelocate,
+      });
+      await allocationRepo.insertAllocationsBatchInTx(transaction, [
+        {
+          id: generateUuidV7(),
+          warehouseId: input.warehouseId,
+          outboundOrderId: row.outboundOrderId,
+          outboundOrderLineId: row.outboundOrderLineId,
+          skuId: row.skuId,
+          batchId: row.batchId,
+          stage: "allocated_storage",
+          locationType: "bin",
+          locationId: input.destinationBinId,
+          quantity: remainingToRelocate,
+        },
+      ]);
+      remainingToRelocate = 0;
+    }
+  }
+
+  return ok(undefined);
+}
+
+export async function inspectOutboundBinOccupancyInTx(
+  transaction: unknown,
+  warehouseId: string,
+  binId: string,
+): Promise<boolean> {
+  const allocationRepo = new OutboundAllocationRepository();
+  const count = await allocationRepo.countActiveReferencesInTx(
+    transaction,
+    warehouseId,
+    "bin",
+    binId,
+  );
+  return count > 0;
+}
+
+export async function inspectOutboundZoneTypeLastBinGuardInTx(
+  transaction: unknown,
+  warehouseId: string,
+  zoneType: ZoneType,
+  remainingActiveUnfrozenCount: number,
+): Promise<{ readonly blocked: boolean; readonly message?: string }> {
+  if (remainingActiveUnfrozenCount > 0) {
+    return { blocked: false };
+  }
+
+  if (zoneType === "packing" || zoneType === "expedition") {
+    const inFlight =
+      await new OutboundAllocationRepository().countInFlightOrdersForStagingZoneTypeInTx(
+        transaction,
+        warehouseId,
+      );
+    if (inFlight > 0) {
+      return {
+        blocked: true,
+        message: `Cannot deactivate or Soft Freeze the last active '${zoneType}' Bin while ${inFlight} in-flight outbound order(s) exist.`,
+      };
+    }
+  }
+
+  if (zoneType === "quarantine") {
+    const openDiscrepancies =
+      await new OutboundDiscrepancyRepository().countOpenDiscrepanciesInWarehouseInTx(
+        transaction,
+        warehouseId,
+      );
+    if (openDiscrepancies > 0) {
+      return {
+        blocked: true,
+        message: `Cannot deactivate or Soft Freeze the last active 'quarantine' Bin while ${openDiscrepancies} open Checker discrepancy hold(s) exist.`,
+      };
+    }
+  }
+
+  return { blocked: false };
+}
+
+export async function hasOutboundReferencesForSkuInTx(
+  transaction: unknown,
+  warehouseId: string,
+  skuId: string,
+): Promise<{ readonly hasOpenDocuments: boolean; readonly hasDocumentReferences: boolean }> {
+  const tx = toDrizzleTransaction(transaction);
+  const rows = await tx
+    .select({
+      orderStatus: outboundOrders.status,
+    })
+    .from(outboundOrderLines)
+    .innerJoin(
+      outboundOrders,
+      and(
+        eq(outboundOrders.warehouseId, outboundOrderLines.warehouseId),
+        eq(outboundOrders.id, outboundOrderLines.outboundOrderId),
+      ),
+    )
+    .where(
+      and(eq(outboundOrderLines.warehouseId, warehouseId), eq(outboundOrderLines.skuId, skuId)),
+    );
+
+  const hasOpenDocuments = rows.some(
+    (r) => r.orderStatus !== "shipped" && r.orderStatus !== "cancelled",
+  );
+  return {
+    hasOpenDocuments,
+    hasDocumentReferences: rows.length > 0,
+  };
+}
+
+export async function hasOutboundReferencesForPackagingInTx(
+  transaction: unknown,
+  warehouseId: string,
+  packagingId: string,
+): Promise<boolean> {
+  const tx = toDrizzleTransaction(transaction);
+  const rows = await tx
+    .select({ id: outboundOrderLines.id })
+    .from(outboundOrderLines)
+    .where(
+      and(
+        eq(outboundOrderLines.warehouseId, warehouseId),
+        eq(outboundOrderLines.skuPackagingId, packagingId),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function hasOutboundReferencesForBatchInTx(
+  transaction: unknown,
+  warehouseId: string,
+  batchId: string,
+): Promise<boolean> {
+  const tx = toDrizzleTransaction(transaction);
+  const rows = await tx
+    .select({ id: outboundOrderAllocations.id })
+    .from(outboundOrderAllocations)
+    .where(
+      and(
+        eq(outboundOrderAllocations.warehouseId, warehouseId),
+        eq(outboundOrderAllocations.batchId, batchId),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function hasOutboundReferencesForPartnerInTx(
+  transaction: unknown,
+  warehouseId: string,
+  partnerId: string,
+): Promise<boolean> {
+  const tx = toDrizzleTransaction(transaction);
+  const rows = await tx
+    .select({ id: outboundOrders.id })
+    .from(outboundOrders)
+    .where(
+      and(eq(outboundOrders.warehouseId, warehouseId), eq(outboundOrders.partnerId, partnerId)),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
+  async onPickTaskClaimedInTx(transaction, warehouseId, outboundOrderId, _pickerUserId) {
+    const orderRepo = new OutboundOrderRepository();
+    const order = await orderRepo.findByIdInTxForUpdate(transaction, warehouseId, outboundOrderId);
+    if (!order) return err(createAppError("NOT_FOUND", "Outbound order not found."));
+    if (order.status !== "allocated") {
+      return err(
+        createAppError(
+          "CONFLICT",
+          `Outbound order must be 'allocated' to start picking (current: '${order.status}').`,
+        ),
+      );
+    }
+    await orderRepo.updateOrderInTx(transaction, warehouseId, outboundOrderId, {
+      status: "in_picking",
+      pickingStartedAt: new Date(),
+    });
+    return ok(undefined);
+  },
+
+  async onPickTaskReclaimedEmptyInTx(transaction, warehouseId, outboundOrderId) {
+    const orderRepo = new OutboundOrderRepository();
+    await orderRepo.updateOrderInTx(transaction, warehouseId, outboundOrderId, {
+      status: "allocated",
+      pickingStartedAt: null,
+    });
+    return ok(undefined);
+  },
+
+  async onPickTaskReclaimedWithCartInTx(transaction, warehouseId, outboundOrderId, input) {
+    const orderRepo = new OutboundOrderRepository();
+    const allocRepo = new OutboundAllocationRepository();
+    const tx = toDrizzleTransaction(transaction);
+    const order = await orderRepo.findByIdInTxForUpdate(transaction, warehouseId, outboundOrderId);
+    if (!order) return err(createAppError("NOT_FOUND", "Outbound order not found."));
+
+    const activeAllocations = await allocRepo.listByOrderInTxForUpdate(
+      transaction,
+      warehouseId,
+      outboundOrderId,
+      ["allocated_storage", "in_cart"],
+    );
+
+    const now = new Date();
+    let activeCartSpawned = false;
+
+    for (const alloc of activeAllocations) {
+      if (alloc.stage === "allocated_storage") {
+        await releaseStockAllocationInTx(transaction as DatabaseTransaction, {
+          warehouseId,
+          slices: [
+            {
+              binId: alloc.locationId,
+              skuId: alloc.skuId,
+              batchId: alloc.batchId,
+              qualityStatus: "good",
+              quantity: alloc.quantity,
+            },
+          ],
+        });
+        await allocRepo.updateAllocationInTx(transaction, warehouseId, alloc.id, {
+          stage: "released",
+        });
+        continue;
+      }
+
+      const suggestion = await suggestAndCommitPutawayInTx(transaction as DatabaseTransaction, {
+        warehouseId,
+        actorUserId: input.actorUserId,
+        skuId: alloc.skuId,
+        batchId: alloc.batchId,
+        qualityStatus: "good",
+        quantity: alloc.quantity,
+        commitExpected: true,
+        sourceReference: `outbound_reclaim:${outboundOrderId}:${alloc.id}`,
+      });
+      const needsTargetBin = !suggestion.ok;
+      const targetBinId = suggestion.ok ? suggestion.value.targetBinId : null;
+      const expectedCommitmentId = suggestion.ok ? suggestion.value.expectedCommitmentId : null;
+
+      await tx.insert(warehouseTasks).values({
+        id: generateUuidV7(),
+        warehouseId,
+        taskType: "putback",
+        status: activeCartSpawned ? "bound_pending" : "in_progress",
+        needsTargetBin,
+        sourceOrigin: "outbound_cancel_cart",
+        outboundOrderId,
+        isVip: order.isVip,
+        sourceBinId: null,
+        targetBinId,
+        expectedCommitmentId,
+        skuId: alloc.skuId,
+        batchId: alloc.batchId,
+        qualityStatus: "good",
+        quantity: alloc.quantity,
+        assignedToUserId: input.previousPickerUserId,
+        claimedAt: now,
+        pickedUpAt: now,
+        createdByUserId: input.actorUserId,
+      });
+      activeCartSpawned = true;
+
+      await allocRepo.updateAllocationInTx(transaction, warehouseId, alloc.id, {
+        stage: "putback_pending",
+      });
+    }
+
+    await orderRepo.updateOrderInTx(transaction, warehouseId, outboundOrderId, {
+      status: input.mode === "post_pick_cancel" ? "cancelled" : "new",
+      cancelReasonCode: input.mode === "post_pick_cancel" ? "customer_cancelled" : null,
+      cancelReasonExplanation: input.mode === "post_pick_cancel" ? input.reasonExplanation : null,
+      cancelledByUserId: input.mode === "post_pick_cancel" ? input.actorUserId : null,
+      cancelledAt: input.mode === "post_pick_cancel" ? now : null,
+      pickingStartedAt: null,
+    });
+
+    return ok(undefined);
+  },
+
+  async onPutbackCompletedInTx(
+    transaction,
+    warehouseId,
+    outboundOrderId,
+    skuId,
+    batchId,
+    originLocationType,
+    originLocationId,
+  ) {
+    const tx = toDrizzleTransaction(transaction);
+    const batchPred =
+      batchId === null
+        ? sql`${outboundOrderAllocations.batchId} IS NULL`
+        : eq(outboundOrderAllocations.batchId, batchId);
+    await tx
+      .update(outboundOrderAllocations)
+      .set({ stage: "released", updatedAt: sql`NOW()` })
+      .where(
+        and(
+          eq(outboundOrderAllocations.warehouseId, warehouseId),
+          eq(outboundOrderAllocations.outboundOrderId, outboundOrderId),
+          eq(outboundOrderAllocations.skuId, skuId),
+          batchPred,
+          eq(outboundOrderAllocations.locationType, originLocationType),
+          eq(outboundOrderAllocations.locationId, originLocationId),
+          inArray(outboundOrderAllocations.stage, ["putback_pending"]),
+        ),
+      );
+    return ok(undefined);
+  },
+};

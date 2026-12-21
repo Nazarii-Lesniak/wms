@@ -191,7 +191,7 @@
         "src/instrumentation.ts"
       ],
       "file": "docs/features/outbound-fulfillment/tasks/t10-wire-composition-root-ports.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T11",

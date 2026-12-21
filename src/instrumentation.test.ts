@@ -9,6 +9,7 @@ describe("T8: composition root and warehouses navigation/guards", () => {
     const upcomingSegments: readonly string[] = UPCOMING_MODULE_SEGMENTS;
     expect(upcomingSegments.includes("inbound")).toBe(false);
     expect(upcomingSegments.includes("tasks")).toBe(false);
+    expect(upcomingSegments.includes("outbound")).toBe(false);
 
     const groups = getVisibleNavigationGroups("picker");
     const ops = groups.find((g) => g.key === "operations");
