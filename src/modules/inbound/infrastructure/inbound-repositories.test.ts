@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  clampInboundCursorLimit,
-  isDuplicateAsnNumberError,
-} from "./index";
+import { clampInboundCursorLimit, isDuplicateAsnNumberError } from "./index";
 
 describe("T5: inbound infrastructure repositories", () => {
   it("clamps cursor limits into [1, 100] with default 50", () => {

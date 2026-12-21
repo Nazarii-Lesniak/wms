@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  clampTaskCursorLimit,
-  isSingleActiveTaskViolation,
-} from "./index";
+import { clampTaskCursorLimit, isSingleActiveTaskViolation } from "./index";
 
 describe("T5: tasks infrastructure repositories", () => {
   it("clamps cursor limits into [1, 100] with default 50", () => {

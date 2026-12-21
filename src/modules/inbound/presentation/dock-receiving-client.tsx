@@ -263,8 +263,7 @@ export function DockReceivingClient({
     setWarningMessage(null);
     setFieldErrors({});
 
-    const todayLocal =
-      warehouseLocalDate ?? new Intl.DateTimeFormat("en-CA").format(new Date());
+    const todayLocal = warehouseLocalDate ?? new Intl.DateTimeFormat("en-CA").format(new Date());
     const isLocallyExpired =
       Boolean(selectedLine.isBatchTracked) &&
       Boolean(expiryDate.trim()) &&

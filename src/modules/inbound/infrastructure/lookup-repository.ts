@@ -3,10 +3,7 @@ import { batches, bins, partners, skuPackaging, skus, warehouses, zones } from "
 import type { DatabaseTransaction } from "@/shared/db/transaction";
 
 export class InboundLookupRepository {
-  async findWarehouseTimezoneInTx(
-    transaction: unknown,
-    warehouseId: string,
-  ): Promise<string> {
+  async findWarehouseTimezoneInTx(transaction: unknown, warehouseId: string): Promise<string> {
     const tx = transaction as DatabaseTransaction;
     const rows = await tx
       .select({ timezone: warehouses.timezone })

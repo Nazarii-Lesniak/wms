@@ -193,7 +193,10 @@ test.describe("T13: inbound-receiving desktop & mobile (Pixel 7) E2E", () => {
     await labelDialog.getByLabel(/Width/i).fill("999");
     await labelDialog.getByRole("button", { name: /Download PDF/i }).click();
     await expect(
-      labelDialog.getByRole("alert").filter({ hasText: /Width must be/i }).first(),
+      labelDialog
+        .getByRole("alert")
+        .filter({ hasText: /Width must be/i })
+        .first(),
     ).toBeVisible({ timeout: 5_000 });
 
     await labelDialog.getByLabel(/Printer Layout/i).selectOption("a4_sheet");
@@ -213,7 +216,10 @@ test.describe("T13: inbound-receiving desktop & mobile (Pixel 7) E2E", () => {
 
     // 5. SCR-03: Receiver starts receiving, receives good + quarantine units, and finishes into Discrepancy
     await switchRole("receiver");
-    await page.getByRole("button", { name: /Start Receiving/i }).first().click();
+    await page
+      .getByRole("button", { name: /Start Receiving/i })
+      .first()
+      .click();
     await page.waitForURL("**/inbound/*/receive", { timeout: 15_000 });
     await assertLayoutAndTouchTargets();
 
@@ -225,7 +231,10 @@ test.describe("T13: inbound-receiving desktop & mobile (Pixel 7) E2E", () => {
     // Receive 2 quarantine units into QRT bin
     await page.getByLabel(/Quality Status/i).selectOption("quarantine");
     await page.getByLabel(/Quantity/i).fill("2");
-    await page.getByLabel(/Reason Code/i).first().selectOption("quality_hold");
+    await page
+      .getByLabel(/Reason Code/i)
+      .first()
+      .selectOption("quality_hold");
     await page.getByRole("button", { name: /Confirm Receipt Batch/i }).click();
     await expect(page.getByText(/Receipt batch posted/i)).toBeVisible({ timeout: 10_000 });
 
@@ -236,7 +245,10 @@ test.describe("T13: inbound-receiving desktop & mobile (Pixel 7) E2E", () => {
 
     // 6. SCR-05: Manager reviews Discrepancy and closes ASN
     await switchRole("warehouse_manager");
-    await page.getByRole("link", { name: /Review Discrepancy/i }).first().click();
+    await page
+      .getByRole("link", { name: /Review Discrepancy/i })
+      .first()
+      .click();
     await page.waitForURL("**/inbound/*/discrepancy", { timeout: 15_000 });
     await assertLayoutAndTouchTargets();
     await page.getByLabel(/Closure Reason Code/i).selectOption("approved_shortage");
@@ -285,12 +297,18 @@ test.describe("T13: inbound-receiving desktop & mobile (Pixel 7) E2E", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
 
-    await page.getByRole("button", { name: /Claim Task/i }).first().click();
+    await page
+      .getByRole("button", { name: /Claim Task/i })
+      .first()
+      .click();
     await page.waitForURL("**/tasks/*", { timeout: 15_000 });
     await assertLayoutAndTouchTargets();
 
     await expect(page.getByRole("button", { name: /Abort/i })).toBeVisible();
-    await page.getByRole("button", { name: /Simulate/i }).first().click();
+    await page
+      .getByRole("button", { name: /Simulate/i })
+      .first()
+      .click();
     await expect(page.getByRole("button", { name: /Confirm Storage Placement/i })).toBeVisible({
       timeout: 10_000,
     });
@@ -308,13 +326,22 @@ test.describe("T13: inbound-receiving desktop & mobile (Pixel 7) E2E", () => {
     // Re-claim as picker and complete full pickup -> placement cycle
     await switchRole("picker");
     await page.goto(`${warehouseBaseEn}/tasks`);
-    await page.getByRole("button", { name: /Claim Task/i }).first().click();
+    await page
+      .getByRole("button", { name: /Claim Task/i })
+      .first()
+      .click();
     await page.waitForURL("**/tasks/*", { timeout: 15_000 });
-    await page.getByRole("button", { name: /Simulate/i }).first().click();
+    await page
+      .getByRole("button", { name: /Simulate/i })
+      .first()
+      .click();
     await expect(page.getByRole("button", { name: /Confirm Storage Placement/i })).toBeVisible({
       timeout: 10_000,
     });
-    await page.getByRole("button", { name: /Simulate/i }).first().click();
+    await page
+      .getByRole("button", { name: /Simulate/i })
+      .first()
+      .click();
     await page.waitForURL("**/tasks", { timeout: 15_000 });
   });
 });

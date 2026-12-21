@@ -70,8 +70,7 @@ export function QuarantineDispositionClient({
   }, [quarantineStock, selectedKey]);
 
   const selectedStock = quarantineStock.find((item) => item.key === selectedKey) ?? null;
-  const todayLocal =
-    warehouseLocalDate ?? new Intl.DateTimeFormat("en-CA").format(new Date());
+  const todayLocal = warehouseLocalDate ?? new Intl.DateTimeFormat("en-CA").format(new Date());
 
   function mapErrorMessage(errorCode?: string): string {
     if (

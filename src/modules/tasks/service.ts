@@ -20,7 +20,11 @@ import {
   type TasksAppPorts,
 } from "./application";
 import type { WarehouseTaskOrigin, WarehouseTaskStatus } from "./domain";
-import { TaskQueryRepository, TasksLookupRepository, WarehouseTaskRepository } from "./infrastructure";
+import {
+  TaskQueryRepository,
+  TasksLookupRepository,
+  WarehouseTaskRepository,
+} from "./infrastructure";
 
 export function buildDefaultTasksPorts(): TasksAppPorts {
   const taskRepo = new WarehouseTaskRepository();
