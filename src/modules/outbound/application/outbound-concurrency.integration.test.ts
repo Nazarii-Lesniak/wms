@@ -858,11 +858,11 @@ describe.skipIf(!hasDatabase)(
       const [spRes1, spRes2] = await Promise.all([
         reportShortPick(picker.id, warehouseId, spOrder1.value.order.id, {
           allocationId: spAlloc1.id,
-          foundQuantity: 1,
+          foundQuantity: 0,
         }),
         reportShortPick(picker2.id, warehouseId, spOrder2.value.order.id, {
           allocationId: spAlloc2.id,
-          foundQuantity: 1,
+          foundQuantity: 0,
         }),
       ]);
       expect(spRes1.ok).toBe(true);
