@@ -171,21 +171,25 @@ describe.skipIf(!hasDatabase)(
       expect(partner.ok && sku.ok).toBe(true);
       if (!partner.ok || !sku.ok) return;
 
-      const seedStock = await createLostAndFoundAdjustment(owner.id, warehouseId, {
-        skuId: sku.value.id,
-        batchId: null,
-        binId: storageBin.value.id,
-        qualityStatus: "good",
-        quantityDelta: 10,
-        reasonCode: "found_stock",
-        reasonExplanation: null,
-      });
+      const seedStock = await (async () => {
+        await switchActiveRole(owner.id, warehouseId, { targetRole: "inventory_auditor" });
+        const result = await createLostAndFoundAdjustment(owner.id, warehouseId, {
+          skuId: sku.value.id,
+          batchId: null,
+          binId: storageBin.value.id,
+          qualityStatus: "good",
+          quantityDelta: 10,
+          reasonCode: "found_stock",
+          reasonExplanation: null,
+        });
+        await switchActiveRole(owner.id, warehouseId, { targetRole: "wms_operator" });
+        return result;
+      })();
       expect(seedStock.ok).toBe(true);
 
       const order1 = await createOutboundOrder(owner.id, warehouseId, {
         orderNumber: "ORD-CONC-01",
         partnerId: partner.value.id,
-        isVip: false,
         lines: [{ skuId: sku.value.id, quantity: 4 }],
       });
       expect(order1.ok).toBe(true);
@@ -233,6 +237,7 @@ describe.skipIf(!hasDatabase)(
       expect(orderLine).toBeDefined();
       if (!orderLine) return;
 
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "checker" });
       const verifyRes = await verifyPickedOrder(owner.id, warehouseId, order1.value.order.id, {
         verifiedItems: [
           {
@@ -245,6 +250,7 @@ describe.skipIf(!hasDatabase)(
       });
       expect(verifyRes.ok).toBe(true);
 
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "packer" });
       const packRes = await packAndStageOrder(owner.id, warehouseId, order1.value.order.id, {
         expeditionBinId: expBin.value.id,
         parcels: [
@@ -263,6 +269,7 @@ describe.skipIf(!hasDatabase)(
       expect(packRes.ok).toBe(true);
       if (!packRes.ok) return;
 
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "loader" });
       const barcodes = packRes.value.parcels.map((p) => p.parcelBarcode);
       const [ship1, ship2] = await Promise.all([
         confirmOrderShipment(owner.id, warehouseId, order1.value.order.id, {
@@ -274,10 +281,10 @@ describe.skipIf(!hasDatabase)(
       ]);
       expect([ship1.ok, ship2.ok].filter(Boolean)).toHaveLength(1);
 
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "wms_operator" });
       const order2 = await createOutboundOrder(owner.id, warehouseId, {
         orderNumber: "ORD-CONC-02",
         partnerId: partner.value.id,
-        isVip: true,
         lines: [{ skuId: sku.value.id, quantity: 3 }],
       });
       expect(order2.ok).toBe(true);
@@ -287,6 +294,7 @@ describe.skipIf(!hasDatabase)(
         taskType: "pick",
         status: "open",
       });
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "warehouse_manager" });
       if (tasks2.ok && tasks2.value.items[0]) {
         await claimOutboundTask(picker1.id, warehouseId, tasks2.value.items[0].id);
         await reclaimOutboundTask(owner.id, warehouseId, tasks2.value.items[0].id, {
@@ -295,7 +303,7 @@ describe.skipIf(!hasDatabase)(
         });
       }
       await cancelOutboundOrder(owner.id, warehouseId, order2.value.order.id, {
-        reasonCode: "cancelled_by_customer",
+        reasonCode: "customer_cancelled",
       });
 
       const db = getDatabase();
@@ -311,6 +319,7 @@ describe.skipIf(!hasDatabase)(
         .where(eq(stockQuants.warehouseId, warehouseId));
       expect(Number(quantAlloc?.total ?? 0)).toBe(0);
 
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "system_administrator" });
       await deleteWarehouseInDangerZone(owner.id, warehouseId, {
         confirmationName: warehouseResult.value.name,
       });

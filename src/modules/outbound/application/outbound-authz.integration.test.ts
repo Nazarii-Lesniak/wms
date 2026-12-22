@@ -13,9 +13,13 @@ import { users } from "@/shared/db/schema";
 import { generateUuidV7 } from "@/shared/ids";
 import {
   allocateOutboundOrder,
+  confirmOrderShipment,
   createOutboundOrder,
+  getOrderParcelLabelMetadata,
   getOutboundOrderDetail,
+  packAndStageOrder,
   setOutboundOrderVip,
+  verifyPickedOrder,
 } from "../index";
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
@@ -90,14 +94,33 @@ describe.skipIf(!hasDatabase)(
       expect(partner.ok && sku.ok).toBe(true);
       if (!partner.ok || !sku.ok) return;
 
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "wms_operator" });
       const orderResult = await createOutboundOrder(owner.id, warehouseId, {
         orderNumber: "ORD-AUTHZ-01",
         partnerId: partner.value.id,
-        isVip: false,
         lines: [{ skuId: sku.value.id, quantity: 2 }],
       });
       expect(orderResult.ok).toBe(true);
       if (!orderResult.ok) return;
+
+      // Dispatcher cannot toggle VIP (Supervisor-only AC-03/AC-15)
+      const dispatcherVip = await setOutboundOrderVip(
+        owner.id,
+        warehouseId,
+        orderResult.value.order.id,
+        { isVip: true },
+      );
+      expect(dispatcherVip.ok).toBe(false);
+      if (!dispatcherVip.ok) expect(dispatcherVip.error.code).toBe("FORBIDDEN");
+
+      // Non-packer/loader cannot fetch shipping parcel label metadata (AC-09/AC-15)
+      const dispatcherLabels = await getOrderParcelLabelMetadata(
+        owner.id,
+        warehouseId,
+        orderResult.value.order.id,
+      );
+      expect(dispatcherLabels.ok).toBe(false);
+      if (!dispatcherLabels.ok) expect(dispatcherLabels.error.code).toBe("FORBIDDEN");
 
       const outsiderRead = await getOutboundOrderDetail(
         outsider.id,
@@ -119,6 +142,36 @@ describe.skipIf(!hasDatabase)(
         expect(pickerAlloc.error.code).toBe("FORBIDDEN");
       }
 
+      const pickerVerify = await verifyPickedOrder(
+        picker.id,
+        warehouseId,
+        orderResult.value.order.id,
+        { verifiedItems: [{ outboundOrderLineId: orderResult.value.lines[0]?.id ?? "", skuId: sku.value.id, batchId: null, quantity: 2 }] },
+      );
+      expect(pickerVerify.ok).toBe(false);
+      if (!pickerVerify.ok) expect(pickerVerify.error.code).toBe("FORBIDDEN");
+
+      const pickerPack = await packAndStageOrder(
+        picker.id,
+        warehouseId,
+        orderResult.value.order.id,
+        {
+          expeditionBinId: generateUuidV7(),
+          parcels: [{ items: [{ outboundOrderLineId: orderResult.value.lines[0]?.id ?? "", skuId: sku.value.id, batchId: null, quantity: 2 }] }],
+        },
+      );
+      expect(pickerPack.ok).toBe(false);
+      if (!pickerPack.ok) expect(pickerPack.error.code).toBe("FORBIDDEN");
+
+      const pickerShip = await confirmOrderShipment(
+        picker.id,
+        warehouseId,
+        orderResult.value.order.id,
+        { scannedParcelBarcodes: ["ORD-AUTHZ-01-P1"] },
+      );
+      expect(pickerShip.ok).toBe(false);
+      if (!pickerShip.ok) expect(pickerShip.error.code).toBe("FORBIDDEN");
+
       const auditorVip = await setOutboundOrderVip(
         auditor.id,
         warehouseId,
@@ -130,6 +183,7 @@ describe.skipIf(!hasDatabase)(
         expect(auditorVip.error.code).toBe("FORBIDDEN");
       }
 
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "system_administrator" });
       await deleteWarehouseInDangerZone(owner.id, warehouseId, {
         confirmationName: warehouseResult.value.name,
       });

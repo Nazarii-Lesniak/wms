@@ -41,6 +41,10 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
       await page.setViewportSize({ width: 412, height: 915 });
     }
 
+    const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+    const email = `out_${suffix}@example.test`;
+    const username = `ob_${suffix.slice(-10)}`;
+
     await page.addInitScript(() => {
       const globalWin = window as unknown as { __wmsClsValue?: number };
       globalWin.__wmsClsValue = 0;
@@ -56,7 +60,20 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
       }).observe({ type: "layout-shift", buffered: true });
     });
 
-    await page.goto("/uk/sign-in");
+    // Sign up & verify authenticated workspace entry in both uk and en locales
+    await page.goto("/uk/sign-up");
+    await page.getByLabel(/email/i).fill(email);
+    await page.getByLabel(/username|логін/i).fill(username);
+    await page.getByLabel(/display|ім'я/i).fill(`Outbound E2E ${suffix.slice(-4)}`);
+    await page.getByLabel(/password|пароль/i).first().fill("StrongPass123!");
+    await page.getByRole("button", { name: /create|створити|реєстрац/i }).click();
+    await page.waitForURL(/\/uk\/(onboarding|w\/)/, { timeout: 15_000 });
+
+    const noOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    );
+    expect(noOverflow).toBe(true);
+
     const cls = await page.evaluate(
       () => (window as unknown as { __wmsClsValue?: number }).__wmsClsValue ?? 0,
     );

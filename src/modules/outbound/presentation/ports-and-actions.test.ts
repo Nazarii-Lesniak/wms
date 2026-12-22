@@ -164,11 +164,29 @@ describe("T11: outbound Route Handlers and Server Actions", () => {
     );
     expect(getRes.status).toBe(200);
 
-    patchOrderRoute;
-    deleteOrderRoute;
+    updateNewOutboundOrderMock.mockResolvedValueOnce(ok({ order: { id: "ord-1" }, lines: [] }));
+    getOutboundOrderDetailMock.mockResolvedValueOnce(ok({ order: { id: "ord-1" }, lines: [], allocations: [], parcels: [], discrepancies: [], tasks: [] }));
+    const patchRes = await patchOrderRoute(
+      new NextRequest("http://localhost/api/w/wh-1/outbound/orders/ord-1", {
+        method: "PATCH",
+        body: JSON.stringify({
+          partnerId: "p-1",
+          lines: [{ skuId: "s-1", requestedQuantity: 3 }],
+        }),
+      }),
+      { params: Promise.resolve({ warehouseId: "wh-1", orderId: "ord-1" }) },
+    );
+    expect(patchRes.status).toBe(200);
+
+    deleteNewOutboundOrderMock.mockResolvedValueOnce(ok({ deleted: true }));
+    const deleteRes = await deleteOrderRoute(
+      new NextRequest("http://localhost/api/w/wh-1/outbound/orders/ord-1", { method: "DELETE" }),
+      { params: Promise.resolve({ warehouseId: "wh-1", orderId: "ord-1" }) },
+    );
+    expect(deleteRes.status).toBe(204);
 
     getOrderParcelLabelMetadataMock.mockResolvedValueOnce(
-      ok({ orderId: "ord-1", parcels: [], maxItems: 50 }),
+      ok({ orderId: "ord-1", orderNumber: "ORD-1", partnerName: "P", expeditionBinCode: "EXP-1", parcels: [] }),
     );
     const labelsRes = await getParcelLabelsRoute(
       new NextRequest("http://localhost/api/w/wh-1/outbound/orders/ord-1/parcel-labels"),
