@@ -614,10 +614,95 @@ describe("T8: Checker, Supervisor Hold, Packer, and Loader/Shipper use cases", (
   it("validates and persists multi-item Checker discrepancies atomically in one transaction (S2-02)", async () => {
     const checker = makeCheckPackShipPorts({ role: "checker", orderStatus: "picked" });
     const rateLimitSpy = vi.fn(async () => ({ allowed: true, retryAfterSeconds: 0 }));
+    const runInTransactionSpy = vi.fn(checker.ports.runInTransaction);
     const insertDiscrepancySpy = vi.fn(checker.ports.discrepancies.insertDiscrepancyInTx);
     checker.ports.consumeWriteRateLimit = rateLimitSpy;
+    checker.ports.runInTransaction = runInTransactionSpy;
     checker.ports.discrepancies.insertDiscrepancyInTx = insertDiscrepancySpy;
     checker.ports.discrepancies.listOpenByOrderInTxForUpdate = async () => [];
+
+    // Item 2 with reasonCode "other" and no explanation must fail BEFORE rate limit or tx
+    const invalidOtherBatch = await reportCheckerDiscrepancyUseCase(
+      checker.ports,
+      "checker-1",
+      "wh-1",
+      "ord-1",
+      {
+        items: [
+          {
+            outboundOrderLineId: "line-1",
+            skuId: "sku-1",
+            batchId: null,
+            discrepancyKind: "damaged",
+            quantity: 1,
+            reasonCode: "damaged_during_picking",
+          },
+          {
+            outboundOrderLineId: "line-1",
+            skuId: "sku-1",
+            batchId: null,
+            discrepancyKind: "shortage",
+            quantity: 1,
+            reasonCode: "other",
+          },
+        ],
+      },
+    );
+    expect(invalidOtherBatch.ok).toBe(false);
+    if (!invalidOtherBatch.ok) expect(invalidOtherBatch.error.code).toBe("VALIDATION_ERROR");
+    expect(rateLimitSpy).not.toHaveBeenCalled();
+    expect(runInTransactionSpy).not.toHaveBeenCalled();
+    expect(insertDiscrepancySpy).not.toHaveBeenCalled();
+
+    // Non-positive or non-integer quantity must fail at use-case boundary before rate limit or tx
+    const invalidQuantity = await reportCheckerDiscrepancyUseCase(
+      checker.ports,
+      "checker-1",
+      "wh-1",
+      "ord-1",
+      {
+        items: [
+          {
+            outboundOrderLineId: "line-1",
+            skuId: "sku-1",
+            batchId: null,
+            discrepancyKind: "damaged",
+            quantity: 0,
+            reasonCode: "damaged_during_picking",
+          },
+        ],
+      },
+    );
+    expect(invalidQuantity.ok).toBe(false);
+    if (!invalidQuantity.ok) expect(invalidQuantity.error.code).toBe("VALIDATION_ERROR");
+    expect(rateLimitSpy).not.toHaveBeenCalled();
+    expect(runInTransactionSpy).not.toHaveBeenCalled();
+
+    // Supplied sourcePackingBinId must match a staged Packing bin for that lot
+    const wrongPackingBin = await reportCheckerDiscrepancyUseCase(
+      checker.ports,
+      "checker-1",
+      "wh-1",
+      "ord-1",
+      {
+        items: [
+          {
+            outboundOrderLineId: "line-1",
+            skuId: "sku-1",
+            batchId: null,
+            sourcePackingBinId: "non-existent-packing-bin",
+            discrepancyKind: "damaged",
+            quantity: 1,
+            reasonCode: "damaged_during_picking",
+          },
+        ],
+      },
+    );
+    expect(wrongPackingBin.ok).toBe(false);
+    if (!wrongPackingBin.ok) expect(wrongPackingBin.error.code).toBe("VALIDATION_ERROR");
+    expect(insertDiscrepancySpy).not.toHaveBeenCalled();
+    expect(rateLimitSpy).toHaveBeenCalledTimes(1);
+    expect(runInTransactionSpy).toHaveBeenCalledTimes(1);
 
     // Total staged quantity is 5; item1=3 + item2=3 = 6 > 5 -> must reject with 0 inserts
     const rejected = await reportCheckerDiscrepancyUseCase(
@@ -649,10 +734,33 @@ describe("T8: Checker, Supervisor Hold, Packer, and Loader/Shipper use cases", (
     expect(rejected.ok).toBe(false);
     if (!rejected.ok) expect(rejected.error.code).toBe("VALIDATION_ERROR");
     expect(insertDiscrepancySpy).not.toHaveBeenCalled();
-    expect(rateLimitSpy).toHaveBeenCalledTimes(1);
+    expect(rateLimitSpy).toHaveBeenCalledTimes(2);
+    expect(runInTransactionSpy).toHaveBeenCalledTimes(2);
 
-    // Valid batch: item1=2 + item2=2 = 4 <= 5 -> single tx, single rate-limit check, 2 inserts
-    const accepted = await reportCheckerDiscrepancyUseCase(
+    // Pre-existing open discrepancy (2) + item1 (2) + item2 (2) = 6 > 5 -> must reject with 0 inserts
+    checker.ports.discrepancies.listOpenByOrderInTxForUpdate = async () => [
+      {
+        id: "disc-existing",
+        warehouseId: "wh-1",
+        outboundOrderId: "ord-1",
+        outboundOrderLineId: "line-1",
+        skuId: "sku-1",
+        batchId: null,
+        sourcePackingBinId: "bin-pack-1",
+        discrepancyKind: "damaged",
+        quantity: 2,
+        reasonCode: "damaged_during_picking",
+        reasonExplanation: null,
+        reportedByUserId: "checker-1",
+        reportedAt: new Date("2026-12-22T10:00:00Z"),
+        resolvedAt: null,
+        resolvedByUserId: null,
+        resolutionAction: null,
+        resolutionReasonCode: null,
+        resolutionReasonExplanation: null,
+      },
+    ];
+    const rejectedWithOpen = await reportCheckerDiscrepancyUseCase(
       checker.ports,
       "checker-1",
       "wh-1",
@@ -678,8 +786,47 @@ describe("T8: Checker, Supervisor Hold, Packer, and Loader/Shipper use cases", (
         ],
       },
     );
+    expect(rejectedWithOpen.ok).toBe(false);
+    if (!rejectedWithOpen.ok) expect(rejectedWithOpen.error.code).toBe("VALIDATION_ERROR");
+    expect(insertDiscrepancySpy).not.toHaveBeenCalled();
+
+    // Valid batch: 0 open + item1=2 + item2=2 = 4 <= 5 -> single tx, single rate-limit check, 2 inserts
+    checker.ports.discrepancies.listOpenByOrderInTxForUpdate = async () => [];
+    const txBeforeValid = runInTransactionSpy.mock.calls.length;
+    const rateBeforeValid = rateLimitSpy.mock.calls.length;
+    const accepted = await reportCheckerDiscrepancyUseCase(
+      checker.ports,
+      "checker-1",
+      "wh-1",
+      "ord-1",
+      {
+        items: [
+          {
+            outboundOrderLineId: "line-1",
+            skuId: "sku-1",
+            batchId: null,
+            sourcePackingBinId: "bin-pack-1",
+            discrepancyKind: "damaged",
+            quantity: 2,
+            reasonCode: "damaged_during_picking",
+          },
+          {
+            outboundOrderLineId: "line-1",
+            skuId: "sku-1",
+            batchId: null,
+            discrepancyKind: "shortage",
+            quantity: 2,
+            reasonCode: "missing_units",
+          },
+        ],
+      },
+    );
     expect(accepted.ok).toBe(true);
+    if (accepted.ok) {
+      expect(accepted.value.discrepancies).toHaveLength(2);
+    }
     expect(insertDiscrepancySpy).toHaveBeenCalledTimes(2);
-    expect(rateLimitSpy).toHaveBeenCalledTimes(2);
+    expect(runInTransactionSpy.mock.calls.length - txBeforeValid).toBe(1);
+    expect(rateLimitSpy.mock.calls.length - rateBeforeValid).toBe(1);
   });
 });

@@ -205,6 +205,11 @@ export async function reportCheckerDiscrepancyUseCase(
     readonly reasonExplanation: string | null;
   }> = [];
   for (const item of items) {
+    if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
+      return err(
+        createAppError("VALIDATION_ERROR", "Discrepancy quantity must be a positive integer."),
+      );
+    }
     const reasonResult = validateOutboundReasonCode({
       catalog: "checker_discrepancy",
       reasonCode: item.reasonCode,
@@ -255,16 +260,21 @@ export async function reportCheckerDiscrepancyUseCase(
       order.id,
     );
 
-    const stagedByLot = new Map<string, { quantity: number; sourcePackingBinId: string }>();
+    const stagedByLot = new Map<
+      string,
+      { quantity: number; sourcePackingBinId: string; packingBinIds: Set<string> }
+    >();
     for (const allocation of stagedAllocations) {
       const key = buildLotKey(allocation.outboundOrderLineId, allocation.skuId, allocation.batchId);
       const existing = stagedByLot.get(key);
       if (existing) {
         existing.quantity += allocation.quantity;
+        existing.packingBinIds.add(allocation.locationId);
       } else {
         stagedByLot.set(key, {
           quantity: allocation.quantity,
           sourcePackingBinId: allocation.locationId,
+          packingBinIds: new Set([allocation.locationId]),
         });
       }
     }
@@ -295,10 +305,21 @@ export async function reportCheckerDiscrepancyUseCase(
           ),
         );
       }
+      if (
+        entry.item.sourcePackingBinId &&
+        !staged.packingBinIds.has(entry.item.sourcePackingBinId)
+      ) {
+        return err(
+          createAppError(
+            "VALIDATION_ERROR",
+            "Supplied source Packing bin does not hold staged stock for this order lot.",
+          ),
+        );
+      }
       discrepantByLot.set(key, alreadyDiscrepant + entry.item.quantity);
       plannedInserts.push({
         item: entry.item,
-        sourcePackingBinId: staged.sourcePackingBinId,
+        sourcePackingBinId: entry.item.sourcePackingBinId ?? staged.sourcePackingBinId,
         reasonCode: entry.reasonCode,
         reasonExplanation: entry.reasonExplanation,
       });
