@@ -19,7 +19,14 @@ export default async function WarehouseTasksPage({
   });
   const t = await getTranslations();
 
-  const [tasksResult, zonesResult, binsResult, membersResult] = await Promise.all([
+  const [
+    tasksResult,
+    zonesResult,
+    binsResult,
+    membersResult,
+    inProgressTasksResult,
+    boundPendingTasksResult,
+  ] = await Promise.all([
     listWarehouseTasks(session.user.id, warehouseId, { limit: 50 }),
     listZones(session.user.id, warehouseId, { limit: 100 }),
     listBins(session.user.id, warehouseId, { isActive: true, isFrozen: false, limit: 100 }),
@@ -27,6 +34,8 @@ export default async function WarehouseTasksPage({
       role: "picker",
       limit: 100,
     }),
+    listWarehouseTasks(session.user.id, warehouseId, { status: "in_progress", limit: 100 }),
+    listWarehouseTasks(session.user.id, warehouseId, { status: "bound_pending", limit: 100 }),
   ]);
 
   if (!tasksResult.ok) {
@@ -55,13 +64,13 @@ export default async function WarehouseTasksPage({
         .map((b) => ({ id: b.id, label: b.canonicalAddress }))
     : [];
 
+  const activeTasks = [
+    ...(inProgressTasksResult.ok ? inProgressTasksResult.value.items : []),
+    ...(boundPendingTasksResult.ok ? boundPendingTasksResult.value.items : []),
+  ];
   const busyUserIds = new Set(
-    tasksResult.value.items
-      .filter(
-        (task) =>
-          (task.status === "in_progress" || task.status === "bound_pending") &&
-          task.assignedToUserId,
-      )
+    activeTasks
+      .filter((task) => task.assignedToUserId)
       .map((task) => task.assignedToUserId as string),
   );
   const assignees = membersResult.ok

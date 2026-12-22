@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   PUTAWAY_RECLAIM_REASON_CODES,
   reassignCartPutbackTaskAction,
@@ -204,29 +204,47 @@ export function SupervisorExceptionDialog({
     affectedLines.length,
   ]);
 
+  const orderHoldKindRef = useRef(orderHoldKind);
+  orderHoldKindRef.current = orderHoldKind;
+  const firstQuarantineBinIdRef = useRef(firstQuarantineBinId);
+  firstQuarantineBinIdRef.current = firstQuarantineBinId;
+  const firstActiveTaskIdRef = useRef(firstActiveTaskId);
+  firstActiveTaskIdRef.current = firstActiveTaskId;
+  const firstFreeWorkerIdRef = useRef(firstFreeWorkerId);
+  firstFreeWorkerIdRef.current = firstFreeWorkerId;
+
   useEffect(() => {
     if (!open || !orderId) return;
-    const defaultMode: SupervisorDialogMode = orderHoldKind ? initialMode : "post_pick_cancel";
+    const defaultMode: SupervisorDialogMode = orderHoldKindRef.current
+      ? initialMode
+      : "post_pick_cancel";
     setMode(defaultMode);
     setReclaimMode("cart_recovery");
     setReasonCode(SUPERVISOR_HOLD_RESOLUTION_REASON_CODES[0] ?? "bin_unfrozen_resumed");
     setReclaimReasonCode(PUTAWAY_RECLAIM_REASON_CODES[0] ?? "worker_off_shift");
     setCancelReasonCode(OUTBOUND_CANCEL_REASON_CODES[0] ?? "customer_cancelled");
-    setQuarantineBinId(firstQuarantineBinId);
+    setQuarantineBinId(firstQuarantineBinIdRef.current);
     setReasonExplanation("");
-    setTaskId(firstActiveTaskId);
-    setTargetWorkerId(firstFreeWorkerId);
+    setTaskId(firstActiveTaskIdRef.current);
+    setTargetWorkerId(firstFreeWorkerIdRef.current);
     setConfirmCartReassignment(false);
     setErrorMessage(null);
-  }, [
-    open,
-    orderId,
-    orderHoldKind,
-    initialMode,
-    firstQuarantineBinId,
-    firstActiveTaskId,
-    firstFreeWorkerId,
-  ]);
+  }, [open, orderId, initialMode]);
+
+  useEffect(() => {
+    if (!open || !firstQuarantineBinId) return;
+    setQuarantineBinId((previous) => previous || firstQuarantineBinId);
+  }, [open, firstQuarantineBinId]);
+
+  useEffect(() => {
+    if (!open || !firstActiveTaskId) return;
+    setTaskId((previous) => previous || firstActiveTaskId);
+  }, [open, firstActiveTaskId]);
+
+  useEffect(() => {
+    if (!open || !firstFreeWorkerId) return;
+    setTargetWorkerId((previous) => previous || firstFreeWorkerId);
+  }, [open, firstFreeWorkerId]);
 
   const isPostPickCancel = mode === "post_pick_cancel";
   const isTaskReclaim = mode === "reclaim_pick_task";

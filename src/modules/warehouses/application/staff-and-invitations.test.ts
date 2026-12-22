@@ -386,8 +386,9 @@ describe("T10: staff management and invitations use cases", () => {
     }
   });
 
-  it("allows warehouse_manager to list operational members by role while blocking non-members (S1-01)", async () => {
+  it("allows warehouse_manager to list operational members by role, includes isOwner, minimizes fields, and blocks non-members/invalid UUIDs (S1-01)", async () => {
     const ports = buildPorts();
+    const OWNER_USER_ID = "00000000-0000-4000-8000-000000000099";
     vi.mocked(ports.memberships.findByWarehouseAndUser).mockImplementation(async (_wh, userId) =>
       userId === OWNER_ID
         ? {
@@ -418,6 +419,18 @@ describe("T10: staff management and invitations use cases", () => {
           createdAt: new Date(),
         },
         {
+          id: "00000000-0000-4000-8000-000000000088",
+          warehouseId: W1_ID,
+          userId: OWNER_USER_ID,
+          email: "owner@example.com",
+          username: "owner1",
+          displayName: "Warehouse Owner",
+          isOwner: true,
+          grantedRoles: ["system_administrator"],
+          activeRole: "system_administrator",
+          createdAt: new Date(),
+        },
+        {
           id: M_OWNER_ID,
           warehouseId: W1_ID,
           userId: OWNER_ID,
@@ -440,8 +453,15 @@ describe("T10: staff management and invitations use cases", () => {
     });
     expect(pickerList.ok).toBe(true);
     if (pickerList.ok) {
-      expect(pickerList.value).toHaveLength(1);
-      expect(pickerList.value[0]?.userId).toBe(JOINER_ID);
+      expect(pickerList.value.map((member) => member.userId)).toEqual([JOINER_ID, OWNER_USER_ID]);
+      for (const item of pickerList.value) {
+        expect(Object.keys(item).sort()).toEqual([
+          "displayName",
+          "email",
+          "grantedRoles",
+          "userId",
+        ]);
+      }
     }
 
     const outsider = await staff.listWarehouseOperationalMembers(JOINER_ID, W1_ID, {
@@ -450,6 +470,14 @@ describe("T10: staff management and invitations use cases", () => {
     expect(outsider.ok).toBe(false);
     if (!outsider.ok) {
       expect(outsider.error.code).toBe("NOT_FOUND");
+    }
+
+    const invalidWarehouse = await staff.listWarehouseOperationalMembers(OWNER_ID, "not-a-uuid", {
+      role: "picker",
+    });
+    expect(invalidWarehouse.ok).toBe(false);
+    if (!invalidWarehouse.ok) {
+      expect(invalidWarehouse.error.code).toBe("NOT_FOUND");
     }
   });
 });

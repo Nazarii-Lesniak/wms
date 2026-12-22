@@ -101,8 +101,9 @@ export function createStaffManagementUseCases(ports: WarehousesPorts) {
         limit: options.limit ?? 100,
       });
       const filtered = options.role
-        ? page.items.filter((member) =>
-            member.grantedRoles.includes(options.role as OperationalRole),
+        ? page.items.filter(
+            (member) =>
+              member.isOwner || member.grantedRoles.includes(options.role as OperationalRole),
           )
         : page.items;
       return ok(

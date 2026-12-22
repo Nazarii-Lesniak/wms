@@ -26,7 +26,8 @@ export default async function WarehouseOutboundPage({
     skusResult,
     quarantineBinsResult,
     membersResult,
-    tasksResult,
+    inProgressTasksResult,
+    boundPendingTasksResult,
   ] = await Promise.all([
     listOutboundOrders(session.user.id, warehouseId, { limit: 50 }),
     listPartners(session.user.id, warehouseId, { isActive: true, limit: 100 }),
@@ -41,7 +42,8 @@ export default async function WarehouseOutboundPage({
       role: "picker",
       limit: 100,
     }),
-    listWarehouseTasks(session.user.id, warehouseId, { limit: 100 }),
+    listWarehouseTasks(session.user.id, warehouseId, { status: "in_progress", limit: 100 }),
+    listWarehouseTasks(session.user.id, warehouseId, { status: "bound_pending", limit: 100 }),
   ]);
 
   if (!ordersResult.ok) {
@@ -87,16 +89,14 @@ export default async function WarehouseOutboundPage({
       )
     : [];
 
+  const activeTasks = [
+    ...(inProgressTasksResult.ok ? inProgressTasksResult.value.items : []),
+    ...(boundPendingTasksResult.ok ? boundPendingTasksResult.value.items : []),
+  ];
   const busyUserIds = new Set(
-    tasksResult.ok
-      ? tasksResult.value.items
-          .filter(
-            (task) =>
-              (task.status === "in_progress" || task.status === "bound_pending") &&
-              task.assignedToUserId,
-          )
-          .map((task) => task.assignedToUserId as string)
-      : [],
+    activeTasks
+      .filter((task) => task.assignedToUserId)
+      .map((task) => task.assignedToUserId as string),
   );
 
   const freeWorkers = membersResult.ok
