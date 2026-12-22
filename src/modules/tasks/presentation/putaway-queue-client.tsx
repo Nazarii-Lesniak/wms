@@ -47,6 +47,7 @@ export function PutawayQueueClient({
   const [statusFilter, setStatusFilter] = useState("");
   const [taskTypeFilter, setTaskTypeFilter] = useState("");
   const [assigneeFilter, setAssigneeFilter] = useState("");
+  const [vipOnly, setVipOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [reclaimTarget, setReclaimTarget] = useState<WarehouseTaskDirectoryItem | null>(null);
@@ -57,11 +58,14 @@ export function PutawayQueueClient({
   const canClaim = activeRole === "picker";
   const canReclaim = activeRole === "warehouse_manager";
   const canPrintLabels = ["receiver", "wms_operator", "picker"].includes(activeRole);
-  const isUnfiltered = !statusFilter && !taskTypeFilter && !assigneeFilter && !search.trim();
+  const isUnfiltered =
+    !statusFilter && !taskTypeFilter && !assigneeFilter && !vipOnly && !search.trim();
   const hasActiveTaskForCurrentUser = Boolean(
     currentUserId &&
       items.some(
-        (item) => item.status === "in_progress" && item.assignedToUserId === currentUserId,
+        (item) =>
+          (item.status === "in_progress" || item.status === "bound_pending") &&
+          item.assignedToUserId === currentUserId,
       ),
   );
 
@@ -88,12 +92,21 @@ export function PutawayQueueClient({
   }, [initialItems, isUnfiltered]);
 
   const { data: polledPage, refetch } = useQuery({
-    queryKey: ["tasks-queue", warehouseId, statusFilter, taskTypeFilter, assigneeFilter, search],
+    queryKey: [
+      "tasks-queue",
+      warehouseId,
+      statusFilter,
+      taskTypeFilter,
+      assigneeFilter,
+      vipOnly,
+      search,
+    ],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (statusFilter) params.set("status", statusFilter);
       if (taskTypeFilter) params.set("taskType", taskTypeFilter);
       if (assigneeFilter) params.set("assignedToUserId", assigneeFilter);
+      if (vipOnly) params.set("isVip", "true");
       if (search.trim()) params.set("search", search.trim());
       const response = await fetch(`/api/w/${warehouseId}/tasks?${params.toString()}`, {
         cache: "no-store",
@@ -221,7 +234,9 @@ export function PutawayQueueClient({
         searchPlaceholder={t("searchPlaceholder")}
         searchAriaLabel={t("searchPlaceholder")}
         onSearchChange={setSearch}
-        activeFilterCount={[statusFilter, taskTypeFilter, assigneeFilter].filter(Boolean).length}
+        activeFilterCount={
+          [statusFilter, taskTypeFilter, assigneeFilter].filter(Boolean).length + (vipOnly ? 1 : 0)
+        }
         filters={
           <>
             <SelectField
@@ -232,21 +247,21 @@ export function PutawayQueueClient({
                 { value: "", label: t("allStatuses") },
                 { value: "open", label: t("statuses.open") },
                 { value: "in_progress", label: t("statuses.in_progress") },
-                { value: "bound_pending", label: "bound_pending" },
+                { value: "bound_pending", label: t("statuses.bound_pending") },
                 { value: "completed", label: t("statuses.completed") },
                 { value: "cancelled", label: t("statuses.cancelled") },
               ]}
             />
             <SelectField
-              label="Task Type"
+              label={t("taskTypes.label")}
               value={taskTypeFilter}
               onChange={(event) => setTaskTypeFilter(event.target.value)}
               options={[
-                { value: "", label: t("allStatuses") },
-                { value: "putaway", label: "putaway" },
-                { value: "pick", label: "pick" },
-                { value: "putback", label: "putback" },
-                { value: "blind_recount", label: "blind_recount" },
+                { value: "", label: t("taskTypes.all") },
+                { value: "putaway", label: t("taskTypes.putaway") },
+                { value: "pick", label: t("taskTypes.pick") },
+                { value: "putback", label: t("taskTypes.putback") },
+                { value: "blind_recount", label: t("taskTypes.blind_recount") },
               ]}
             />
             <SelectField
@@ -268,6 +283,7 @@ export function PutawayQueueClient({
           setStatusFilter("");
           setTaskTypeFilter("");
           setAssigneeFilter("");
+          setVipOnly(false);
           setSearch("");
         }}
         resetLabel={t("resetFilters")}
@@ -283,9 +299,18 @@ export function PutawayQueueClient({
             header: t("columns.sku"),
             renderCell: (row) => (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span>{`${row.skuCode} — ${row.skuName}`}</span>
+                <span>
+                  {row.outboundOrderNumber
+                    ? `${row.outboundOrderNumber}${row.skuCode ? ` · ${row.skuCode}` : ""}`
+                    : `${row.skuCode} — ${row.skuName}`}
+                </span>
                 {row.isVip ? <StatusBadge variant="warning">VIP</StatusBadge> : null}
-                <StatusBadge variant="neutral">{row.taskType}</StatusBadge>
+                <StatusBadge variant="neutral">
+                  {t(`taskTypes.${row.taskType}` as "taskTypes.putaway")}
+                </StatusBadge>
+                {row.needsTargetBin ? (
+                  <StatusBadge variant="warning">{t("needsTargetBinBadge")}</StatusBadge>
+                ) : null}
               </div>
             ),
           },
@@ -306,7 +331,7 @@ export function PutawayQueueClient({
             header: t("columns.status"),
             renderCell: (row) => (
               <StatusBadge variant={row.status === "completed" ? "success" : "info"}>
-                {row.status === "bound_pending" ? "bound_pending" : t(`statuses.${row.status}`)}
+                {t(`statuses.${row.status}` as "statuses.open")}
               </StatusBadge>
             ),
           },
@@ -324,9 +349,11 @@ export function PutawayQueueClient({
         renderMobileCard={(row) => (
           <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-medium">{row.skuCode}</span>
+              <span className="font-medium">
+                {row.outboundOrderNumber ?? row.skuCode}
+              </span>
               <StatusBadge variant={row.status === "completed" ? "success" : "info"}>
-                {row.status === "bound_pending" ? "bound_pending" : t(`statuses.${row.status}`)}
+                {t(`statuses.${row.status}` as "statuses.open")}
               </StatusBadge>
             </div>
             <p className="text-xs text-[var(--color-ink-muted)]">
@@ -345,6 +372,7 @@ export function PutawayQueueClient({
         }}
         warehouseId={warehouseId}
         taskId={reclaimTarget?.id ?? null}
+        taskType={reclaimTarget?.taskType}
         assignedToName={reclaimTarget?.assignedToDisplayName ?? null}
         cartQuantity={reclaimTarget?.pickedUpAt ? reclaimTarget.quantity : 0}
         onReclaimed={() => {

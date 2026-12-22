@@ -269,7 +269,20 @@ async function drawLabelInBox(input: {
       font,
       colorRgb: [0.25, 0.25, 0.25],
     });
-    if (item.batchCode) {
+    if (item.kind === "shipping_parcel") {
+      await drawTextLineInBox({
+        pdfDoc: input.pdfDoc,
+        page,
+        text: matrix.encodedValue,
+        maxLength: 28,
+        xPt: textX,
+        yPt: yPt + heightPt - pad - 32,
+        maxWidthPt: Math.max(24, xPt + widthPt - pad - textX),
+        fontSizePt: 6,
+        font,
+        colorRgb: [0.3, 0.3, 0.3],
+      });
+    } else if (item.batchCode) {
       await drawTextLineInBox({
         pdfDoc: input.pdfDoc,
         page,

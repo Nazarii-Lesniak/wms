@@ -125,6 +125,7 @@ export function validateLabelPrintRequest(
         "VALIDATION_ERROR",
         `Label dimensions must be between ${LABEL_MIN_WIDTH_MM}..${LABEL_MAX_WIDTH_MM} mm wide and ${LABEL_MIN_HEIGHT_MM}..${LABEL_MAX_HEIGHT_MM} mm tall.`,
         {
+          field: "dimensions",
           minWidthMm: LABEL_MIN_WIDTH_MM,
           maxWidthMm: LABEL_MAX_WIDTH_MM,
           minHeightMm: LABEL_MIN_HEIGHT_MM,
@@ -159,7 +160,7 @@ export function validateLabelPrintRequest(
       createAppError(
         "VALIDATION_ERROR",
         `A single print batch cannot exceed ${LABEL_MAX_COUNT_PER_SHEET} labels.`,
-        { maxLabels: LABEL_MAX_COUNT_PER_SHEET, totalCopies },
+        { field: "maxLabels", maxLabels: LABEL_MAX_COUNT_PER_SHEET, totalCopies },
       ),
     );
   }
@@ -172,7 +173,8 @@ function escapeXml(value: string): string {
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 }
 
 function truncateText(value: string, maxLength: number): string {
@@ -184,7 +186,9 @@ function truncateText(value: string, maxLength: number): string {
 }
 
 function encodeCode128Bits(value: string): string {
-  const safeValue = value.trim() || "0";
+  // Code128 only supports printable ASCII (0x20..0x7E); strip non-ASCII so JsBarcode never throws.
+  const asciiOnly = value.replace(/[^\x20-\x7E]/g, "").trim();
+  const safeValue = asciiOnly || "0";
   const output: { encodings?: Array<{ data?: string }> } = {};
   JsBarcode(output, safeValue, { format: "CODE128" });
   const data = output.encodings?.[0]?.data;

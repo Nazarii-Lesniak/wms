@@ -4,15 +4,17 @@ import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useState } from "react";
 import { reassignCartPutbackTaskAction, reclaimOutboundTaskAction } from "@/modules/tasks";
 import { CheckboxField, FormDialog, SelectField, TextAreaField, TextField } from "@/shared/ui";
+import type { OutboundOrderDirectoryItem } from "../application/types";
 import {
+  OUTBOUND_CANCEL_REASON_CODES,
   type OutboundHoldResolutionAction,
   SUPERVISOR_HOLD_RESOLUTION_REASON_CODES,
 } from "../domain";
-import type { OutboundOrderDirectoryItem } from "../application/types";
-import { resolveOutboundSupervisorHoldAction } from "./actions";
+import { cancelOutboundOrderAction, resolveOutboundSupervisorHoldAction } from "./actions";
 
 export type SupervisorDialogMode =
   | OutboundHoldResolutionAction
+  | "post_pick_cancel"
   | "reclaim_pick_task"
   | "reassign_cart_putback";
 
@@ -21,6 +23,7 @@ export interface SupervisorExceptionDialogProps {
   readonly onOpenChange: (open: boolean) => void;
   readonly warehouseId: string;
   readonly order: OutboundOrderDirectoryItem | null;
+  readonly quarantineBins?: readonly { readonly id: string; readonly code: string }[];
   readonly initialMode?: SupervisorDialogMode;
   readonly onResolved: () => void;
 }
@@ -29,23 +32,34 @@ const MODES: readonly SupervisorDialogMode[] = [
   "reallocated_resumed",
   "approved_short_ship",
   "cancelled",
+  "post_pick_cancel",
   "reclaim_pick_task",
   "reassign_cart_putback",
 ];
+
+const RECLAIM_MODES = ["release_open", "cart_recovery", "post_pick_cancel"] as const;
 
 export function SupervisorExceptionDialog({
   open,
   onOpenChange,
   warehouseId,
   order,
+  quarantineBins = [],
   initialMode = "reallocated_resumed",
   onResolved,
 }: SupervisorExceptionDialogProps) {
   const t = useTranslations("outbound");
   const [mode, setMode] = useState<SupervisorDialogMode>(initialMode);
+  const [reclaimMode, setReclaimMode] = useState<
+    "release_open" | "cart_recovery" | "post_pick_cancel"
+  >("cart_recovery");
   const [reasonCode, setReasonCode] = useState<string>(
     SUPERVISOR_HOLD_RESOLUTION_REASON_CODES[0] ?? "bin_unfrozen_resumed",
   );
+  const [cancelReasonCode, setCancelReasonCode] = useState<string>(
+    OUTBOUND_CANCEL_REASON_CODES[0] ?? "customer_cancelled",
+  );
+  const [quarantineBinId, setQuarantineBinId] = useState<string>(quarantineBins[0]?.id ?? "");
   const [reasonExplanation, setReasonExplanation] = useState("");
   const [taskId, setTaskId] = useState("");
   const [targetWorkerId, setTargetWorkerId] = useState("");
@@ -55,17 +69,24 @@ export function SupervisorExceptionDialog({
 
   useEffect(() => {
     if (!open) return;
-    setMode(initialMode);
+    const defaultMode: SupervisorDialogMode = order?.holdKind ? initialMode : "post_pick_cancel";
+    setMode(defaultMode);
+    setReclaimMode("cart_recovery");
     setReasonCode(SUPERVISOR_HOLD_RESOLUTION_REASON_CODES[0] ?? "bin_unfrozen_resumed");
+    setCancelReasonCode(OUTBOUND_CANCEL_REASON_CODES[0] ?? "customer_cancelled");
+    setQuarantineBinId(quarantineBins[0]?.id ?? "");
     setReasonExplanation("");
     setTaskId("");
     setTargetWorkerId("");
     setConfirmCartReassignment(false);
     setErrorMessage(null);
-  }, [open, initialMode]);
+  }, [open, initialMode, order, quarantineBins]);
 
+  const isPostPickCancel = mode === "post_pick_cancel";
   const isTaskReclaim = mode === "reclaim_pick_task";
   const requiresCartConfirm = mode === "reassign_cart_putback";
+  const isHoldResolution = !isPostPickCancel && !isTaskReclaim && !requiresCartConfirm;
+
   const submitDisabled =
     pending ||
     !order ||
@@ -82,21 +103,31 @@ export function SupervisorExceptionDialog({
     setPending(true);
     setErrorMessage(null);
     try {
-      if (mode === "reclaim_pick_task") {
-        const result = await reclaimOutboundTaskAction(warehouseId, taskId.trim(), {
-          mode: "release_open",
-          reasonCode: "stalled_cart",
+      if (isPostPickCancel) {
+        const result = await cancelOutboundOrderAction(warehouseId, order.id, {
+          reasonCode: cancelReasonCode,
           reasonExplanation: reasonExplanation.trim() || null,
         });
         if (!result.ok) {
           setErrorMessage(result.errorMessage);
           return;
         }
-      } else if (mode === "reassign_cart_putback") {
+      } else if (isTaskReclaim) {
+        const result = await reclaimOutboundTaskAction(warehouseId, taskId.trim(), {
+          mode: reclaimMode,
+          reasonCode,
+          reasonExplanation: reasonExplanation.trim() || null,
+        });
+        if (!result.ok) {
+          setErrorMessage(result.errorMessage);
+          return;
+        }
+      } else if (requiresCartConfirm) {
         const result = await reassignCartPutbackTaskAction(
           warehouseId,
           taskId.trim(),
           targetWorkerId.trim(),
+          confirmCartReassignment,
         );
         if (!result.ok) {
           setErrorMessage(result.errorMessage);
@@ -107,6 +138,8 @@ export function SupervisorExceptionDialog({
           action: mode,
           reasonCode,
           reasonExplanation: reasonExplanation.trim() || null,
+          quarantineBinId: quarantineBinId || null,
+          cancelReasonCode: mode === "cancelled" ? cancelReasonCode : null,
         });
         if (!result.ok) {
           setErrorMessage(result.errorMessage);
@@ -116,7 +149,7 @@ export function SupervisorExceptionDialog({
       onOpenChange(false);
       onResolved();
     } catch {
-      setErrorMessage("Failed to apply supervisor resolution.");
+      setErrorMessage(t("errors.saveFailed"));
     } finally {
       setPending(false);
     }
@@ -133,7 +166,7 @@ export function SupervisorExceptionDialog({
       submitLabel={t("supervisor.submit")}
       pending={pending}
       submitDisabled={submitDisabled}
-      submitVariant={mode === "cancelled" ? "danger" : "primary"}
+      submitVariant={mode === "cancelled" || mode === "post_pick_cancel" ? "danger" : "primary"}
       onSubmit={handleSubmit}
     >
       <div className="space-y-3" data-testid="supervisor-exception-dialog">
@@ -146,21 +179,66 @@ export function SupervisorExceptionDialog({
           }}
           options={MODES.map((item) => ({
             value: item,
-            label: `${t(`supervisor.modes.${item}`)} (${item})`,
+            label: t(`supervisor.modes.${item}`),
           }))}
           className="min-h-11"
         />
 
-        <SelectField
-          label={t("supervisor.reasonCodeLabel")}
-          value={reasonCode}
-          onChange={(event) => setReasonCode(event.target.value)}
-          options={SUPERVISOR_HOLD_RESOLUTION_REASON_CODES.map((code) => ({
-            value: code,
-            label: code,
-          }))}
-          className="min-h-11"
-        />
+        {isTaskReclaim ? (
+          <SelectField
+            label={t("supervisor.reclaimModeLabel")}
+            value={reclaimMode}
+            onChange={(event) =>
+              setReclaimMode(
+                event.target.value as "release_open" | "cart_recovery" | "post_pick_cancel",
+              )
+            }
+            options={RECLAIM_MODES.map((item) => ({
+              value: item,
+              label: t(`supervisor.reclaimModes.${item}`),
+            }))}
+            className="min-h-11"
+          />
+        ) : null}
+
+        {isPostPickCancel || mode === "cancelled" ? (
+          <SelectField
+            label={t("supervisor.reasonCodeLabel")}
+            value={cancelReasonCode}
+            onChange={(event) => setCancelReasonCode(event.target.value)}
+            options={OUTBOUND_CANCEL_REASON_CODES.map((code) => ({
+              value: code,
+              label: t(`reasonCodes.${code}`),
+            }))}
+            className="min-h-11"
+          />
+        ) : null}
+
+        {isHoldResolution || isTaskReclaim ? (
+          <SelectField
+            label={t("supervisor.reasonCodeLabel")}
+            value={reasonCode}
+            onChange={(event) => setReasonCode(event.target.value)}
+            options={SUPERVISOR_HOLD_RESOLUTION_REASON_CODES.map((code) => ({
+              value: code,
+              label: t(`reasonCodes.${code}`),
+            }))}
+            className="min-h-11"
+          />
+        ) : null}
+
+        {isHoldResolution && quarantineBins.length > 0 ? (
+          <SelectField
+            label={t("supervisor.quarantineBinLabel")}
+            value={quarantineBinId}
+            onChange={(event) => setQuarantineBinId(event.target.value)}
+            options={quarantineBins.map((bin) => ({
+              value: bin.id,
+              label: bin.code,
+            }))}
+            className="min-h-11"
+          />
+        ) : null}
 
         {isTaskReclaim || requiresCartConfirm ? (
           <TextField

@@ -79,12 +79,25 @@ function LabelSvgPreview({
           ))}
         </svg>
         <text x="104" y="30" fontFamily="sans-serif" fontSize="11" fontWeight="700" fill="#111111">
-          {item.code}
+          {item.kind === "shipping_parcel" &&
+          item.parcelSequence !== undefined &&
+          item.totalParcels !== undefined
+            ? `${item.orderNumber ?? item.title} · ${item.parcelSequence}/${item.totalParcels}`
+            : item.code}
         </text>
         <text x="104" y="50" fontFamily="sans-serif" fontSize="10" fill="#333333">
-          {item.title.slice(0, 24)}
+          {item.kind === "shipping_parcel"
+            ? [item.partnerName ?? "", item.expeditionBinCode ?? ""]
+                .filter(Boolean)
+                .join(" · ")
+                .slice(0, 24)
+            : item.title.slice(0, 24)}
         </text>
-        {item.batchCode ? (
+        {item.kind === "shipping_parcel" ? (
+          <text x="104" y="72" fontFamily="monospace" fontSize="9" fill="#444444">
+            {matrix.encodedValue.slice(0, 24)}
+          </text>
+        ) : item.batchCode ? (
           <text x="104" y="72" fontFamily="sans-serif" fontSize="9" fill="#555555">
             {item.expiryDate ? `${item.batchCode} · ${item.expiryDate}` : item.batchCode}
           </text>
@@ -159,6 +172,7 @@ export function LabelPrintDialog({
   const t = useTranslations("labels");
 
   const [layout, setLayout] = useState<LabelLayout>("thermal_58x40");
+  const [parcelBarcodeFormat, setParcelBarcodeFormat] = useState<"code128" | "qr">("code128");
   const [widthInput, setWidthInput] = useState("58");
   const [heightInput, setHeightInput] = useState("40");
   const [copiesInput, setCopiesInput] = useState("1");
@@ -313,6 +327,7 @@ export function LabelPrintDialog({
     const preparedItems = effectiveItems.map((item) => ({
       ...item,
       copies: copiesPerItem,
+      ...(mode === "shipping_parcel" ? { barcodeFormat: parcelBarcodeFormat } : {}),
     }));
 
     const validation = validateLabelPrintRequest({
@@ -324,10 +339,12 @@ export function LabelPrintDialog({
 
     if (!validation.ok) {
       const field = (validation.error.details as { readonly field?: string } | undefined)?.field;
-      if (field === "widthMm" || field === "heightMm") {
+      if (field === "dimensions" || field === "widthMm" || field === "heightMm") {
         setErrorMessage(invalidDimsMsg);
       } else if (field === "copies") {
         setErrorMessage(t("invalidCopies", { maxCount: LABEL_MAX_COUNT_PER_SHEET }));
+      } else if (field === "maxLabels") {
+        setErrorMessage(t("maxCountError", { maxCount: LABEL_MAX_COUNT_PER_SHEET }));
       } else if (field === "items") {
         setErrorMessage(
           preparedItems.length === 0
@@ -428,6 +445,18 @@ export function LabelPrintDialog({
             </div>
           ) : null}
 
+          {mode === "shipping_parcel" ? (
+            <SelectField
+              label={t("pickerKindLabel")}
+              value={parcelBarcodeFormat}
+              onChange={(event) => setParcelBarcodeFormat(event.target.value as "code128" | "qr")}
+              options={[
+                { value: "code128", label: "Code128" },
+                { value: "qr", label: "QR" },
+              ]}
+            />
+          ) : null}
+
           <TextField
             label={t("copiesLabel")}
             type="number"
@@ -438,7 +467,7 @@ export function LabelPrintDialog({
             onChange={(event) => setCopiesInput(event.target.value)}
           />
 
-          {warehouseId ? (
+          {warehouseId && mode !== "shipping_parcel" ? (
             <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
               <p className="text-xs font-medium text-[var(--color-ink)]">
                 {t("pickerTitle", { maxCount: LABEL_MAX_COUNT_PER_SHEET })}

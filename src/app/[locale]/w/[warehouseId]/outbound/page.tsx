@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { listPartners, listSkus } from "@/modules/catalog";
 import { listOutboundOrders, OutboundOrdersDirectory } from "@/modules/outbound";
+import { listBins } from "@/modules/topology";
 import { RoleClampedSync } from "@/modules/warehouses";
 import { ErrorAlert } from "@/shared/ui";
 import { requireWorkspacePageContext } from "../workspace-guard";
@@ -18,10 +19,16 @@ export default async function WarehouseOutboundPage({
   });
   const t = await getTranslations();
 
-  const [ordersResult, partnersResult, skusResult] = await Promise.all([
+  const [ordersResult, partnersResult, skusResult, quarantineBinsResult] = await Promise.all([
     listOutboundOrders(session.user.id, warehouseId, { limit: 50 }),
     listPartners(session.user.id, warehouseId, { isActive: true, limit: 100 }),
     listSkus(session.user.id, warehouseId, { isActive: true, limit: 100 }),
+    listBins(session.user.id, warehouseId, {
+      zoneType: "quarantine",
+      isActive: true,
+      isFrozen: false,
+      limit: 50,
+    }),
   ]);
 
   if (!ordersResult.ok) {
@@ -52,6 +59,13 @@ export default async function WarehouseOutboundPage({
       }))
     : [];
 
+  const quarantineBins = quarantineBinsResult.ok
+    ? quarantineBinsResult.value.items.map((bin) => ({
+        id: bin.id,
+        code: bin.canonicalAddress,
+      }))
+    : [];
+
   const canWrite = context.activeRole === "wms_operator";
   const canSupervisor = context.activeRole === "warehouse_manager";
 
@@ -64,6 +78,8 @@ export default async function WarehouseOutboundPage({
         initialOrders={ordersResult.value.items}
         partners={partners}
         skus={skus}
+        quarantineBins={quarantineBins}
+        activeRole={context.activeRole}
         canWrite={canWrite}
         canSupervisor={canSupervisor}
       />
