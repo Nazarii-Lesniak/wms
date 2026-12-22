@@ -26,6 +26,7 @@ export { isSingleActiveTaskViolation } from "../domain";
 export interface TaskCursorPage<TItem> {
   readonly items: readonly TItem[];
   readonly hasNext: boolean;
+  readonly hasPrev?: boolean;
   readonly nextCursor: string | null;
 }
 

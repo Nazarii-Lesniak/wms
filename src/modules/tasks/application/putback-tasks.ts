@@ -202,7 +202,11 @@ export async function completePutbackTaskUseCase(
         now,
       )) ?? null;
 
-    return ok({ completedTask: completed, promotedTask: promoted });
+    return ok({
+      completedTask: completed,
+      promotedTask: promoted,
+      promotedNextCartTask: promoted,
+    });
   });
 }
 

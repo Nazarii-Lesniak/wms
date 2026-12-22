@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { getDatabase } from "@/shared/db/client";
 import {
   batches,
@@ -118,6 +118,7 @@ export class OutboundQueryRepository {
         conditions.push(cond);
       }
     }
+    const isBackward = !filters.cursor && Boolean(filters.before);
     const rawCursor = filters.cursor ?? filters.before;
     if (rawCursor) {
       const parts = rawCursor.split("|");
@@ -128,16 +129,26 @@ export class OutboundQueryRepository {
       if (createdIso && cursorId && isValidUuid(cursorId)) {
         const cursorDate = new Date(createdIso);
         if (!Number.isNaN(cursorDate.getTime())) {
-          const sameVipTail = or(
-            lt(outboundOrders.createdAt, cursorDate),
-            and(eq(outboundOrders.createdAt, cursorDate), lt(outboundOrders.id, cursorId)),
-          );
+          const sameVipTail = isBackward
+            ? or(
+                gt(outboundOrders.createdAt, cursorDate),
+                and(eq(outboundOrders.createdAt, cursorDate), gt(outboundOrders.id, cursorId)),
+              )
+            : or(
+                lt(outboundOrders.createdAt, cursorDate),
+                and(eq(outboundOrders.createdAt, cursorDate), lt(outboundOrders.id, cursorId)),
+              );
           const cond =
             cursorIsVip !== null
-              ? or(
-                  ...(cursorIsVip ? [eq(outboundOrders.isVip, false)] : []),
-                  and(eq(outboundOrders.isVip, cursorIsVip), sameVipTail),
-                )
+              ? isBackward
+                ? or(
+                    ...(!cursorIsVip ? [eq(outboundOrders.isVip, true)] : []),
+                    and(eq(outboundOrders.isVip, cursorIsVip), sameVipTail),
+                  )
+                : or(
+                    ...(cursorIsVip ? [eq(outboundOrders.isVip, false)] : []),
+                    and(eq(outboundOrders.isVip, cursorIsVip), sameVipTail),
+                  )
               : sameVipTail;
           if (cond) {
             conditions.push(cond);
@@ -169,11 +180,18 @@ export class OutboundQueryRepository {
         ),
       )
       .where(and(...conditions))
-      .orderBy(desc(outboundOrders.isVip), desc(outboundOrders.createdAt), desc(outboundOrders.id))
+      .orderBy(
+        ...(isBackward
+          ? [asc(outboundOrders.isVip), asc(outboundOrders.createdAt), asc(outboundOrders.id)]
+          : [desc(outboundOrders.isVip), desc(outboundOrders.createdAt), desc(outboundOrders.id)]),
+      )
       .limit(limit + 1);
 
-    const hasNext = rows.length > limit;
-    const sliced = hasNext ? rows.slice(0, limit) : rows;
+    const hasMoreInDirection = rows.length > limit;
+    const rawSliced = hasMoreInDirection ? rows.slice(0, limit) : rows;
+    const sliced = isBackward ? [...rawSliced].reverse() : rawSliced;
+    const hasNext = isBackward ? sliced.length > 0 : hasMoreInDirection;
+    const hasPrev = isBackward ? hasMoreInDirection : Boolean(filters.cursor);
     const last = sliced[sliced.length - 1];
 
     const orderIds = sliced.map((row) => row.id);
@@ -234,6 +252,7 @@ export class OutboundQueryRepository {
         };
       }),
       hasNext,
+      hasPrev,
       nextCursor:
         hasNext && last
           ? `${last.isVip ? "1" : "0"}|${last.createdAt.toISOString()}|${last.id}`

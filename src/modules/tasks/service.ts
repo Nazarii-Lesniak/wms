@@ -349,6 +349,7 @@ export async function listWarehouseTasks(
     readonly outboundOrderId?: string;
     readonly search?: string;
     readonly cursor?: string;
+    readonly before?: string;
     readonly limit?: number;
   },
 ) {

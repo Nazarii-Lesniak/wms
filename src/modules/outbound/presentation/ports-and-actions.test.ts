@@ -112,6 +112,11 @@ import {
   GET as listOrdersRoute,
 } from "@/app/api/w/[warehouseId]/outbound/orders/route";
 import {
+  cancelOutboundOrderSchema,
+  checkerVerifySchema,
+  finalizeShortPickSchema,
+} from "../application/schemas";
+import {
   allocateOutboundOrderAction,
   confirmOrderShipmentAction,
   packAndStageOrderAction,
@@ -141,6 +146,22 @@ describe("T11: outbound Route Handlers and Server Actions", () => {
     );
     expect(notMemberRes.status).toBe(404);
 
+    const validPartnerId = "01950000-0000-7000-8000-000000000001";
+    const validSkuId = "01950000-0000-7000-8000-000000000002";
+
+    const invalidUuidRes = await createOrderRoute(
+      new NextRequest("http://localhost/api/w/wh-1/outbound/orders", {
+        method: "POST",
+        body: JSON.stringify({
+          orderNumber: "ORD-1",
+          partnerId: "not-a-uuid",
+          lines: [{ skuId: "not-a-uuid", quantity: 2 }],
+        }),
+      }),
+      { params: Promise.resolve({ warehouseId: "wh-1" }) },
+    );
+    expect(invalidUuidRes.status).toBe(400);
+
     createOutboundOrderMock.mockResolvedValueOnce(
       err(createAppError("RATE_LIMITED", "Too many requests.")),
     );
@@ -149,8 +170,8 @@ describe("T11: outbound Route Handlers and Server Actions", () => {
         method: "POST",
         body: JSON.stringify({
           orderNumber: "ORD-1",
-          partnerId: "p-1",
-          lines: [{ skuId: "s-1", quantity: 2 }],
+          partnerId: validPartnerId,
+          lines: [{ skuId: validSkuId, quantity: 2 }],
         }),
       }),
       { params: Promise.resolve({ warehouseId: "wh-1" }) },
@@ -170,13 +191,39 @@ describe("T11: outbound Route Handlers and Server Actions", () => {
       new NextRequest("http://localhost/api/w/wh-1/outbound/orders/ord-1", {
         method: "PATCH",
         body: JSON.stringify({
-          partnerId: "p-1",
-          lines: [{ skuId: "s-1", requestedQuantity: 3 }],
+          partnerId: validPartnerId,
+          lines: [{ skuId: validSkuId, requestedQuantity: 3 }],
         }),
       }),
       { params: Promise.resolve({ warehouseId: "wh-1", orderId: "ord-1" }) },
     );
     expect(patchRes.status).toBe(200);
+
+    // OpenAPI canonical field names accepted by schemas (S1-04)
+    expect(
+      cancelOutboundOrderSchema.safeParse({
+        cancelReasonCode: "customer_cancelled",
+        cancelReasonExplanation: "No longer needed",
+      }).success,
+    ).toBe(true);
+    expect(
+      finalizeShortPickSchema.safeParse({
+        shortShipReasonCode: "stock_not_found",
+        shortShipReasonExplanation: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      checkerVerifySchema.safeParse({
+        verifiedItems: [
+          {
+            outboundOrderLineId: validPartnerId,
+            skuId: validSkuId,
+            batchId: null,
+            verifiedQuantity: 2,
+          },
+        ],
+      }).success,
+    ).toBe(true);
 
     deleteNewOutboundOrderMock.mockResolvedValueOnce(ok({ deleted: true }));
     const deleteRes = await deleteOrderRoute(
@@ -205,9 +252,18 @@ describe("T11: outbound Route Handlers and Server Actions", () => {
       err(createAppError("FORBIDDEN", "Active role Packer is required.")),
     );
     const forbiddenPack = await packAndStageOrderAction("wh-1", "ord-1", {
-      expeditionBinId: "bin-exp-1",
+      expeditionBinId: "01950000-0000-7000-8000-000000000010",
       parcels: [
-        { items: [{ outboundOrderLineId: "l-1", skuId: "s-1", batchId: null, quantity: 1 }] },
+        {
+          items: [
+            {
+              outboundOrderLineId: "01950000-0000-7000-8000-000000000011",
+              skuId: "01950000-0000-7000-8000-000000000012",
+              batchId: null,
+              quantity: 1,
+            },
+          ],
+        },
       ],
     });
     expect(forbiddenPack.ok).toBe(false);

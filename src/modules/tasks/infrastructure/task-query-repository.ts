@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, ilike, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, lt, or } from "drizzle-orm";
 import { getDatabase } from "@/shared/db/client";
 import { batches, bins, outboundOrders, skus, users, warehouseTasks } from "@/shared/db/schema";
 import { isValidUuid } from "@/shared/ids";
@@ -21,6 +21,7 @@ export class TaskQueryRepository {
       readonly outboundOrderId?: string;
       readonly search?: string;
       readonly cursor?: string;
+      readonly before?: string;
       readonly limit?: number;
     },
   ): Promise<TaskCursorPage<WarehouseTaskDirectoryItem>> {
@@ -60,8 +61,10 @@ export class TaskQueryRepository {
         conditions.push(searchCond);
       }
     }
-    if (filters.cursor) {
-      const parts = filters.cursor.split("|");
+    const isBackward = !filters.cursor && Boolean(filters.before);
+    const rawCursor = filters.cursor ?? filters.before;
+    if (rawCursor) {
+      const parts = rawCursor.split("|");
       const hasVipPrefix = parts.length === 3 && (parts[0] === "0" || parts[0] === "1");
       const cursorIsVip = hasVipPrefix ? parts[0] === "1" : null;
       const createdIso = hasVipPrefix ? parts[1] : parts[0];
@@ -69,16 +72,26 @@ export class TaskQueryRepository {
       if (createdIso && cursorId && isValidUuid(cursorId)) {
         const cursorDate = new Date(createdIso);
         if (!Number.isNaN(cursorDate.getTime())) {
-          const sameVipTail = or(
-            gt(warehouseTasks.createdAt, cursorDate),
-            and(eq(warehouseTasks.createdAt, cursorDate), gt(warehouseTasks.id, cursorId)),
-          );
+          const sameVipTail = isBackward
+            ? or(
+                lt(warehouseTasks.createdAt, cursorDate),
+                and(eq(warehouseTasks.createdAt, cursorDate), lt(warehouseTasks.id, cursorId)),
+              )
+            : or(
+                gt(warehouseTasks.createdAt, cursorDate),
+                and(eq(warehouseTasks.createdAt, cursorDate), gt(warehouseTasks.id, cursorId)),
+              );
           const cursorCondition =
             cursorIsVip !== null
-              ? or(
-                  ...(cursorIsVip ? [eq(warehouseTasks.isVip, false)] : []),
-                  and(eq(warehouseTasks.isVip, cursorIsVip), sameVipTail),
-                )
+              ? isBackward
+                ? or(
+                    ...(!cursorIsVip ? [eq(warehouseTasks.isVip, true)] : []),
+                    and(eq(warehouseTasks.isVip, cursorIsVip), sameVipTail),
+                  )
+                : or(
+                    ...(cursorIsVip ? [eq(warehouseTasks.isVip, false)] : []),
+                    and(eq(warehouseTasks.isVip, cursorIsVip), sameVipTail),
+                  )
               : sameVipTail;
           if (cursorCondition) {
             conditions.push(cursorCondition);
@@ -132,11 +145,18 @@ export class TaskQueryRepository {
       )
       .leftJoin(users, eq(users.id, warehouseTasks.assignedToUserId))
       .where(and(...conditions))
-      .orderBy(desc(warehouseTasks.isVip), asc(warehouseTasks.createdAt), asc(warehouseTasks.id))
+      .orderBy(
+        ...(isBackward
+          ? [asc(warehouseTasks.isVip), desc(warehouseTasks.createdAt), desc(warehouseTasks.id)]
+          : [desc(warehouseTasks.isVip), asc(warehouseTasks.createdAt), asc(warehouseTasks.id)]),
+      )
       .limit(limit + 1);
 
-    const hasNext = rows.length > limit;
-    const sliced = hasNext ? rows.slice(0, limit) : rows;
+    const hasMoreInDirection = rows.length > limit;
+    const rawSliced = hasMoreInDirection ? rows.slice(0, limit) : rows;
+    const sliced = isBackward ? [...rawSliced].reverse() : rawSliced;
+    const hasNext = isBackward ? sliced.length > 0 : hasMoreInDirection;
+    const hasPrev = isBackward ? hasMoreInDirection : Boolean(filters.cursor);
     const last = sliced[sliced.length - 1];
 
     const binRows = await database
@@ -163,6 +183,7 @@ export class TaskQueryRepository {
           : null,
       })),
       hasNext,
+      hasPrev,
       nextCursor:
         hasNext && last ? `${last.isVip ? "1" : "0"}|${last.createdAt.toISOString()}|${last.id}` : null,
     };

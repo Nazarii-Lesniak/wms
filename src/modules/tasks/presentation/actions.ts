@@ -243,22 +243,46 @@ export async function reclaimPutawayTaskAction(input: {
 
 const uuidParamSchema = z.string().uuid();
 
-const reclaimOutboundTaskActionSchema = z.object({
-  mode: z.enum(["release_open", "cart_recovery", "post_pick_cancel"]),
-  reasonCode: z.string().min(1),
-  reasonExplanation: z.string().max(1000).nullable().optional(),
+const reclaimOutboundTaskActionSchema = z.preprocess(
+  (raw) => {
+    if (raw && typeof raw === "object") {
+      const record = raw as Record<string, unknown>;
+      return {
+        ...record,
+        mode: record.mode ?? record.nonEmptyCartMode,
+        reasonExplanation: record.reasonExplanation ?? record.cancelReasonExplanation,
+      };
+    }
+    return raw;
+  },
+  z.object({
+    mode: z.enum(["release_open", "cart_recovery", "post_pick_cancel"]),
+    reasonCode: z.string().min(1),
+    reasonExplanation: z.string().max(1000).nullable().optional(),
+    cancelReasonCode: z.string().min(1).nullable().optional(),
+  }),
+);
+
+const pickupPutbackTaskActionSchema = z.object({
+  scannedSourceBinId: z.string().uuid(),
 });
 
-const pickupPutbackTaskActionSchema = z
-  .object({
-    scannedSourceBinId: z.string().uuid().optional(),
-  })
-  .optional();
-
-const reassignCartPutbackActionSchema = z.object({
-  targetWorkerUserId: z.string().uuid(),
-  physicalHandoffConfirmed: z.boolean().optional(),
-});
+const reassignCartPutbackActionSchema = z.preprocess(
+  (raw) => {
+    if (raw && typeof raw === "object") {
+      const record = raw as Record<string, unknown>;
+      return {
+        ...record,
+        targetWorkerUserId: record.targetWorkerUserId ?? record.targetUserId,
+      };
+    }
+    return raw;
+  },
+  z.object({
+    targetWorkerUserId: z.string().uuid(),
+    physicalHandoffConfirmed: z.literal(true),
+  }),
+);
 
 export async function claimOutboundTaskAction(warehouseId: string, taskId: string) {
   const auth = await requireAuth();
@@ -348,7 +372,7 @@ export async function reassignCartPutbackTaskAction(
   warehouseId: string,
   taskId: string,
   targetWorkerUserId: string,
-  physicalHandoffConfirmed = true,
+  physicalHandoffConfirmed: boolean,
 ) {
   const auth = await requireAuth();
   if (!auth.ok) return toFailure(auth.error);

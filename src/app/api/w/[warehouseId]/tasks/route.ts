@@ -33,6 +33,7 @@ export async function GET(
   const outboundOrderId = searchParams.get("outboundOrderId") ?? undefined;
   const search = searchParams.get("search") ?? undefined;
   const cursor = searchParams.get("after") ?? searchParams.get("cursor") ?? undefined;
+  const before = searchParams.get("before") ?? undefined;
   const limitParam = searchParams.get("limit");
   const limit = limitParam ? Number(limitParam) : undefined;
 
@@ -46,6 +47,7 @@ export async function GET(
     outboundOrderId,
     search,
     cursor,
+    before,
     limit,
   });
   if (!result.ok) {

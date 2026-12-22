@@ -60,12 +60,13 @@ export function isValidIsoCalendarDate(value: string): boolean {
 export function toOpenApiCursorPage<TItem>(page: {
   readonly items: readonly TItem[];
   readonly hasNext: boolean;
+  readonly hasPrev?: boolean;
   readonly nextCursor: string | null;
 }) {
   return {
     items: page.items,
     has_next: page.hasNext,
-    has_prev: false,
+    has_prev: page.hasPrev ?? false,
     next_cursor: page.nextCursor,
   };
 }

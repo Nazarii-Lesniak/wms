@@ -68,7 +68,7 @@ export async function GET(
     {
       items: result.value.items,
       has_next: result.value.hasNext,
-      has_prev: Boolean(cursor),
+      has_prev: result.value.hasPrev ?? Boolean(cursor),
       next_cursor: result.value.nextCursor,
     },
     { status: 200 },
