@@ -3,7 +3,7 @@ import path from "node:path";
 import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { OutboundOrderDetailDto } from "../infrastructure";
+import type { OutboundOrderDetailDto } from "../application/types";
 import { PickingTerminal } from "./picking-terminal";
 
 const ukMessages = JSON.parse(

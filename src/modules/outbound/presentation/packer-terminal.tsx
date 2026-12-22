@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { LabelPrintDialog } from "@/shared/labels";
 import { Button, ErrorAlert, SelectField, StatusBadge, TextField } from "@/shared/ui";
-import type { OutboundOrderDetailDto } from "../infrastructure";
+import type { OutboundOrderDetailDto } from "../application/types";
 import { packAndStageOrderAction } from "./actions";
 
 export interface ExpeditionBinOption {

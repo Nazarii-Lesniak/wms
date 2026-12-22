@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { WarehouseTaskDirectoryItem } from "../infrastructure";
+import type { WarehouseTaskDirectoryItem } from "../application/ports";
 import { PutawayQueueClient } from "./putaway-queue-client";
 import { PutbackTerminal } from "./putback-terminal";
 

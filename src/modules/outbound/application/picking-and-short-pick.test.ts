@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ok } from "@/shared/errors";
-import type { OutboundOrderEntity } from "../infrastructure";
+import type { OutboundOrderEntity } from "./types";
 import { dropoffOrderToPackingUseCase, recordPickTransferUseCase } from "./picking";
 import type { OutboundAppPorts } from "./ports";
 import { confirmPickShortShipUseCase, reportShortPickUseCase } from "./short-pick";

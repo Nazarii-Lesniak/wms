@@ -14,7 +14,7 @@ import {
   TextField,
 } from "@/shared/ui";
 import { SHORT_SHIP_REASON_CODES, sortPickStopsBySnakeRoute } from "../domain";
-import type { OutboundOrderDetailAllocation, OutboundOrderDetailDto } from "../infrastructure";
+import type { OutboundOrderDetailAllocation, OutboundOrderDetailDto } from "../application/types";
 import {
   confirmPickShortShipAction,
   dropoffOrderToPackingAction,

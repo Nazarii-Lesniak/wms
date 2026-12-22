@@ -1,6 +1,6 @@
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
 import { assertOrderHasActiveHold, validateOutboundReasonCode } from "../domain";
-import type { OutboundOrderEntity } from "../infrastructure";
+import type { OutboundOrderEntity } from "./types";
 import type { OutboundAppPorts } from "./ports";
 import type { supervisorResolveHoldSchema } from "./schemas";
 

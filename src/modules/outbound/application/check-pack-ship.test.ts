@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ok } from "@/shared/errors";
-import type { OutboundOrderEntity } from "../infrastructure";
+import type { OutboundOrderEntity } from "./types";
 import { reportCheckerDiscrepancyUseCase, verifyPickedOrderUseCase } from "./checking";
 import {
   confirmOrderShipmentUseCase,

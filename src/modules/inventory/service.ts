@@ -1,7 +1,7 @@
 import { setCatalogUsageProvider } from "@/modules/catalog";
 import { setBinOccupancyProvider, setInventoryFreezeRedirectProvider } from "@/modules/topology";
 import { lockWarehouseForUpdate, requireWarehouseContext } from "@/modules/warehouses";
-import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
+import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/transaction";
 import { type AppError, err, ok, type Result } from "@/shared/errors";
 import { generateUuidV7, isValidUuid } from "@/shared/ids";
 import {
@@ -138,7 +138,7 @@ export function buildDefaultInventoryPorts(): InventoryAppPorts {
   return {
     generateId: () => generateUuidV7(),
     now: () => new Date(),
-    runInTransaction: (work) => withTransaction((transaction) => work(transaction)),
+    runInTransaction: (work) => withResultTransaction((transaction) => work(transaction)),
     requireWarehouseMember: async (userId, warehouseId) => {
       const contextResult = await requireWarehouseContext(userId, warehouseId);
       if (!contextResult.ok) {

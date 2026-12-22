@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { LabelPrintDialog } from "@/shared/labels";
 import { BarcodeScanInput, Button, ErrorAlert, StatusBadge } from "@/shared/ui";
-import type { OutboundOrderDetailDto } from "../infrastructure";
+import type { OutboundOrderDetailDto } from "../application/types";
 import { confirmOrderShipmentAction } from "./actions";
 
 export interface LoaderTerminalProps {

@@ -7,6 +7,32 @@ import type {
   WarehouseTaskType,
 } from "../domain";
 
+export interface WarehouseTaskDirectoryItem {
+  readonly id: string;
+  readonly warehouseId: string;
+  readonly taskType: WarehouseTaskType;
+  readonly status: WarehouseTaskStatus;
+  readonly needsTargetBin: boolean;
+  readonly sourceOrigin: string;
+  readonly outboundOrderId?: string | null;
+  readonly outboundOrderNumber?: string | null;
+  readonly isVip?: boolean;
+  readonly sourceBinId: string;
+  readonly sourceBinAddress: string;
+  readonly targetBinId: string | null;
+  readonly targetBinAddress: string | null;
+  readonly skuId: string;
+  readonly skuCode: string;
+  readonly skuName: string;
+  readonly batchId: string | null;
+  readonly batchNumber: string | null;
+  readonly quantity: number;
+  readonly assignedToUserId: string | null;
+  readonly assignedToDisplayName: string | null;
+  readonly pickedUpAt: Date | null;
+  readonly createdAt: Date;
+}
+
 export interface WarehouseTaskSnapshot {
   readonly id: string;
   readonly warehouseId: string;

@@ -420,23 +420,18 @@ export async function transferStagingBinToStagingBinInTxUseCase(
   const warehouse = await ports.lockWarehouseForUpdate(input.transaction, input.warehouseId);
   if (!warehouse) return err(createInventoryNotFoundError("Warehouse"));
 
-  const sourceBinResult = await lockActiveUnfrozenBinInTx(
-    ports,
-    input.transaction,
-    input.warehouseId,
-    input.sourceBinId,
-    ["packing", "expedition"],
-  );
-  if (!sourceBinResult.ok) return sourceBinResult;
-
-  const destBinResult = await lockActiveUnfrozenBinInTx(
-    ports,
-    input.transaction,
-    input.warehouseId,
-    input.destinationBinId,
-    ["packing", "expedition"],
-  );
-  if (!destBinResult.ok) return destBinResult;
+  // Lock both bins in ascending UUID order to prevent AB-BA deadlocks (ADR-0003).
+  const orderedBinIds = [input.sourceBinId, input.destinationBinId].sort();
+  for (const binId of orderedBinIds) {
+    const binResult = await lockActiveUnfrozenBinInTx(
+      ports,
+      input.transaction,
+      input.warehouseId,
+      binId,
+      ["packing", "expedition"],
+    );
+    if (!binResult.ok) return binResult;
+  }
 
   const keys = sortAndDeduplicateLockKeys([
     {

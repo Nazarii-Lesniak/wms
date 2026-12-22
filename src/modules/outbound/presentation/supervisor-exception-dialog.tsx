@@ -8,7 +8,7 @@ import {
   type OutboundHoldResolutionAction,
   SUPERVISOR_HOLD_RESOLUTION_REASON_CODES,
 } from "../domain";
-import type { OutboundOrderDirectoryItem } from "../infrastructure";
+import type { OutboundOrderDirectoryItem } from "../application/types";
 import { resolveOutboundSupervisorHoldAction } from "./actions";
 
 export type SupervisorDialogMode =

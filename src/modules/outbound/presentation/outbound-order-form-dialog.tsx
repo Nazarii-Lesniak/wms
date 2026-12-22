@@ -11,7 +11,7 @@ import {
   TextAreaField,
   TextField,
 } from "@/shared/ui";
-import type { OutboundOrderDetailDto, OutboundOrderDirectoryItem } from "../infrastructure";
+import type { OutboundOrderDetailDto, OutboundOrderDirectoryItem } from "../application/types";
 
 export interface OutboundPartnerOption {
   readonly id: string;

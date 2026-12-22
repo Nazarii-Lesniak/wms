@@ -4,7 +4,7 @@ import type {
   OutboundCursorPage,
   OutboundOrderDetailDto,
   OutboundOrderDirectoryItem,
-} from "../infrastructure";
+} from "./types";
 import type { OutboundAppPorts } from "./ports";
 
 export async function listOutboundOrdersUseCase(

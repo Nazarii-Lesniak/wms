@@ -13,7 +13,7 @@ import {
   TextField,
 } from "@/shared/ui";
 import { CHECKER_DISCREPANCY_REASON_CODES } from "../domain";
-import type { OutboundOrderDetailDto } from "../infrastructure";
+import type { OutboundOrderDetailDto } from "../application/types";
 import { reportCheckerDiscrepancyAction, verifyPickedOrderAction } from "./actions";
 
 export interface CheckerTerminalProps {

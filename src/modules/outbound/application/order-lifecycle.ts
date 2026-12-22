@@ -6,7 +6,7 @@ import {
   assertOrderCanToggleVip,
   validateOutboundReasonCode,
 } from "../domain";
-import type { OutboundOrderEntity, OutboundOrderLineEntity } from "../infrastructure";
+import type { OutboundOrderEntity, OutboundOrderLineEntity } from "./types";
 import type { OutboundAppPorts } from "./ports";
 import {
   type cancelOutboundOrderSchema,

@@ -19,7 +19,7 @@ import {
   type StatusBadgeVariant,
 } from "@/shared/ui";
 import { OUTBOUND_ORDER_STATUSES, type OutboundOrderStatus } from "../domain";
-import type { OutboundOrderDirectoryItem } from "../infrastructure";
+import type { OutboundOrderDirectoryItem } from "../application/types";
 import {
   allocateOutboundOrderAction,
   cancelOutboundOrderAction,

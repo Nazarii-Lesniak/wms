@@ -1,5 +1,5 @@
 import { lockWarehouseForUpdate, requireWarehouseContext } from "@/modules/warehouses";
-import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
+import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/transaction";
 import { type AppError, err, type Result } from "@/shared/errors";
 import { generateUuidV7, isValidUuid } from "@/shared/ids";
 import {
@@ -71,7 +71,7 @@ export function buildDefaultTopologyPorts(): TopologyExtendedPorts {
 
   return {
     generateId: () => generateUuidV7(),
-    runInTransaction: (work) => withTransaction((transaction) => work(transaction)),
+    runInTransaction: (work) => withResultTransaction((transaction) => work(transaction)),
     requireWarehouseMember: async (userId, warehouseId) => {
       const contextResult = await requireWarehouseContext(userId, warehouseId);
       if (!contextResult.ok) {

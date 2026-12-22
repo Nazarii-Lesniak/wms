@@ -8,7 +8,7 @@ import type {
   OutboundDiscrepancyEntity,
   OutboundOrderAllocationEntity,
   OutboundOrderEntity,
-} from "../infrastructure";
+} from "./types";
 import type { OutboundAppPorts } from "./ports";
 import type { checkerFlagDiscrepancySchema, checkerVerifySchema } from "./schemas";
 

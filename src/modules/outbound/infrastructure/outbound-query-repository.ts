@@ -13,87 +13,27 @@ import {
   skus,
 } from "@/shared/db/schema";
 import { isValidUuid } from "@/shared/ids";
+import type {
+  OutboundOrderDetailAllocation,
+  OutboundOrderDetailDto,
+  OutboundOrderDetailLine,
+  OutboundOrderDetailParcel,
+  OutboundOrderDirectoryItem,
+} from "../application/types";
 import type { OutboundAllocationStage, OutboundHoldKind, OutboundOrderStatus } from "../domain";
 import {
   clampOutboundCursorLimit,
   type OutboundCursorPage,
-  type OutboundDiscrepancyEntity,
   type OutboundOrderEntity,
 } from "./types";
 
-export interface OutboundOrderDirectoryItem {
-  readonly id: string;
-  readonly warehouseId: string;
-  readonly orderNumber: string;
-  readonly partnerId: string;
-  readonly partnerName: string;
-  readonly status: OutboundOrderStatus;
-  readonly isVip: boolean;
-  readonly isShortShipped: boolean;
-  readonly holdKind: OutboundHoldKind | null;
-  readonly lineCount: number;
-  readonly parcelCount: number;
-  readonly totalRequestedQuantity: number;
-  readonly createdAt: Date;
-  readonly updatedAt: Date;
-}
-
-export interface OutboundOrderDetailLine {
-  readonly id: string;
-  readonly skuId: string;
-  readonly skuCode: string;
-  readonly skuName: string;
-  readonly baseUom: string;
-  readonly trackBatches: boolean;
-  readonly skuPackagingId: string | null;
-  readonly requestedQuantity: number;
-}
-
-export interface OutboundOrderDetailAllocation {
-  readonly id: string;
-  readonly outboundOrderLineId: string;
-  readonly skuId: string;
-  readonly skuCode: string;
-  readonly batchId: string | null;
-  readonly batchNumber: string | null;
-  readonly expiryDate: string | null;
-  readonly isBatchHeld: boolean;
-  readonly stage: OutboundAllocationStage;
-  readonly locationType: "bin" | "cart_user";
-  readonly locationId: string;
-  readonly canonicalAddress: string | null;
-  readonly pickSequence: number | null;
-  readonly isBinFrozen: boolean;
-  readonly quantity: number;
-}
-
-export interface OutboundOrderDetailParcel {
-  readonly id: string;
-  readonly parcelSequence: number;
-  readonly totalParcels: number;
-  readonly parcelBarcode: string;
-  readonly expeditionBinId: string;
-  readonly expeditionBinCode: string;
-  readonly status: "active" | "shipped" | "voided";
-  readonly items: readonly {
-    readonly id: string;
-    readonly outboundOrderLineId: string;
-    readonly skuId: string;
-    readonly skuCode: string;
-    readonly batchId: string | null;
-    readonly batchNumber: string | null;
-    readonly quantity: number;
-  }[];
-}
-
-export interface OutboundOrderDetailDto {
-  readonly order: OutboundOrderEntity;
-  readonly partnerName: string;
-  readonly lines: readonly OutboundOrderDetailLine[];
-  readonly allocations: readonly OutboundOrderDetailAllocation[];
-  readonly parcels: readonly OutboundOrderDetailParcel[];
-  readonly discrepancies: readonly OutboundDiscrepancyEntity[];
-}
+export type {
+  OutboundOrderDetailAllocation,
+  OutboundOrderDetailDto,
+  OutboundOrderDetailLine,
+  OutboundOrderDetailParcel,
+  OutboundOrderDirectoryItem,
+};
 
 export class OutboundQueryRepository {
   async listOutboundOrders(

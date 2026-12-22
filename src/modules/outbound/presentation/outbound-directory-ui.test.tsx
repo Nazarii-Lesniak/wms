@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { OutboundOrderDirectoryItem } from "../infrastructure";
+import type { OutboundOrderDirectoryItem } from "../application/types";
 import { OutboundOrderFormDialog } from "./outbound-order-form-dialog";
 import { OutboundOrdersDirectory } from "./outbound-orders-directory";
 import { SupervisorExceptionDialog } from "./supervisor-exception-dialog";

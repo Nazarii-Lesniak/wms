@@ -1,6 +1,6 @@
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
 import type { OutboundHoldKind } from "../domain";
-import type { OutboundOrderAllocationEntity, OutboundOrderEntity } from "../infrastructure";
+import type { OutboundOrderAllocationEntity, OutboundOrderEntity } from "./types";
 import type { OutboundAppPorts } from "./ports";
 import type { confirmPickStopSchema, dropOffPickToPackingSchema } from "./schemas";
 

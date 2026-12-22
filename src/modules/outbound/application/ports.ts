@@ -15,7 +15,7 @@ import type {
   OutboundOrderLineEntity,
   OutboundShippingParcelEntity,
   OutboundShippingParcelItemEntity,
-} from "../infrastructure";
+} from "./types";
 
 export interface OutboundWarehouseMemberContext {
   readonly warehouseId: string;

@@ -17,7 +17,7 @@ import {
   StatusBadge,
   Toast,
 } from "@/shared/ui";
-import type { WarehouseTaskDirectoryItem } from "../infrastructure";
+import type { WarehouseTaskDirectoryItem } from "../application/ports";
 import { claimOutboundTaskAction, claimPutawayTaskAction } from "./actions";
 import { ReclaimTaskDialog } from "./reclaim-task-dialog";
 

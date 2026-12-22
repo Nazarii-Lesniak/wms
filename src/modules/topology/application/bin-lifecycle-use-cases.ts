@@ -92,6 +92,32 @@ export function createBinLifecycleUseCases(ports: TopologyExtendedPorts) {
           return err(createResourceNotFoundError());
         }
 
+        const currentActiveUnfrozen = await ports.bins.countActiveUnfrozenInZoneTypeInTx(
+          transaction,
+          warehouseId,
+          zone.zoneType,
+        );
+        const projectedRemainingActiveUnfrozen = Math.max(
+          0,
+          currentActiveUnfrozen - (lockedBin.isActive && !lockedBin.isFrozen ? 1 : 0),
+        );
+        const lastBinGuard = await ports.occupancyProvider.inspectZoneTypeLastBinGuardInTx?.(
+          transaction,
+          warehouseId,
+          zone.zoneType,
+          projectedRemainingActiveUnfrozen,
+        );
+        if (lastBinGuard?.blocked) {
+          return err(
+            createAppError(
+              "CONFLICT",
+              lastBinGuard.message ??
+                `Cannot deactivate the last active '${zone.zoneType}' Bin while in-flight outbound work requires it.`,
+              { reason: TOPOLOGY_ERROR_REASONS.BIN_HAS_ACTIVE_STOCK },
+            ),
+          );
+        }
+
         const updatedBin = await ports.bins.updateActiveState(
           transaction,
           warehouseId,
@@ -106,23 +132,6 @@ export function createBinLifecycleUseCases(ports: TopologyExtendedPorts) {
           ports.bins.countActiveBinsInTx(transaction, warehouseId),
           ports.bins.countActiveUnfrozenInZoneTypeInTx(transaction, warehouseId, zone.zoneType),
         ]);
-
-        const lastBinGuard = await ports.occupancyProvider.inspectZoneTypeLastBinGuardInTx?.(
-          transaction,
-          warehouseId,
-          zone.zoneType,
-          remainingActiveUnfrozen,
-        );
-        if (lastBinGuard?.blocked) {
-          return err(
-            createAppError(
-              "CONFLICT",
-              lastBinGuard.message ??
-                `Cannot deactivate the last active '${zone.zoneType}' Bin while in-flight outbound work requires it.`,
-              { reason: TOPOLOGY_ERROR_REASONS.BIN_HAS_ACTIVE_STOCK },
-            ),
-          );
-        }
 
         return ok({
           bin: updatedBin,
@@ -182,6 +191,32 @@ export function createBinLifecycleUseCases(ports: TopologyExtendedPorts) {
           return err(createResourceNotFoundError());
         }
 
+        const currentActiveUnfrozen = await ports.bins.countActiveUnfrozenInZoneTypeInTx(
+          transaction,
+          warehouseId,
+          zone.zoneType,
+        );
+        const projectedRemainingActiveUnfrozen = Math.max(
+          0,
+          currentActiveUnfrozen - (lockedBin.isActive && !lockedBin.isFrozen ? 1 : 0),
+        );
+        const lastBinGuard = await ports.occupancyProvider.inspectZoneTypeLastBinGuardInTx?.(
+          transaction,
+          warehouseId,
+          zone.zoneType,
+          projectedRemainingActiveUnfrozen,
+        );
+        if (lastBinGuard?.blocked) {
+          return err(
+            createAppError(
+              "CONFLICT",
+              lastBinGuard.message ??
+                `Cannot delete the last active '${zone.zoneType}' Bin while in-flight outbound work requires it.`,
+              { reason: TOPOLOGY_ERROR_REASONS.BIN_HAS_ACTIVE_STOCK },
+            ),
+          );
+        }
+
         const deleted = await ports.bins.deleteBin(transaction, warehouseId, binId);
         if (!deleted) {
           return err(createResourceNotFoundError());
@@ -191,23 +226,6 @@ export function createBinLifecycleUseCases(ports: TopologyExtendedPorts) {
           ports.bins.countActiveBinsInTx(transaction, warehouseId),
           ports.bins.countActiveUnfrozenInZoneTypeInTx(transaction, warehouseId, zone.zoneType),
         ]);
-
-        const lastBinGuard = await ports.occupancyProvider.inspectZoneTypeLastBinGuardInTx?.(
-          transaction,
-          warehouseId,
-          zone.zoneType,
-          remainingActiveUnfrozen,
-        );
-        if (lastBinGuard?.blocked) {
-          return err(
-            createAppError(
-              "CONFLICT",
-              lastBinGuard.message ??
-                `Cannot deactivate the last active '${zone.zoneType}' Bin while in-flight outbound work requires it.`,
-              { reason: TOPOLOGY_ERROR_REASONS.BIN_HAS_ACTIVE_STOCK },
-            ),
-          );
-        }
 
         return ok({
           deletedBinId: binId,

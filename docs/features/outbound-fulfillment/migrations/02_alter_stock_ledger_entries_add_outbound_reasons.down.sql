@@ -1,3 +1,13 @@
+DELETE FROM stock_ledger_entries
+WHERE reason_code IN (
+  'outbound_shortage_write_off',
+  'outbound_damaged_quarantine',
+  'outbound_hold_quarantine',
+  'outbound_pick_reclaim',
+  'outbound_cart_handoff',
+  'outbound_putback_override'
+);
+
 ALTER TABLE stock_ledger_entries
   DROP CONSTRAINT IF EXISTS chk_stock_ledger_entries_reason_code;
 

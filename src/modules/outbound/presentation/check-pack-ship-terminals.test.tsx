@@ -3,7 +3,7 @@ import path from "node:path";
 import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { OutboundOrderDetailDto } from "../infrastructure";
+import type { OutboundOrderDetailDto } from "../application/types";
 import { CheckerTerminal } from "./checker-terminal";
 import { LoaderTerminal } from "./loader-terminal";
 import { PackerTerminal } from "./packer-terminal";

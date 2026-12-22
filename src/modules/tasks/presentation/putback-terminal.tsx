@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button, ErrorAlert, SelectField, StatusBadge, TextAreaField } from "@/shared/ui";
 import { PUTAWAY_OVERRIDE_REASON_CODES } from "../domain";
-import type { WarehouseTaskDirectoryItem } from "../infrastructure";
+import type { WarehouseTaskDirectoryItem } from "../application/ports";
 import {
   abortPutbackTaskAction,
   completePutbackTaskAction,
