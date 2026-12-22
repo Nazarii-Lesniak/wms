@@ -1,9 +1,13 @@
 import { consumeRateLimit } from "@/modules/auth";
 import {
   createExpectedCommitmentForBinInTx,
+  hasNonEmptyVirtualCartInTx,
   postVirtualLocationTransferInTx,
   releaseExpectedCommitmentInTx,
   suggestAndCommitPutawayInTx,
+  transferAllocatedToCartInTx,
+  transferBetweenVirtualCartsInTx,
+  transferCartToStagingBinInTx,
 } from "@/modules/inventory";
 import { lockWarehouseForUpdate, requireWarehouseContext } from "@/modules/warehouses";
 import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/transaction";
@@ -11,20 +15,33 @@ import { type AppError, createAppError, err, ok, type Result } from "@/shared/er
 import { generateUuidV7, isValidUuid } from "@/shared/ids";
 import {
   abortPutawayTaskUseCase,
+  abortPutbackTaskUseCase,
+  claimOutboundTaskUseCase,
   claimPutawayTaskUseCase,
   completePutawayTaskUseCase,
+  completePutbackTaskUseCase,
   createPutawayTaskInTxUseCase,
+  type OutboundTaskLifecyclePort,
   overridePutawayTargetUseCase,
   pickupPutawayTaskUseCase,
+  pickupPutbackTaskUseCase,
+  reassignCartPutbackTaskUseCase,
+  reclaimOutboundTaskUseCase,
   reclaimPutawayTaskUseCase,
   type TasksAppPorts,
 } from "./application";
-import type { WarehouseTaskOrigin, WarehouseTaskStatus } from "./domain";
+import type { WarehouseTaskOrigin, WarehouseTaskStatus, WarehouseTaskType } from "./domain";
 import {
   TaskQueryRepository,
   TasksLookupRepository,
   WarehouseTaskRepository,
 } from "./infrastructure";
+
+let outboundTaskLifecycleProvider: OutboundTaskLifecyclePort | undefined;
+
+export function setOutboundTaskLifecycleProvider(provider: OutboundTaskLifecyclePort): void {
+  outboundTaskLifecycleProvider = provider;
+}
 
 export function buildDefaultTasksPorts(): TasksAppPorts {
   const taskRepo = new WarehouseTaskRepository();
@@ -46,9 +63,9 @@ export function buildDefaultTasksPorts(): TasksAppPorts {
     },
     lockWarehouseForUpdate: async (transaction, warehouseId) =>
       lockWarehouseForUpdate(transaction as DatabaseTransaction, warehouseId),
-    consumeWriteRateLimit: async (warehouseId, userId) => {
+    consumeWriteRateLimit: async (warehouseId, userId, scope = "inbound_tasks_write") => {
       const rateResult = await consumeRateLimit({
-        scope: "inbound_tasks_write",
+        scope,
         rawKey: `${warehouseId}:${userId}`,
       });
       return { allowed: rateResult.allowed, retryAfterSeconds: rateResult.retryAfterSeconds };
@@ -80,6 +97,17 @@ export function buildDefaultTasksPorts(): TasksAppPorts {
         }
         return ok({ commitmentId: created.value.id });
       },
+      hasNonEmptyVirtualCartInTx: (transaction, warehouseId, userId) =>
+        hasNonEmptyVirtualCartInTx(transaction as DatabaseTransaction, warehouseId, userId),
+      transferBetweenVirtualCartsInTx: (transaction, input) =>
+        transferBetweenVirtualCartsInTx(transaction as DatabaseTransaction, input),
+      transferAllocatedToCartInTx: (transaction, input) =>
+        transferAllocatedToCartInTx(transaction as DatabaseTransaction, input),
+      transferCartToStagingBinInTx: (transaction, input) =>
+        transferCartToStagingBinInTx(transaction as DatabaseTransaction, {
+          ...input,
+          cartUserId: input.actorUserId,
+        }),
     },
     topology: {
       findBinByIdInTx: (transaction, warehouseId, binId) =>
@@ -97,7 +125,10 @@ export function buildDefaultTasksPorts(): TasksAppPorts {
         taskRepo.findActiveTaskForWorkerInTx(tx, warehouseId, workerUserId),
       updateTaskInTx: (tx, warehouseId, taskId, patch) =>
         taskRepo.updateTaskInTx(tx, warehouseId, taskId, patch),
+      promoteNextBoundPendingPutbackInTx: (tx, warehouseId, workerUserId, now) =>
+        taskRepo.promoteNextBoundPendingPutbackInTx(tx, warehouseId, workerUserId, now),
     },
+    outboundLifecycle: outboundTaskLifecycleProvider,
   };
 }
 
@@ -310,11 +341,15 @@ export async function listWarehouseTasks(
   warehouseId: string,
   filters: {
     readonly status?: WarehouseTaskStatus;
+    readonly taskType?: WarehouseTaskType;
     readonly skuId?: string;
     readonly assignedToUserId?: string;
     readonly needsTargetBin?: boolean;
+    readonly isVip?: boolean;
+    readonly outboundOrderId?: string;
     readonly search?: string;
     readonly cursor?: string;
+    readonly before?: string;
     readonly limit?: number;
   },
 ) {
@@ -343,4 +378,142 @@ export async function getWarehouseTaskDetail(userId: string, warehouseId: string
     }
     return ok(detail);
   });
+}
+
+export async function claimOutboundTask(userId: string, warehouseId: string, taskId: string) {
+  if (!isValidUuid(taskId)) {
+    return err(createAppError("NOT_FOUND", "Task not found."));
+  }
+  return claimOutboundTaskUseCase(buildDefaultTasksPorts(), userId, warehouseId, taskId);
+}
+
+export async function reclaimOutboundTask(
+  userId: string,
+  warehouseId: string,
+  taskId: string,
+  input: {
+    readonly mode: "release_open" | "cart_recovery" | "post_pick_cancel";
+    readonly reasonCode: string;
+    readonly reasonExplanation?: string | null;
+  },
+) {
+  if (!isValidUuid(taskId)) {
+    return err(createAppError("NOT_FOUND", "Task not found."));
+  }
+  return reclaimOutboundTaskUseCase(buildDefaultTasksPorts(), userId, warehouseId, taskId, input);
+}
+
+export async function pickupPutbackTask(
+  userId: string,
+  warehouseId: string,
+  taskId: string,
+  input?: { readonly scannedSourceBinId?: string },
+) {
+  if (!isValidUuid(taskId)) {
+    return err(createAppError("NOT_FOUND", "Putback task not found."));
+  }
+  return pickupPutbackTaskUseCase(buildDefaultTasksPorts(), userId, warehouseId, taskId, input);
+}
+
+export async function completePutbackTask(userId: string, warehouseId: string, taskId: string) {
+  if (!isValidUuid(taskId)) {
+    return err(createAppError("NOT_FOUND", "Putback task not found."));
+  }
+  return completePutbackTaskUseCase(buildDefaultTasksPorts(), userId, warehouseId, taskId);
+}
+
+export async function abortPutbackTask(userId: string, warehouseId: string, taskId: string) {
+  if (!isValidUuid(taskId)) {
+    return err(createAppError("NOT_FOUND", "Putback task not found."));
+  }
+  return abortPutbackTaskUseCase(buildDefaultTasksPorts(), userId, warehouseId, taskId);
+}
+
+export async function reassignCartPutbackTask(
+  userId: string,
+  warehouseId: string,
+  taskId: string,
+  input: { readonly targetWorkerUserId: string; readonly physicalHandoffConfirmed?: boolean },
+) {
+  if (!isValidUuid(taskId) || !isValidUuid(input.targetWorkerUserId)) {
+    return err(
+      createAppError("VALIDATION_ERROR", "Valid taskId and targetWorkerUserId are required."),
+    );
+  }
+  return reassignCartPutbackTaskUseCase(
+    buildDefaultTasksPorts(),
+    userId,
+    warehouseId,
+    taskId,
+    input,
+  );
+}
+
+export async function insertOutboundTaskInTx(
+  transaction: unknown,
+  input: Parameters<WarehouseTaskRepository["insertOutboundTaskInTx"]>[1],
+) {
+  const repository = new WarehouseTaskRepository();
+  return repository.insertOutboundTaskInTx(transaction, input);
+}
+
+export async function upsertBlindRecountTaskInTx(
+  transaction: unknown,
+  input: Parameters<WarehouseTaskRepository["upsertBlindRecountTaskInTx"]>[1],
+) {
+  const repository = new WarehouseTaskRepository();
+  return repository.upsertBlindRecountTaskInTx(transaction, input);
+}
+
+export async function updateVipByOutboundOrderInTx(
+  transaction: unknown,
+  warehouseId: string,
+  outboundOrderId: string,
+  isVip: boolean,
+) {
+  const repository = new WarehouseTaskRepository();
+  return repository.updateVipByOutboundOrderInTx(transaction, warehouseId, outboundOrderId, isVip);
+}
+
+export async function cancelOpenPickTasksByOutboundOrderInTx(
+  transaction: unknown,
+  warehouseId: string,
+  outboundOrderId: string,
+) {
+  const repository = new WarehouseTaskRepository();
+  return repository.cancelOpenPickTasksByOutboundOrderInTx(
+    transaction,
+    warehouseId,
+    outboundOrderId,
+  );
+}
+
+export async function completePickTasksByOutboundOrderInTx(
+  transaction: unknown,
+  warehouseId: string,
+  outboundOrderId: string,
+  completedAt: Date,
+) {
+  const repository = new WarehouseTaskRepository();
+  return repository.completePickTasksByOutboundOrderInTx(
+    transaction,
+    warehouseId,
+    outboundOrderId,
+    completedAt,
+  );
+}
+
+export async function findTasksByOutboundOrderInTxForUpdate(
+  transaction: unknown,
+  warehouseId: string,
+  outboundOrderId: string,
+  taskTypes?: readonly WarehouseTaskType[],
+) {
+  const repository = new WarehouseTaskRepository();
+  return repository.findByOutboundOrderIdInTxForUpdate(
+    transaction,
+    warehouseId,
+    outboundOrderId,
+    taskTypes,
+  );
 }

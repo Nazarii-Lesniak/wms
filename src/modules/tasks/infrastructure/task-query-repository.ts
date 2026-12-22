@@ -1,43 +1,27 @@
-import { and, asc, eq, gt, ilike, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, lt, or } from "drizzle-orm";
 import { getDatabase } from "@/shared/db/client";
-import { batches, bins, skus, users, warehouseTasks } from "@/shared/db/schema";
+import { batches, bins, outboundOrders, skus, users, warehouseTasks } from "@/shared/db/schema";
 import { isValidUuid } from "@/shared/ids";
-import type { WarehouseTaskStatus } from "../domain";
+import type { WarehouseTaskDirectoryItem } from "../application/ports";
+import type { WarehouseTaskStatus, WarehouseTaskType } from "../domain";
 import { clampTaskCursorLimit, type TaskCursorPage } from "./types";
 
-export interface WarehouseTaskDirectoryItem {
-  readonly id: string;
-  readonly warehouseId: string;
-  readonly taskType: "putaway";
-  readonly status: WarehouseTaskStatus;
-  readonly needsTargetBin: boolean;
-  readonly sourceOrigin: string;
-  readonly sourceBinId: string;
-  readonly sourceBinAddress: string;
-  readonly targetBinId: string | null;
-  readonly targetBinAddress: string | null;
-  readonly skuId: string;
-  readonly skuCode: string;
-  readonly skuName: string;
-  readonly batchId: string | null;
-  readonly batchNumber: string | null;
-  readonly quantity: number;
-  readonly assignedToUserId: string | null;
-  readonly assignedToDisplayName: string | null;
-  readonly pickedUpAt: Date | null;
-  readonly createdAt: Date;
-}
+export type { WarehouseTaskDirectoryItem };
 
 export class TaskQueryRepository {
   async listTasks(
     warehouseId: string,
     filters: {
       readonly status?: WarehouseTaskStatus;
+      readonly taskType?: WarehouseTaskType;
       readonly skuId?: string;
       readonly assignedToUserId?: string;
       readonly needsTargetBin?: boolean;
+      readonly isVip?: boolean;
+      readonly outboundOrderId?: string;
       readonly search?: string;
       readonly cursor?: string;
+      readonly before?: string;
       readonly limit?: number;
     },
   ): Promise<TaskCursorPage<WarehouseTaskDirectoryItem>> {
@@ -48,6 +32,9 @@ export class TaskQueryRepository {
     if (filters.status) {
       conditions.push(eq(warehouseTasks.status, filters.status));
     }
+    if (filters.taskType) {
+      conditions.push(eq(warehouseTasks.taskType, filters.taskType));
+    }
     if (filters.skuId && isValidUuid(filters.skuId)) {
       conditions.push(eq(warehouseTasks.skuId, filters.skuId));
     }
@@ -57,22 +44,55 @@ export class TaskQueryRepository {
     if (filters.needsTargetBin !== undefined) {
       conditions.push(eq(warehouseTasks.needsTargetBin, filters.needsTargetBin));
     }
+    if (filters.isVip !== undefined) {
+      conditions.push(eq(warehouseTasks.isVip, filters.isVip));
+    }
+    if (filters.outboundOrderId && isValidUuid(filters.outboundOrderId)) {
+      conditions.push(eq(warehouseTasks.outboundOrderId, filters.outboundOrderId));
+    }
     if (filters.search?.trim()) {
       const term = `%${filters.search.trim()}%`;
-      const searchCond = or(ilike(skus.skuCode, term), ilike(skus.name, term));
+      const searchCond = or(
+        ilike(skus.skuCode, term),
+        ilike(skus.name, term),
+        ilike(outboundOrders.orderNumber, term),
+      );
       if (searchCond) {
         conditions.push(searchCond);
       }
     }
-    if (filters.cursor) {
-      const [createdIso, cursorId] = filters.cursor.split("|");
+    const isBackward = !filters.cursor && Boolean(filters.before);
+    const rawCursor = filters.cursor ?? filters.before;
+    if (rawCursor) {
+      const parts = rawCursor.split("|");
+      const hasVipPrefix = parts.length === 3 && (parts[0] === "0" || parts[0] === "1");
+      const cursorIsVip = hasVipPrefix ? parts[0] === "1" : null;
+      const createdIso = hasVipPrefix ? parts[1] : parts[0];
+      const cursorId = hasVipPrefix ? parts[2] : parts[1];
       if (createdIso && cursorId && isValidUuid(cursorId)) {
         const cursorDate = new Date(createdIso);
         if (!Number.isNaN(cursorDate.getTime())) {
-          const cursorCondition = or(
-            gt(warehouseTasks.createdAt, cursorDate),
-            and(eq(warehouseTasks.createdAt, cursorDate), gt(warehouseTasks.id, cursorId)),
-          );
+          const sameVipTail = isBackward
+            ? or(
+                lt(warehouseTasks.createdAt, cursorDate),
+                and(eq(warehouseTasks.createdAt, cursorDate), lt(warehouseTasks.id, cursorId)),
+              )
+            : or(
+                gt(warehouseTasks.createdAt, cursorDate),
+                and(eq(warehouseTasks.createdAt, cursorDate), gt(warehouseTasks.id, cursorId)),
+              );
+          const cursorCondition =
+            cursorIsVip !== null
+              ? isBackward
+                ? or(
+                    ...(!cursorIsVip ? [eq(warehouseTasks.isVip, true)] : []),
+                    and(eq(warehouseTasks.isVip, cursorIsVip), sameVipTail),
+                  )
+                : or(
+                    ...(cursorIsVip ? [eq(warehouseTasks.isVip, false)] : []),
+                    and(eq(warehouseTasks.isVip, cursorIsVip), sameVipTail),
+                  )
+              : sameVipTail;
           if (cursorCondition) {
             conditions.push(cursorCondition);
           }
@@ -88,6 +108,9 @@ export class TaskQueryRepository {
         status: warehouseTasks.status,
         needsTargetBin: warehouseTasks.needsTargetBin,
         sourceOrigin: warehouseTasks.sourceOrigin,
+        outboundOrderId: warehouseTasks.outboundOrderId,
+        outboundOrderNumber: outboundOrders.orderNumber,
+        isVip: warehouseTasks.isVip,
         sourceBinId: warehouseTasks.sourceBinId,
         targetBinId: warehouseTasks.targetBinId,
         skuId: warehouseTasks.skuId,
@@ -102,9 +125,16 @@ export class TaskQueryRepository {
         createdAt: warehouseTasks.createdAt,
       })
       .from(warehouseTasks)
-      .innerJoin(
+      .leftJoin(
         skus,
         and(eq(skus.warehouseId, warehouseTasks.warehouseId), eq(skus.id, warehouseTasks.skuId)),
+      )
+      .leftJoin(
+        outboundOrders,
+        and(
+          eq(outboundOrders.warehouseId, warehouseTasks.warehouseId),
+          eq(outboundOrders.id, warehouseTasks.outboundOrderId),
+        ),
       )
       .leftJoin(
         batches,
@@ -115,11 +145,18 @@ export class TaskQueryRepository {
       )
       .leftJoin(users, eq(users.id, warehouseTasks.assignedToUserId))
       .where(and(...conditions))
-      .orderBy(asc(warehouseTasks.createdAt), asc(warehouseTasks.id))
+      .orderBy(
+        ...(isBackward
+          ? [asc(warehouseTasks.isVip), desc(warehouseTasks.createdAt), desc(warehouseTasks.id)]
+          : [desc(warehouseTasks.isVip), asc(warehouseTasks.createdAt), asc(warehouseTasks.id)]),
+      )
       .limit(limit + 1);
 
-    const hasNext = rows.length > limit;
-    const sliced = hasNext ? rows.slice(0, limit) : rows;
+    const hasMoreInDirection = rows.length > limit;
+    const rawSliced = hasMoreInDirection ? rows.slice(0, limit) : rows;
+    const sliced = isBackward ? [...rawSliced].reverse() : rawSliced;
+    const hasNext = isBackward ? sliced.length > 0 : hasMoreInDirection;
+    const hasPrev = isBackward ? hasMoreInDirection : Boolean(filters.cursor);
     const last = sliced[sliced.length - 1];
 
     const binRows = await database
@@ -131,15 +168,26 @@ export class TaskQueryRepository {
     return {
       items: sliced.map((row) => ({
         ...row,
-        taskType: "putaway" as const,
+        sourceBinId: row.sourceBinId ?? "",
+        skuId: row.skuId ?? "",
+        skuCode: row.skuCode ?? "",
+        skuName: row.skuName ?? "",
+        quantity: row.quantity ?? 0,
+        taskType: row.taskType as WarehouseTaskType,
         status: row.status as WarehouseTaskStatus,
-        sourceBinAddress: binAddressMap.get(row.sourceBinId) ?? row.sourceBinId,
+        sourceBinAddress: row.sourceBinId
+          ? (binAddressMap.get(row.sourceBinId) ?? row.sourceBinId)
+          : "",
         targetBinAddress: row.targetBinId
           ? (binAddressMap.get(row.targetBinId) ?? row.targetBinId)
           : null,
       })),
       hasNext,
-      nextCursor: hasNext && last ? `${last.createdAt.toISOString()}|${last.id}` : null,
+      hasPrev,
+      nextCursor:
+        hasNext && last
+          ? `${last.isVip ? "1" : "0"}|${last.createdAt.toISOString()}|${last.id}`
+          : null,
     };
   }
 
@@ -156,6 +204,9 @@ export class TaskQueryRepository {
         status: warehouseTasks.status,
         needsTargetBin: warehouseTasks.needsTargetBin,
         sourceOrigin: warehouseTasks.sourceOrigin,
+        outboundOrderId: warehouseTasks.outboundOrderId,
+        outboundOrderNumber: outboundOrders.orderNumber,
+        isVip: warehouseTasks.isVip,
         sourceBinId: warehouseTasks.sourceBinId,
         targetBinId: warehouseTasks.targetBinId,
         skuId: warehouseTasks.skuId,
@@ -170,9 +221,16 @@ export class TaskQueryRepository {
         createdAt: warehouseTasks.createdAt,
       })
       .from(warehouseTasks)
-      .innerJoin(
+      .leftJoin(
         skus,
         and(eq(skus.warehouseId, warehouseTasks.warehouseId), eq(skus.id, warehouseTasks.skuId)),
+      )
+      .leftJoin(
+        outboundOrders,
+        and(
+          eq(outboundOrders.warehouseId, warehouseTasks.warehouseId),
+          eq(outboundOrders.id, warehouseTasks.outboundOrderId),
+        ),
       )
       .leftJoin(
         batches,
@@ -190,18 +248,31 @@ export class TaskQueryRepository {
       return null;
     }
 
-    const binIds = [row.sourceBinId, ...(row.targetBinId ? [row.targetBinId] : [])];
-    const binRows = await database
-      .select({ id: bins.id, canonicalAddress: bins.canonicalAddress })
-      .from(bins)
-      .where(and(eq(bins.warehouseId, warehouseId), inArray(bins.id, binIds)));
+    const binIds = [
+      ...(row.sourceBinId ? [row.sourceBinId] : []),
+      ...(row.targetBinId ? [row.targetBinId] : []),
+    ];
+    const binRows =
+      binIds.length > 0
+        ? await database
+            .select({ id: bins.id, canonicalAddress: bins.canonicalAddress })
+            .from(bins)
+            .where(and(eq(bins.warehouseId, warehouseId), inArray(bins.id, binIds)))
+        : [];
     const binAddressMap = new Map(binRows.map((item) => [item.id, item.canonicalAddress]));
 
     return {
       ...row,
-      taskType: "putaway" as const,
+      sourceBinId: row.sourceBinId ?? "",
+      skuId: row.skuId ?? "",
+      skuCode: row.skuCode ?? "",
+      skuName: row.skuName ?? "",
+      quantity: row.quantity ?? 0,
+      taskType: row.taskType as WarehouseTaskType,
       status: row.status as WarehouseTaskStatus,
-      sourceBinAddress: binAddressMap.get(row.sourceBinId) ?? row.sourceBinId,
+      sourceBinAddress: row.sourceBinId
+        ? (binAddressMap.get(row.sourceBinId) ?? row.sourceBinId)
+        : "",
       targetBinAddress: row.targetBinId
         ? (binAddressMap.get(row.targetBinId) ?? row.targetBinId)
         : null,

@@ -3,6 +3,7 @@ import {
   type LabelItemInput,
   type LabelPrintRequest,
   renderLabelSvg,
+  sanitizeLabelText,
   validateLabelPrintRequest,
 } from "./barcode-svg";
 
@@ -207,6 +208,21 @@ async function drawLabelInBox(input: {
     borderColor: rgb(0.82, 0.84, 0.88),
   });
 
+  const primaryText =
+    item.kind === "shipping_parcel" &&
+    item.parcelSequence !== undefined &&
+    item.totalParcels !== undefined
+      ? sanitizeLabelText(
+          `${item.orderNumber ?? item.title} · ${item.parcelSequence}/${item.totalParcels}`,
+        )
+      : sanitizeLabelText(item.code);
+  const secondaryText =
+    item.kind === "shipping_parcel"
+      ? sanitizeLabelText(
+          [item.partnerName ?? "", item.expeditionBinCode ?? ""].filter(Boolean).join(" · "),
+        )
+      : sanitizeLabelText(item.title);
+
   if (matrix.format === "qr" && matrix.qrSize && matrix.qrModules) {
     const qrSide = Math.min(innerH * 0.85, innerW * 0.42);
     const cell = qrSide / matrix.qrSize;
@@ -231,7 +247,7 @@ async function drawLabelInBox(input: {
     await drawTextLineInBox({
       pdfDoc: input.pdfDoc,
       page,
-      text: item.code,
+      text: primaryText,
       maxLength: 26,
       xPt: textX,
       yPt: yPt + heightPt - pad - 10,
@@ -244,7 +260,7 @@ async function drawLabelInBox(input: {
     await drawTextLineInBox({
       pdfDoc: input.pdfDoc,
       page,
-      text: item.title,
+      text: secondaryText,
       maxLength: 30,
       xPt: textX,
       yPt: yPt + heightPt - pad - 21,
@@ -253,7 +269,20 @@ async function drawLabelInBox(input: {
       font,
       colorRgb: [0.25, 0.25, 0.25],
     });
-    if (item.batchCode) {
+    if (item.kind === "shipping_parcel") {
+      await drawTextLineInBox({
+        pdfDoc: input.pdfDoc,
+        page,
+        text: matrix.encodedValue,
+        maxLength: 28,
+        xPt: textX,
+        yPt: yPt + heightPt - pad - 32,
+        maxWidthPt: Math.max(24, xPt + widthPt - pad - textX),
+        fontSizePt: 6,
+        font,
+        colorRgb: [0.3, 0.3, 0.3],
+      });
+    } else if (item.batchCode) {
       await drawTextLineInBox({
         pdfDoc: input.pdfDoc,
         page,
@@ -273,7 +302,7 @@ async function drawLabelInBox(input: {
   await drawTextLineInBox({
     pdfDoc: input.pdfDoc,
     page,
-    text: item.code,
+    text: primaryText,
     maxLength: 26,
     xPt: xPt + pad,
     yPt: yPt + heightPt - pad - 9,
@@ -286,7 +315,7 @@ async function drawLabelInBox(input: {
   await drawTextLineInBox({
     pdfDoc: input.pdfDoc,
     page,
-    text: item.title,
+    text: secondaryText,
     maxLength: 30,
     xPt: xPt + pad,
     yPt: yPt + heightPt - pad - 18,

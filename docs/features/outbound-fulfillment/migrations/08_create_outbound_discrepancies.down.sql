@@ -1,0 +1,11 @@
+DROP INDEX IF EXISTS idx_outbound_discrepancies_resolved_by;
+DROP INDEX IF EXISTS idx_outbound_discrepancies_reported_by;
+DROP INDEX IF EXISTS idx_outbound_discrepancies_warehouse_quarantine_bin;
+DROP INDEX IF EXISTS idx_outbound_discrepancies_warehouse_source_bin;
+DROP INDEX IF EXISTS idx_outbound_discrepancies_warehouse_batch;
+DROP INDEX IF EXISTS idx_outbound_discrepancies_warehouse_sku;
+DROP INDEX IF EXISTS idx_outbound_discrepancies_warehouse_line;
+DROP INDEX IF EXISTS idx_outbound_discrepancies_warehouse_open;
+DROP INDEX IF EXISTS idx_outbound_discrepancies_warehouse_order_status;
+
+DROP TABLE IF EXISTS outbound_discrepancies;

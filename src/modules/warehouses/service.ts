@@ -24,7 +24,10 @@ import {
   createShellContextUseCases,
   type WarehouseShellContext,
 } from "./application/shell-context";
-import { createStaffManagementUseCases } from "./application/staff-management";
+import {
+  createStaffManagementUseCases,
+  type OperationalMemberDirectoryItem,
+} from "./application/staff-management";
 import {
   createWarehouseLifecycleUseCases,
   type PostLoginLandingResult,
@@ -57,6 +60,7 @@ export type {
   MemberListItem,
   NavigationGroup,
   NavigationItem,
+  OperationalMemberDirectoryItem,
   OperationalRole,
   PageResult,
   PostLoginLandingResult,
@@ -364,6 +368,16 @@ export async function listWarehouseMembers(
     warehouseId,
     pagination,
   );
+}
+
+export async function listWarehouseOperationalMembers(
+  callerUserId: string,
+  warehouseId: string,
+  options?: { readonly role?: OperationalRole; readonly limit?: number },
+): Promise<Result<readonly OperationalMemberDirectoryItem[], AppError>> {
+  return createStaffManagementUseCases(
+    buildDefaultWarehousesPorts(),
+  ).listWarehouseOperationalMembers(callerUserId, warehouseId, options);
 }
 
 export async function directAddWarehouseMember(

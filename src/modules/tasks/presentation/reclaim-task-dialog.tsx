@@ -4,13 +4,14 @@ import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useState } from "react";
 import { ErrorAlert, FormDialog, SelectField, TextField } from "@/shared/ui";
 import { PUTAWAY_RECLAIM_REASON_CODES } from "../domain";
-import { reclaimPutawayTaskAction } from "./actions";
+import { reclaimOutboundTaskAction, reclaimPutawayTaskAction } from "./actions";
 
 export interface ReclaimTaskDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly warehouseId: string;
   readonly taskId: string | null;
+  readonly taskType?: string;
   readonly assignedToName?: string | null;
   readonly cartQuantity?: number;
   readonly onReclaimed?: () => void;
@@ -21,12 +22,16 @@ export function ReclaimTaskDialog({
   onOpenChange,
   warehouseId,
   taskId,
+  taskType = "putaway",
   assignedToName = null,
   cartQuantity = 0,
   onReclaimed,
 }: ReclaimTaskDialogProps) {
   const t = useTranslations("tasks");
 
+  const [reclaimMode, setReclaimMode] = useState<
+    "release_open" | "cart_recovery" | "post_pick_cancel"
+  >(cartQuantity > 0 ? "cart_recovery" : "release_open");
   const [reasonCode, setReasonCode] = useState("");
   const [reasonExplanation, setReasonExplanation] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -35,12 +40,13 @@ export function ReclaimTaskDialog({
 
   useEffect(() => {
     if (open) {
+      setReclaimMode(cartQuantity > 0 ? "cart_recovery" : "release_open");
       setReasonCode("");
       setReasonExplanation("");
       setErrorMessage(null);
       setFieldErrors({});
     }
-  }, [open]);
+  }, [open, cartQuantity]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -51,12 +57,19 @@ export function ReclaimTaskDialog({
     setFieldErrors({});
     setPending(true);
     try {
-      const result = await reclaimPutawayTaskAction({
-        warehouseId,
-        taskId,
-        reasonCode,
-        reasonExplanation: reasonExplanation.trim() || null,
-      });
+      const result =
+        taskType === "pick"
+          ? await reclaimOutboundTaskAction(warehouseId, taskId, {
+              mode: reclaimMode,
+              reasonCode,
+              reasonExplanation: reasonExplanation.trim() || null,
+            })
+          : await reclaimPutawayTaskAction({
+              warehouseId,
+              taskId,
+              reasonCode,
+              reasonExplanation: reasonExplanation.trim() || null,
+            });
       if (!result.ok) {
         if ("fieldErrors" in result && result.fieldErrors) {
           const localized: Record<string, string> = {};
@@ -108,6 +121,22 @@ export function ReclaimTaskDialog({
           })}
         />
         {errorMessage ? <ErrorAlert variant="error" message={errorMessage} /> : null}
+        {taskType === "pick" ? (
+          <SelectField
+            label={t("reclaimTitle")}
+            value={reclaimMode}
+            onChange={(event) =>
+              setReclaimMode(
+                event.target.value as "release_open" | "cart_recovery" | "post_pick_cancel",
+              )
+            }
+            options={[
+              { value: "release_open", label: t("reclaimModes.release_open") },
+              { value: "cart_recovery", label: t("reclaimModes.cart_recovery") },
+              { value: "post_pick_cancel", label: t("reclaimModes.post_pick_cancel") },
+            ]}
+          />
+        ) : null}
         <SelectField
           label={t("reclaimReasonLabel")}
           value={reasonCode}

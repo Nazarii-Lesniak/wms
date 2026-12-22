@@ -13,8 +13,8 @@ import {
   TextField,
   Toast,
 } from "@/shared/ui";
+import type { WarehouseTaskDirectoryItem } from "../application/ports";
 import { PUTAWAY_OVERRIDE_REASON_CODES } from "../domain";
-import type { WarehouseTaskDirectoryItem } from "../infrastructure";
 import {
   abortPutawayTaskAction,
   completePutawayTaskAction,

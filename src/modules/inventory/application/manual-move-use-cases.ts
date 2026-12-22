@@ -344,6 +344,25 @@ export async function createManualStockMoveUseCase(
       incomingEarliestReceiptAt: incomingReceiptAt,
     });
 
+    if (movedAllocated > 0) {
+      const relocationResult = await ports.reservationRelocation.relocateAllocatedStockInTx(
+        transaction,
+        {
+          warehouseId: input.warehouseId,
+          sourceBinId: sourceBin.id,
+          destinationBinId: destinationBin.id,
+          skuId: sku.id,
+          batchId: input.batchId,
+          qualityStatus: input.qualityStatus,
+          relocatedQuantity: movedAllocated,
+          actorUserId: input.actorUserId,
+        },
+      );
+      if (!relocationResult.ok) {
+        return relocationResult;
+      }
+    }
+
     const updatedSource = await ports.stockQuants.updateQuantBalancesInTx(
       transaction,
       input.warehouseId,
@@ -367,19 +386,6 @@ export async function createManualStockMoveUseCase(
         earliestReceiptAt: destinationNextEarliest,
       },
     );
-
-    if (movedAllocated > 0) {
-      await ports.reservationRelocation.relocateAllocatedStockInTx(transaction, {
-        warehouseId: input.warehouseId,
-        sourceBinId: sourceBin.id,
-        destinationBinId: destinationBin.id,
-        skuId: sku.id,
-        batchId: input.batchId,
-        qualityStatus: input.qualityStatus,
-        relocatedQuantity: movedAllocated,
-        actorUserId: input.actorUserId,
-      });
-    }
 
     const ledgerEntry = await ports.stockLedger.insertEntryInTx(transaction, {
       id: ports.generateId(),

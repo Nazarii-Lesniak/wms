@@ -1,0 +1,7 @@
+DROP INDEX IF EXISTS idx_outbound_order_allocations_warehouse_batch;
+DROP INDEX IF EXISTS idx_outbound_order_allocations_warehouse_sku;
+DROP INDEX IF EXISTS idx_outbound_order_allocations_warehouse_location_active;
+DROP INDEX IF EXISTS idx_outbound_order_allocations_warehouse_line;
+DROP INDEX IF EXISTS idx_outbound_order_allocations_warehouse_order_stage;
+
+DROP TABLE IF EXISTS outbound_order_allocations;

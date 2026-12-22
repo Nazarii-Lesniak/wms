@@ -81,7 +81,8 @@ export type RateLimitScope =
   | "sign_in_ip"
   | "sign_up_ip"
   | "direct_add_user"
-  | "inbound_tasks_write";
+  | "inbound_tasks_write"
+  | "outbound_write";
 
 export interface RateLimitPolicy {
   readonly scope: RateLimitScope;
@@ -112,6 +113,11 @@ export const RATE_LIMIT_POLICIES: Readonly<Record<RateLimitScope, RateLimitPolic
   },
   inbound_tasks_write: {
     scope: "inbound_tasks_write",
+    maxAttempts: 60,
+    windowSeconds: 60,
+  },
+  outbound_write: {
+    scope: "outbound_write",
     maxAttempts: 60,
     windowSeconds: 60,
   },

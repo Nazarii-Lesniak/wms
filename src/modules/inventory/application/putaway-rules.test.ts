@@ -172,7 +172,7 @@ function makeTestPorts(overrides?: {
       redirectCommitmentBinInTx: async () => null,
     },
     reservationRelocation: {
-      relocateAllocatedStockInTx: async () => {},
+      relocateAllocatedStockInTx: async () => ({ ok: true, value: undefined }),
     },
   };
 

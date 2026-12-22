@@ -125,4 +125,35 @@ describe("T2: tasks domain state machine & invariants", () => {
       }).ok,
     ).toBe(true);
   });
+
+  it("enforces outbound pick/putback task types, bound_pending block, and cart-origin abort prohibition (AC-13b)", () => {
+    expect(
+      assertTaskCanClaim({
+        taskStatus: "bound_pending",
+        assignedToUserId: "user-1",
+        actorAlreadyHasActiveTask: false,
+      }).ok,
+    ).toBe(false);
+
+    const cartAbort = assertTaskCanAbort({
+      taskType: "putback",
+      sourceOrigin: "outbound_cancel_cart",
+      taskStatus: "in_progress",
+      assignedToUserId: "user-1",
+      actorUserId: "user-1",
+    });
+    expect(cartAbort.ok).toBe(false);
+    if (!cartAbort.ok) {
+      expect(cartAbort.error.code).toBe("CONFLICT");
+    }
+
+    const stagingAbort = assertTaskCanAbort({
+      taskType: "putback",
+      sourceOrigin: "outbound_cancel_staging",
+      taskStatus: "in_progress",
+      assignedToUserId: "user-1",
+      actorUserId: "user-1",
+    });
+    expect(stagingAbort.ok).toBe(true);
+  });
 });

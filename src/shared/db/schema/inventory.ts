@@ -281,7 +281,7 @@ export const stockLedgerEntries = pgTable(
     ),
     check(
       "chk_stock_ledger_entries_reason_code",
-      sql`${table.reasonCode} IS NULL OR ${table.reasonCode} IN ('opening_balance', 'found_stock', 'damage_write_off', 'missing_write_off', 'cycle_count_variance', 'quarantine_release_to_good', 'quarantine_scrap', 'quarantine_return_to_supplier', 'putaway_reclaim', 'putaway_override', 'other')`,
+      sql`${table.reasonCode} IS NULL OR ${table.reasonCode} IN ('opening_balance', 'found_stock', 'damage_write_off', 'missing_write_off', 'cycle_count_variance', 'quarantine_release_to_good', 'quarantine_scrap', 'quarantine_return_to_supplier', 'putaway_reclaim', 'putaway_override', 'outbound_shortage_write_off', 'outbound_damaged_quarantine', 'outbound_hold_quarantine', 'outbound_pick_reclaim', 'outbound_cart_handoff', 'outbound_putback_override', 'other')`,
     ),
     check(
       "chk_stock_ledger_entries_adjustment_reason_required",

@@ -277,7 +277,10 @@ function makeMoveAndAdjustPorts(overrides?: {
       redirectCommitmentBinInTx: async () => null,
     },
     reservationRelocation: {
-      relocateAllocatedStockInTx: relocateSpy,
+      relocateAllocatedStockInTx: async (tx, input) => {
+        await (relocateSpy as (transaction: unknown, payload: unknown) => Promise<void>)(tx, input);
+        return ok(undefined);
+      },
     },
   };
 

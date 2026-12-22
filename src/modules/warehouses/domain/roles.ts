@@ -64,15 +64,17 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "outbound",
         segment: "outbound",
         messageKey: "shell.nav.items.outbound",
-        availableInStep2: false,
+        availableInStep2: true,
         allowedRoles: [
           "system_administrator",
           "warehouse_manager",
           "wms_operator",
+          "receiver",
           "picker",
           "checker",
           "packer",
           "loader",
+          "inventory_auditor",
         ],
       },
       {

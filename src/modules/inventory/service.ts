@@ -1,7 +1,7 @@
 import { setCatalogUsageProvider } from "@/modules/catalog";
 import { setBinOccupancyProvider, setInventoryFreezeRedirectProvider } from "@/modules/topology";
 import { lockWarehouseForUpdate, requireWarehouseContext } from "@/modules/warehouses";
-import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
+import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/transaction";
 import { type AppError, err, ok, type Result } from "@/shared/errors";
 import { generateUuidV7, isValidUuid } from "@/shared/ids";
 import {
@@ -31,6 +31,22 @@ import {
   createManualStockMoveUseCase,
   type ManualStockMoveInput,
 } from "./application/manual-move-use-cases";
+import {
+  type DispatchFromExpeditionBinInTxInput,
+  dispatchFromExpeditionBinInTxUseCase,
+  type MoveAllocatedToQuarantineInTxInput,
+  moveAllocatedToQuarantineInTxUseCase,
+  type TransferAllocatedToCartInTxInput,
+  type TransferBetweenVirtualCartsInTxInput,
+  type TransferCartToStagingBinInTxInput,
+  type TransferStagingBinToStagingBinInTxInput,
+  transferAllocatedToCartInTxUseCase,
+  transferBetweenVirtualCartsInTxUseCase,
+  transferCartToStagingBinInTxUseCase,
+  transferStagingBinToStagingBinInTxUseCase,
+  type WriteOffAllocatedShortageInTxInput,
+  writeOffAllocatedShortageInTxUseCase,
+} from "./application/outbound-transfers";
 import {
   type ExpectedCommitmentRecord,
   type InventoryAppPorts,
@@ -122,7 +138,7 @@ export function buildDefaultInventoryPorts(): InventoryAppPorts {
   return {
     generateId: () => generateUuidV7(),
     now: () => new Date(),
-    runInTransaction: (work) => withTransaction((transaction) => work(transaction)),
+    runInTransaction: (work) => withResultTransaction((transaction) => work(transaction)),
     requireWarehouseMember: async (userId, warehouseId) => {
       const contextResult = await requireWarehouseContext(userId, warehouseId);
       if (!contextResult.ok) {
@@ -920,15 +936,154 @@ export async function createExpectedCommitmentForBinInTx(
   });
 }
 
+export async function transferAllocatedToCartInTx(
+  transaction: DatabaseTransaction,
+  input: Omit<TransferAllocatedToCartInTxInput, "transaction">,
+): Promise<Result<StockMutationOutcome, AppError>> {
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["sourceBinId", input.sourceBinId],
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+  ]);
+  if (!uuidCheck.ok) return uuidCheck;
+  return transferAllocatedToCartInTxUseCase(buildDefaultInventoryPorts(), {
+    transaction,
+    ...input,
+  });
+}
+
+export async function transferCartToStagingBinInTx(
+  transaction: DatabaseTransaction,
+  input: Omit<TransferCartToStagingBinInTxInput, "transaction">,
+): Promise<Result<StockMutationOutcome, AppError>> {
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["cartUserId", input.cartUserId],
+    ["destinationBinId", input.destinationBinId],
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+  ]);
+  if (!uuidCheck.ok) return uuidCheck;
+  return transferCartToStagingBinInTxUseCase(buildDefaultInventoryPorts(), {
+    transaction,
+    ...input,
+  });
+}
+
+export async function transferStagingBinToStagingBinInTx(
+  transaction: DatabaseTransaction,
+  input: Omit<TransferStagingBinToStagingBinInTxInput, "transaction">,
+): Promise<Result<StockMutationOutcome, AppError>> {
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["sourceBinId", input.sourceBinId],
+    ["destinationBinId", input.destinationBinId],
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+  ]);
+  if (!uuidCheck.ok) return uuidCheck;
+  return transferStagingBinToStagingBinInTxUseCase(buildDefaultInventoryPorts(), {
+    transaction,
+    ...input,
+  });
+}
+
+export async function dispatchFromExpeditionBinInTx(
+  transaction: DatabaseTransaction,
+  input: Omit<DispatchFromExpeditionBinInTxInput, "transaction">,
+): Promise<Result<StockMutationOutcome, AppError>> {
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["expeditionBinId", input.expeditionBinId],
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+  ]);
+  if (!uuidCheck.ok) return uuidCheck;
+  return dispatchFromExpeditionBinInTxUseCase(buildDefaultInventoryPorts(), {
+    transaction,
+    ...input,
+  });
+}
+
+export async function transferBetweenVirtualCartsInTx(
+  transaction: DatabaseTransaction,
+  input: Omit<TransferBetweenVirtualCartsInTxInput, "transaction">,
+): Promise<Result<StockMutationOutcome, AppError>> {
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["fromCartUserId", input.fromCartUserId],
+    ["toCartUserId", input.toCartUserId],
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+  ]);
+  if (!uuidCheck.ok) return uuidCheck;
+  return transferBetweenVirtualCartsInTxUseCase(buildDefaultInventoryPorts(), {
+    transaction,
+    ...input,
+  });
+}
+
+export async function writeOffAllocatedShortageInTx(
+  transaction: DatabaseTransaction,
+  input: Omit<WriteOffAllocatedShortageInTxInput, "transaction">,
+): Promise<Result<StockMutationOutcome, AppError>> {
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["binId", input.binId],
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+  ]);
+  if (!uuidCheck.ok) return uuidCheck;
+  return writeOffAllocatedShortageInTxUseCase(buildDefaultInventoryPorts(), {
+    transaction,
+    ...input,
+  });
+}
+
+export async function moveAllocatedToQuarantineInTx(
+  transaction: DatabaseTransaction,
+  input: Omit<MoveAllocatedToQuarantineInTxInput, "transaction">,
+): Promise<Result<StockMutationOutcome, AppError>> {
+  if (!isValidUuid(input.warehouseId) || !isValidUuid(input.actorUserId)) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const uuidCheck = validateUuidFields([
+    ["sourceLocationId", input.sourceLocationId],
+    ["quarantineBinId", input.quarantineBinId],
+    ["skuId", input.skuId],
+    ["batchId", input.batchId],
+  ]);
+  if (!uuidCheck.ok) return uuidCheck;
+  return moveAllocatedToQuarantineInTxUseCase(buildDefaultInventoryPorts(), {
+    transaction,
+    ...input,
+  });
+}
+
 export type {
   BoundaryTotalsSummary,
   ConvertQualityStatusInTxInput,
   CreateExpectedCommitmentForBinInTxInput,
   CreatePutawayRuleInput,
   DirectoryCursorPage,
+  DispatchFromExpeditionBinInTxInput,
   ExpectedCommitmentRecord,
   LostAndFoundAdjustmentInput,
   ManualStockMoveInput,
+  MoveAllocatedToQuarantineInTxInput,
   PostVirtualLocationTransferInput,
   PreviewFefoFifoInput,
   PutawayRuleDirectoryItem,
@@ -948,6 +1103,11 @@ export type {
   StockQuantDirectoryItem,
   StockQuantListFilters,
   SuggestAndCommitPutawayInput,
+  TransferAllocatedToCartInTxInput,
+  TransferBetweenVirtualCartsInTxInput,
+  TransferCartToStagingBinInTxInput,
+  TransferStagingBinToStagingBinInTxInput,
   UpdatePutawayRuleInput,
+  WriteOffAllocatedShortageInTxInput,
 };
 export { liveBinOccupancyProvider, liveCatalogUsageProvider };

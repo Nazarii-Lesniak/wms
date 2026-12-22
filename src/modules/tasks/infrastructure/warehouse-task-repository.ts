@@ -19,13 +19,15 @@ function mapTaskRecord(record: typeof warehouseTasks.$inferSelect): WarehouseTas
     sourceOrigin: record.sourceOrigin as WarehouseTaskOrigin,
     sourceReceiptBatchId: record.sourceReceiptBatchId,
     sourceDispositionId: record.sourceDispositionId,
-    sourceBinId: record.sourceBinId,
+    outboundOrderId: record.outboundOrderId,
+    isVip: record.isVip,
+    sourceBinId: record.sourceBinId ?? "",
     targetBinId: record.targetBinId,
     expectedCommitmentId: record.expectedCommitmentId,
-    skuId: record.skuId,
+    skuId: record.skuId ?? "",
     batchId: record.batchId,
     qualityStatus: record.qualityStatus as "good",
-    quantity: record.quantity,
+    quantity: record.quantity ?? 0,
     assignedToUserId: record.assignedToUserId,
     claimedAt: record.claimedAt,
     pickedUpAt: record.pickedUpAt,
@@ -138,9 +140,10 @@ export class WarehouseTaskRepository {
         and(
           eq(warehouseTasks.warehouseId, warehouseId),
           eq(warehouseTasks.assignedToUserId, workerUserId),
-          eq(warehouseTasks.status, "in_progress"),
+          inArray(warehouseTasks.status, ["in_progress", "bound_pending"]),
         ),
       )
+      .orderBy(sql`CASE WHEN ${warehouseTasks.status} = 'in_progress' THEN 0 ELSE 1 END`)
       .limit(1);
     return rows[0] ? mapTaskRecord(rows[0]) : null;
   }
@@ -177,7 +180,7 @@ export class WarehouseTaskRepository {
       .where(
         and(
           eq(warehouseTasks.warehouseId, warehouseId),
-          inArray(warehouseTasks.status, ["open", "in_progress"]),
+          inArray(warehouseTasks.status, ["open", "in_progress", "bound_pending"]),
           sql`(${warehouseTasks.sourceBinId} = ${binId} OR ${warehouseTasks.targetBinId} = ${binId})`,
         ),
       )
@@ -275,7 +278,7 @@ export class WarehouseTaskRepository {
           and(
             eq(warehouseTasks.warehouseId, warehouseId),
             eq(warehouseTasks.expectedCommitmentId, commitment.id),
-            inArray(warehouseTasks.status, ["open", "in_progress"]),
+            inArray(warehouseTasks.status, ["open", "in_progress", "bound_pending"]),
           ),
         )
         .returning({ id: warehouseTasks.id });
@@ -293,12 +296,248 @@ export class WarehouseTaskRepository {
         and(
           eq(warehouseTasks.warehouseId, warehouseId),
           eq(warehouseTasks.targetBinId, frozenBinId),
-          inArray(warehouseTasks.status, ["open", "in_progress"]),
+          inArray(warehouseTasks.status, ["open", "in_progress", "bound_pending"]),
         ),
       )
       .returning({ id: warehouseTasks.id });
     updatedCount += fallback.length;
 
     return updatedCount;
+  }
+
+  async insertOutboundTaskInTx(
+    transaction: unknown,
+    input: {
+      readonly id: string;
+      readonly warehouseId: string;
+      readonly taskType: "pick" | "putback";
+      readonly status: "open" | "in_progress" | "bound_pending";
+      readonly sourceOrigin: WarehouseTaskOrigin;
+      readonly outboundOrderId: string;
+      readonly isVip: boolean;
+      readonly sourceBinId: string | null;
+      readonly targetBinId: string | null;
+      readonly expectedCommitmentId: string | null;
+      readonly needsTargetBin: boolean;
+      readonly skuId: string | null;
+      readonly batchId: string | null;
+      readonly quantity: number | null;
+      readonly assignedToUserId: string | null;
+      readonly claimedAt: Date | null;
+      readonly pickedUpAt: Date | null;
+      readonly createdByUserId: string;
+    },
+  ): Promise<WarehouseTaskEntity> {
+    const tx = toDrizzleTransaction(transaction);
+    const rows = await tx
+      .insert(warehouseTasks)
+      .values({
+        id: input.id,
+        warehouseId: input.warehouseId,
+        taskType: input.taskType,
+        status: input.status,
+        needsTargetBin: input.needsTargetBin,
+        sourceOrigin: input.sourceOrigin,
+        sourceReceiptBatchId: null,
+        sourceDispositionId: null,
+        outboundOrderId: input.outboundOrderId,
+        isVip: input.isVip,
+        sourceBinId: input.sourceBinId,
+        targetBinId: input.targetBinId,
+        expectedCommitmentId: input.expectedCommitmentId,
+        skuId: input.skuId,
+        batchId: input.batchId,
+        qualityStatus: "good",
+        quantity: input.quantity,
+        assignedToUserId: input.assignedToUserId,
+        claimedAt: input.claimedAt,
+        pickedUpAt: input.pickedUpAt,
+        createdByUserId: input.createdByUserId,
+      })
+      .returning();
+    const created = rows[0];
+    if (!created) {
+      throw new Error("Outbound WarehouseTask insert returned no row.");
+    }
+    return mapTaskRecord(created);
+  }
+
+  async upsertBlindRecountTaskInTx(
+    transaction: unknown,
+    input: {
+      readonly id: string;
+      readonly warehouseId: string;
+      readonly sourceBinId: string;
+      readonly outboundOrderId: string | null;
+      readonly createdByUserId: string;
+    },
+  ): Promise<string> {
+    const tx = toDrizzleTransaction(transaction);
+    const inserted = await tx
+      .insert(warehouseTasks)
+      .values({
+        id: input.id,
+        warehouseId: input.warehouseId,
+        taskType: "blind_recount",
+        status: "open",
+        needsTargetBin: false,
+        sourceOrigin: "short_pick_freeze",
+        outboundOrderId: input.outboundOrderId,
+        isVip: false,
+        sourceBinId: input.sourceBinId,
+        qualityStatus: "good",
+        createdByUserId: input.createdByUserId,
+      })
+      .onConflictDoNothing()
+      .returning({ id: warehouseTasks.id });
+
+    if (inserted[0]) {
+      return inserted[0].id;
+    }
+
+    const existing = await tx
+      .select({ id: warehouseTasks.id })
+      .from(warehouseTasks)
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, input.warehouseId),
+          eq(warehouseTasks.sourceBinId, input.sourceBinId),
+          eq(warehouseTasks.taskType, "blind_recount"),
+          inArray(warehouseTasks.status, ["open", "in_progress"]),
+        ),
+      )
+      .limit(1);
+
+    return existing[0]?.id ?? input.id;
+  }
+
+  async findByOutboundOrderIdInTxForUpdate(
+    transaction: unknown,
+    warehouseId: string,
+    outboundOrderId: string,
+    taskTypes?: readonly WarehouseTaskType[],
+  ): Promise<readonly WarehouseTaskEntity[]> {
+    const tx = toDrizzleTransaction(transaction);
+    const conditions = [
+      eq(warehouseTasks.warehouseId, warehouseId),
+      eq(warehouseTasks.outboundOrderId, outboundOrderId),
+    ];
+    if (taskTypes && taskTypes.length > 0) {
+      conditions.push(inArray(warehouseTasks.taskType, [...taskTypes]));
+    }
+    const rows = await tx
+      .select()
+      .from(warehouseTasks)
+      .where(and(...conditions))
+      .for("update");
+    return rows.map(mapTaskRecord);
+  }
+
+  async updateVipByOutboundOrderInTx(
+    transaction: unknown,
+    warehouseId: string,
+    outboundOrderId: string,
+    isVip: boolean,
+  ): Promise<number> {
+    const tx = toDrizzleTransaction(transaction);
+    const rows = await tx
+      .update(warehouseTasks)
+      .set({ isVip, updatedAt: new Date() })
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, warehouseId),
+          eq(warehouseTasks.outboundOrderId, outboundOrderId),
+          inArray(warehouseTasks.status, ["open", "in_progress", "bound_pending"]),
+        ),
+      )
+      .returning({ id: warehouseTasks.id });
+    return rows.length;
+  }
+
+  async cancelOpenPickTasksByOutboundOrderInTx(
+    transaction: unknown,
+    warehouseId: string,
+    outboundOrderId: string,
+  ): Promise<number> {
+    const tx = toDrizzleTransaction(transaction);
+    const rows = await tx
+      .update(warehouseTasks)
+      .set({ status: "cancelled", updatedAt: new Date() })
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, warehouseId),
+          eq(warehouseTasks.outboundOrderId, outboundOrderId),
+          eq(warehouseTasks.taskType, "pick"),
+          inArray(warehouseTasks.status, ["open", "in_progress"]),
+        ),
+      )
+      .returning({ id: warehouseTasks.id });
+    return rows.length;
+  }
+
+  async completePickTasksByOutboundOrderInTx(
+    transaction: unknown,
+    warehouseId: string,
+    outboundOrderId: string,
+    completedAt: Date,
+  ): Promise<number> {
+    const tx = toDrizzleTransaction(transaction);
+    const rows = await tx
+      .update(warehouseTasks)
+      .set({
+        status: "completed",
+        completedAt,
+        updatedAt: completedAt,
+      })
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, warehouseId),
+          eq(warehouseTasks.outboundOrderId, outboundOrderId),
+          eq(warehouseTasks.taskType, "pick"),
+          eq(warehouseTasks.status, "in_progress"),
+        ),
+      )
+      .returning({ id: warehouseTasks.id });
+    return rows.length;
+  }
+
+  async promoteNextBoundPendingPutbackInTx(
+    transaction: unknown,
+    warehouseId: string,
+    workerUserId: string,
+    now: Date,
+  ): Promise<WarehouseTaskEntity | null> {
+    const tx = toDrizzleTransaction(transaction);
+    const pendingRows = await tx
+      .select()
+      .from(warehouseTasks)
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, warehouseId),
+          eq(warehouseTasks.assignedToUserId, workerUserId),
+          eq(warehouseTasks.status, "bound_pending"),
+        ),
+      )
+      .orderBy(sql`${warehouseTasks.createdAt} ASC`, sql`${warehouseTasks.id} ASC`)
+      .limit(1)
+      .for("update");
+
+    const nextTask = pendingRows[0];
+    if (!nextTask) {
+      return null;
+    }
+
+    const updated = await tx
+      .update(warehouseTasks)
+      .set({
+        status: "in_progress",
+        claimedAt: nextTask.claimedAt ?? now,
+        pickedUpAt: nextTask.pickedUpAt ?? now,
+        updatedAt: now,
+      })
+      .where(and(eq(warehouseTasks.warehouseId, warehouseId), eq(warehouseTasks.id, nextTask.id)))
+      .returning();
+
+    return updated[0] ? mapTaskRecord(updated[0]) : null;
   }
 }

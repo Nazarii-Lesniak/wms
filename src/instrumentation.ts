@@ -12,14 +12,26 @@ import {
   liveCatalogUsageProvider,
   redirectExpectedOnSoftFreezeInTx,
   registerInventoryCrossModuleProviders,
+  setReservationRelocationProvider,
   setStagedPutawayGuardProvider,
 } from "@/modules/inventory";
+import {
+  hasOutboundReferencesForBatchInTx,
+  hasOutboundReferencesForPackagingInTx,
+  hasOutboundReferencesForPartnerInTx,
+  hasOutboundReferencesForSkuInTx,
+  inspectOutboundBinOccupancyInTx,
+  inspectOutboundZoneTypeLastBinGuardInTx,
+  outboundTaskLifecycleProvider,
+  relocateOutboundAllocatedStockInTx,
+} from "@/modules/outbound";
 import {
   createPutawayTaskInTx,
   findActiveTaskForWorkerInTx,
   findSpawnedTaskByReceiptBatchInTx,
   getStagedPutawayQuantityInTx,
   hasOpenTasksForBinInTx,
+  setOutboundTaskLifecycleProvider,
   syncTasksAfterSoftFreezeInTx,
 } from "@/modules/tasks";
 import { setBinOccupancyProvider, setInventoryFreezeRedirectProvider } from "@/modules/topology";
@@ -37,14 +49,16 @@ export function registerWorkspaceCrossModuleProviders(): void {
 
   setBinOccupancyProvider({
     async inspectBinOccupancy(transaction, warehouseId, binId) {
-      const [base, hasOpenTasks] = await Promise.all([
+      const [base, hasOpenTasks, hasOutboundRefs] = await Promise.all([
         liveBinOccupancyProvider.inspectBinOccupancy(transaction, warehouseId, binId),
         hasOpenTasksForBinInTx(transaction, warehouseId, binId),
+        inspectOutboundBinOccupancyInTx(transaction, warehouseId, binId),
       ]);
       return {
         hasCurrentStock: base.hasCurrentStock,
-        hasOpenTasks: base.hasOpenTasks || hasOpenTasks,
-        hasHistoricalMovementsOrTasks: base.hasHistoricalMovementsOrTasks || hasOpenTasks,
+        hasOpenTasks: base.hasOpenTasks || hasOpenTasks || hasOutboundRefs,
+        hasHistoricalMovementsOrTasks:
+          base.hasHistoricalMovementsOrTasks || hasOpenTasks || hasOutboundRefs,
       };
     },
     async inspectBinUpdateConstraintsInTx(transaction, warehouseId, binId) {
@@ -54,49 +68,78 @@ export function registerWorkspaceCrossModuleProviders(): void {
         binId,
       );
     },
+    async inspectZoneTypeLastBinGuardInTx(
+      transaction,
+      warehouseId,
+      zoneType,
+      remainingActiveUnfrozenCount,
+    ) {
+      return inspectOutboundZoneTypeLastBinGuardInTx(
+        transaction,
+        warehouseId,
+        zoneType,
+        remainingActiveUnfrozenCount,
+      );
+    },
   });
+
+  setReservationRelocationProvider({
+    relocateAllocatedStockInTx: (transaction, input) =>
+      relocateOutboundAllocatedStockInTx(transaction, input),
+  });
+
+  setOutboundTaskLifecycleProvider(outboundTaskLifecycleProvider);
 
   setCatalogUsageProvider({
     ...liveCatalogUsageProvider,
     async inspectSkuUsage(transaction, warehouseId, skuId) {
-      const [base, inboundUsage] = await Promise.all([
+      const [base, inboundUsage, outboundUsage] = await Promise.all([
         liveCatalogUsageProvider.inspectSkuUsage(transaction, warehouseId, skuId),
         hasInboundReferencesForSkuInTx(transaction, warehouseId, skuId),
+        hasOutboundReferencesForSkuInTx(transaction, warehouseId, skuId),
       ]);
       return {
         ...base,
-        hasOpenDocuments: base.hasOpenDocuments || inboundUsage.hasOpenDocuments,
-        hasDocumentReferences: base.hasDocumentReferences || inboundUsage.hasDocumentReferences,
+        hasOpenDocuments:
+          base.hasOpenDocuments || inboundUsage.hasOpenDocuments || outboundUsage.hasOpenDocuments,
+        hasDocumentReferences:
+          base.hasDocumentReferences ||
+          inboundUsage.hasDocumentReferences ||
+          outboundUsage.hasDocumentReferences,
       };
     },
     async inspectPackagingUsage(transaction, warehouseId, packagingId) {
-      const [base, hasInbound] = await Promise.all([
+      const [base, hasInbound, hasOutbound] = await Promise.all([
         liveCatalogUsageProvider.inspectPackagingUsage(transaction, warehouseId, packagingId),
         hasInboundReferencesForPackagingInTx(transaction, warehouseId, packagingId),
+        hasOutboundReferencesForPackagingInTx(transaction, warehouseId, packagingId),
       ]);
       return {
         ...base,
-        hasDocumentReferences: base.hasDocumentReferences || hasInbound,
+        hasDocumentReferences: base.hasDocumentReferences || hasInbound || hasOutbound,
       };
     },
     async inspectBatchUsage(transaction, warehouseId, batchId) {
-      const [base, hasInbound] = await Promise.all([
+      const [base, hasInbound, hasOutbound] = await Promise.all([
         liveCatalogUsageProvider.inspectBatchUsage(transaction, warehouseId, batchId),
         hasInboundReferencesForBatchInTx(transaction, warehouseId, batchId),
+        hasOutboundReferencesForBatchInTx(transaction, warehouseId, batchId),
       ]);
       return {
         ...base,
-        hasDocumentReferences: base.hasDocumentReferences || hasInbound,
+        hasDocumentReferences: base.hasDocumentReferences || hasInbound || hasOutbound,
       };
     },
     async inspectPartnerUsage(transaction, warehouseId, partnerId) {
-      const [base, hasInboundAsnReferences] = await Promise.all([
+      const [base, hasInboundAsnReferences, hasOutboundRefs] = await Promise.all([
         liveCatalogUsageProvider.inspectPartnerUsage(transaction, warehouseId, partnerId),
         hasInboundReferencesForPartnerInTx(transaction, warehouseId, partnerId),
+        hasOutboundReferencesForPartnerInTx(transaction, warehouseId, partnerId),
       ]);
       return {
         ...base,
         hasInboundAsnReferences: base.hasInboundAsnReferences || hasInboundAsnReferences,
+        hasOutboundOrderReferences: hasOutboundRefs,
       };
     },
   });
@@ -146,6 +189,22 @@ export function registerWorkspaceCrossModuleProviders(): void {
       return withTransaction(async (tx) => {
         const activeTask = await findActiveTaskForWorkerInTx(tx, warehouseId, userId);
         if (activeTask) {
+          if (activeTask.taskType === "pick" && activeTask.outboundOrderId) {
+            return {
+              kind: "task",
+              owningRole: "picker",
+              summary: `Picking order ${activeTask.outboundOrderId.slice(0, 8)}`,
+              resumePath: `/w/${warehouseId}/outbound/${activeTask.outboundOrderId}/pick`,
+            };
+          }
+          if (activeTask.taskType === "putback") {
+            return {
+              kind: "task",
+              owningRole: "picker",
+              summary: `Putback task ${activeTask.id.slice(0, 8)} (${activeTask.quantity} units)`,
+              resumePath: `/w/${warehouseId}/tasks/${activeTask.id}/putback`,
+            };
+          }
           return {
             kind: "task",
             owningRole: "picker",

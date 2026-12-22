@@ -1,0 +1,6 @@
+DROP INDEX IF EXISTS idx_outbound_shipping_parcel_items_warehouse_batch;
+DROP INDEX IF EXISTS idx_outbound_shipping_parcel_items_warehouse_sku;
+DROP INDEX IF EXISTS idx_outbound_shipping_parcel_items_warehouse_line;
+DROP INDEX IF EXISTS idx_outbound_shipping_parcel_items_warehouse_parcel;
+
+DROP TABLE IF EXISTS outbound_shipping_parcel_items;

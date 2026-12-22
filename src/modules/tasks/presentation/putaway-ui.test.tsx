@@ -74,7 +74,8 @@ describe("T12 & RF5: SCR-07 Putaway Queue, SCR-08 Execution, SCR-09 Reclaim Dial
       </NextIntlClientProvider>,
     );
 
-    expect(managerHtml).toContain("Putaway Queue");
+    expect(managerHtml).toContain("Warehouse Task Queue");
+    expect(managerHtml).toContain("VIP only");
     expect(managerHtml).toContain("Reclaim");
     expect(managerHtml).toContain("Search SKU code or name...");
     expect(managerHtml).toContain("All assignees");

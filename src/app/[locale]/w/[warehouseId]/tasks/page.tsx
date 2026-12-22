@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { listWarehouseTasks, PutawayQueueClient } from "@/modules/tasks";
 import { listBins, listZones } from "@/modules/topology";
-import { RoleClampedSync } from "@/modules/warehouses";
+import { listWarehouseOperationalMembers, RoleClampedSync } from "@/modules/warehouses";
 import { ErrorAlert } from "@/shared/ui";
 import { requireWorkspacePageContext } from "../workspace-guard";
 
@@ -19,10 +19,23 @@ export default async function WarehouseTasksPage({
   });
   const t = await getTranslations();
 
-  const [tasksResult, zonesResult, binsResult] = await Promise.all([
+  const [
+    tasksResult,
+    zonesResult,
+    binsResult,
+    membersResult,
+    inProgressTasksResult,
+    boundPendingTasksResult,
+  ] = await Promise.all([
     listWarehouseTasks(session.user.id, warehouseId, { limit: 50 }),
     listZones(session.user.id, warehouseId, { limit: 100 }),
     listBins(session.user.id, warehouseId, { isActive: true, isFrozen: false, limit: 100 }),
+    listWarehouseOperationalMembers(session.user.id, warehouseId, {
+      role: "picker",
+      limit: 100,
+    }),
+    listWarehouseTasks(session.user.id, warehouseId, { status: "in_progress", limit: 100 }),
+    listWarehouseTasks(session.user.id, warehouseId, { status: "bound_pending", limit: 100 }),
   ]);
 
   if (!tasksResult.ok) {
@@ -51,6 +64,24 @@ export default async function WarehouseTasksPage({
         .map((b) => ({ id: b.id, label: b.canonicalAddress }))
     : [];
 
+  const activeTasks = [
+    ...(inProgressTasksResult.ok ? inProgressTasksResult.value.items : []),
+    ...(boundPendingTasksResult.ok ? boundPendingTasksResult.value.items : []),
+  ];
+  const busyUserIds = new Set(
+    activeTasks
+      .filter((task) => task.assignedToUserId)
+      .map((task) => task.assignedToUserId as string),
+  );
+  const assignees = membersResult.ok
+    ? [...membersResult.value]
+        .sort((a, b) => Number(busyUserIds.has(a.userId)) - Number(busyUserIds.has(b.userId)))
+        .map((member) => ({
+          id: member.userId,
+          label: member.displayName || member.email,
+        }))
+    : undefined;
+
   return (
     <div className="space-y-4">
       <RoleClampedSync pending={context.roleClamped} />
@@ -59,7 +90,10 @@ export default async function WarehouseTasksPage({
         locale={locale}
         activeRole={context.activeRole}
         currentUserId={session.user.id}
+        assignees={assignees}
         initialItems={tasksResult.value.items}
+        initialHasNext={tasksResult.value.hasNext}
+        initialNextCursor={tasksResult.value.nextCursor}
         storageBins={storageBins}
       />
     </div>

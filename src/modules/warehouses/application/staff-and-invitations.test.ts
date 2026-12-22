@@ -385,4 +385,99 @@ describe("T10: staff management and invitations use cases", () => {
       expect(removeRes.error.code).toBe("CONFLICT");
     }
   });
+
+  it("allows warehouse_manager to list operational members by role, includes isOwner, minimizes fields, and blocks non-members/invalid UUIDs (S1-01)", async () => {
+    const ports = buildPorts();
+    const OWNER_USER_ID = "00000000-0000-4000-8000-000000000099";
+    vi.mocked(ports.memberships.findByWarehouseAndUser).mockImplementation(async (_wh, userId) =>
+      userId === OWNER_ID
+        ? {
+            id: M_OWNER_ID,
+            warehouseId: W1_ID,
+            userId: OWNER_ID,
+            isOwner: false,
+            grantedRoles: ["warehouse_manager"],
+            activeRole: "warehouse_manager",
+            roleClampedNoticePending: false,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          }
+        : null,
+    );
+    vi.mocked(ports.memberships.listWarehouseMembers).mockResolvedValue({
+      items: [
+        {
+          id: M_STAFF_ID,
+          warehouseId: W1_ID,
+          userId: JOINER_ID,
+          email: "picker@example.com",
+          username: "picker1",
+          displayName: "Picker One",
+          isOwner: false,
+          grantedRoles: ["picker"],
+          activeRole: "picker",
+          createdAt: new Date(),
+        },
+        {
+          id: "00000000-0000-4000-8000-000000000088",
+          warehouseId: W1_ID,
+          userId: OWNER_USER_ID,
+          email: "owner@example.com",
+          username: "owner1",
+          displayName: "Warehouse Owner",
+          isOwner: true,
+          grantedRoles: ["system_administrator"],
+          activeRole: "system_administrator",
+          createdAt: new Date(),
+        },
+        {
+          id: M_OWNER_ID,
+          warehouseId: W1_ID,
+          userId: OWNER_ID,
+          email: "manager@example.com",
+          username: "manager1",
+          displayName: "Manager One",
+          isOwner: false,
+          grantedRoles: ["warehouse_manager"],
+          activeRole: "warehouse_manager",
+          createdAt: new Date(),
+        },
+      ],
+      nextCursor: null,
+    });
+
+    const staff = createStaffManagementUseCases(ports);
+    const pickerList = await staff.listWarehouseOperationalMembers(OWNER_ID, W1_ID, {
+      role: "picker",
+      limit: 100,
+    });
+    expect(pickerList.ok).toBe(true);
+    if (pickerList.ok) {
+      expect(pickerList.value.map((member) => member.userId)).toEqual([JOINER_ID, OWNER_USER_ID]);
+      for (const item of pickerList.value) {
+        expect(Object.keys(item).sort()).toEqual([
+          "displayName",
+          "email",
+          "grantedRoles",
+          "userId",
+        ]);
+      }
+    }
+
+    const outsider = await staff.listWarehouseOperationalMembers(JOINER_ID, W1_ID, {
+      role: "picker",
+    });
+    expect(outsider.ok).toBe(false);
+    if (!outsider.ok) {
+      expect(outsider.error.code).toBe("NOT_FOUND");
+    }
+
+    const invalidWarehouse = await staff.listWarehouseOperationalMembers(OWNER_ID, "not-a-uuid", {
+      role: "picker",
+    });
+    expect(invalidWarehouse.ok).toBe(false);
+    if (!invalidWarehouse.ok) {
+      expect(invalidWarehouse.error.code).toBe("NOT_FOUND");
+    }
+  });
 });

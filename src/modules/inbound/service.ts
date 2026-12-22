@@ -1,4 +1,11 @@
 import { consumeRateLimit } from "@/modules/auth";
+
+export type {
+  AsnDetailView,
+  AsnDirectoryItem,
+  QuarantineDispositionDirectoryItem,
+} from "./infrastructure";
+
 import { ensureOrCreateBatchInTx } from "@/modules/catalog";
 import {
   convertQualityStatusInTx,
