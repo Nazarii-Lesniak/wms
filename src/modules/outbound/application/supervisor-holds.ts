@@ -1,8 +1,133 @@
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
 import { assertOrderHasActiveHold, validateOutboundReasonCode } from "../domain";
-import type { OutboundOrderEntity } from "./types";
 import type { OutboundAppPorts } from "./ports";
 import type { supervisorResolveHoldSchema } from "./schemas";
+import type { OutboundOrderAllocationEntity, OutboundOrderEntity } from "./types";
+
+function getWarehouseLocalDateString(now: Date, timezone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone || "Europe/Kyiv",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+async function isAllocationBatchBlockedInTx(
+  ports: OutboundAppPorts,
+  transaction: unknown,
+  warehouseId: string,
+  batchId: string | null,
+  todayDate: string,
+): Promise<boolean> {
+  if (!batchId) return false;
+  const batch = await ports.catalog.findBatchByIdInTx(transaction, warehouseId, batchId);
+  if (!batch) return false;
+  return batch.isHeld || (batch.expiryDate !== null && batch.expiryDate < todayDate);
+}
+
+async function spawnGroupedPutbackTasksInTx(
+  ports: OutboundAppPorts,
+  transaction: unknown,
+  input: {
+    readonly warehouseId: string;
+    readonly actorUserId: string;
+    readonly order: OutboundOrderEntity;
+    readonly allocations: readonly OutboundOrderAllocationEntity[];
+    readonly now: Date;
+  },
+): Promise<Result<void, AppError>> {
+  const activeCartTaskSpawnedByWorker = new Set<string>();
+  const transitGroups = new Map<
+    string,
+    {
+      readonly locationType: "bin" | "cart_user";
+      readonly locationId: string;
+      readonly skuId: string;
+      readonly batchId: string | null;
+      quantity: number;
+      readonly allocationIds: string[];
+    }
+  >();
+
+  for (const allocation of input.allocations) {
+    const key = `${allocation.locationType}:${allocation.locationId}:${allocation.skuId}:${allocation.batchId ?? "null"}`;
+    const existing = transitGroups.get(key);
+    if (existing) {
+      existing.quantity += allocation.quantity;
+      existing.allocationIds.push(allocation.id);
+    } else {
+      transitGroups.set(key, {
+        locationType: allocation.locationType,
+        locationId: allocation.locationId,
+        skuId: allocation.skuId,
+        batchId: allocation.batchId,
+        quantity: allocation.quantity,
+        allocationIds: [allocation.id],
+      });
+    }
+  }
+
+  for (const group of transitGroups.values()) {
+    const suggestion = await ports.inventory.suggestAndCommitPutawayInTx(transaction, {
+      warehouseId: input.warehouseId,
+      actorUserId: input.actorUserId,
+      skuId: group.skuId,
+      batchId: group.batchId,
+      qualityStatus: "good",
+      quantity: group.quantity,
+      sourceReference: `outbound_hold_cancel:${input.order.id}:${group.skuId}`,
+    });
+    if (!suggestion.ok) return suggestion;
+
+    const isCartOrigin = group.locationType === "cart_user";
+    let taskStatus: "open" | "in_progress" | "bound_pending" = "open";
+    let assignedToUserId: string | null = null;
+    let claimedAt: Date | null = null;
+    let pickedUpAt: Date | null = null;
+
+    if (isCartOrigin) {
+      assignedToUserId = group.locationId;
+      if (!activeCartTaskSpawnedByWorker.has(group.locationId)) {
+        taskStatus = "in_progress";
+        claimedAt = input.now;
+        pickedUpAt = input.now;
+        activeCartTaskSpawnedByWorker.add(group.locationId);
+      } else {
+        taskStatus = "bound_pending";
+      }
+    }
+
+    await ports.tasks.insertOutboundTaskInTx(transaction, {
+      id: ports.generateId(),
+      warehouseId: input.warehouseId,
+      taskType: "putback",
+      status: taskStatus,
+      sourceOrigin: isCartOrigin ? "outbound_cancel_cart" : "outbound_cancel_staging",
+      outboundOrderId: input.order.id,
+      isVip: input.order.isVip,
+      sourceBinId: isCartOrigin ? null : group.locationId,
+      targetBinId: suggestion.value.targetBinId,
+      expectedCommitmentId: suggestion.value.expectedCommitmentId,
+      needsTargetBin: suggestion.value.needsTargetBin,
+      skuId: group.skuId,
+      batchId: group.batchId,
+      quantity: group.quantity,
+      assignedToUserId,
+      claimedAt,
+      pickedUpAt,
+      createdByUserId: input.actorUserId,
+    });
+
+    for (const allocationId of group.allocationIds) {
+      await ports.allocations.updateAllocationInTx(transaction, input.warehouseId, allocationId, {
+        stage: "putback_pending",
+      });
+    }
+  }
+
+  return ok(undefined);
+}
 
 async function resolveQuarantineBinInTx(
   ports: OutboundAppPorts,
@@ -128,7 +253,14 @@ export async function resolveOutboundSupervisorHoldUseCase(
         );
       }
 
-      // Apply discrepancy dispositions (Quarantine for damaged, lost_and_found write-off for physical shortage)
+      // Apply discrepancy dispositions with mutable per-allocation remaining quantities so multiple discrepancies do not overwrite stale values.
+      const remainingByAllocationId = new Map<string, number>();
+      for (const allocation of activeAllocations) {
+        if (allocation.stage === "staged_packing") {
+          remainingByAllocationId.set(allocation.id, allocation.quantity);
+        }
+      }
+
       for (const disc of openDiscrepancies) {
         let remainingToDispose = disc.quantity;
         const matchingAllocations = activeAllocations.filter(
@@ -141,8 +273,12 @@ export async function resolveOutboundSupervisorHoldUseCase(
 
         for (const alloc of matchingAllocations) {
           if (remainingToDispose <= 0) break;
-          const consumeQty = Math.min(alloc.quantity, remainingToDispose);
-          remainingToDispose -= consumeQty;
+          const currentRemaining = remainingByAllocationId.get(alloc.id) ?? 0;
+          if (currentRemaining <= 0) continue;
+          const consumedQuantity = Math.min(currentRemaining, remainingToDispose);
+          remainingToDispose -= consumedQuantity;
+          const nextRemaining = currentRemaining - consumedQuantity;
+          remainingByAllocationId.set(alloc.id, nextRemaining);
 
           if (disc.discrepancyKind === "damaged" && chosenQuarantineBinId) {
             const moved = await ports.inventory.moveAllocatedToQuarantineInTx(transaction, {
@@ -154,7 +290,7 @@ export async function resolveOutboundSupervisorHoldUseCase(
               skuId: alloc.skuId,
               batchId: alloc.batchId,
               qualityStatus: "defect",
-              quantity: consumeQty,
+              quantity: consumedQuantity,
               reasonCode: "outbound_damaged_quarantine",
               reasonExplanation: reasonResult.value.reasonExplanation,
               operationReference: `outbound_order:${order.id}:discrepancy:${disc.id}`,
@@ -167,7 +303,7 @@ export async function resolveOutboundSupervisorHoldUseCase(
               binId: alloc.locationId,
               skuId: alloc.skuId,
               batchId: alloc.batchId,
-              quantity: consumeQty,
+              quantity: consumedQuantity,
               reasonCode: "outbound_shortage_write_off",
               reasonExplanation: reasonResult.value.reasonExplanation,
               operationReference: `outbound_order:${order.id}:discrepancy:${disc.id}`,
@@ -175,13 +311,13 @@ export async function resolveOutboundSupervisorHoldUseCase(
             if (!writtenOff.ok) return writtenOff;
           }
 
-          if (consumeQty === alloc.quantity) {
+          if (nextRemaining === 0) {
             await ports.allocations.updateAllocationInTx(transaction, warehouseId, alloc.id, {
               stage: disc.discrepancyKind === "damaged" ? "quarantined" : "written_off",
             });
           } else {
             await ports.allocations.updateAllocationInTx(transaction, warehouseId, alloc.id, {
-              quantity: alloc.quantity - consumeQty,
+              quantity: nextRemaining,
             });
           }
         }
@@ -219,7 +355,8 @@ export async function resolveOutboundSupervisorHoldUseCase(
         const updated = await ports.orders.updateOrderInTx(transaction, warehouseId, order.id, {
           status: "checked",
           isShortShipped: true,
-          shortShipReasonCode: "partial_stock_approved",
+          shortShipReasonCode: input.shortShipReasonCode ?? "partial_stock_approved",
+          shortShipReasonExplanation: reasonResult.value.reasonExplanation,
           holdKind: null,
           holdResolutionAction: "approved_short_ship",
           holdResolutionReasonCode: reasonResult.value.reasonCode,
@@ -233,7 +370,7 @@ export async function resolveOutboundSupervisorHoldUseCase(
         return ok(updated);
       }
 
-      // Cancelled after discrepancy -> spawn Putback Task for all remaining good units in Packing
+      // Cancelled after discrepancy -> spawn grouped Putback Task for all remaining good units in Packing
       await ports.discrepancies.resolveOpenByOrderInTx(transaction, warehouseId, order.id, {
         resolutionStatus: "resolved_cancelled",
         targetQuarantineBinId: chosenQuarantineBinId,
@@ -243,42 +380,14 @@ export async function resolveOutboundSupervisorHoldUseCase(
         resolutionReasonExplanation: reasonResult.value.reasonExplanation,
       });
 
-      for (const goodAlloc of refreshedPackingAllocations) {
-        const suggestion = await ports.inventory.suggestAndCommitPutawayInTx(transaction, {
-          warehouseId,
-          actorUserId,
-          skuId: goodAlloc.skuId,
-          batchId: goodAlloc.batchId,
-          qualityStatus: "good",
-          quantity: goodAlloc.quantity,
-          sourceReference: `outbound_cancel:${order.id}:${goodAlloc.id}`,
-        });
-        if (!suggestion.ok) return suggestion;
-
-        await ports.tasks.insertOutboundTaskInTx(transaction, {
-          id: ports.generateId(),
-          warehouseId,
-          taskType: "putback",
-          status: "open",
-          sourceOrigin: "outbound_cancel_staging",
-          outboundOrderId: order.id,
-          isVip: order.isVip,
-          sourceBinId: goodAlloc.locationId,
-          targetBinId: suggestion.value.targetBinId,
-          expectedCommitmentId: suggestion.value.expectedCommitmentId,
-          needsTargetBin: suggestion.value.needsTargetBin,
-          skuId: goodAlloc.skuId,
-          batchId: goodAlloc.batchId,
-          quantity: goodAlloc.quantity,
-          assignedToUserId: null,
-          claimedAt: null,
-          pickedUpAt: null,
-          createdByUserId: actorUserId,
-        });
-        await ports.allocations.updateAllocationInTx(transaction, warehouseId, goodAlloc.id, {
-          stage: "putback_pending",
-        });
-      }
+      const spawned = await spawnGroupedPutbackTasksInTx(ports, transaction, {
+        warehouseId,
+        actorUserId,
+        order,
+        allocations: refreshedPackingAllocations,
+        now,
+      });
+      if (!spawned.ok) return spawned;
 
       const cancelled = await ports.orders.updateOrderInTx(transaction, warehouseId, order.id, {
         status: "cancelled",
@@ -288,7 +397,8 @@ export async function resolveOutboundSupervisorHoldUseCase(
         holdResolutionExplanation: reasonResult.value.reasonExplanation,
         holdResolvedByUserId: actorUserId,
         holdResolvedAt: now,
-        cancelReasonCode: "damaged_or_expired_lot",
+        cancelReasonCode: input.cancelReasonCode ?? "damaged_or_expired_lot",
+        cancelReasonExplanation: reasonResult.value.reasonExplanation,
         cancelledByUserId: actorUserId,
         cancelledAt: now,
       });
@@ -296,8 +406,88 @@ export async function resolveOutboundSupervisorHoldUseCase(
       return ok(cancelled);
     }
 
+    const todayDate = getWarehouseLocalDateString(now, warehouse.timezone);
+
     // Soft Freeze / Batch Hold / Expired Batch resolution (AC-03)
     if (input.action === "reallocated_resumed") {
+      // Re-validate every active allocation's bin and batch; if a storage allocation is still blocked, attempt FEFO/FIFO reallocation.
+      for (const alloc of activeAllocations) {
+        if (alloc.stage === "allocated_storage") {
+          const bin = await ports.topology.findBinByIdInTxForUpdate(
+            transaction,
+            warehouseId,
+            alloc.locationId,
+          );
+          const batchBlocked = await isAllocationBatchBlockedInTx(
+            ports,
+            transaction,
+            warehouseId,
+            alloc.batchId,
+            todayDate,
+          );
+          if (!bin?.isActive || bin.isFrozen || batchBlocked) {
+            const released = await ports.inventory.releaseStockAllocationInTx(transaction, {
+              warehouseId,
+              actorUserId,
+              binId: alloc.locationId,
+              skuId: alloc.skuId,
+              batchId: alloc.batchId,
+              quantity: alloc.quantity,
+            });
+            if (!released.ok) return released;
+            await ports.allocations.updateAllocationInTx(transaction, warehouseId, alloc.id, {
+              stage: "released",
+            });
+            const reallocated = await ports.inventory.allocateStockFefoFifoInTx(transaction, {
+              warehouseId,
+              actorUserId,
+              skuId: alloc.skuId,
+              requestedQuantity: alloc.quantity,
+              mode: "all_or_nothing",
+            });
+            if (!reallocated.ok) {
+              return err(
+                createAppError(
+                  "CONFLICT",
+                  "Blocking Soft Freeze / Batch Hold / Expiry condition is still active and alternate eligible stock is insufficient to resume.",
+                ),
+              );
+            }
+            await ports.allocations.insertAllocationsBatchInTx(
+              transaction,
+              reallocated.value.slices.map((slice) => ({
+                id: ports.generateId(),
+                warehouseId,
+                outboundOrderId: order.id,
+                outboundOrderLineId: alloc.outboundOrderLineId,
+                skuId: alloc.skuId,
+                batchId: slice.batchId,
+                stage: "allocated_storage" as const,
+                locationType: "bin" as const,
+                locationId: slice.binId,
+                quantity: slice.allocatedQuantity,
+              })),
+            );
+          }
+        } else {
+          const batchBlocked = await isAllocationBatchBlockedInTx(
+            ports,
+            transaction,
+            warehouseId,
+            alloc.batchId,
+            todayDate,
+          );
+          if (batchBlocked) {
+            return err(
+              createAppError(
+                "CONFLICT",
+                "Cannot resume order while transit units remain under Batch Hold or expired; lift the hold or choose Short-Ship / Cancel.",
+              ),
+            );
+          }
+        }
+      }
+
       const updated = await ports.orders.updateOrderInTx(transaction, warehouseId, order.id, {
         holdKind: null,
         holdResolutionAction: "reallocated_resumed",
@@ -311,10 +501,52 @@ export async function resolveOutboundSupervisorHoldUseCase(
     }
 
     if (input.action === "approved_short_ship") {
-      const transitUnits = activeAllocations
-        .filter((a) => a.stage !== "allocated_storage")
-        .reduce((sum, a) => sum + a.quantity, 0);
-      if (transitUnits <= 0) {
+      // Quarantine any held/expired transit lots and count only eligible remaining transit units.
+      const transitAllocations = activeAllocations.filter((a) => a.stage !== "allocated_storage");
+      let eligibleTransitUnits = 0;
+      for (const alloc of transitAllocations) {
+        const batchBlocked =
+          (order.holdKind === "batch_hold" || order.holdKind === "expired_batch") &&
+          (await isAllocationBatchBlockedInTx(
+            ports,
+            transaction,
+            warehouseId,
+            alloc.batchId,
+            todayDate,
+          ));
+        if (batchBlocked) {
+          if (!chosenQuarantineBinId) {
+            return err(
+              createAppError(
+                "CONFLICT",
+                "Active Quarantine Bin is required to quarantine held or expired transit units.",
+              ),
+            );
+          }
+          const moved = await ports.inventory.moveAllocatedToQuarantineInTx(transaction, {
+            warehouseId,
+            actorUserId,
+            sourceLocationType: alloc.locationType,
+            sourceLocationId: alloc.locationId,
+            quarantineBinId: chosenQuarantineBinId,
+            skuId: alloc.skuId,
+            batchId: alloc.batchId,
+            qualityStatus: "quarantine",
+            quantity: alloc.quantity,
+            reasonCode: "outbound_hold_quarantine",
+            reasonExplanation: reasonResult.value.reasonExplanation,
+            operationReference: `outbound_order:${order.id}`,
+          });
+          if (!moved.ok) return moved;
+          await ports.allocations.updateAllocationInTx(transaction, warehouseId, alloc.id, {
+            stage: "quarantined",
+          });
+        } else {
+          eligibleTransitUnits += alloc.quantity;
+        }
+      }
+
+      if (eligibleTransitUnits <= 0) {
         return err(
           createAppError(
             "VALIDATION_ERROR",
@@ -322,8 +554,9 @@ export async function resolveOutboundSupervisorHoldUseCase(
           ),
         );
       }
+
       for (const storageAlloc of activeAllocations.filter((a) => a.stage === "allocated_storage")) {
-        await ports.inventory.releaseStockAllocationInTx(transaction, {
+        const released = await ports.inventory.releaseStockAllocationInTx(transaction, {
           warehouseId,
           actorUserId,
           binId: storageAlloc.locationId,
@@ -331,6 +564,7 @@ export async function resolveOutboundSupervisorHoldUseCase(
           batchId: storageAlloc.batchId,
           quantity: storageAlloc.quantity,
         });
+        if (!released.ok) return released;
         await ports.allocations.updateAllocationInTx(transaction, warehouseId, storageAlloc.id, {
           stage: "released",
         });
@@ -339,7 +573,8 @@ export async function resolveOutboundSupervisorHoldUseCase(
       const updated = await ports.orders.updateOrderInTx(transaction, warehouseId, order.id, {
         holdKind: null,
         isShortShipped: true,
-        shortShipReasonCode: "partial_stock_approved",
+        shortShipReasonCode: input.shortShipReasonCode ?? "partial_stock_approved",
+        shortShipReasonExplanation: reasonResult.value.reasonExplanation,
         holdResolutionAction: "approved_short_ship",
         holdResolutionReasonCode: reasonResult.value.reasonCode,
         holdResolutionExplanation: reasonResult.value.reasonExplanation,
@@ -359,9 +594,11 @@ export async function resolveOutboundSupervisorHoldUseCase(
       "voided",
     );
 
+    const goodTransitForPutback: OutboundOrderAllocationEntity[] = [];
+
     for (const alloc of activeAllocations) {
       if (alloc.stage === "allocated_storage") {
-        await ports.inventory.releaseStockAllocationInTx(transaction, {
+        const released = await ports.inventory.releaseStockAllocationInTx(transaction, {
           warehouseId,
           actorUserId,
           binId: alloc.locationId,
@@ -369,16 +606,24 @@ export async function resolveOutboundSupervisorHoldUseCase(
           batchId: alloc.batchId,
           quantity: alloc.quantity,
         });
+        if (!released.ok) return released;
         await ports.allocations.updateAllocationInTx(transaction, warehouseId, alloc.id, {
           stage: "released",
         });
         continue;
       }
 
-      if (
-        chosenQuarantineBinId &&
-        (order.holdKind === "batch_hold" || order.holdKind === "expired_batch")
-      ) {
+      const batchBlocked =
+        (order.holdKind === "batch_hold" || order.holdKind === "expired_batch") &&
+        (await isAllocationBatchBlockedInTx(
+          ports,
+          transaction,
+          warehouseId,
+          alloc.batchId,
+          todayDate,
+        ));
+
+      if (chosenQuarantineBinId && batchBlocked) {
         const moved = await ports.inventory.moveAllocatedToQuarantineInTx(transaction, {
           warehouseId,
           actorUserId,
@@ -397,7 +642,20 @@ export async function resolveOutboundSupervisorHoldUseCase(
         await ports.allocations.updateAllocationInTx(transaction, warehouseId, alloc.id, {
           stage: "quarantined",
         });
+      } else {
+        goodTransitForPutback.push(alloc);
       }
+    }
+
+    if (goodTransitForPutback.length > 0) {
+      const spawned = await spawnGroupedPutbackTasksInTx(ports, transaction, {
+        warehouseId,
+        actorUserId,
+        order,
+        allocations: goodTransitForPutback,
+        now,
+      });
+      if (!spawned.ok) return spawned;
     }
 
     const cancelled = await ports.orders.updateOrderInTx(transaction, warehouseId, order.id, {
@@ -408,7 +666,8 @@ export async function resolveOutboundSupervisorHoldUseCase(
       holdResolutionExplanation: reasonResult.value.reasonExplanation,
       holdResolvedByUserId: actorUserId,
       holdResolvedAt: now,
-      cancelReasonCode: "damaged_or_expired_lot",
+      cancelReasonCode: input.cancelReasonCode ?? "damaged_or_expired_lot",
+      cancelReasonExplanation: reasonResult.value.reasonExplanation,
       cancelledByUserId: actorUserId,
       cancelledAt: now,
     });

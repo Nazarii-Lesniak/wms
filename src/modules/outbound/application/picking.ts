@@ -166,7 +166,7 @@ export async function recordPickTransferUseCase(
 
     if (blockedKind !== null) {
       // Lazy re-allocation on Soft Freeze, Batch Hold, or local expiry (AC-06, AC-16b/c)
-      await ports.inventory.releaseStockAllocationInTx(transaction, {
+      const released = await ports.inventory.releaseStockAllocationInTx(transaction, {
         warehouseId,
         actorUserId,
         binId: targetAllocation.locationId,
@@ -174,6 +174,7 @@ export async function recordPickTransferUseCase(
         batchId: targetAllocation.batchId,
         quantity: targetAllocation.quantity,
       });
+      if (!released.ok) return released;
       await ports.allocations.updateAllocationInTx(transaction, warehouseId, targetAllocation.id, {
         stage: "released",
       });
@@ -375,6 +376,33 @@ export async function dropoffOrderToPackingUseCase(
       return err(
         createAppError("CONFLICT", "Cannot drop off an order with zero picked units into Packing."),
       );
+    }
+
+    // Enforce AC-05: any shortfall below requested line quantities requires explicit Short-Shipped confirmation.
+    if (!order.isShortShipped) {
+      const orderLines = await ports.orders.listLinesByOrderInTxForUpdate(
+        transaction,
+        warehouseId,
+        order.id,
+      );
+      const pickedByLine = new Map<string, number>();
+      for (const allocation of cartAllocations) {
+        pickedByLine.set(
+          allocation.outboundOrderLineId,
+          (pickedByLine.get(allocation.outboundOrderLineId) ?? 0) + allocation.quantity,
+        );
+      }
+      const hasUncoveredShortfall = orderLines.some(
+        (line) => (pickedByLine.get(line.id) ?? 0) < line.requestedQuantity,
+      );
+      if (hasUncoveredShortfall) {
+        return err(
+          createAppError(
+            "CONFLICT",
+            "Order has unpicked shortfall units; confirm Short-Shipped with a mandatory Reason Code before dropping off to Packing.",
+          ),
+        );
+      }
     }
 
     for (const allocation of cartAllocations) {

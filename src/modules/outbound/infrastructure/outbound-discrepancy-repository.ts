@@ -103,7 +103,12 @@ export class OutboundDiscrepancyRepository {
     const rows = await tx
       .update(outboundDiscrepancies)
       .set({
-        ...patch,
+        resolutionStatus: patch.resolutionStatus,
+        targetQuarantineBinId: sql`CASE WHEN ${outboundDiscrepancies.discrepancyKind} = 'damaged' THEN ${patch.targetQuarantineBinId} ELSE NULL END`,
+        resolvedByUserId: patch.resolvedByUserId,
+        resolvedAt: patch.resolvedAt,
+        resolutionReasonCode: patch.resolutionReasonCode,
+        resolutionReasonExplanation: patch.resolutionReasonExplanation,
         updatedAt: sql`NOW()`,
       })
       .where(

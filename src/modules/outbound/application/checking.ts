@@ -234,13 +234,27 @@ export async function reportCheckerDiscrepancyUseCase(
         a.skuId === input.skuId &&
         (a.batchId ?? null) === (input.batchId ?? null),
     );
-    const stagedQty = matching.reduce((sum, a) => sum + a.quantity, 0);
+    const openDiscrepancies = await ports.discrepancies.listOpenByOrderInTxForUpdate(
+      transaction,
+      warehouseId,
+      order.id,
+    );
+    const alreadyDiscrepantQuantity = openDiscrepancies
+      .filter(
+        (d) =>
+          d.outboundOrderLineId === input.outboundOrderLineId &&
+          d.skuId === input.skuId &&
+          (d.batchId ?? null) === (input.batchId ?? null),
+      )
+      .reduce((sum, d) => sum + d.quantity, 0);
+    const stagedQuantity = matching.reduce((sum, a) => sum + a.quantity, 0);
+    const remainingEligibleQuantity = stagedQuantity - alreadyDiscrepantQuantity;
     const sourcePackingBinId = matching[0]?.locationId;
-    if (!sourcePackingBinId || stagedQty < input.quantity) {
+    if (!sourcePackingBinId || remainingEligibleQuantity < input.quantity) {
       return err(
         createAppError(
           "VALIDATION_ERROR",
-          `Discrepancy quantity (${input.quantity}) exceeds staged Packing quantity (${stagedQty}).`,
+          `Discrepancy quantity (${input.quantity}) exceeds remaining staged Packing quantity (${remainingEligibleQuantity}).`,
         ),
       );
     }

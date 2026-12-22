@@ -1,8 +1,17 @@
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
 import { validateOutboundReasonCode } from "../domain";
-import type { OutboundOrderEntity } from "./types";
 import type { OutboundAppPorts } from "./ports";
 import type { finalizeShortPickSchema, reportShortPickSchema } from "./schemas";
+import type { OutboundOrderEntity } from "./types";
+
+function getWarehouseLocalDateString(now: Date, timezone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone || "Europe/Kyiv",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
 
 export async function reportShortPickUseCase(
   ports: OutboundAppPorts,
@@ -120,6 +129,25 @@ export async function reportShortPickUseCase(
 
     // Step 4: transfer any positive foundQuantity BEFORE placing Soft Freeze on source Bin
     if (input.foundQuantity > 0) {
+      if (targetAllocation.batchId) {
+        const batch = await ports.catalog.findBatchByIdInTx(
+          transaction,
+          warehouseId,
+          targetAllocation.batchId,
+        );
+        const todayDate = getWarehouseLocalDateString(ports.now(), warehouse.timezone);
+        if (batch && (batch.isHeld || (batch.expiryDate !== null && batch.expiryDate < todayDate))) {
+          return err(
+            createAppError(
+              "CONFLICT",
+              batch.isHeld
+                ? "Cannot pick units from a batch under Batch Hold."
+                : "Cannot pick units from an expired batch.",
+            ),
+          );
+        }
+      }
+
       const picked = await ports.inventory.transferAllocatedToCartInTx(transaction, {
         warehouseId,
         actorUserId,
@@ -163,12 +191,15 @@ export async function reportShortPickUseCase(
     });
 
     // Step 6: place Soft Freeze on the source Bin
-    await ports.topology.applyAutomaticShortPickFreezeInTx?.(
+    const freezeResult = await ports.topology.applyAutomaticShortPickFreezeInTx?.(
       transaction,
       warehouseId,
       targetAllocation.locationId,
       actorUserId,
     );
+    if (freezeResult && typeof freezeResult === "object" && "ok" in freezeResult && !freezeResult.ok) {
+      return freezeResult;
+    }
 
     // Step 7: partial-allowed automatic alternate-Bin FEFO/FIFO allocation for the shortfall
     const altResult = await ports.inventory.allocateStockFefoFifoInTx(transaction, {
@@ -255,6 +286,22 @@ export async function confirmPickShortShipUseCase(
         createAppError(
           "CONFLICT",
           `Order must be 'in_picking' with no active hold to confirm Short-Pick resolution.`,
+        ),
+      );
+    }
+
+    const pickTasks = await ports.tasks.findByOutboundOrderIdInTxForUpdate(
+      transaction,
+      warehouseId,
+      order.id,
+      ["pick"],
+    );
+    const activePickTask = pickTasks.find((t) => t.status === "in_progress");
+    if (!activePickTask || activePickTask.assignedToUserId !== actorUserId) {
+      return err(
+        createAppError(
+          "FORBIDDEN",
+          "Only the Picker / Storekeeper assigned to this active picking task can confirm Short-Shipped.",
         ),
       );
     }

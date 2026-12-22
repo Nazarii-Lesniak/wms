@@ -212,7 +212,7 @@ export function buildDefaultOutboundPorts(): OutboundAppPorts {
           );
       },
       applyAutomaticShortPickFreezeInTx: async (transaction, warehouseId, binId, actorUserId) => {
-        await applyAutomaticShortPickFreeze(transaction as DatabaseTransaction, {
+        return applyAutomaticShortPickFreeze(transaction as DatabaseTransaction, {
           warehouseId,
           binId,
           actorUserId,

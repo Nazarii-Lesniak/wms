@@ -105,6 +105,8 @@ export const supervisorResolveHoldSchema = z.object({
   reasonCode: z.enum(SUPERVISOR_HOLD_RESOLUTION_REASON_CODES),
   reasonExplanation: z.string().nullable().optional(),
   quarantineBinId: z.string().nullable().optional(),
+  shortShipReasonCode: z.enum(SHORT_SHIP_REASON_CODES).nullable().optional(),
+  cancelReasonCode: z.enum(OUTBOUND_CANCEL_REASON_CODES).nullable().optional(),
 });
 
 export const packAndStageOrderSchema = z.object({

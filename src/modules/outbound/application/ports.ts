@@ -119,7 +119,7 @@ export interface OutboundAppPorts {
       warehouseId: string,
       binId: string,
       actorUserId: string,
-    ): Promise<void>;
+    ): Promise<Result<unknown, AppError> | undefined>;
   };
   readonly inventory: {
     allocateStockFefoFifoInTx(

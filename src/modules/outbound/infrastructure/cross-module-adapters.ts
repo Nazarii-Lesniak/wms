@@ -7,9 +7,12 @@ import {
 import type { OutboundTaskLifecyclePort } from "@/modules/tasks";
 import type { ZoneType } from "@/modules/topology";
 import {
+  batches,
+  bins,
   outboundOrderAllocations,
   outboundOrderLines,
   outboundOrders,
+  warehouses,
   warehouseTasks,
 } from "@/shared/db/schema";
 import type { DatabaseTransaction } from "@/shared/db/transaction";
@@ -234,8 +237,10 @@ export async function hasOutboundReferencesForPartnerInTx(
 }
 
 export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
-  async onPickTaskClaimedInTx(transaction, warehouseId, outboundOrderId, _pickerUserId) {
+  async onPickTaskClaimedInTx(transaction, warehouseId, outboundOrderId, pickerUserId) {
     const orderRepo = new OutboundOrderRepository();
+    const allocRepo = new OutboundAllocationRepository();
+    const tx = toDrizzleTransaction(transaction);
     const order = await orderRepo.findByIdInTxForUpdate(transaction, warehouseId, outboundOrderId);
     if (!order) return err(createAppError("NOT_FOUND", "Outbound order not found."));
     if (order.status !== "allocated") {
@@ -246,9 +251,112 @@ export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
         ),
       );
     }
+
+    const whRows = await tx
+      .select({ timezone: warehouses.timezone })
+      .from(warehouses)
+      .where(eq(warehouses.id, warehouseId))
+      .limit(1);
+    const todayDate = new Intl.DateTimeFormat("en-CA", {
+      timeZone: whRows[0]?.timezone ?? "Europe/Kyiv",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+
+    // AC-06 / AC-16b/c: re-validate live Soft Freeze, Batch Hold, and warehouse-local expiry on claim.
+    const storageAllocations = await allocRepo.listByOrderInTxForUpdate(
+      transaction,
+      warehouseId,
+      outboundOrderId,
+      ["allocated_storage"],
+    );
+    let detectedHoldKind: "soft_freeze" | "batch_hold" | "expired_batch" | null = null;
+
+    for (const alloc of storageAllocations) {
+      const binRows = await tx
+        .select({ isActive: bins.isActive, isFrozen: bins.isFrozen })
+        .from(bins)
+        .where(and(eq(bins.warehouseId, warehouseId), eq(bins.id, alloc.locationId)))
+        .limit(1);
+      const binRow = binRows[0];
+      let stopHold: "soft_freeze" | "batch_hold" | "expired_batch" | null = null;
+      if (!binRow?.isActive || binRow.isFrozen) {
+        stopHold = "soft_freeze";
+      } else if (alloc.batchId) {
+        const batchRows = await tx
+          .select({ isHeld: batches.isHeld, expiryDate: batches.expiryDate })
+          .from(batches)
+          .where(and(eq(batches.warehouseId, warehouseId), eq(batches.id, alloc.batchId)))
+          .limit(1);
+        const batchRow = batchRows[0];
+        if (batchRow?.isHeld) {
+          stopHold = "batch_hold";
+        } else if (batchRow?.expiryDate && batchRow.expiryDate < todayDate) {
+          stopHold = "expired_batch";
+        }
+      }
+
+      if (stopHold) {
+        const released = await releaseStockAllocationInTx(transaction as DatabaseTransaction, {
+          warehouseId,
+          slices: [
+            {
+              binId: alloc.locationId,
+              skuId: alloc.skuId,
+              batchId: alloc.batchId,
+              qualityStatus: "good",
+              quantity: alloc.quantity,
+            },
+          ],
+        });
+        if (!released.ok) return released;
+        await allocRepo.updateAllocationInTx(transaction, warehouseId, alloc.id, {
+          stage: "released",
+        });
+
+        const alt = await allocateStockFefoFifoInTx(transaction as DatabaseTransaction, {
+          warehouseId,
+          skuId: alloc.skuId,
+          quantity: alloc.quantity,
+          mode: "partial",
+        });
+        const slices = alt.ok ? alt.value.slices : [];
+        const reallocatedQuantity = slices.reduce((sum, s) => sum + s.quantity, 0);
+        if (slices.length > 0) {
+          await allocRepo.insertAllocationsBatchInTx(
+            transaction,
+            slices.map((s) => ({
+              id: generateUuidV7(),
+              warehouseId,
+              outboundOrderId,
+              outboundOrderLineId: alloc.outboundOrderLineId,
+              skuId: alloc.skuId,
+              batchId: s.batchId,
+              stage: "allocated_storage" as const,
+              locationType: "bin" as const,
+              locationId: s.binId,
+              quantity: s.quantity,
+            })),
+          );
+        }
+        if (reallocatedQuantity < alloc.quantity && !detectedHoldKind) {
+          detectedHoldKind = stopHold;
+        }
+      }
+    }
+
+    const now = new Date();
     await orderRepo.updateOrderInTx(transaction, warehouseId, outboundOrderId, {
       status: "in_picking",
-      pickingStartedAt: new Date(),
+      pickingStartedAt: now,
+      ...(detectedHoldKind
+        ? {
+            holdKind: detectedHoldKind,
+            holdSetByUserId: pickerUserId,
+            holdSetAt: now,
+          }
+        : {}),
     });
     return ok(undefined);
   },
