@@ -791,6 +791,18 @@ describe.skipIf(!hasDatabase)(
       expect(addPicker2.ok).toBe(true);
       await switchActiveRole(picker2.id, warehouseId, { targetRole: "picker" });
 
+      // Consolidate sku2 putback units from binA into binB so both Short-Pick orders allocate from the same bin
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "picker" });
+      const consolidateSku2 = await createManualStockMove(owner.id, warehouseId, {
+        skuId: sku2.value.id,
+        batchId: null,
+        sourceBinId: binA.value.id,
+        destinationBinId: binB.value.id,
+        qualityStatus: "good",
+        quantity: 2,
+      });
+      expect(consolidateSku2.ok).toBe(true);
+
       await switchActiveRole(owner.id, warehouseId, { targetRole: "wms_operator" });
       const spOrder1 = await createOutboundOrder(owner.id, warehouseId, {
         orderNumber: "ORD-SP-01",
