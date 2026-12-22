@@ -81,15 +81,44 @@ export function PickingTerminal({
 
   const isCancelled = detail.order.status === "cancelled";
   const allPickedToCart = storageStops.length === 0 && inCartAllocations.length > 0;
+  const totalRequestedQuantity = detail.lines.reduce(
+    (sum, line) => sum + line.requestedQuantity,
+    0,
+  );
+  const totalPickedQuantity = inCartAllocations.reduce((sum, item) => sum + item.quantity, 0);
+  const needsShortShipOrAutoCancel =
+    !isCancelled &&
+    storageStops.length === 0 &&
+    !detail.order.isShortShipped &&
+    totalPickedQuantity < totalRequestedQuantity;
+  const [shortShipExplanation, setShortShipExplanation] = useState("");
 
   async function reloadOrderDetail() {
     const response = await fetch(`/api/w/${warehouseId}/outbound/orders/${detail.order.id}`, {
       cache: "no-store",
     });
     if (response.status >= 200 && response.status < 300) {
-      const json = (await response.json()) as { readonly data?: OutboundOrderDetailDto };
-      if (json.data) {
-        setDetail(json.data);
+      const nextDetail = (await response.json()) as OutboundOrderDetailDto;
+      if (nextDetail?.order) {
+        setDetail(nextDetail);
+        const nextStorage = sortPickStopsBySnakeRoute(
+          nextDetail.allocations
+            .filter((item) => item.stage === "allocated_storage")
+            .map((item) => ({
+              ...item,
+              canonicalAddress: item.canonicalAddress ?? item.locationId,
+            })),
+        );
+        const nextFirst = nextStorage[0];
+        if (nextFirst) {
+          setSelectedStopId(nextFirst.id);
+          setScannedBinId(nextFirst.locationId);
+          setPickQuantity(String(nextFirst.quantity));
+        } else {
+          setSelectedStopId("");
+          setScannedBinId("");
+          setPickQuantity("1");
+        }
       }
     }
     router.refresh();
@@ -101,19 +130,19 @@ export function PickingTerminal({
     setErrorMessage(null);
     setStatusMessage(null);
     try {
-      const qty = Number.parseInt(pickQuantity, 10);
+      const parsedQuantity = Number.parseInt(pickQuantity, 10);
       const result = await recordPickTransferAction(warehouseId, detail.order.id, {
         allocationId: activeStop.id,
         scannedBinId: scannedBinId || activeStop.locationId,
         scannedSkuId: activeStop.skuId,
         scannedBatchId: activeStop.batchId,
-        quantity: Number.isNaN(qty) ? activeStop.quantity : qty,
+        quantity: Number.isNaN(parsedQuantity) ? activeStop.quantity : parsedQuantity,
       });
       if (!result.ok) {
         setErrorMessage(result.errorMessage);
         return;
       }
-      setStatusMessage(`${activeStop.canonicalAddress} · ${activeStop.skuCode} picked.`);
+      setStatusMessage(t("picking.pickedSuccess"));
       await reloadOrderDetail();
     } finally {
       setPending(false);
@@ -125,10 +154,10 @@ export function PickingTerminal({
     setPending(true);
     setErrorMessage(null);
     try {
-      const qty = Number.parseInt(foundQuantity, 10);
+      const parsedQuantity = Number.parseInt(foundQuantity, 10);
       const result = await reportShortPickAction(warehouseId, detail.order.id, {
         allocationId: shortPickStopId,
-        foundQuantity: Number.isNaN(qty) ? 0 : qty,
+        foundQuantity: Number.isNaN(parsedQuantity) ? 0 : parsedQuantity,
       });
       if (!result.ok) {
         setErrorMessage(result.errorMessage);
@@ -148,6 +177,7 @@ export function PickingTerminal({
     try {
       const result = await confirmPickShortShipAction(warehouseId, detail.order.id, {
         reasonCode: shortShipReasonCode,
+        reasonExplanation: shortShipExplanation.trim() || null,
       });
       if (!result.ok) {
         setErrorMessage(result.errorMessage);
@@ -171,7 +201,7 @@ export function PickingTerminal({
         setErrorMessage(result.errorMessage);
         return;
       }
-      router.push(`/${locale}/w/${warehouseId}/outbound`);
+      router.push(`/${locale}/w/${warehouseId}/tasks`);
     } finally {
       setPending(false);
     }
@@ -344,13 +374,25 @@ export function PickingTerminal({
         </div>
       ) : null}
 
-      {!isCancelled && inCartAllocations.length > 0 && storageStops.length > 0 ? (
-        <div className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
+      {needsShortShipOrAutoCancel ? (
+        <div
+          data-testid="short-ship-confirm-panel"
+          className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4"
+        >
           <SelectField
             label={t("picking.shortPickReasonLabel")}
             value={shortShipReasonCode}
             onChange={(event) => setShortShipReasonCode(event.target.value)}
-            options={SHORT_SHIP_REASON_CODES.map((code) => ({ value: code, label: code }))}
+            options={SHORT_SHIP_REASON_CODES.map((code) => ({
+              value: code,
+              label: t(`reasonCodes.${code}`),
+            }))}
+            className="min-h-11"
+          />
+          <TextField
+            label={t("picking.shortPickExplanationLabel")}
+            value={shortShipExplanation}
+            onChange={(event) => setShortShipExplanation(event.target.value)}
             className="min-h-11"
           />
           <Button
@@ -365,7 +407,7 @@ export function PickingTerminal({
         </div>
       ) : null}
 
-      {!isCancelled && allPickedToCart ? (
+      {!isCancelled && allPickedToCart && !needsShortShipOrAutoCancel ? (
         <div className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-success)]/40 bg-[var(--color-success-surface)] p-4">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--color-success)]">
             <PackageCheck className="h-5 w-5" aria-hidden="true" />

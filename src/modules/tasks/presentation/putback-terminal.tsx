@@ -4,9 +4,16 @@ import { AlertTriangle, CheckCircle2, RotateCcw, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { Button, ErrorAlert, SelectField, StatusBadge, TextAreaField } from "@/shared/ui";
-import { PUTAWAY_OVERRIDE_REASON_CODES } from "../domain";
+import {
+  BarcodeScanInput,
+  Button,
+  ErrorAlert,
+  SelectField,
+  StatusBadge,
+  TextAreaField,
+} from "@/shared/ui";
 import type { WarehouseTaskDirectoryItem } from "../application/ports";
+import { PUTAWAY_OVERRIDE_REASON_CODES } from "../domain";
 import {
   abortPutbackTaskAction,
   completePutbackTaskAction,
@@ -23,10 +30,14 @@ export interface PutbackTerminalProps {
 
 export function PutbackTerminal({ warehouseId, locale, task, storageBins }: PutbackTerminalProps) {
   const t = useTranslations("outbound");
+  const tTasks = useTranslations("tasks");
   const router = useRouter();
 
-  const isCartOrigin = task.sourceOrigin === "outbound_cart_cancel";
+  const isCartOrigin = task.sourceOrigin === "outbound_cancel_cart";
   const isPickedUp = isCartOrigin || Boolean(task.pickedUpAt);
+  const [scannedSourceBinId, setScannedSourceBinId] = useState<string>("");
+  const [scannedTargetBinId, setScannedTargetBinId] = useState<string>("");
+  const [showOverride, setShowOverride] = useState<boolean>(task.needsTargetBin);
   const [targetBinId, setTargetBinId] = useState<string>(
     task.targetBinId ?? storageBins[0]?.id ?? "",
   );
@@ -41,7 +52,11 @@ export function PutbackTerminal({ warehouseId, locale, task, storageBins }: Putb
     setPending(true);
     setErrorMessage(null);
     try {
-      const result = await pickupPutbackTaskAction(warehouseId, task.id);
+      const result = await pickupPutbackTaskAction(
+        warehouseId,
+        task.id,
+        scannedSourceBinId ? { scannedSourceBinId } : undefined,
+      );
       if (!result.ok) {
         setErrorMessage(result.errorMessage);
         return;
@@ -68,6 +83,7 @@ export function PutbackTerminal({ warehouseId, locale, task, storageBins }: Putb
         setErrorMessage(result.errorMessage);
         return;
       }
+      setShowOverride(false);
       router.refresh();
     } finally {
       setPending(false);
@@ -81,6 +97,10 @@ export function PutbackTerminal({ warehouseId, locale, task, storageBins }: Putb
       const result = await completePutbackTaskAction(warehouseId, task.id);
       if (!result.ok) {
         setErrorMessage(result.errorMessage);
+        return;
+      }
+      if (result.data.promotedTask) {
+        router.push(`/${locale}/w/${warehouseId}/tasks/${result.data.promotedTask.id}/putback`);
         return;
       }
       router.push(`/${locale}/w/${warehouseId}/tasks`);
@@ -115,7 +135,7 @@ export function PutbackTerminal({ warehouseId, locale, task, storageBins }: Putb
           <p className="text-sm text-[var(--color-ink-muted)]">{t("putback.subtitle")}</p>
         </div>
         <StatusBadge variant={task.needsTargetBin ? "warning" : "info"}>
-          {task.sourceOrigin} · {task.status}
+          {tTasks(`statuses.${task.status}` as "statuses.open")}
         </StatusBadge>
       </div>
 
@@ -127,18 +147,48 @@ export function PutbackTerminal({ warehouseId, locale, task, storageBins }: Putb
           {task.quantity})
         </div>
         <div className="text-xs text-[var(--color-ink-muted)]">
-          {task.sourceBinAddress} → {task.targetBinAddress ?? "Needs Target Bin"}
+          {task.sourceBinAddress} → {task.targetBinAddress ?? t("putback.needsTargetBinBadge")}
         </div>
       </div>
 
-      {task.needsTargetBin ? (
+      {!isPickedUp && task.sourceBinId ? (
+        <BarcodeScanInput
+          label={t("putback.scanSourceBinLabel")}
+          placeholder={task.sourceBinAddress}
+          scanLabel={t("putback.pickupCart")}
+          cameraLabel="QR"
+          simulateLabel={t("putback.scanSourceBinLabel")}
+          matchedLabel={(label) => label}
+          notFoundLabel={tTasks("scanMismatch")}
+          options={[{ id: task.sourceBinId, label: task.sourceBinAddress }]}
+          value={scannedSourceBinId}
+          onSelectId={setScannedSourceBinId}
+        />
+      ) : null}
+
+      {isPickedUp && task.targetBinId && !task.needsTargetBin ? (
+        <BarcodeScanInput
+          label={t("putback.scanTargetBinLabel")}
+          placeholder={task.targetBinAddress ?? ""}
+          scanLabel={t("putback.completePutback")}
+          cameraLabel="QR"
+          simulateLabel={t("putback.scanTargetBinLabel")}
+          matchedLabel={(label) => label}
+          notFoundLabel={tTasks("scanMismatch")}
+          options={[{ id: task.targetBinId, label: task.targetBinAddress ?? task.targetBinId }]}
+          value={scannedTargetBinId}
+          onSelectId={setScannedTargetBinId}
+        />
+      ) : null}
+
+      {showOverride ? (
         <div
           data-testid="override-target-bin-section"
           className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-warning)]/40 bg-[var(--color-warning-surface)] p-4"
         >
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--color-warning)]">
             <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-            <span>Needs Target Bin</span>
+            <span>{t("putback.needsTargetBinBadge")}</span>
           </div>
           <SelectField
             label={t("putback.targetBinLabel")}
@@ -151,7 +201,10 @@ export function PutbackTerminal({ warehouseId, locale, task, storageBins }: Putb
             label={t("putback.reasonLabel")}
             value={reasonCode}
             onChange={(event) => setReasonCode(event.target.value)}
-            options={PUTAWAY_OVERRIDE_REASON_CODES.map((code) => ({ value: code, label: code }))}
+            options={PUTAWAY_OVERRIDE_REASON_CODES.map((code) => ({
+              value: code,
+              label: tTasks(`reasons.${code}` as "reasons.other"),
+            }))}
             className="min-h-11"
           />
           <TextAreaField
@@ -168,10 +221,20 @@ export function PutbackTerminal({ warehouseId, locale, task, storageBins }: Putb
             onClick={() => void handleOverrideTarget()}
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            <span>{t("putback.targetBinLabel")}</span>
+            <span>{t("putback.overrideButton")}</span>
           </Button>
         </div>
-      ) : null}
+      ) : (
+        <Button
+          type="button"
+          variant="secondary"
+          className="min-h-11"
+          onClick={() => setShowOverride(true)}
+        >
+          <RotateCcw className="h-4 w-4" aria-hidden="true" />
+          <span>{tTasks("overrideTarget")}</span>
+        </Button>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {!isPickedUp ? (

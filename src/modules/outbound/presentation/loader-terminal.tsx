@@ -30,9 +30,12 @@ export function LoaderTerminal({ warehouseId, locale, initialDetail }: LoaderTer
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const allParcelsScanned =
-    activeParcels.length > 0 &&
-    activeParcels.every((parcel) => scannedBarcodes.includes(parcel.parcelBarcode));
+  const unscannedParcels = useMemo(
+    () => activeParcels.filter((parcel) => !scannedBarcodes.includes(parcel.parcelBarcode)),
+    [activeParcels, scannedBarcodes],
+  );
+
+  const allParcelsScanned = activeParcels.length > 0 && unscannedParcels.length === 0;
 
   function handleScanParcel(barcode: string) {
     if (!barcode || scannedBarcodes.includes(barcode)) return;
@@ -50,6 +53,11 @@ export function LoaderTerminal({ warehouseId, locale, initialDetail }: LoaderTer
       });
       if (!result.ok) {
         setErrorMessage(result.errorMessage);
+        return;
+      }
+      if (result.data.holdKind) {
+        setErrorMessage(t("errors.holdEscalated"));
+        router.refresh();
         return;
       }
       router.push(`/${locale}/w/${warehouseId}/outbound`);
@@ -70,21 +78,24 @@ export function LoaderTerminal({ warehouseId, locale, initialDetail }: LoaderTer
         <StatusBadge variant="success">{t(`statuses.${detail.order.status}`)}</StatusBadge>
       </div>
 
+      <ErrorAlert variant="info" message={t("shipping.localBufferNote")} />
       {errorMessage ? <ErrorAlert message={errorMessage} /> : null}
 
       <div className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
         <BarcodeScanInput
-          label={t("packing.parcelCodeLabel")}
-          placeholder="ORD-...-P01"
-          scanLabel={t("shipping.confirmShipment")}
+          label={t("shipping.scanParcelLabel")}
+          placeholder={`${detail.order.orderNumber}-P1`}
+          scanLabel={t("shipping.scanParcelLabel")}
           cameraLabel="QR"
-          simulateLabel="Simulate Scan"
+          simulateLabel={t("shipping.scanParcelLabel")}
           matchedLabel={(label) => label}
-          notFoundLabel="Parcel"
-          options={activeParcels.map((parcel) => ({
-            id: parcel.parcelBarcode,
-            label: `${parcel.parcelSequence}/${parcel.totalParcels} · ${parcel.parcelBarcode}`,
-          }))}
+          notFoundLabel={t("shipping.wrongOrderParcel")}
+          options={(unscannedParcels.length > 0 ? unscannedParcels : activeParcels).map(
+            (parcel) => ({
+              id: parcel.parcelBarcode,
+              label: `${parcel.parcelSequence}/${parcel.totalParcels} · ${parcel.parcelBarcode}`,
+            }),
+          )}
           value={scanValue}
           onSelectId={handleScanParcel}
         />
@@ -92,6 +103,7 @@ export function LoaderTerminal({ warehouseId, locale, initialDetail }: LoaderTer
         <div className="space-y-2">
           {activeParcels.map((parcel) => {
             const isScanned = scannedBarcodes.includes(parcel.parcelBarcode);
+            const parcelUnitCount = parcel.items.reduce((sum, item) => sum + item.quantity, 0);
             return (
               <div
                 key={parcel.id}
@@ -103,16 +115,18 @@ export function LoaderTerminal({ warehouseId, locale, initialDetail }: LoaderTer
                   </span>
                   <span className="font-mono text-xs">{parcel.parcelBarcode}</span>
                   <span className="text-xs text-[var(--color-ink-muted)]">
-                    ({parcel.expeditionBinCode})
+                    ({parcel.expeditionBinCode} · {parcelUnitCount})
                   </span>
                 </div>
                 {isScanned ? (
-                  <CheckCircle2
-                    className="h-4 w-4 text-[var(--color-success)]"
-                    aria-hidden="true"
-                  />
+                  <StatusBadge variant="success">
+                    <span className="inline-flex items-center gap-1">
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t("shipping.scannedStatus")}
+                    </span>
+                  </StatusBadge>
                 ) : (
-                  <StatusBadge variant="neutral">Pending</StatusBadge>
+                  <StatusBadge variant="neutral">{t("shipping.pendingStatus")}</StatusBadge>
                 )}
               </div>
             );
@@ -146,16 +160,22 @@ export function LoaderTerminal({ warehouseId, locale, initialDetail }: LoaderTer
       <LabelPrintDialog
         open={printOpen}
         onOpenChange={setPrintOpen}
-        warehouseId={warehouseId}
         mode="shipping_parcel"
+        title={t("packing.printLabels")}
         items={activeParcels.map((parcel) => ({
-          kind: "sku" as const,
-          code: `${parcel.parcelSequence}/${parcel.totalParcels}`,
-          title: `${detail.order.orderNumber} · ${detail.partnerName}`,
+          id: parcel.id,
+          kind: "shipping_parcel" as const,
+          code: parcel.parcelBarcode,
+          title: `${detail.order.orderNumber} (${parcel.parcelSequence}/${parcel.totalParcels})`,
           barcode: parcel.parcelBarcode,
           batchCode: null,
           expiryDate: null,
           copies: 1,
+          orderNumber: detail.order.orderNumber,
+          parcelSequence: parcel.parcelSequence,
+          totalParcels: parcel.totalParcels,
+          partnerName: detail.partnerName,
+          expeditionBinCode: parcel.expeditionBinCode,
         }))}
       />
     </div>
