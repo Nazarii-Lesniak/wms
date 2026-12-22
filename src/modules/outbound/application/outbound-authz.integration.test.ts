@@ -13,6 +13,7 @@ import { users } from "@/shared/db/schema";
 import { generateUuidV7 } from "@/shared/ids";
 import {
   allocateOutboundOrder,
+  cancelOutboundOrder,
   confirmOrderShipment,
   createOutboundOrder,
   getOrderParcelLabelMetadata,
@@ -182,6 +183,75 @@ describe.skipIf(!hasDatabase)(
       if (!auditorVip.ok) {
         expect(auditorVip.error.code).toBe("FORBIDDEN");
       }
+
+      // Exercise all remaining operational roles across the 9-role RBAC matrix (AC-15)
+      const nonDispatcherRoles = [
+        "system_administrator",
+        "receiver",
+        "checker",
+        "packer",
+        "loader",
+      ] as const;
+      for (const role of nonDispatcherRoles) {
+        await switchActiveRole(owner.id, warehouseId, { targetRole: role });
+        // None of these 5 roles may create outbound orders or toggle VIP
+        const createDenied = await createOutboundOrder(owner.id, warehouseId, {
+          orderNumber: `ORD-DENY-${role.slice(0, 4).toUpperCase()}`,
+          partnerId: partner.value.id,
+          lines: [{ skuId: sku.value.id, quantity: 1 }],
+        });
+        expect(createDenied.ok).toBe(false);
+        if (!createDenied.ok) expect(createDenied.error.code).toBe("FORBIDDEN");
+
+        const vipDenied = await setOutboundOrderVip(
+          owner.id,
+          warehouseId,
+          orderResult.value.order.id,
+          { isVip: true },
+        );
+        expect(vipDenied.ok).toBe(false);
+        if (!vipDenied.ok) expect(vipDenied.error.code).toBe("FORBIDDEN");
+
+        // Only packer and loader may fetch shipping parcel label metadata
+        const labelRes = await getOrderParcelLabelMetadata(
+          owner.id,
+          warehouseId,
+          orderResult.value.order.id,
+        );
+        if (role === "packer" || role === "loader") {
+          expect(labelRes.ok || labelRes.error.code !== "FORBIDDEN").toBe(true);
+        } else {
+          expect(labelRes.ok).toBe(false);
+          if (!labelRes.ok) expect(labelRes.error.code).toBe("FORBIDDEN");
+        }
+      }
+
+      // Warehouse Manager / Supervisor can toggle VIP and cancel orders
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "warehouse_manager" });
+      const managerVip = await setOutboundOrderVip(
+        owner.id,
+        warehouseId,
+        orderResult.value.order.id,
+        { isVip: true },
+      );
+      expect(managerVip.ok).toBe(true);
+
+      // Stale-role mutation denial after switchActiveRole (AC-15): switching away from warehouse_manager immediately denies VIP toggle
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "wms_operator" });
+      const staleVipDenied = await setOutboundOrderVip(
+        owner.id,
+        warehouseId,
+        orderResult.value.order.id,
+        { isVip: false },
+      );
+      expect(staleVipDenied.ok).toBe(false);
+      if (!staleVipDenied.ok) expect(staleVipDenied.error.code).toBe("FORBIDDEN");
+
+      // Cancel order cleanly
+      const cancelNew = await cancelOutboundOrder(owner.id, warehouseId, orderResult.value.order.id, {
+        reasonCode: "customer_cancelled",
+      });
+      expect(cancelNew.ok).toBe(true);
 
       await switchActiveRole(owner.id, warehouseId, { targetRole: "system_administrator" });
       await deleteWarehouseInDangerZone(owner.id, warehouseId, {

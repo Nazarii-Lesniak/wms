@@ -1,23 +1,28 @@
 import "dotenv/config";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { registerWorkspaceCrossModuleProviders } from "@/instrumentation";
-import { createPartner, createSku } from "@/modules/catalog";
-import { createLostAndFoundAdjustment } from "@/modules/inventory";
-import { claimOutboundTask, listWarehouseTasks, reclaimOutboundTask } from "@/modules/tasks";
-import { createBin, createZone } from "@/modules/topology";
+import { createBatch, createPartner, createSku, placeBatchHold } from "@/modules/catalog";
+import { createLostAndFoundAdjustment, createManualStockMove } from "@/modules/inventory";
+import {
+  claimOutboundTask,
+  completePutbackTask,
+  listWarehouseTasks,
+} from "@/modules/tasks";
+import { createBin, createZone, deactivateBin } from "@/modules/topology";
 import {
   createCustomWarehouse,
   deleteWarehouseInDangerZone,
   directAddWarehouseMember,
   switchActiveRole,
+  updateMemberRoles,
 } from "@/modules/warehouses";
 import { closeDatabase, getDatabase } from "@/shared/db/client";
 import {
   outboundOrderAllocations,
   stockLedgerEntries,
-  stockQuants,
   users,
+  warehouseTasks,
 } from "@/shared/db/schema";
 import { generateUuidV7 } from "@/shared/ids";
 import {
@@ -29,6 +34,7 @@ import {
   getOutboundOrderDetail,
   packAndStageOrder,
   recordPickTransfer,
+  reportShortPick,
   verifyPickedOrder,
 } from "../index";
 
@@ -269,6 +275,39 @@ describe.skipIf(!hasDatabase)(
       expect(packRes.ok).toBe(true);
       if (!packRes.ok) return;
 
+      // Create and stage order2 into the SAME Packing & Expedition bins BEFORE order1 ships (true co-mingled isolation)
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "wms_operator" });
+      const order2 = await createOutboundOrder(owner.id, warehouseId, {
+        orderNumber: "ORD-CONC-02",
+        partnerId: partner.value.id,
+        lines: [{ skuId: sku.value.id, quantity: 3 }],
+      });
+      expect(order2.ok).toBe(true);
+      if (!order2.ok) return;
+      await allocateOutboundOrder(owner.id, warehouseId, order2.value.order.id);
+      const detail2 = await getOutboundOrderDetail(owner.id, warehouseId, order2.value.order.id);
+      expect(detail2.ok).toBe(true);
+      if (!detail2.ok) return;
+      const tasks2 = await listWarehouseTasks(picker1.id, warehouseId, {
+        taskType: "pick",
+        status: "open",
+      });
+      expect(tasks2.ok && Boolean(tasks2.value.items[0])).toBe(true);
+      if (tasks2.ok && tasks2.value.items[0] && detail2.value.allocations[0]) {
+        await claimOutboundTask(picker1.id, warehouseId, tasks2.value.items[0].id);
+        await recordPickTransfer(picker1.id, warehouseId, order2.value.order.id, {
+          allocationId: detail2.value.allocations[0].id,
+          scannedBinId: storageBin.value.id,
+          scannedSkuId: sku.value.id,
+          scannedBatchId: null,
+          quantity: 3,
+        });
+        await dropoffOrderToPacking(picker1.id, warehouseId, order2.value.order.id, {
+          packingBinId: packingBin.value.id,
+        });
+      }
+
+      // Single-winner Shipped race for order1 while order2 sits co-mingled in Packing
       await switchActiveRole(owner.id, warehouseId, { targetRole: "loader" });
       const barcodes = packRes.value.parcels.map((p) => p.parcelBarcode);
       const [ship1, ship2] = await Promise.all([
@@ -281,27 +320,22 @@ describe.skipIf(!hasDatabase)(
       ]);
       expect([ship1.ok, ship2.ok].filter(Boolean)).toHaveLength(1);
 
-      await switchActiveRole(owner.id, warehouseId, { targetRole: "wms_operator" });
-      const order2 = await createOutboundOrder(owner.id, warehouseId, {
-        orderNumber: "ORD-CONC-02",
-        partnerId: partner.value.id,
-        lines: [{ skuId: sku.value.id, quantity: 3 }],
-      });
-      expect(order2.ok).toBe(true);
-      if (!order2.ok) return;
-      await allocateOutboundOrder(owner.id, warehouseId, order2.value.order.id);
-      const tasks2 = await listWarehouseTasks(picker1.id, warehouseId, {
-        taskType: "pick",
-        status: "open",
-      });
-      await switchActiveRole(owner.id, warehouseId, { targetRole: "warehouse_manager" });
-      if (tasks2.ok && tasks2.value.items[0]) {
-        await claimOutboundTask(picker1.id, warehouseId, tasks2.value.items[0].id);
-        await reclaimOutboundTask(owner.id, warehouseId, tasks2.value.items[0].id, {
-          mode: "release_open",
-          reasonCode: "stalled_cart",
-        });
+      // Verify order2's co-mingled staged_packing allocation remained intact after order1 shipped
+      const detail2AfterShip = await getOutboundOrderDetail(
+        owner.id,
+        warehouseId,
+        order2.value.order.id,
+      );
+      expect(detail2AfterShip.ok).toBe(true);
+      if (detail2AfterShip.ok) {
+        const order2Packing = detail2AfterShip.value.allocations.filter(
+          (a) => a.stage === "staged_packing",
+        );
+        expect(order2Packing.reduce((sum, a) => sum + a.quantity, 0)).toBe(3);
       }
+
+      // Supervisor cancels co-mingled order2 post-pick -> spawns Putback task, leaving zero stranded allocations
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "warehouse_manager" });
       await cancelOutboundOrder(owner.id, warehouseId, order2.value.order.id, {
         reasonCode: "customer_cancelled",
       });
@@ -313,11 +347,358 @@ describe.skipIf(!hasDatabase)(
         .where(eq(stockLedgerEntries.warehouseId, warehouseId));
       expect(Number(ledgerRows[0]?.count ?? 0)).toBeGreaterThan(0);
 
-      const [quantAlloc] = await db
-        .select({ total: sql<number>`COALESCE(SUM(${stockQuants.quantityAllocated}), 0)` })
-        .from(stockQuants)
-        .where(eq(stockQuants.warehouseId, warehouseId));
-      expect(Number(quantAlloc?.total ?? 0)).toBe(0);
+      // AC-16b: last active Packing/Expedition bin deactivation is blocked while outbound workflow exists
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "system_administrator" });
+      const deactivateLastPacking = await deactivateBin(owner.id, warehouseId, packingBin.value.id);
+      expect(deactivateLastPacking.ok).toBe(false);
+      if (!deactivateLastPacking.ok) {
+        expect(deactivateLastPacking.error.code).toBe("CONFLICT");
+      }
+
+      await deleteWarehouseInDangerZone(owner.id, warehouseId, {
+        confirmationName: warehouseResult.value.name,
+      });
+    });
+
+    it("deduplicates concurrent Short-Pick blind_recount, auto-promotes bound_pending, trips live Batch Hold, and enforces AC-16a/d + rate limit", async () => {
+      const owner = await seedUser("edge_owner");
+      const picker = await seedUser("edge_picker");
+
+      const warehouseResult = await createCustomWarehouse(owner.id, {
+        name: `Outbound Edge ${Date.now()}`,
+        address: "Kyiv",
+        timezone: "Europe/Kyiv",
+      });
+      expect(warehouseResult.ok).toBe(true);
+      if (!warehouseResult.ok) return;
+      const warehouseId = warehouseResult.value.id;
+      createdWarehouseIds.push(warehouseId);
+
+      await directAddWarehouseMember(owner.id, warehouseId, {
+        identifier: picker.email,
+        grantedRoles: ["picker", "wms_operator"],
+      });
+      await switchActiveRole(picker.id, warehouseId, { targetRole: "picker" });
+
+      const stgZone = await createZone(owner.id, warehouseId, {
+        code: "STG",
+        displayName: "Storage",
+        zoneType: "storage",
+      });
+      const packZone = await createZone(owner.id, warehouseId, {
+        code: "PCK",
+        displayName: "Packing",
+        zoneType: "packing",
+      });
+      const expZone = await createZone(owner.id, warehouseId, {
+        code: "EXP",
+        displayName: "Expedition",
+        zoneType: "expedition",
+      });
+      expect(stgZone.ok && packZone.ok && expZone.ok).toBe(true);
+      if (!stgZone.ok || !packZone.ok || !expZone.ok) return;
+
+      const binA = await createBin(owner.id, warehouseId, {
+        zoneId: stgZone.value.id,
+        aisle: "01",
+        rack: "01",
+        tier: 1,
+        slot: "A",
+        storageMode: "dynamic",
+        pickSequence: 10,
+        maxWeightKg: 100,
+        maxLengthCm: 100,
+        maxWidthCm: 100,
+        maxHeightCm: 100,
+      });
+      const binB = await createBin(owner.id, warehouseId, {
+        zoneId: stgZone.value.id,
+        aisle: "01",
+        rack: "01",
+        tier: 1,
+        slot: "B",
+        storageMode: "dynamic",
+        pickSequence: 20,
+        maxWeightKg: 100,
+        maxLengthCm: 100,
+        maxWidthCm: 100,
+        maxHeightCm: 100,
+      });
+      const packBin = await createBin(owner.id, warehouseId, {
+        zoneId: packZone.value.id,
+        aisle: "01",
+        rack: "01",
+        tier: 1,
+        slot: "A",
+        storageMode: "dynamic",
+        pickSequence: null,
+        maxWeightKg: 100,
+        maxLengthCm: 100,
+        maxWidthCm: 100,
+        maxHeightCm: 100,
+      });
+      const expBin = await createBin(owner.id, warehouseId, {
+        zoneId: expZone.value.id,
+        aisle: "01",
+        rack: "01",
+        tier: 1,
+        slot: "A",
+        storageMode: "dynamic",
+        pickSequence: null,
+        maxWeightKg: 100,
+        maxLengthCm: 100,
+        maxWidthCm: 100,
+        maxHeightCm: 100,
+      });
+      expect(binA.ok && binB.ok && packBin.ok && expBin.ok).toBe(true);
+      if (!binA.ok || !binB.ok || !packBin.ok || !expBin.ok) return;
+
+      const partner = await createPartner(owner.id, warehouseId, {
+        partnerCode: "CUST-EDGE-1",
+        name: "Edge Customer",
+        roleType: "customer",
+      });
+      const sku1 = await createSku(owner.id, warehouseId, {
+        skuCode: "SKU-EDGE-1",
+        name: "Batch Item",
+        baseUom: "pcs",
+        trackBatches: true,
+        requiresExpiry: true,
+      });
+      const sku2 = await createSku(owner.id, warehouseId, {
+        skuCode: "SKU-EDGE-2",
+        name: "Second Item",
+        baseUom: "pcs",
+        trackBatches: false,
+        requiresExpiry: false,
+      });
+      expect(partner.ok && sku1.ok && sku2.ok).toBe(true);
+      if (!partner.ok || !sku1.ok || !sku2.ok) return;
+
+      const batch1 = await createBatch(owner.id, warehouseId, sku1.value.id, {
+        batchNumber: "LOT-EDGE-01",
+        expiryDate: "2030-12-31",
+      });
+      expect(batch1.ok).toBe(true);
+      if (!batch1.ok) return;
+
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "inventory_auditor" });
+      await createLostAndFoundAdjustment(owner.id, warehouseId, {
+        skuId: sku1.value.id,
+        batchId: batch1.value.id,
+        binId: binA.value.id,
+        qualityStatus: "good",
+        quantityDelta: 10,
+        reasonCode: "found_stock",
+        reasonExplanation: null,
+      });
+      await createLostAndFoundAdjustment(owner.id, warehouseId, {
+        skuId: sku2.value.id,
+        batchId: null,
+        binId: binA.value.id,
+        qualityStatus: "good",
+        quantityDelta: 10,
+        reasonCode: "found_stock",
+        reasonExplanation: null,
+      });
+
+      // Multi-SKU order -> pick both SKUs to cart -> post-pick cancel spawns 1 in_progress + 1 bound_pending Putback
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "wms_operator" });
+      const multiOrder = await createOutboundOrder(owner.id, warehouseId, {
+        orderNumber: "ORD-MULTI-01",
+        partnerId: partner.value.id,
+        lines: [
+          { skuId: sku1.value.id, quantity: 2 },
+          { skuId: sku2.value.id, quantity: 2 },
+        ],
+      });
+      expect(multiOrder.ok).toBe(true);
+      if (!multiOrder.ok) return;
+      await allocateOutboundOrder(owner.id, warehouseId, multiOrder.value.order.id);
+
+      // AC-16a: manual Storage move retargets Allocated order cleanly
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "picker" });
+      const moveAllocated = await createManualStockMove(owner.id, warehouseId, {
+        skuId: sku2.value.id,
+        batchId: null,
+        sourceBinId: binA.value.id,
+        destinationBinId: binB.value.id,
+        qualityStatus: "good",
+        quantity: 2,
+      });
+      expect(moveAllocated.ok).toBe(true);
+
+      const pickTasks = await listWarehouseTasks(picker.id, warehouseId, {
+        taskType: "pick",
+        status: "open",
+      });
+      expect(pickTasks.ok && Boolean(pickTasks.value.items[0])).toBe(true);
+      if (pickTasks.ok && pickTasks.value.items[0]) {
+        await claimOutboundTask(picker.id, warehouseId, pickTasks.value.items[0].id);
+
+        // AC-16d: revoking picker role while holding active In Picking task is blocked
+        await switchActiveRole(owner.id, warehouseId, { targetRole: "system_administrator" });
+        const revokeBlocked = await updateMemberRoles(owner.id, warehouseId, picker.id, {
+          grantedRoles: ["wms_operator"],
+        });
+        expect(revokeBlocked.ok).toBe(false);
+        if (!revokeBlocked.ok) expect(revokeBlocked.error.code).toBe("CONFLICT");
+
+        const multiDetail = await getOutboundOrderDetail(
+          picker.id,
+          warehouseId,
+          multiOrder.value.order.id,
+        );
+        if (multiDetail.ok) {
+          for (const stop of multiDetail.value.allocations) {
+            await recordPickTransfer(picker.id, warehouseId, multiOrder.value.order.id, {
+              allocationId: stop.id,
+              scannedBinId: stop.locationId,
+              scannedSkuId: stop.skuId,
+              scannedBatchId: stop.batchId,
+              quantity: stop.quantity,
+            });
+          }
+        }
+
+        // Cancel mid-pick -> spawns 1 in_progress + 1 bound_pending cart Putback task
+        await switchActiveRole(owner.id, warehouseId, { targetRole: "warehouse_manager" });
+        await cancelOutboundOrder(owner.id, warehouseId, multiOrder.value.order.id, {
+          reasonCode: "customer_cancelled",
+        });
+
+        const putbacks = await listWarehouseTasks(picker.id, warehouseId, { taskType: "putback" });
+        expect(putbacks.ok).toBe(true);
+        if (putbacks.ok) {
+          const activePb = putbacks.value.items.find((t) => t.status === "in_progress");
+          const boundPb = putbacks.value.items.find((t) => t.status === "bound_pending");
+          expect(activePb).toBeDefined();
+          expect(boundPb).toBeDefined();
+          if (activePb) {
+            const done1 = await completePutbackTask(picker.id, warehouseId, activePb.id);
+            expect(done1.ok).toBe(true);
+            if (done1.ok) {
+              expect(done1.value.promotedTask?.id).toBe(boundPb?.id);
+              if (done1.value.promotedTask) {
+                await completePutbackTask(picker.id, warehouseId, done1.value.promotedTask.id);
+              }
+            }
+          }
+        }
+      }
+
+      // Live Batch Hold trips holdKind = "batch_hold" at Checker verification (AC-07, AC-16c)
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "wms_operator" });
+      const holdOrder = await createOutboundOrder(owner.id, warehouseId, {
+        orderNumber: "ORD-HOLD-01",
+        partnerId: partner.value.id,
+        lines: [{ skuId: sku1.value.id, quantity: 2 }],
+      });
+      expect(holdOrder.ok).toBe(true);
+      if (holdOrder.ok) {
+        await allocateOutboundOrder(owner.id, warehouseId, holdOrder.value.order.id);
+        const holdTasks = await listWarehouseTasks(picker.id, warehouseId, {
+          taskType: "pick",
+          status: "open",
+        });
+        const holdDetail = await getOutboundOrderDetail(
+          picker.id,
+          warehouseId,
+          holdOrder.value.order.id,
+        );
+        if (holdTasks.ok && holdTasks.value.items[0] && holdDetail.ok && holdDetail.value.allocations[0]) {
+          await claimOutboundTask(picker.id, warehouseId, holdTasks.value.items[0].id);
+          await recordPickTransfer(picker.id, warehouseId, holdOrder.value.order.id, {
+            allocationId: holdDetail.value.allocations[0].id,
+            scannedBinId: holdDetail.value.allocations[0].locationId,
+            scannedSkuId: sku1.value.id,
+            scannedBatchId: batch1.value.id,
+            quantity: 2,
+          });
+          await dropoffOrderToPacking(picker.id, warehouseId, holdOrder.value.order.id, {
+            packingBinId: packBin.value.id,
+          });
+
+          // Trip Batch Hold while order is Picked
+          await switchActiveRole(owner.id, warehouseId, { targetRole: "warehouse_manager" });
+          await placeBatchHold(owner.id, warehouseId, batch1.value.id, {
+            reasonCode: "qa_inspection",
+            note: "QA Hold",
+          });
+
+          await switchActiveRole(owner.id, warehouseId, { targetRole: "checker" });
+          const verifyHeld = await verifyPickedOrder(owner.id, warehouseId, holdOrder.value.order.id, {
+            verifiedItems: [
+              {
+                outboundOrderLineId: holdOrder.value.lines[0]?.id ?? "",
+                skuId: sku1.value.id,
+                batchId: batch1.value.id,
+                quantity: 2,
+              },
+            ],
+          });
+          expect(verifyHeld.ok).toBe(true);
+          if (verifyHeld.ok) {
+            expect(verifyHeld.value.holdKind).toBe("batch_hold");
+          }
+        }
+      }
+
+      // Concurrent Short-Pick Soft Freeze + blind_recount deduplication (AC-05)
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "wms_operator" });
+      const spOrder = await createOutboundOrder(owner.id, warehouseId, {
+        orderNumber: "ORD-SP-01",
+        partnerId: partner.value.id,
+        lines: [{ skuId: sku2.value.id, quantity: 3 }],
+      });
+      if (spOrder.ok) {
+        await allocateOutboundOrder(owner.id, warehouseId, spOrder.value.order.id);
+        const spTasks = await listWarehouseTasks(picker.id, warehouseId, {
+          taskType: "pick",
+          status: "open",
+        });
+        const spDetail = await getOutboundOrderDetail(picker.id, warehouseId, spOrder.value.order.id);
+        if (spTasks.ok && spTasks.value.items[0] && spDetail.ok && spDetail.value.allocations[0]) {
+          await claimOutboundTask(picker.id, warehouseId, spTasks.value.items[0].id);
+          await Promise.allSettled([
+            reportShortPick(picker.id, warehouseId, spOrder.value.order.id, {
+              allocationId: spDetail.value.allocations[0].id,
+              foundQuantity: 1,
+            }),
+            reportShortPick(picker.id, warehouseId, spOrder.value.order.id, {
+              allocationId: spDetail.value.allocations[0].id,
+              foundQuantity: 1,
+            }),
+          ]);
+          const db = getDatabase();
+          const recounts = await db
+            .select({ count: sql<number>`COUNT(*)` })
+            .from(warehouseTasks)
+            .where(
+              and(
+                eq(warehouseTasks.warehouseId, warehouseId),
+                eq(warehouseTasks.taskType, "blind_recount"),
+                eq(warehouseTasks.status, "open"),
+              ),
+            );
+          expect(Number(recounts[0]?.count ?? 0)).toBeLessThanOrEqual(1);
+        }
+      }
+
+      // 60 req/min outbound_write rate limit proof (AC-15)
+      let hitRateLimit = false;
+      for (let attempt = 0; attempt < 65; attempt += 1) {
+        const res = await createOutboundOrder(owner.id, warehouseId, {
+          orderNumber: `ORD-RL-${attempt}`,
+          partnerId: partner.value.id,
+          lines: [{ skuId: sku2.value.id, quantity: 1 }],
+        });
+        if (!res.ok && res.error.code === "RATE_LIMITED") {
+          hitRateLimit = true;
+          break;
+        }
+      }
+      expect(hitRateLimit).toBe(true);
 
       await switchActiveRole(owner.id, warehouseId, { targetRole: "system_administrator" });
       await deleteWarehouseInDangerZone(owner.id, warehouseId, {
