@@ -96,7 +96,14 @@
                     "message": "Domain layer must stay pure TypeScript without Next.js or database dependencies (ADR-0002)."
                   },
                   {
-                    "group": ["../application/*", "../infrastructure/*", "../presentation/*"],
+                    "group": [
+                      "../application",
+                      "../application/*",
+                      "../infrastructure",
+                      "../infrastructure/*",
+                      "../presentation",
+                      "../presentation/*"
+                    ],
                     "message": "Domain layer must not import outer layers (ADR-0002)."
                   },
                   {
@@ -125,7 +132,12 @@
                 },
                 "patterns": [
                   {
-                    "group": ["../presentation/*", "../infrastructure/*"],
+                    "group": [
+                      "../presentation",
+                      "../presentation/*",
+                      "../infrastructure",
+                      "../infrastructure/*"
+                    ],
                     "message": "Application layer must depend on domain and ports, not presentation or concrete infrastructure (ADR-0002)."
                   },
                   {
@@ -157,7 +169,12 @@
                 },
                 "patterns": [
                   {
-                    "group": ["drizzle-orm/*", "@/shared/db/*", "../infrastructure/*"],
+                    "group": [
+                      "drizzle-orm/*",
+                      "@/shared/db/*",
+                      "../infrastructure",
+                      "../infrastructure/*"
+                    ],
                     "message": "Presentation layer must call application use cases, never infrastructure or database directly (ADR-0002)."
                   },
                   {

@@ -202,6 +202,34 @@ export async function resolveOutboundSupervisorHoldUseCase(
   });
   if (!reasonResult.ok) return reasonResult;
 
+  let validatedShortShipReason: {
+    readonly reasonCode: string;
+    readonly reasonExplanation: string | null;
+  } | null = null;
+  if (input.shortShipReasonCode) {
+    const shortShipCheck = validateOutboundReasonCode({
+      catalog: "short_ship",
+      reasonCode: input.shortShipReasonCode,
+      reasonExplanation: input.reasonExplanation ?? null,
+    });
+    if (!shortShipCheck.ok) return shortShipCheck;
+    validatedShortShipReason = shortShipCheck.value;
+  }
+
+  let validatedCancelReason: {
+    readonly reasonCode: string;
+    readonly reasonExplanation: string | null;
+  } | null = null;
+  if (input.cancelReasonCode) {
+    const cancelCheck = validateOutboundReasonCode({
+      catalog: "cancel",
+      reasonCode: input.cancelReasonCode,
+      reasonExplanation: input.reasonExplanation ?? null,
+    });
+    if (!cancelCheck.ok) return cancelCheck;
+    validatedCancelReason = cancelCheck.value;
+  }
+
   return ports.runInTransaction(async (transaction) => {
     const warehouse = await ports.lockWarehouseForUpdate(transaction, warehouseId);
     if (!warehouse) return err(createAppError("NOT_FOUND", "Warehouse not found."));
@@ -355,8 +383,9 @@ export async function resolveOutboundSupervisorHoldUseCase(
         const updated = await ports.orders.updateOrderInTx(transaction, warehouseId, order.id, {
           status: "checked",
           isShortShipped: true,
-          shortShipReasonCode: input.shortShipReasonCode ?? "partial_stock_approved",
-          shortShipReasonExplanation: reasonResult.value.reasonExplanation,
+          shortShipReasonCode: validatedShortShipReason?.reasonCode ?? "partial_stock_approved",
+          shortShipReasonExplanation:
+            validatedShortShipReason?.reasonExplanation ?? reasonResult.value.reasonExplanation,
           holdKind: null,
           holdResolutionAction: "approved_short_ship",
           holdResolutionReasonCode: reasonResult.value.reasonCode,
@@ -397,8 +426,9 @@ export async function resolveOutboundSupervisorHoldUseCase(
         holdResolutionExplanation: reasonResult.value.reasonExplanation,
         holdResolvedByUserId: actorUserId,
         holdResolvedAt: now,
-        cancelReasonCode: input.cancelReasonCode ?? "damaged_or_expired_lot",
-        cancelReasonExplanation: reasonResult.value.reasonExplanation,
+        cancelReasonCode: validatedCancelReason?.reasonCode ?? "damaged_or_expired_lot",
+        cancelReasonExplanation:
+          validatedCancelReason?.reasonExplanation ?? reasonResult.value.reasonExplanation,
         cancelledByUserId: actorUserId,
         cancelledAt: now,
       });
@@ -488,6 +518,60 @@ export async function resolveOutboundSupervisorHoldUseCase(
         }
       }
 
+      // When resuming an In Picking hold, also re-allocate any shortfalls whose storage allocations were already released when the hold tripped.
+      if (order.status === "in_picking") {
+        const orderLines = await ports.orders.listLinesByOrderInTxForUpdate(
+          transaction,
+          warehouseId,
+          order.id,
+        );
+        const coveredByLineId = new Map<string, number>();
+        for (const alloc of activeAllocations) {
+          if (alloc.stage === "allocated_storage" || alloc.stage === "in_cart") {
+            coveredByLineId.set(
+              alloc.outboundOrderLineId,
+              (coveredByLineId.get(alloc.outboundOrderLineId) ?? 0) + alloc.quantity,
+            );
+          }
+        }
+        for (const line of orderLines) {
+          const coveredQuantity = coveredByLineId.get(line.id) ?? 0;
+          const deficitQuantity = line.requestedQuantity - coveredQuantity;
+          if (deficitQuantity <= 0) continue;
+
+          const reallocated = await ports.inventory.allocateStockFefoFifoInTx(transaction, {
+            warehouseId,
+            actorUserId,
+            skuId: line.skuId,
+            requestedQuantity: deficitQuantity,
+            mode: "all_or_nothing",
+          });
+          if (!reallocated.ok) {
+            return err(
+              createAppError(
+                "CONFLICT",
+                "Blocking Soft Freeze / Batch Hold / Expiry condition is still active and alternate eligible stock is insufficient to resume.",
+              ),
+            );
+          }
+          await ports.allocations.insertAllocationsBatchInTx(
+            transaction,
+            reallocated.value.slices.map((slice) => ({
+              id: ports.generateId(),
+              warehouseId,
+              outboundOrderId: order.id,
+              outboundOrderLineId: line.id,
+              skuId: line.skuId,
+              batchId: slice.batchId,
+              stage: "allocated_storage" as const,
+              locationType: "bin" as const,
+              locationId: slice.binId,
+              quantity: slice.allocatedQuantity,
+            })),
+          );
+        }
+      }
+
       const updated = await ports.orders.updateOrderInTx(transaction, warehouseId, order.id, {
         holdKind: null,
         holdResolutionAction: "reallocated_resumed",
@@ -573,8 +657,9 @@ export async function resolveOutboundSupervisorHoldUseCase(
       const updated = await ports.orders.updateOrderInTx(transaction, warehouseId, order.id, {
         holdKind: null,
         isShortShipped: true,
-        shortShipReasonCode: input.shortShipReasonCode ?? "partial_stock_approved",
-        shortShipReasonExplanation: reasonResult.value.reasonExplanation,
+        shortShipReasonCode: validatedShortShipReason?.reasonCode ?? "partial_stock_approved",
+        shortShipReasonExplanation:
+          validatedShortShipReason?.reasonExplanation ?? reasonResult.value.reasonExplanation,
         holdResolutionAction: "approved_short_ship",
         holdResolutionReasonCode: reasonResult.value.reasonCode,
         holdResolutionExplanation: reasonResult.value.reasonExplanation,
@@ -666,8 +751,9 @@ export async function resolveOutboundSupervisorHoldUseCase(
       holdResolutionExplanation: reasonResult.value.reasonExplanation,
       holdResolvedByUserId: actorUserId,
       holdResolvedAt: now,
-      cancelReasonCode: input.cancelReasonCode ?? "damaged_or_expired_lot",
-      cancelReasonExplanation: reasonResult.value.reasonExplanation,
+      cancelReasonCode: validatedCancelReason?.reasonCode ?? "damaged_or_expired_lot",
+      cancelReasonExplanation:
+        validatedCancelReason?.reasonExplanation ?? reasonResult.value.reasonExplanation,
       cancelledByUserId: actorUserId,
       cancelledAt: now,
     });

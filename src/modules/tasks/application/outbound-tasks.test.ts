@@ -260,5 +260,22 @@ describe("T9: extended tasks outbound & putback use cases", () => {
       "task-pb-stg",
     );
     expect(picked.ok).toBe(true);
+
+    const wrongTypePutaway = buildTask({
+      id: "task-putaway-1",
+      taskType: "putaway",
+      status: "in_progress",
+      sourceOrigin: "inbound_receipt",
+      assignedToUserId: "picker-1",
+    });
+    const wrongTypeMock = makeTasksPorts(wrongTypePutaway, { role: "picker" });
+    const abortWrongType = await abortPutbackTaskUseCase(
+      wrongTypeMock.ports,
+      "picker-1",
+      "wh-1",
+      "task-putaway-1",
+    );
+    expect(abortWrongType.ok).toBe(false);
+    if (!abortWrongType.ok) expect(abortWrongType.error.code).toBe("CONFLICT");
   });
 });

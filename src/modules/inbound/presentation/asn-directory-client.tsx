@@ -18,7 +18,7 @@ import {
   Toast,
 } from "@/shared/ui";
 import type { AsnStatus } from "../domain";
-import type { AsnDirectoryItem } from "../infrastructure";
+import type { AsnDirectoryItem } from "../service";
 import {
   cancelAsnAction,
   deleteDraftAsnAction,

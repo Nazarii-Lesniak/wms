@@ -61,7 +61,7 @@ updated_at: "2026-12-08"
 | `ImageUploadField` | `src/shared/ui/image-upload-field.tsx:18` | empty / selected / existing / remove-toggled / error / disabled | Touch-safe (`min-h-11`) submit-time raster file picker (`JPEG`/`PNG`/`WebP`) with preview & Remove toggle. |
 | `CheckboxField` | `src/shared/ui/checkbox-field.tsx:11` | unchecked / checked / disabled / locked hint | Accessible Radix Checkbox row (`min-h-11`) with label, helper description, and post-use lock support. |
 | `BarcodeScanInput` | `src/shared/ui/barcode-scan-input.tsx:26` | wedge enter / scan button / camera / simulate / matched / not-found | 3-way barcode scanner input (USB keyboard-wedge, camera trigger, and 1-tap Simulate Scan). |
-| `LabelPrintDialog` | `src/shared/labels/label-print-dialog.tsx:151` | default / metadata picker / `shipping_parcel` (`1/N..N/N`, Code128/QR, non-mutating `Packed` re-print) / custom mm / A4 <= 50 / validation error / PDF download | Browser-local vector Code128/QR SVG preview & `pdf-lib` PDF generator shared across `inbound`, `outbound`, and `tasks`. |
+| `LabelPrintDialog` | `src/shared/labels/label-print-dialog.tsx:164` | default / metadata picker / `shipping_parcel` (`1/N..N/N`, Code128/QR, non-mutating `Packed` re-print) / custom mm / A4 <= 50 / validation error / PDF download | Browser-local vector Code128/QR SVG preview & `pdf-lib` PDF generator shared across `inbound`, `outbound`, and `tasks`. |
 
 ## Interaction & writing conventions
 

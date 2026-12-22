@@ -548,7 +548,7 @@ export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
         taskType: "pick",
         status: "open",
         needsTargetBin: false,
-        sourceOrigin: "outbound_order_pick",
+        sourceOrigin: "outbound_order",
         outboundOrderId,
         isVip: order.isVip,
         sourceBinId: null,

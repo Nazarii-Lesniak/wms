@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { type FormEvent, useState } from "react";
 import { Button, DataTable, ErrorAlert, SelectField, StatusBadge, TextField } from "@/shared/ui";
 import { CLOSURE_REASON_CODES } from "../domain";
-import type { AsnDetailView } from "../infrastructure";
+import type { AsnDetailView } from "../service";
 import { closeDiscrepancyAsnAction, reopenDiscrepancyAsnAction } from "./actions";
 
 export interface SpawnedTaskSummaryRow {

@@ -295,6 +295,11 @@ export async function pickupPutawayTaskUseCase(
     if (!task) {
       return err(createAppError("NOT_FOUND", "Putaway task not found."));
     }
+    if (task.taskType !== "putaway") {
+      return err(
+        createAppError("CONFLICT", "Only Putaway tasks can be picked up via the putaway workflow."),
+      );
+    }
 
     if (input.scannedSourceBinId !== undefined && input.scannedSourceBinId !== task.sourceBinId) {
       return err(
@@ -400,6 +405,14 @@ export async function overridePutawayTargetUseCase(
     );
     if (!task) {
       return err(createAppError("NOT_FOUND", "Putaway task not found."));
+    }
+    if (task.taskType !== "putaway" && task.taskType !== "putback") {
+      return err(
+        createAppError(
+          "CONFLICT",
+          "Target bin override is only allowed for Putaway and Putback tasks.",
+        ),
+      );
     }
 
     const check = assertTaskCanOverrideTarget({
@@ -523,6 +536,11 @@ export async function completePutawayTaskUseCase(
     if (!task) {
       return err(createAppError("NOT_FOUND", "Putaway task not found."));
     }
+    if (task.taskType !== "putaway") {
+      return err(
+        createAppError("CONFLICT", "Only Putaway tasks can be completed via the putaway workflow."),
+      );
+    }
 
     const check = assertTaskCanComplete({
       taskStatus: task.status,
@@ -617,6 +635,11 @@ export async function abortPutawayTaskUseCase(
     );
     if (!task) {
       return err(createAppError("NOT_FOUND", "Putaway task not found."));
+    }
+    if (task.taskType !== "putaway") {
+      return err(
+        createAppError("CONFLICT", "Only Putaway tasks can be aborted via the putaway workflow."),
+      );
     }
 
     const check = assertTaskCanAbort({
@@ -753,6 +776,11 @@ export async function reclaimPutawayTaskUseCase(
     );
     if (!task) {
       return err(createAppError("NOT_FOUND", "Putaway task not found."));
+    }
+    if (task.taskType !== "putaway") {
+      return err(
+        createAppError("CONFLICT", "Only Putaway tasks can be reclaimed via the putaway workflow."),
+      );
     }
 
     const check = assertTaskCanReclaim({ taskStatus: task.status });

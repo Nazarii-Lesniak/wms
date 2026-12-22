@@ -20,7 +20,7 @@ import {
   RECEIPT_EXCEPTION_REASON_CODES,
   type ReceivingQualityStatus,
 } from "../domain";
-import type { AsnDetailView } from "../infrastructure";
+import type { AsnDetailView } from "../service";
 import { confirmReceiptBatchAction, finishReceivingAsnAction } from "./actions";
 import type { AsnPackagingOption } from "./asn-form-dialog";
 

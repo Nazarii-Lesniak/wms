@@ -18,7 +18,7 @@ import {
   QUARANTINE_DISPOSITION_REASON_CODES,
   type QuarantineDispositionAction,
 } from "../domain";
-import type { QuarantineDispositionDirectoryItem } from "../infrastructure";
+import type { QuarantineDispositionDirectoryItem } from "../service";
 import { createQuarantineDispositionAction } from "./actions";
 
 export interface QuarantineStockOption {

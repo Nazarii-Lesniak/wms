@@ -548,4 +548,66 @@ describe("T8: Checker, Supervisor Hold, Packer, and Loader/Shipper use cases", (
     expect(lostRes.ok).toBe(false);
     if (!lostRes.ok) expect(lostRes.error.code).toBe("CONFLICT");
   });
+
+  it("re-allocates released In Picking shortfalls on reallocated_resumed and validates other reason codes (S1-02)", async () => {
+    const sup = makeCheckPackShipPorts({
+      role: "warehouse_manager",
+      orderStatus: "in_picking",
+      holdKind: "soft_freeze",
+    });
+    // Simulate all storage allocations already released when Soft Freeze triggered during In Picking
+    sup.ports.allocations.listByOrderInTxForUpdate = async () => [];
+    sup.ports.orders.listLinesByOrderInTxForUpdate = async () => [
+      {
+        id: "line-1",
+        warehouseId: "wh-1",
+        outboundOrderId: "ord-1",
+        skuId: "sku-1",
+        skuPackagingId: null,
+        requestedQuantity: 5,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ];
+    const allocateSpy = vi.fn(async () =>
+      ok({
+        slices: [{ binId: "bin-alt-1", skuId: "sku-1", batchId: null, allocatedQuantity: 5 }],
+      }),
+    );
+    sup.ports.inventory.allocateStockFefoFifoInTx = allocateSpy;
+
+    const resumed = await resolveOutboundSupervisorHoldUseCase(
+      sup.ports,
+      "sup-1",
+      "wh-1",
+      "ord-1",
+      {
+        action: "reallocated_resumed",
+        reasonCode: "replenished_reallocated",
+      },
+    );
+    expect(resumed.ok).toBe(true);
+    expect(allocateSpy).toHaveBeenCalledWith(
+      "mock-tx",
+      expect.objectContaining({
+        skuId: "sku-1",
+        requestedQuantity: 5,
+        mode: "all_or_nothing",
+      }),
+    );
+
+    const invalidOther = await resolveOutboundSupervisorHoldUseCase(
+      sup.ports,
+      "sup-1",
+      "wh-1",
+      "ord-1",
+      {
+        action: "cancelled",
+        reasonCode: "cancelled_by_supervisor",
+        cancelReasonCode: "other",
+      },
+    );
+    expect(invalidOther.ok).toBe(false);
+    if (!invalidOther.ok) expect(invalidOther.error.code).toBe("VALIDATION_ERROR");
+  });
 });

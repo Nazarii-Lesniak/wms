@@ -229,6 +229,11 @@ export async function abortPutbackTaskUseCase(
 
     const task = await ports.tasks.findByIdInTxForUpdate(transaction, warehouseId, taskId);
     if (!task) return err(createAppError("NOT_FOUND", "Putback task not found."));
+    if (task.taskType !== "putback") {
+      return err(
+        createAppError("CONFLICT", "Only Putback tasks can be aborted via the Putback terminal."),
+      );
+    }
 
     const canAbort = assertTaskCanAbort({
       taskType: task.taskType,
