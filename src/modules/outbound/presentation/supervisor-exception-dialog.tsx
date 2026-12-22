@@ -142,8 +142,9 @@ export function SupervisorExceptionDialog({
             label: `${task.taskType} (${task.status}) · ${task.id.slice(0, 8)}`,
           }));
         setLoadedTasks(nextTasks);
-        if (nextTasks[0] && activeTasks.length === 0) {
-          setTaskId((prev) => prev || nextTasks[0]!.id);
+        const firstTask = nextTasks[0];
+        if (firstTask && activeTasks.length === 0) {
+          setTaskId((prev) => prev || firstTask.id);
         }
         const lineById = new Map((payload.lines ?? []).map((line) => [line.id, line]));
         const openDiscrepancies = (payload.discrepancies ?? []).filter((d) => !d.resolvedAt);

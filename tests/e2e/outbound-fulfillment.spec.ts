@@ -72,7 +72,7 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
           return targets
             .filter((el) => {
               const rect = el.getBoundingClientRect();
-              return rect.width > 0 && rect.height > 0 && rect.height < 43;
+              return rect.width > 0 && rect.height > 0 && rect.height < 44;
             })
             .map((el) => ({
               tag: el.tagName,
@@ -81,6 +81,18 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
             }));
         });
         expect(undersized).toEqual([]);
+      }
+    };
+
+    const switchRole = async (targetRole: string) => {
+      if (isMobileProject) {
+        await page.getByRole("button", { name: "Open menu" }).click();
+      }
+      const roleSelect = page.locator("#role-switcher-select");
+      await roleSelect.selectOption(targetRole);
+      await expect(roleSelect).toHaveValue(targetRole);
+      if (isMobileProject) {
+        await page.getByRole("button", { name: "Close" }).click();
       }
     };
 
@@ -101,35 +113,158 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
     const warehouseId = warehouseBaseUk.split("/").pop() ?? "";
     expect(warehouseId.length).toBeGreaterThan(10);
 
-    // 2. Visit SCR-01 Outbound Directory in Ukrainian (default) + assert layout & mobile touch targets
+    // 2. Visit SCR-01 Outbound Directory in Ukrainian (default), then switch to English
     await page.goto(`${warehouseBaseUk}/outbound`);
     await expect(page.locator("h1")).toBeVisible();
     await assertLayoutAndTouchTargets();
 
-    // 3. Switch locale to English and verify SCR-01 Outbound Directory in EN
     await page.click('a[aria-label="Мова"]');
     await page.waitForURL("**/en/w/*/outbound", { timeout: 15_000 });
     await expect(page.locator("h1")).toContainText(/Outbound Orders/i);
     await assertLayoutAndTouchTargets();
 
-    // 4. Visit SCR-03 Unified Warehouse Task Queue in EN and verify VIP Only + pagination controls
-    await page.goto(`/en/w/${warehouseId}/tasks`);
+    const warehouseBaseEn = `/en/w/${warehouseId}`;
+
+    // 3. Seed topology (storage, packing, expedition, quarantine), customer partner, SKU & stock
+    await page.goto(`${warehouseBaseEn}/topology`);
+    for (const [code, name, zoneType] of [
+      ["STG", "Main Storage", "storage"],
+      ["PCK", "Packing Bench", "packing"],
+      ["EXP", "Expedition Dock", "expedition"],
+      ["QRT", "Quarantine", "quarantine"],
+    ] as const) {
+      await page.getByRole("button", { name: "Create Zone" }).first().click();
+      const zoneDialog = page.getByRole("dialog", { name: "Create Zone" });
+      await zoneDialog.getByLabel(/Zone code/i).fill(code);
+      await zoneDialog.getByLabel(/Display name/i).fill(name);
+      await zoneDialog.getByLabel(/Zone type/i).selectOption(zoneType);
+      await zoneDialog.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Zone created.")).toBeVisible({ timeout: 10_000 });
+
+      await page.getByRole("button", { name: "Create Bin" }).first().click();
+      const binDialog = page.getByRole("dialog", { name: /Create.*Bin/i });
+      await binDialog.getByLabel(/Zone/i).selectOption({ label: `${code} — ${name}` });
+      await binDialog.getByLabel(/Aisle/i).fill("01");
+      await binDialog.getByLabel(/Rack/i).fill("01");
+      await binDialog.getByLabel(/Slot/i).fill("A");
+      await binDialog.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Bin created.")).toBeVisible({ timeout: 10_000 });
+    }
+
+    await page.goto(`${warehouseBaseEn}/partners`);
+    await page.getByRole("button", { name: /Create Partner/i }).first().click();
+    const partnerDialog = page.getByRole("dialog");
+    await partnerDialog.getByLabel(/Code/i).fill(`CUST-${suffix.slice(-4)}`);
+    await partnerDialog.getByLabel(/Name/i).fill("E2E Customer");
+    await partnerDialog.getByLabel(/Role/i).selectOption("customer");
+    await partnerDialog.getByRole("button", { name: "Save" }).click();
+
+    const skuCode = `SKU-${suffix.slice(-4)}`;
+    await page.goto(`${warehouseBaseEn}/catalog`);
+    await page.getByRole("button", { name: /Create SKU/i }).first().click();
+    const skuDialog = page.getByRole("dialog");
+    await skuDialog.getByLabel(/SKU code/i).fill(skuCode);
+    await skuDialog.getByLabel(/Name/i).fill("Outbound Widget");
+    await skuDialog.getByLabel(/Base UoM/i).fill("pcs");
+    await skuDialog.getByRole("button", { name: "Save" }).click();
+
+    // Seed stock in STG-01-01-A via Inventory Lost & Found
+    await switchRole("warehouse_manager");
+    await page.goto(`${warehouseBaseEn}/inventory`);
+    await page.getByRole("button", { name: /Lost & Found|Adjustment/i }).first().click();
+    const adjustDialog = page.getByRole("dialog");
+    await adjustDialog.getByLabel(/Quantity/i).fill("20");
+    await adjustDialog.getByRole("button", { name: /Save|Submit|Apply/i }).click();
+
+    // 4. SCR-02 Create Order + Allocate + VIP toggle as Dispatcher (wms_operator)
+    await switchRole("wms_operator");
+    await page.goto(`${warehouseBaseEn}/outbound`);
+    await page.getByRole("button", { name: /Create Order/i }).first().click();
+    const orderDialog = page.getByRole("dialog");
+    const orderNumber = `ORD-E2E-${suffix.slice(-4)}`;
+    await orderDialog.getByLabel(/Order Number/i).fill(orderNumber);
+    await orderDialog.getByLabel(/Quantity/i).fill("4");
+    await orderDialog.getByRole("button", { name: /Save|Create/i }).click();
+    await expect(page.getByText(orderNumber)).toBeVisible({ timeout: 10_000 });
+    await assertLayoutAndTouchTargets();
+
+    await page.getByRole("button", { name: /Allocate/i }).first().click();
+    await expect(page.getByText(/Allocated/i).first()).toBeVisible({ timeout: 10_000 });
+
+    // 5. SCR-03 Unified Task Queue + SCR-04 Picking Terminal as Picker
+    await switchRole("picker");
+    await page.goto(`${warehouseBaseEn}/tasks`);
     await expect(page.locator("h1")).toContainText(/Warehouse Task Queue/i);
     await expect(page.getByText("VIP only")).toBeVisible();
     await assertLayoutAndTouchTargets();
 
-    // 5. Verify role-guarded terminal routes (SCR-04..SCR-08, SCR-10) render clean forbidden/not-found alerts without crashes
-    const dummyId = "0194f0b0-0000-7000-8000-000000000101";
-    for (const terminalPath of [
-      `/en/w/${warehouseId}/outbound/${dummyId}/pick`,
-      `/en/w/${warehouseId}/outbound/${dummyId}/verify`,
-      `/en/w/${warehouseId}/outbound/${dummyId}/pack`,
-      `/en/w/${warehouseId}/outbound/${dummyId}/ship`,
-      `/en/w/${warehouseId}/tasks/${dummyId}/putback`,
-    ]) {
-      await page.goto(terminalPath);
-      await expect(page.getByRole("alert")).toBeVisible({ timeout: 10_000 });
-      await assertLayoutAndTouchTargets();
-    }
+    await page.getByRole("button", { name: /Claim/i }).first().click();
+    await page.getByRole("link", { name: /Execute|Open|Pick/i }).first().click();
+    await page.waitForURL("**/outbound/*/pick", { timeout: 15_000 });
+    await assertLayoutAndTouchTargets();
+
+    const pickUrl = page.url();
+    const orderId = pickUrl.split("/outbound/")[1]?.split("/pick")[0] ?? "";
+    expect(orderId.length).toBeGreaterThan(10);
+
+    await page.getByRole("button", { name: /Confirm Pick/i }).click();
+    await page.getByRole("button", { name: /Drop Off/i }).click();
+
+    // 6. SCR-05 Checker Verification Terminal
+    await switchRole("checker");
+    await page.goto(`${warehouseBaseEn}/outbound/${orderId}/verify`);
+    await assertLayoutAndTouchTargets();
+    await page.getByRole("button", { name: /Verify/i }).first().click();
+
+    // 7. SCR-06 Packer Terminal + SCR-07 LabelPrintDialog (shipping_parcel + QR toggle)
+    await switchRole("packer");
+    await page.goto(`${warehouseBaseEn}/outbound/${orderId}/pack`);
+    await assertLayoutAndTouchTargets();
+    await page.getByRole("button", { name: /Pack & Stage/i }).click();
+
+    // Verify SCR-07 LabelPrintDialog opens and supports Code128 / QR toggle
+    const printDialog = page.getByRole("dialog");
+    await expect(printDialog).toBeVisible({ timeout: 10_000 });
+    await printDialog.getByRole("button", { name: /QR/i }).click();
+    await printDialog.getByRole("button", { name: /Close|Cancel/i }).first().click();
+
+    // 8. SCR-08 Loader Shipping Terminal
+    await switchRole("loader");
+    await page.goto(`${warehouseBaseEn}/outbound/${orderId}/ship`);
+    await assertLayoutAndTouchTargets();
+    await page.getByRole("button", { name: /Confirm Shipment/i }).click();
+    await expect(page.getByText(/Shipped/i).first()).toBeVisible({ timeout: 10_000 });
+
+    // 9. SCR-09 Supervisor Exception Dialog + SCR-10 Putback Terminal
+    await switchRole("wms_operator");
+    await page.goto(`${warehouseBaseEn}/outbound`);
+    await page.getByRole("button", { name: /Create Order/i }).first().click();
+    const cancelOrderDialog = page.getByRole("dialog");
+    const cancelOrderNumber = `ORD-PB-${suffix.slice(-4)}`;
+    await cancelOrderDialog.getByLabel(/Order Number/i).fill(cancelOrderNumber);
+    await cancelOrderDialog.getByLabel(/Quantity/i).fill("2");
+    await cancelOrderDialog.getByRole("button", { name: /Save|Create/i }).click();
+    await expect(page.getByText(cancelOrderNumber)).toBeVisible({ timeout: 10_000 });
+    await page.getByRole("button", { name: /Allocate/i }).first().click();
+
+    await switchRole("picker");
+    await page.goto(`${warehouseBaseEn}/tasks`);
+    await page.getByRole("button", { name: /Claim/i }).first().click();
+    await page.getByRole("link", { name: /Execute|Open|Pick/i }).first().click();
+    await page.waitForURL("**/outbound/*/pick", { timeout: 15_000 });
+    await page.getByRole("button", { name: /Confirm Pick/i }).click();
+
+    await switchRole("warehouse_manager");
+    await page.goto(`${warehouseBaseEn}/outbound`);
+    await page.getByRole("button", { name: /Supervisor|Exception/i }).first().click();
+    const supDialog = page.getByRole("dialog");
+    await expect(supDialog).toBeVisible({ timeout: 10_000 });
+    await supDialog.getByRole("button", { name: /Submit|Apply|Confirm/i }).click();
+
+    await switchRole("picker");
+    await page.goto(`${warehouseBaseEn}/tasks`);
+    await page.getByRole("link", { name: /Execute|Putback|Open/i }).first().click();
+    await page.waitForURL("**/tasks/*/putback", { timeout: 15_000 });
+    await assertLayoutAndTouchTargets();
   });
 });
