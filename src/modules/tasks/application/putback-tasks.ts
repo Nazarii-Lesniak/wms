@@ -111,6 +111,7 @@ export async function completePutbackTaskUseCase(
     {
       readonly completedTask: WarehouseTaskSnapshot;
       readonly promotedTask: WarehouseTaskSnapshot | null;
+      readonly promotedNextCartTask: WarehouseTaskSnapshot | null;
     },
     AppError
   >

@@ -180,6 +180,11 @@ describe("T9: extended tasks outbound & putback use cases", () => {
       reasonCode: "stalled_cart",
     });
     expect(rCart.ok).toBe(true);
+    if (rCart.ok) {
+      expect(rCart.value.reclaimedTask.id).toBe("task-1");
+      expect(Array.isArray(rCart.value.spawnedPutbackTasks)).toBe(true);
+      expect("order" in rCart.value).toBe(true);
+    }
     expect(withCart.onPickReclaimedCartSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -205,6 +210,9 @@ describe("T9: extended tasks outbound & putback use cases", () => {
       "task-pb-1",
     );
     expect(done.ok).toBe(true);
+    if (done.ok) {
+      expect(done.value.promotedNextCartTask).toEqual(done.value.promotedTask);
+    }
     expect(completeMock.transferVirtualLocationSpy).toHaveBeenCalledTimes(1);
     expect(completeMock.onPutbackCompletedSpy).toHaveBeenCalledTimes(1);
     expect(completeMock.promoteBoundPendingSpy).toHaveBeenCalledTimes(1);

@@ -249,7 +249,7 @@ const reclaimOutboundTaskActionSchema = z.preprocess(
       const record = raw as Record<string, unknown>;
       return {
         ...record,
-        mode: record.mode ?? record.nonEmptyCartMode,
+        mode: record.mode ?? record.nonEmptyCartMode ?? "release_open",
         reasonExplanation: record.reasonExplanation ?? record.cancelReasonExplanation,
       };
     }
@@ -300,7 +300,8 @@ export async function reclaimOutboundTaskAction(
   warehouseId: string,
   taskId: string,
   input: {
-    readonly mode: "release_open" | "cart_recovery" | "post_pick_cancel";
+    readonly mode?: "release_open" | "cart_recovery" | "post_pick_cancel" | null;
+    readonly nonEmptyCartMode?: "cart_recovery" | "post_pick_cancel" | null;
     readonly reasonCode: string;
     readonly reasonExplanation?: string | null;
   },

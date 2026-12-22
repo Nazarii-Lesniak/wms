@@ -10,7 +10,7 @@ import type {
   OutboundOrderEntity,
 } from "./types";
 import type { OutboundAppPorts } from "./ports";
-import type { checkerFlagDiscrepancySchema, checkerVerifySchema } from "./schemas";
+import type { checkerDiscrepancyItemSchema, checkerVerifySchema } from "./schemas";
 
 function resolveWarehouseLocalDate(timezone: string, now: Date): string {
   try {
@@ -172,7 +172,7 @@ export async function reportCheckerDiscrepancyUseCase(
   actorUserId: string,
   warehouseId: string,
   orderId: string,
-  input: ReturnType<typeof checkerFlagDiscrepancySchema.parse>,
+  input: ReturnType<typeof checkerDiscrepancyItemSchema.parse>,
 ): Promise<
   Result<
     { readonly order: OutboundOrderEntity; readonly discrepancy: OutboundDiscrepancyEntity },

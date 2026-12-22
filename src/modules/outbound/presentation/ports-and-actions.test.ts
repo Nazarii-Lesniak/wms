@@ -113,8 +113,11 @@ import {
 } from "@/app/api/w/[warehouseId]/outbound/orders/route";
 import {
   cancelOutboundOrderSchema,
+  checkerFlagDiscrepancySchema,
   checkerVerifySchema,
+  confirmPickStopSchema,
   finalizeShortPickSchema,
+  supervisorResolveHoldSchema,
 } from "../application/schemas";
 import {
   allocateOutboundOrderAction,
@@ -199,11 +202,47 @@ describe("T11: outbound Route Handlers and Server Actions", () => {
     );
     expect(patchRes.status).toBe(200);
 
-    // OpenAPI canonical field names accepted by schemas (S1-04)
+    // OpenAPI canonical field names accepted by schemas (S1-01 / S1-04)
     expect(
       cancelOutboundOrderSchema.safeParse({
         cancelReasonCode: "customer_cancelled",
         cancelReasonExplanation: "No longer needed",
+      }).success,
+    ).toBe(true);
+    expect(
+      cancelOutboundOrderSchema.safeParse({
+        cancelReasonCode: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      confirmPickStopSchema.safeParse({
+        allocationId: validPartnerId,
+        scannedBinBarcode: "A-01-01-01",
+        scannedItemBarcode: "SKU-001",
+        confirmedBatchId: null,
+        quantity: 2,
+      }).success,
+    ).toBe(true);
+    expect(
+      checkerFlagDiscrepancySchema.safeParse({
+        items: [
+          {
+            outboundOrderLineId: validPartnerId,
+            skuId: validSkuId,
+            batchId: null,
+            sourcePackingBinId: validPartnerId,
+            discrepancyKind: "shortage",
+            quantity: 1,
+            reasonCode: "missing_units",
+          },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(
+      supervisorResolveHoldSchema.safeParse({
+        action: "reallocated_resumed",
+        resolutionReasonCode: "replenished_reallocated",
+        resolutionExplanation: "Moved to bin B",
       }).success,
     ).toBe(true);
     expect(

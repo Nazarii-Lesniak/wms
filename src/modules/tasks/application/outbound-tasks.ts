@@ -131,17 +131,23 @@ export async function claimOutboundTaskUseCase(
   }
 }
 
+export interface OutboundReclaimResult {
+  readonly order: unknown | null;
+  readonly reclaimedTask: WarehouseTaskSnapshot;
+  readonly spawnedPutbackTasks: readonly WarehouseTaskSnapshot[];
+}
+
 export async function reclaimOutboundTaskUseCase(
   ports: TasksAppPorts,
   actorUserId: string,
   warehouseId: string,
   taskId: string,
   input: {
-    readonly mode: "release_open" | "cart_recovery" | "post_pick_cancel";
+    readonly mode?: "release_open" | "cart_recovery" | "post_pick_cancel" | null;
     readonly reasonCode: string;
     readonly reasonExplanation?: string | null;
   },
-): Promise<Result<WarehouseTaskSnapshot, AppError>> {
+): Promise<Result<OutboundReclaimResult, AppError>> {
   const member = await ports.requireWarehouseMember(actorUserId, warehouseId);
   if (!member.ok) return member;
   if (member.value.activeRole !== "warehouse_manager") {
@@ -190,8 +196,9 @@ export async function reclaimOutboundTaskUseCase(
         previousAssignee,
       )) ?? false;
 
+    const effectiveMode = input.mode ?? "release_open";
     const now = ports.now();
-    if (hasCartStock && input.mode === "release_open") {
+    if (hasCartStock && effectiveMode === "release_open") {
       return err(
         createAppError(
           "CONFLICT",
@@ -214,6 +221,8 @@ export async function reclaimOutboundTaskUseCase(
       });
       if (!updated) return err(createAppError("NOT_FOUND", "Task not found."));
 
+      let lifecycleOrder: unknown | null = null;
+      let spawnedPutbackTasks: readonly WarehouseTaskSnapshot[] = [];
       if (ports.outboundLifecycle) {
         const res = await ports.outboundLifecycle.onPickTaskReclaimedEmptyInTx(
           transaction,
@@ -221,8 +230,16 @@ export async function reclaimOutboundTaskUseCase(
           task.outboundOrderId,
         );
         if (!res.ok) return res;
+        if (res.value) {
+          lifecycleOrder = res.value.order ?? null;
+          spawnedPutbackTasks = (res.value.spawnedPutbackTasks ?? []) as readonly WarehouseTaskSnapshot[];
+        }
       }
-      return ok(updated);
+      return ok({
+        order: lifecycleOrder,
+        reclaimedTask: updated,
+        spawnedPutbackTasks,
+      });
     }
 
     const updated = await ports.tasks.updateTaskInTx(transaction, warehouseId, task.id, {
@@ -235,13 +252,15 @@ export async function reclaimOutboundTaskUseCase(
     });
     if (!updated) return err(createAppError("NOT_FOUND", "Task not found."));
 
+    let lifecycleOrder: unknown | null = null;
+    let spawnedPutbackTasks: readonly WarehouseTaskSnapshot[] = [];
     if (ports.outboundLifecycle) {
       const res = await ports.outboundLifecycle.onPickTaskReclaimedWithCartInTx(
         transaction,
         warehouseId,
         task.outboundOrderId,
         {
-          mode: input.mode === "post_pick_cancel" ? "post_pick_cancel" : "cart_recovery",
+          mode: effectiveMode === "post_pick_cancel" ? "post_pick_cancel" : "cart_recovery",
           actorUserId,
           previousPickerUserId: previousAssignee,
           reasonCode: reasonCheck.value.reasonCode,
@@ -249,8 +268,16 @@ export async function reclaimOutboundTaskUseCase(
         },
       );
       if (!res.ok) return res;
+      if (res.value) {
+        lifecycleOrder = res.value.order ?? null;
+        spawnedPutbackTasks = (res.value.spawnedPutbackTasks ?? []) as readonly WarehouseTaskSnapshot[];
+      }
     }
 
-    return ok(updated);
+    return ok({
+      order: lifecycleOrder,
+      reclaimedTask: updated,
+      spawnedPutbackTasks,
+    });
   });
 }

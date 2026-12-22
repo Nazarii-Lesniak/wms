@@ -251,6 +251,11 @@ export interface TasksAppPorts {
   readonly outboundLifecycle?: OutboundTaskLifecyclePort;
 }
 
+export interface OutboundReclaimLifecycleResult {
+  readonly order?: unknown;
+  readonly spawnedPutbackTasks?: readonly unknown[];
+}
+
 export interface OutboundTaskLifecyclePort {
   onPickTaskClaimedInTx(
     transaction: unknown,
@@ -262,7 +267,7 @@ export interface OutboundTaskLifecyclePort {
     transaction: unknown,
     warehouseId: string,
     outboundOrderId: string,
-  ): Promise<Result<void, AppError>>;
+  ): Promise<Result<OutboundReclaimLifecycleResult | undefined, AppError>>;
   onPickTaskReclaimedWithCartInTx(
     transaction: unknown,
     warehouseId: string,
@@ -274,7 +279,7 @@ export interface OutboundTaskLifecyclePort {
       readonly reasonCode: string;
       readonly reasonExplanation: string | null;
     },
-  ): Promise<Result<void, AppError>>;
+  ): Promise<Result<OutboundReclaimLifecycleResult | undefined, AppError>>;
   onPutbackCompletedInTx(
     transaction: unknown,
     warehouseId: string,

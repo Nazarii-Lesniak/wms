@@ -108,18 +108,49 @@ export async function recordPickTransferUseCase(
       return err(createAppError("NOT_FOUND", "Allocated pick stop not found or already picked."));
     }
 
-    if (targetAllocation.locationId !== input.scannedBinId) {
-      return err(
-        createAppError("VALIDATION_ERROR", "Scanned Bin does not match the selected picking stop."),
-      );
+    const bin = await ports.topology.findBinByIdInTxForUpdate(
+      transaction,
+      warehouseId,
+      targetAllocation.locationId,
+    );
+    if (!bin) return err(createAppError("NOT_FOUND", "Source Bin not found."));
+
+    if (input.scannedBinId) {
+      if (targetAllocation.locationId !== input.scannedBinId) {
+        return err(
+          createAppError("VALIDATION_ERROR", "Scanned Bin does not match the selected picking stop."),
+        );
+      }
+    } else if (input.scannedBinBarcode) {
+      if (
+        bin.canonicalAddress !== input.scannedBinBarcode &&
+        targetAllocation.locationId !== input.scannedBinBarcode
+      ) {
+        return err(
+          createAppError("VALIDATION_ERROR", "Scanned Bin does not match the selected picking stop."),
+        );
+      }
     }
-    if (targetAllocation.skuId !== input.scannedSkuId) {
-      return err(
-        createAppError(
-          "VALIDATION_ERROR",
-          "Scanned SKU does not match the expected SKU for this stop.",
-        ),
-      );
+
+    if (input.scannedSkuId) {
+      if (targetAllocation.skuId !== input.scannedSkuId) {
+        return err(
+          createAppError(
+            "VALIDATION_ERROR",
+            "Scanned SKU does not match the expected SKU for this stop.",
+          ),
+        );
+      }
+    } else if (input.scannedItemBarcode) {
+      const sku = await ports.catalog.findSkuByIdInTx(transaction, warehouseId, targetAllocation.skuId);
+      if (!sku || (sku.skuCode !== input.scannedItemBarcode && sku.id !== input.scannedItemBarcode)) {
+        return err(
+          createAppError(
+            "VALIDATION_ERROR",
+            "Scanned SKU does not match the expected SKU for this stop.",
+          ),
+        );
+      }
     }
     if ((targetAllocation.batchId ?? null) !== (input.scannedBatchId ?? null)) {
       return err(
@@ -137,13 +168,6 @@ export async function recordPickTransferUseCase(
         ),
       );
     }
-
-    const bin = await ports.topology.findBinByIdInTxForUpdate(
-      transaction,
-      warehouseId,
-      targetAllocation.locationId,
-    );
-    if (!bin) return err(createAppError("NOT_FOUND", "Source Bin not found."));
 
     let blockedKind: OutboundHoldKind | null = null;
     if (!bin.isActive || bin.isFrozen) {

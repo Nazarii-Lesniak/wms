@@ -51,14 +51,14 @@ export const cancelOutboundOrderSchema = z.preprocess(
       const record = raw as Record<string, unknown>;
       return {
         ...record,
-        reasonCode: record.reasonCode ?? record.cancelReasonCode,
+        reasonCode: record.reasonCode ?? record.cancelReasonCode ?? undefined,
         reasonExplanation: record.reasonExplanation ?? record.cancelReasonExplanation,
       };
     }
     return raw;
   },
   z.object({
-    reasonCode: z.enum(OUTBOUND_CANCEL_REASON_CODES).optional(),
+    reasonCode: z.enum(OUTBOUND_CANCEL_REASON_CODES).nullable().optional().transform((v) => v ?? undefined),
     reasonExplanation: z.string().nullable().optional(),
   }),
 );
@@ -81,20 +81,29 @@ export const confirmPickStopSchema = z.preprocess(
       const record = raw as Record<string, unknown>;
       return {
         ...record,
-        scannedBinId: record.scannedBinId ?? record.scannedBinBarcode,
-        scannedSkuId: record.scannedSkuId ?? record.scannedItemBarcode,
         scannedBatchId: record.scannedBatchId ?? record.confirmedBatchId,
       };
     }
     return raw;
   },
-  z.object({
-    allocationId: z.string().uuid(),
-    scannedBinId: z.string().uuid(),
-    scannedSkuId: z.string().uuid(),
-    scannedBatchId: z.string().uuid().nullable().optional(),
-    quantity: z.number().int().positive(),
-  }),
+  z
+    .object({
+      allocationId: z.string().uuid(),
+      scannedBinId: z.string().uuid().optional(),
+      scannedBinBarcode: z.string().trim().min(1).optional(),
+      scannedSkuId: z.string().uuid().optional(),
+      scannedItemBarcode: z.string().trim().min(1).optional(),
+      scannedBatchId: z.string().uuid().nullable().optional(),
+      quantity: z.number().int().positive(),
+    })
+    .refine(
+      (data) => Boolean(data.scannedBinId || data.scannedBinBarcode),
+      "Either scannedBinId or scannedBinBarcode is required.",
+    )
+    .refine(
+      (data) => Boolean(data.scannedSkuId || data.scannedItemBarcode),
+      "Either scannedSkuId or scannedItemBarcode is required.",
+    ),
 );
 
 export const reportShortPickSchema = z.object({
@@ -148,7 +157,7 @@ export const checkerVerifySchema = z.object({
     .min(1),
 });
 
-export const checkerFlagDiscrepancySchema = z.object({
+export const checkerDiscrepancyItemSchema = z.object({
   outboundOrderLineId: z.string().uuid(),
   skuId: z.string().uuid(),
   batchId: z.string().uuid().nullable(),
@@ -159,15 +168,24 @@ export const checkerFlagDiscrepancySchema = z.object({
   reasonExplanation: z.string().nullable().optional(),
 });
 
+export const checkerFlagDiscrepancySchema = z.union([
+  z.object({
+    items: z.array(checkerDiscrepancyItemSchema).min(1),
+  }),
+  checkerDiscrepancyItemSchema,
+]);
+
 export const supervisorResolveHoldSchema = z.preprocess(
   (raw) => {
     if (raw && typeof raw === "object") {
       const record = raw as Record<string, unknown>;
       return {
         ...record,
+        reasonCode: record.reasonCode ?? record.resolutionReasonCode,
         quarantineBinId: record.quarantineBinId ?? record.targetQuarantineBinId,
         reasonExplanation:
           record.reasonExplanation ??
+          record.resolutionExplanation ??
           record.shortShipReasonExplanation ??
           record.cancelReasonExplanation,
       };

@@ -363,11 +363,11 @@ export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
 
   async onPickTaskReclaimedEmptyInTx(transaction, warehouseId, outboundOrderId) {
     const orderRepo = new OutboundOrderRepository();
-    await orderRepo.updateOrderInTx(transaction, warehouseId, outboundOrderId, {
+    const updatedOrder = await orderRepo.updateOrderInTx(transaction, warehouseId, outboundOrderId, {
       status: "allocated",
       pickingStartedAt: null,
     });
-    return ok(undefined);
+    return ok({ order: updatedOrder, spawnedPutbackTasks: [] });
   },
 
   async onPickTaskReclaimedWithCartInTx(transaction, warehouseId, outboundOrderId, input) {
@@ -432,6 +432,7 @@ export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
     }
 
     let activeCartSpawned = false;
+    const spawnedPutbackTasks: Array<Record<string, unknown>> = [];
     for (const group of cartGroups.values()) {
       const suggestion = await suggestAndCommitPutawayInTx(transaction as DatabaseTransaction, {
         warehouseId,
@@ -447,27 +448,33 @@ export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
       const targetBinId = suggestion.ok ? suggestion.value.targetBinId : null;
       const expectedCommitmentId = suggestion.ok ? suggestion.value.expectedCommitmentId : null;
 
-      await tx.insert(warehouseTasks).values({
-        id: generateUuidV7(),
-        warehouseId,
-        taskType: "putback",
-        status: activeCartSpawned ? "bound_pending" : "in_progress",
-        needsTargetBin,
-        sourceOrigin: "outbound_cancel_cart",
-        outboundOrderId,
-        isVip: order.isVip,
-        sourceBinId: null,
-        targetBinId,
-        expectedCommitmentId,
-        skuId: group.skuId,
-        batchId: group.batchId,
-        qualityStatus: "good",
-        quantity: group.quantity,
-        assignedToUserId: input.previousPickerUserId,
-        claimedAt: now,
-        pickedUpAt: now,
-        createdByUserId: input.actorUserId,
-      });
+      const [spawnedTask] = await tx
+        .insert(warehouseTasks)
+        .values({
+          id: generateUuidV7(),
+          warehouseId,
+          taskType: "putback",
+          status: activeCartSpawned ? "bound_pending" : "in_progress",
+          needsTargetBin,
+          sourceOrigin: "outbound_cancel_cart",
+          outboundOrderId,
+          isVip: order.isVip,
+          sourceBinId: null,
+          targetBinId,
+          expectedCommitmentId,
+          skuId: group.skuId,
+          batchId: group.batchId,
+          qualityStatus: "good",
+          quantity: group.quantity,
+          assignedToUserId: input.previousPickerUserId,
+          claimedAt: now,
+          pickedUpAt: now,
+          createdByUserId: input.actorUserId,
+        })
+        .returning();
+      if (spawnedTask) {
+        spawnedPutbackTasks.push(spawnedTask);
+      }
       activeCartSpawned = true;
 
       for (const allocationId of group.allocationIds) {
@@ -478,15 +485,20 @@ export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
     }
 
     if (input.mode === "post_pick_cancel") {
-      await orderRepo.updateOrderInTx(transaction, warehouseId, outboundOrderId, {
-        status: "cancelled",
-        cancelReasonCode: "customer_cancelled",
-        cancelReasonExplanation: input.reasonExplanation,
-        cancelledByUserId: input.actorUserId,
-        cancelledAt: now,
-        pickingStartedAt: null,
-      });
-      return ok(undefined);
+      const cancelledOrder = await orderRepo.updateOrderInTx(
+        transaction,
+        warehouseId,
+        outboundOrderId,
+        {
+          status: "cancelled",
+          cancelReasonCode: "customer_cancelled",
+          cancelReasonExplanation: input.reasonExplanation,
+          cancelledByUserId: input.actorUserId,
+          cancelledAt: now,
+          pickingStartedAt: null,
+        },
+      );
+      return ok({ order: cancelledOrder, spawnedPutbackTasks });
     }
 
     // ADR-0005 cart_recovery: attempt 100% FEFO/FIFO reallocation back to 'allocated', fallback to 'new'.
@@ -540,6 +552,7 @@ export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
       }
     }
 
+    let updatedOrder: unknown = null;
     if (fullReallocationSucceeded) {
       await allocRepo.insertAllocationsBatchInTx(transaction, reallocatedRows);
       await tx.insert(warehouseTasks).values({
@@ -563,7 +576,7 @@ export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
         pickedUpAt: null,
         createdByUserId: input.actorUserId,
       });
-      await orderRepo.updateOrderInTx(transaction, warehouseId, outboundOrderId, {
+      updatedOrder = await orderRepo.updateOrderInTx(transaction, warehouseId, outboundOrderId, {
         status: "allocated",
         pickingStartedAt: null,
       });
@@ -583,13 +596,13 @@ export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
         });
         if (!rolledBack.ok) return rolledBack;
       }
-      await orderRepo.updateOrderInTx(transaction, warehouseId, outboundOrderId, {
+      updatedOrder = await orderRepo.updateOrderInTx(transaction, warehouseId, outboundOrderId, {
         status: "new",
         pickingStartedAt: null,
       });
     }
 
-    return ok(undefined);
+    return ok({ order: updatedOrder, spawnedPutbackTasks });
   },
 
   async onCartPutbackReassignedInTx(
