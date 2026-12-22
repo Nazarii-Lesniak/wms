@@ -92,6 +92,84 @@ export function SupervisorExceptionDialog({
   const [confirmCartReassignment, setConfirmCartReassignment] = useState(false);
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loadedTasks, setLoadedTasks] = useState<
+    readonly { readonly id: string; readonly label: string }[]
+  >([]);
+  const [loadedLines, setLoadedLines] = useState<
+    readonly {
+      readonly id: string;
+      readonly skuCode: string;
+      readonly quantity: number;
+      readonly status: string;
+    }[]
+  >([]);
+
+  const effectiveActiveTasks = activeTasks.length > 0 ? activeTasks : loadedTasks;
+  const effectiveAffectedLines = affectedLines.length > 0 ? affectedLines : loadedLines;
+
+  useEffect(() => {
+    if (!open || !order || (activeTasks.length > 0 && affectedLines.length > 0)) {
+      return;
+    }
+    let cancelled = false;
+    void fetch(`/api/w/${warehouseId}/outbound/orders/${order.id}`, { cache: "no-store" })
+      .then(async (response) => {
+        if (response.status < 200 || response.status >= 300) return;
+        const payload = (await response.json()) as {
+          readonly lines?: readonly {
+            readonly id: string;
+            readonly skuCode: string;
+            readonly requestedQuantity: number;
+          }[];
+          readonly discrepancies?: readonly {
+            readonly id: string;
+            readonly outboundOrderLineId: string;
+            readonly discrepancyKind: string;
+            readonly quantity: number;
+            readonly resolvedAt: string | null;
+          }[];
+          readonly tasks?: readonly {
+            readonly id: string;
+            readonly taskType: string;
+            readonly status: string;
+          }[];
+        };
+        if (cancelled) return;
+        const nextTasks = (payload.tasks ?? [])
+          .filter((task) => task.status === "in_progress" || task.status === "bound_pending")
+          .map((task) => ({
+            id: task.id,
+            label: `${task.taskType} (${task.status}) · ${task.id.slice(0, 8)}`,
+          }));
+        setLoadedTasks(nextTasks);
+        if (nextTasks[0] && activeTasks.length === 0) {
+          setTaskId((prev) => prev || nextTasks[0]!.id);
+        }
+        const lineById = new Map((payload.lines ?? []).map((line) => [line.id, line]));
+        const openDiscrepancies = (payload.discrepancies ?? []).filter((d) => !d.resolvedAt);
+        const nextLines =
+          openDiscrepancies.length > 0
+            ? openDiscrepancies.map((d) => ({
+                id: d.id,
+                skuCode: lineById.get(d.outboundOrderLineId)?.skuCode ?? d.outboundOrderLineId,
+                quantity: d.quantity,
+                status: d.discrepancyKind,
+              }))
+            : (payload.lines ?? []).map((line) => ({
+                id: line.id,
+                skuCode: line.skuCode,
+                quantity: line.requestedQuantity,
+                status: order.holdKind ?? order.status,
+              }));
+        setLoadedLines(nextLines);
+      })
+      .catch(() => {
+        // Non-blocking fallback to manual entry if detail fetch fails.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, order, warehouseId, activeTasks.length, affectedLines.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -228,13 +306,13 @@ export function SupervisorExceptionDialog({
           />
         ) : null}
 
-        {affectedLines.length > 0 ? (
+        {effectiveAffectedLines.length > 0 ? (
           <div className="space-y-1">
             <span className="text-xs font-medium text-[var(--color-ink-muted)]">
               {t("supervisor.affectedLinesTitle")}
             </span>
             <DataTable
-              rows={affectedLines}
+              rows={effectiveAffectedLines}
               getRowKey={(row) => row.id}
               columns={[
                 { key: "sku", header: t("form.skuLabel"), renderCell: (row) => row.skuCode },
@@ -311,12 +389,12 @@ export function SupervisorExceptionDialog({
         ) : null}
 
         {isTaskReclaim || requiresCartConfirm ? (
-          activeTasks.length > 0 ? (
+          effectiveActiveTasks.length > 0 ? (
             <SelectField
               label={t("supervisor.taskIdLabel")}
               value={taskId}
               onChange={(event) => setTaskId(event.target.value)}
-              options={activeTasks.map((task) => ({ value: task.id, label: task.label }))}
+              options={effectiveActiveTasks.map((task) => ({ value: task.id, label: task.label }))}
               className="min-h-11"
             />
           ) : (

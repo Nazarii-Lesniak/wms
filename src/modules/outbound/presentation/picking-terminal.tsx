@@ -269,6 +269,7 @@ export function PickingTerminal({
               onClick={() => {
                 setSelectedStopId(stop.id);
                 setScannedBinId(stop.locationId);
+                setScannedItemKey(`${stop.skuId}|${stop.batchId ?? ""}`);
                 setPickQuantity(String(stop.quantity));
               }}
               className={`flex min-h-11 w-full items-center justify-between rounded-[var(--radius-md)] border px-3 py-2 text-left text-sm ${

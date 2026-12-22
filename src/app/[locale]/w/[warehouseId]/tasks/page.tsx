@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { listWarehouseTasks, PutawayQueueClient } from "@/modules/tasks";
 import { listBins, listZones } from "@/modules/topology";
-import { RoleClampedSync } from "@/modules/warehouses";
+import { listWarehouseMembers, RoleClampedSync } from "@/modules/warehouses";
 import { ErrorAlert } from "@/shared/ui";
 import { requireWorkspacePageContext } from "../workspace-guard";
 
@@ -19,10 +19,11 @@ export default async function WarehouseTasksPage({
   });
   const t = await getTranslations();
 
-  const [tasksResult, zonesResult, binsResult] = await Promise.all([
+  const [tasksResult, zonesResult, binsResult, membersResult] = await Promise.all([
     listWarehouseTasks(session.user.id, warehouseId, { limit: 50 }),
     listZones(session.user.id, warehouseId, { limit: 100 }),
     listBins(session.user.id, warehouseId, { isActive: true, isFrozen: false, limit: 100 }),
+    listWarehouseMembers(session.user.id, warehouseId, { limit: 100 }),
   ]);
 
   if (!tasksResult.ok) {
@@ -51,6 +52,25 @@ export default async function WarehouseTasksPage({
         .map((b) => ({ id: b.id, label: b.canonicalAddress }))
     : [];
 
+  const busyUserIds = new Set(
+    tasksResult.value.items
+      .filter(
+        (task) =>
+          (task.status === "in_progress" || task.status === "bound_pending") &&
+          task.assignedToUserId,
+      )
+      .map((task) => task.assignedToUserId as string),
+  );
+  const assignees = membersResult.ok
+    ? membersResult.value.items
+        .filter((member) => member.grantedRoles.includes("picker"))
+        .sort((a, b) => Number(busyUserIds.has(a.userId)) - Number(busyUserIds.has(b.userId)))
+        .map((member) => ({
+          id: member.userId,
+          label: member.displayName || member.email,
+        }))
+    : undefined;
+
   return (
     <div className="space-y-4">
       <RoleClampedSync pending={context.roleClamped} />
@@ -59,7 +79,10 @@ export default async function WarehouseTasksPage({
         locale={locale}
         activeRole={context.activeRole}
         currentUserId={session.user.id}
+        assignees={assignees}
         initialItems={tasksResult.value.items}
+        initialHasNext={tasksResult.value.hasNext}
+        initialNextCursor={tasksResult.value.nextCursor}
         storageBins={storageBins}
       />
     </div>

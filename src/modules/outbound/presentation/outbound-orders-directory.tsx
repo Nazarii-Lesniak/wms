@@ -45,6 +45,7 @@ export interface OutboundOrdersDirectoryProps {
   readonly partners: readonly OutboundPartnerOption[];
   readonly skus: readonly OutboundSkuOption[];
   readonly quarantineBins?: readonly { readonly id: string; readonly code: string }[];
+  readonly freeWorkers?: readonly { readonly id: string; readonly label: string }[];
   readonly activeRole?: string;
   readonly canWrite: boolean;
   readonly canSupervisor: boolean;
@@ -78,6 +79,7 @@ export function OutboundOrdersDirectory({
   partners,
   skus,
   quarantineBins = [],
+  freeWorkers = [],
   activeRole,
   canWrite,
   canSupervisor,
@@ -706,6 +708,7 @@ export function OutboundOrdersDirectory({
         warehouseId={warehouseId}
         order={supervisorOrder}
         quarantineBins={quarantineBins}
+        freeWorkers={freeWorkers}
         onResolved={() => {
           setToastMessage(t("supervisor.submit"));
           refreshOrders();

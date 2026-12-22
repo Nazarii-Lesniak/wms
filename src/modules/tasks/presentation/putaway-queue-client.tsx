@@ -35,6 +35,8 @@ export interface PutawayQueueClientProps {
   readonly currentUserId?: string;
   readonly assignees?: readonly { readonly id: string; readonly label: string }[];
   readonly initialItems: readonly WarehouseTaskDirectoryItem[];
+  readonly initialHasNext?: boolean;
+  readonly initialNextCursor?: string | null;
   readonly storageBins: readonly { readonly id: string; readonly label: string }[];
 }
 
@@ -45,6 +47,8 @@ export function PutawayQueueClient({
   currentUserId,
   assignees,
   initialItems,
+  initialHasNext = false,
+  initialNextCursor = null,
 }: PutawayQueueClientProps) {
   const t = useTranslations("tasks");
   const router = useRouter();
@@ -58,8 +62,8 @@ export function PutawayQueueClient({
   const [search, setSearch] = useState("");
   const [cursor, setCursor] = useState<string | null>(null);
   const [cursorHistory, setCursorHistory] = useState<readonly (string | null)[]>([]);
-  const [hasNext, setHasNext] = useState(false);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasNext, setHasNext] = useState(initialHasNext);
+  const [nextCursor, setNextCursor] = useState<string | null>(initialNextCursor);
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [reclaimTarget, setReclaimTarget] = useState<WarehouseTaskDirectoryItem | null>(null);
   const [reassignTarget, setReassignTarget] = useState<WarehouseTaskDirectoryItem | null>(null);
@@ -138,7 +142,11 @@ export function PutawayQueueClient({
       };
     },
     initialData: isUnfiltered
-      ? { items: [...initialItems], has_next: false, next_cursor: null }
+      ? {
+          items: [...initialItems],
+          has_next: initialHasNext,
+          next_cursor: initialNextCursor,
+        }
       : undefined,
     refetchOnMount: false,
     refetchInterval,
@@ -276,7 +284,11 @@ export function PutawayQueueClient({
         searchValue={search}
         searchPlaceholder={t("searchPlaceholder")}
         searchAriaLabel={t("searchPlaceholder")}
-        onSearchChange={setSearch}
+        onSearchChange={(value) => {
+          setSearch(value);
+          setCursor(null);
+          setCursorHistory([]);
+        }}
         activeFilterCount={
           [statusFilter, taskTypeFilter, assigneeFilter].filter(Boolean).length + (vipOnly ? 1 : 0)
         }
@@ -285,7 +297,11 @@ export function PutawayQueueClient({
             <SelectField
               label={t("columns.status")}
               value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
+              onChange={(event) => {
+                setStatusFilter(event.target.value);
+                setCursor(null);
+                setCursorHistory([]);
+              }}
               options={[
                 { value: "", label: t("allStatuses") },
                 { value: "open", label: t("statuses.open") },
@@ -298,7 +314,11 @@ export function PutawayQueueClient({
             <SelectField
               label={t("taskTypes.label")}
               value={taskTypeFilter}
-              onChange={(event) => setTaskTypeFilter(event.target.value)}
+              onChange={(event) => {
+                setTaskTypeFilter(event.target.value);
+                setCursor(null);
+                setCursorHistory([]);
+              }}
               options={[
                 { value: "", label: t("taskTypes.all") },
                 { value: "putaway", label: t("taskTypes.putaway") },
@@ -460,7 +480,7 @@ export function PutawayQueueClient({
           if (!open) setReassignTarget(null);
         }}
         title={t("reassign")}
-        description={t("reclaimDescription")}
+        description={t("reassignTargetLabel")}
         cancelLabel={t("cancel")}
         submitLabel={t("reassign")}
         pending={reassignPending}
@@ -508,7 +528,7 @@ export function PutawayQueueClient({
             />
           )}
           <CheckboxField
-            label={t("confirmReclaim")}
+            label={t("reassignConfirmLabel")}
             checked={reassignConfirmed}
             onCheckedChange={setReassignConfirmed}
           />

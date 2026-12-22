@@ -177,8 +177,7 @@ export function PackerTerminal({
     }
 
     const parcels = parcelDrafts
-      .map((parcel, index) => ({
-        parcelSequence: index + 1,
+      .map((parcel) => ({
         items: packingAllocations
           .map((allocation) => ({
             outboundOrderLineId: allocation.outboundOrderLineId,
@@ -188,7 +187,11 @@ export function PackerTerminal({
           }))
           .filter((item) => item.quantity > 0),
       }))
-      .filter((parcel) => parcel.items.length > 0);
+      .filter((parcel) => parcel.items.length > 0)
+      .map((parcel, index) => ({
+        parcelSequence: index + 1,
+        items: parcel.items,
+      }));
 
     if (parcels.length === 0) {
       setErrorMessage(t("packing.unassignedUnitsError"));

@@ -1,8 +1,8 @@
 import { getTranslations } from "next-intl/server";
-import { listPartners, listSkus } from "@/modules/catalog";
+import { getSkuDetail, listPartners, listSkus } from "@/modules/catalog";
 import { listOutboundOrders, OutboundOrdersDirectory } from "@/modules/outbound";
 import { listBins } from "@/modules/topology";
-import { RoleClampedSync } from "@/modules/warehouses";
+import { listWarehouseMembers, RoleClampedSync } from "@/modules/warehouses";
 import { ErrorAlert } from "@/shared/ui";
 import { requireWorkspacePageContext } from "../workspace-guard";
 
@@ -19,17 +19,19 @@ export default async function WarehouseOutboundPage({
   });
   const t = await getTranslations();
 
-  const [ordersResult, partnersResult, skusResult, quarantineBinsResult] = await Promise.all([
-    listOutboundOrders(session.user.id, warehouseId, { limit: 50 }),
-    listPartners(session.user.id, warehouseId, { isActive: true, limit: 100 }),
-    listSkus(session.user.id, warehouseId, { isActive: true, limit: 100 }),
-    listBins(session.user.id, warehouseId, {
-      zoneType: "quarantine",
-      isActive: true,
-      isFrozen: false,
-      limit: 50,
-    }),
-  ]);
+  const [ordersResult, partnersResult, skusResult, quarantineBinsResult, membersResult] =
+    await Promise.all([
+      listOutboundOrders(session.user.id, warehouseId, { limit: 50 }),
+      listPartners(session.user.id, warehouseId, { isActive: true, limit: 100 }),
+      listSkus(session.user.id, warehouseId, { isActive: true, limit: 100 }),
+      listBins(session.user.id, warehouseId, {
+        zoneType: "quarantine",
+        isActive: true,
+        isFrozen: false,
+        limit: 50,
+      }),
+      listWarehouseMembers(session.user.id, warehouseId, { limit: 100 }),
+    ]);
 
   if (!ordersResult.ok) {
     return (
@@ -51,12 +53,36 @@ export default async function WarehouseOutboundPage({
     : [];
 
   const skus = skusResult.ok
-    ? skusResult.value.items.map((sku) => ({
-        id: sku.id,
-        code: sku.skuCode,
-        name: sku.name,
-        baseUom: sku.baseUom,
-      }))
+    ? await Promise.all(
+        skusResult.value.items.map(async (sku) => {
+          const detail = await getSkuDetail(session.user.id, warehouseId, sku.id);
+          const packagings = detail.ok
+            ? detail.value.packagingTiers
+                .filter((packaging) => packaging.isActive)
+                .map((packaging) => ({
+                  id: packaging.id,
+                  name: packaging.tierName,
+                  baseUomMultiplier: packaging.baseUomMultiplier,
+                }))
+            : [];
+          return {
+            id: sku.id,
+            code: sku.skuCode,
+            name: sku.name,
+            baseUom: sku.baseUom,
+            packagings,
+          };
+        }),
+      )
+    : [];
+
+  const freeWorkers = membersResult.ok
+    ? membersResult.value.items
+        .filter((member) => member.grantedRoles.includes("picker"))
+        .map((member) => ({
+          id: member.userId,
+          label: member.displayName || member.email,
+        }))
     : [];
 
   const quarantineBins = quarantineBinsResult.ok
@@ -79,6 +105,7 @@ export default async function WarehouseOutboundPage({
         partners={partners}
         skus={skus}
         quarantineBins={quarantineBins}
+        freeWorkers={freeWorkers}
         activeRole={context.activeRole}
         canWrite={canWrite}
         canSupervisor={canSupervisor}
