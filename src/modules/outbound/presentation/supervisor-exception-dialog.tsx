@@ -3,11 +3,6 @@
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
-  PUTAWAY_RECLAIM_REASON_CODES,
-  reassignCartPutbackTaskAction,
-  reclaimOutboundTaskAction,
-} from "@/modules/tasks";
-import {
   CheckboxField,
   DataTable,
   FormDialog,
@@ -21,7 +16,20 @@ import {
   type OutboundHoldResolutionAction,
   SUPERVISOR_HOLD_RESOLUTION_REASON_CODES,
 } from "../domain";
-import { cancelOutboundOrderAction, resolveOutboundSupervisorHoldAction } from "./actions";
+import {
+  cancelOutboundOrderAction,
+  reassignCartPutbackTaskAction,
+  reclaimOutboundTaskAction,
+  resolveOutboundSupervisorHoldAction,
+} from "./actions";
+
+const PUTAWAY_RECLAIM_REASON_CODES = [
+  "worker_off_shift",
+  "lost_device",
+  "role_changed",
+  "stalled_cart",
+  "other",
+] as const;
 
 export type SupervisorDialogMode =
   | OutboundHoldResolutionAction

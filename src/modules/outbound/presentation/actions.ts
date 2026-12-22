@@ -2,6 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAuth } from "@/modules/auth";
+import {
+  reassignCartPutbackTaskAction as delegateReassignCartPutbackTaskAction,
+  reclaimOutboundTaskAction as delegateReclaimOutboundTaskAction,
+} from "@/modules/tasks";
 import type { AppError } from "@/shared/errors";
 import {
   cancelOutboundOrderSchema,
@@ -301,4 +305,26 @@ export async function confirmOrderShipmentAction(
   if (!result.ok) return toFailure(result.error);
   revalidateOutboundPaths();
   return { ok: true as const, data: result.value };
+}
+
+export async function reclaimOutboundTaskAction(
+  warehouseId: string,
+  taskId: string,
+  input: Parameters<typeof delegateReclaimOutboundTaskAction>[2],
+) {
+  return delegateReclaimOutboundTaskAction(warehouseId, taskId, input);
+}
+
+export async function reassignCartPutbackTaskAction(
+  warehouseId: string,
+  taskId: string,
+  targetWorkerUserId: string,
+  physicalHandoffConfirmed: boolean,
+) {
+  return delegateReassignCartPutbackTaskAction(
+    warehouseId,
+    taskId,
+    targetWorkerUserId,
+    physicalHandoffConfirmed,
+  );
 }
