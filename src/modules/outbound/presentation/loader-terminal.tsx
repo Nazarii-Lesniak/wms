@@ -87,7 +87,7 @@ export function LoaderTerminal({ warehouseId, locale, initialDetail }: LoaderTer
           placeholder={`${detail.order.orderNumber}-P1`}
           scanLabel={t("shipping.scanParcelLabel")}
           cameraLabel="QR"
-          simulateLabel={t("shipping.scanParcelLabel")}
+          simulateLabel={t("picking.simulateScan")}
           matchedLabel={(label) => label}
           notFoundLabel={t("shipping.wrongOrderParcel")}
           options={(unscannedParcels.length > 0 ? unscannedParcels : activeParcels).map(

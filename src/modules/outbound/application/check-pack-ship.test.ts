@@ -614,10 +614,16 @@ describe("T8: Checker, Supervisor Hold, Packer, and Loader/Shipper use cases", (
   it("validates and persists multi-item Checker discrepancies atomically in one transaction (S2-02)", async () => {
     const checker = makeCheckPackShipPorts({ role: "checker", orderStatus: "picked" });
     const rateLimitSpy = vi.fn(async () => ({ allowed: true, retryAfterSeconds: 0 }));
-    const runInTransactionSpy = vi.fn(checker.ports.runInTransaction);
+    let runInTransactionCalls = 0;
+    const originalRunInTransaction = checker.ports.runInTransaction;
     const insertDiscrepancySpy = vi.fn(checker.ports.discrepancies.insertDiscrepancyInTx);
     checker.ports.consumeWriteRateLimit = rateLimitSpy;
-    checker.ports.runInTransaction = runInTransactionSpy;
+    checker.ports.runInTransaction = <TResult>(
+      work: (transaction: unknown) => Promise<TResult>,
+    ) => {
+      runInTransactionCalls += 1;
+      return originalRunInTransaction(work);
+    };
     checker.ports.discrepancies.insertDiscrepancyInTx = insertDiscrepancySpy;
     checker.ports.discrepancies.listOpenByOrderInTxForUpdate = async () => [];
 
@@ -651,7 +657,7 @@ describe("T8: Checker, Supervisor Hold, Packer, and Loader/Shipper use cases", (
     expect(invalidOtherBatch.ok).toBe(false);
     if (!invalidOtherBatch.ok) expect(invalidOtherBatch.error.code).toBe("VALIDATION_ERROR");
     expect(rateLimitSpy).not.toHaveBeenCalled();
-    expect(runInTransactionSpy).not.toHaveBeenCalled();
+    expect(runInTransactionCalls).toBe(0);
     expect(insertDiscrepancySpy).not.toHaveBeenCalled();
 
     // Non-positive or non-integer quantity must fail at use-case boundary before rate limit or tx
@@ -676,7 +682,7 @@ describe("T8: Checker, Supervisor Hold, Packer, and Loader/Shipper use cases", (
     expect(invalidQuantity.ok).toBe(false);
     if (!invalidQuantity.ok) expect(invalidQuantity.error.code).toBe("VALIDATION_ERROR");
     expect(rateLimitSpy).not.toHaveBeenCalled();
-    expect(runInTransactionSpy).not.toHaveBeenCalled();
+    expect(runInTransactionCalls).toBe(0);
 
     // Supplied sourcePackingBinId must match a staged Packing bin for that lot
     const wrongPackingBin = await reportCheckerDiscrepancyUseCase(
@@ -702,7 +708,7 @@ describe("T8: Checker, Supervisor Hold, Packer, and Loader/Shipper use cases", (
     if (!wrongPackingBin.ok) expect(wrongPackingBin.error.code).toBe("VALIDATION_ERROR");
     expect(insertDiscrepancySpy).not.toHaveBeenCalled();
     expect(rateLimitSpy).toHaveBeenCalledTimes(1);
-    expect(runInTransactionSpy).toHaveBeenCalledTimes(1);
+    expect(runInTransactionCalls).toBe(1);
 
     // Total staged quantity is 5; item1=3 + item2=3 = 6 > 5 -> must reject with 0 inserts
     const rejected = await reportCheckerDiscrepancyUseCase(
@@ -735,7 +741,7 @@ describe("T8: Checker, Supervisor Hold, Packer, and Loader/Shipper use cases", (
     if (!rejected.ok) expect(rejected.error.code).toBe("VALIDATION_ERROR");
     expect(insertDiscrepancySpy).not.toHaveBeenCalled();
     expect(rateLimitSpy).toHaveBeenCalledTimes(2);
-    expect(runInTransactionSpy).toHaveBeenCalledTimes(2);
+    expect(runInTransactionCalls).toBe(2);
 
     // Pre-existing open discrepancy (2) + item1 (2) + item2 (2) = 6 > 5 -> must reject with 0 inserts
     checker.ports.discrepancies.listOpenByOrderInTxForUpdate = async () => [
@@ -753,11 +759,14 @@ describe("T8: Checker, Supervisor Hold, Packer, and Loader/Shipper use cases", (
         reasonExplanation: null,
         reportedByUserId: "checker-1",
         reportedAt: new Date("2026-12-22T10:00:00Z"),
+        resolutionStatus: "open",
+        targetQuarantineBinId: null,
         resolvedAt: null,
         resolvedByUserId: null,
-        resolutionAction: null,
         resolutionReasonCode: null,
         resolutionReasonExplanation: null,
+        createdAt: new Date("2026-12-22T10:00:00Z"),
+        updatedAt: new Date("2026-12-22T10:00:00Z"),
       },
     ];
     const rejectedWithOpen = await reportCheckerDiscrepancyUseCase(
@@ -792,7 +801,7 @@ describe("T8: Checker, Supervisor Hold, Packer, and Loader/Shipper use cases", (
 
     // Valid batch: 0 open + item1=2 + item2=2 = 4 <= 5 -> single tx, single rate-limit check, 2 inserts
     checker.ports.discrepancies.listOpenByOrderInTxForUpdate = async () => [];
-    const txBeforeValid = runInTransactionSpy.mock.calls.length;
+    const txBeforeValid = runInTransactionCalls;
     const rateBeforeValid = rateLimitSpy.mock.calls.length;
     const accepted = await reportCheckerDiscrepancyUseCase(
       checker.ports,
@@ -826,7 +835,7 @@ describe("T8: Checker, Supervisor Hold, Packer, and Loader/Shipper use cases", (
       expect(accepted.value.discrepancies).toHaveLength(2);
     }
     expect(insertDiscrepancySpy).toHaveBeenCalledTimes(2);
-    expect(runInTransactionSpy.mock.calls.length - txBeforeValid).toBe(1);
+    expect(runInTransactionCalls - txBeforeValid).toBe(1);
     expect(rateLimitSpy.mock.calls.length - rateBeforeValid).toBe(1);
   });
 });

@@ -80,6 +80,7 @@ describe.skipIf(!hasDatabase)(
       });
       await switchActiveRole(auditor.id, warehouseId, { targetRole: "inventory_auditor" });
 
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "wms_operator" });
       const partner = await createPartner(owner.id, warehouseId, {
         partnerCode: "CUST-AUTHZ-1",
         name: "Authz Customer",
@@ -88,14 +89,13 @@ describe.skipIf(!hasDatabase)(
       const sku = await createSku(owner.id, warehouseId, {
         skuCode: "SKU-AUTHZ-1",
         name: "Authz Item",
-        baseUom: "pcs",
+        baseUom: "piece",
         trackBatches: false,
         requiresExpiry: false,
       });
       expect(partner.ok && sku.ok).toBe(true);
       if (!partner.ok || !sku.ok) return;
 
-      await switchActiveRole(owner.id, warehouseId, { targetRole: "wms_operator" });
       const orderResult = await createOutboundOrder(owner.id, warehouseId, {
         orderNumber: "ORD-AUTHZ-01",
         partnerId: partner.value.id,

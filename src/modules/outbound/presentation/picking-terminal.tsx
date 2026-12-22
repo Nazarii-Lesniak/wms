@@ -347,6 +347,7 @@ export function PickingTerminal({
             <Button
               type="button"
               className="min-h-11"
+              data-testid="confirm-pick-button"
               disabled={pending}
               onClick={() => void handleConfirmPick()}
             >

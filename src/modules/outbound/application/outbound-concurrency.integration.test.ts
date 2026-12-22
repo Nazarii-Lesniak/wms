@@ -159,6 +159,7 @@ describe.skipIf(!hasDatabase)(
       expect(storageBin.ok && packingBin.ok && expBin.ok).toBe(true);
       if (!storageBin.ok || !packingBin.ok || !expBin.ok) return;
 
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "wms_operator" });
       const partner = await createPartner(owner.id, warehouseId, {
         partnerCode: "CUST-CONC-1",
         name: "Customer Conc",
@@ -167,7 +168,8 @@ describe.skipIf(!hasDatabase)(
       const sku = await createSku(owner.id, warehouseId, {
         skuCode: "SKU-CONC-1",
         name: "Concurrency Item",
-        baseUom: "pcs",
+        baseUom: "piece",
+        weightKg: 1,
         trackBatches: false,
         requiresExpiry: false,
       });
@@ -175,7 +177,7 @@ describe.skipIf(!hasDatabase)(
       if (!partner.ok || !sku.ok) return;
 
       const seedStock = await (async () => {
-        await switchActiveRole(owner.id, warehouseId, { targetRole: "inventory_auditor" });
+        await switchActiveRole(owner.id, warehouseId, { targetRole: "warehouse_manager" });
         const result = await createLostAndFoundAdjustment(owner.id, warehouseId, {
           skuId: sku.value.id,
           batchId: null,
@@ -495,6 +497,7 @@ describe.skipIf(!hasDatabase)(
       expect(binA.ok && binB.ok && packBin.ok && expBin.ok).toBe(true);
       if (!binA.ok || !binB.ok || !packBin.ok || !expBin.ok) return;
 
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "wms_operator" });
       const partner = await createPartner(owner.id, warehouseId, {
         partnerCode: "CUST-EDGE-1",
         name: "Edge Customer",
@@ -503,14 +506,16 @@ describe.skipIf(!hasDatabase)(
       const sku1 = await createSku(owner.id, warehouseId, {
         skuCode: "SKU-EDGE-1",
         name: "Batch Item",
-        baseUom: "pcs",
+        baseUom: "piece",
+        weightKg: 1,
         trackBatches: true,
         requiresExpiry: true,
       });
       const sku2 = await createSku(owner.id, warehouseId, {
         skuCode: "SKU-EDGE-2",
         name: "Second Item",
-        baseUom: "pcs",
+        baseUom: "piece",
+        weightKg: 1,
         trackBatches: false,
         requiresExpiry: false,
       });
@@ -524,8 +529,8 @@ describe.skipIf(!hasDatabase)(
       expect(batch1.ok).toBe(true);
       if (!batch1.ok) return;
 
-      await switchActiveRole(owner.id, warehouseId, { targetRole: "inventory_auditor" });
-      await createLostAndFoundAdjustment(owner.id, warehouseId, {
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "warehouse_manager" });
+      const seedSku1 = await createLostAndFoundAdjustment(owner.id, warehouseId, {
         skuId: sku1.value.id,
         batchId: batch1.value.id,
         binId: binA.value.id,
@@ -534,7 +539,7 @@ describe.skipIf(!hasDatabase)(
         reasonCode: "found_stock",
         reasonExplanation: null,
       });
-      await createLostAndFoundAdjustment(owner.id, warehouseId, {
+      const seedSku2 = await createLostAndFoundAdjustment(owner.id, warehouseId, {
         skuId: sku2.value.id,
         batchId: null,
         binId: binA.value.id,
@@ -543,6 +548,7 @@ describe.skipIf(!hasDatabase)(
         reasonCode: "found_stock",
         reasonExplanation: null,
       });
+      expect(seedSku1.ok && seedSku2.ok).toBe(true);
 
       // Multi-SKU order -> pick both SKUs to cart -> post-pick cancel spawns 1 in_progress + 1 bound_pending Putback
       await switchActiveRole(owner.id, warehouseId, { targetRole: "wms_operator" });
@@ -556,7 +562,12 @@ describe.skipIf(!hasDatabase)(
       });
       expect(multiOrder.ok).toBe(true);
       if (!multiOrder.ok) return;
-      await allocateOutboundOrder(owner.id, warehouseId, multiOrder.value.order.id);
+      const allocatedMulti = await allocateOutboundOrder(
+        owner.id,
+        warehouseId,
+        multiOrder.value.order.id,
+      );
+      expect(allocatedMulti.ok).toBe(true);
 
       // AC-16a: manual Storage move of all 10 units forces movedAllocated = 2 and retargets Allocated order cleanly to binB
       await switchActiveRole(owner.id, warehouseId, { targetRole: "picker" });
@@ -609,6 +620,9 @@ describe.skipIf(!hasDatabase)(
       expect(moveInPickingBlocked.ok).toBe(false);
       if (!moveInPickingBlocked.ok) {
         expect(moveInPickingBlocked.error.code).toBe("CONFLICT");
+        expect(
+          (moveInPickingBlocked.error.details as { reason?: string } | undefined)?.reason,
+        ).toBe("outbound_in_picking_allocated_block");
       }
 
       // AC-16d: revoking picker role while holding active In Picking task is blocked
