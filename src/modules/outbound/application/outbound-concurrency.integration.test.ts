@@ -425,10 +425,12 @@ describe.skipIf(!hasDatabase)(
       const warehouseId = warehouseResult.value.id;
       createdWarehouseIds.push(warehouseId);
 
-      await directAddWarehouseMember(owner.id, warehouseId, {
+      const pickerMembership = await directAddWarehouseMember(owner.id, warehouseId, {
         identifier: picker.email,
         grantedRoles: ["picker", "wms_operator"],
       });
+      expect(pickerMembership.ok).toBe(true);
+      if (!pickerMembership.ok) return;
       await switchActiveRole(picker.id, warehouseId, { targetRole: "picker" });
 
       const stgZone = await createZone(owner.id, warehouseId, {
@@ -634,9 +636,14 @@ describe.skipIf(!hasDatabase)(
 
       // AC-16d: revoking picker role while holding active In Picking task is blocked
       await switchActiveRole(owner.id, warehouseId, { targetRole: "system_administrator" });
-      const revokeBlocked = await updateMemberRoles(owner.id, warehouseId, picker.id, {
-        grantedRoles: ["wms_operator"],
-      });
+      const revokeBlocked = await updateMemberRoles(
+        owner.id,
+        warehouseId,
+        pickerMembership.value.id,
+        {
+          grantedRoles: ["wms_operator"],
+        },
+      );
       expect(revokeBlocked.ok).toBe(false);
       if (!revokeBlocked.ok) expect(revokeBlocked.error.code).toBe("CONFLICT");
 
