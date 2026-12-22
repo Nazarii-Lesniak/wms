@@ -385,4 +385,71 @@ describe("T10: staff management and invitations use cases", () => {
       expect(removeRes.error.code).toBe("CONFLICT");
     }
   });
+
+  it("allows warehouse_manager to list operational members by role while blocking non-members (S1-01)", async () => {
+    const ports = buildPorts();
+    vi.mocked(ports.memberships.findByWarehouseAndUser).mockImplementation(async (_wh, userId) =>
+      userId === OWNER_ID
+        ? {
+            id: M_OWNER_ID,
+            warehouseId: W1_ID,
+            userId: OWNER_ID,
+            isOwner: false,
+            grantedRoles: ["warehouse_manager"],
+            activeRole: "warehouse_manager",
+            roleClampedNoticePending: false,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          }
+        : null,
+    );
+    vi.mocked(ports.memberships.listWarehouseMembers).mockResolvedValue({
+      items: [
+        {
+          id: M_STAFF_ID,
+          warehouseId: W1_ID,
+          userId: JOINER_ID,
+          email: "picker@example.com",
+          username: "picker1",
+          displayName: "Picker One",
+          isOwner: false,
+          grantedRoles: ["picker"],
+          activeRole: "picker",
+          createdAt: new Date(),
+        },
+        {
+          id: M_OWNER_ID,
+          warehouseId: W1_ID,
+          userId: OWNER_ID,
+          email: "manager@example.com",
+          username: "manager1",
+          displayName: "Manager One",
+          isOwner: false,
+          grantedRoles: ["warehouse_manager"],
+          activeRole: "warehouse_manager",
+          createdAt: new Date(),
+        },
+      ],
+      nextCursor: null,
+    });
+
+    const staff = createStaffManagementUseCases(ports);
+    const pickerList = await staff.listWarehouseOperationalMembers(OWNER_ID, W1_ID, {
+      role: "picker",
+      limit: 100,
+    });
+    expect(pickerList.ok).toBe(true);
+    if (pickerList.ok) {
+      expect(pickerList.value).toHaveLength(1);
+      expect(pickerList.value[0]?.userId).toBe(JOINER_ID);
+    }
+
+    const outsider = await staff.listWarehouseOperationalMembers(JOINER_ID, W1_ID, {
+      role: "picker",
+    });
+    expect(outsider.ok).toBe(false);
+    if (!outsider.ok) {
+      expect(outsider.error.code).toBe("NOT_FOUND");
+    }
+  });
 });

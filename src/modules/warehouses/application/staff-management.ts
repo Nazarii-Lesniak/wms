@@ -14,6 +14,13 @@ import {
 } from "../domain";
 import type { MemberListItem, MembershipEntity, PageResult, WarehousesPorts } from "./ports";
 
+export interface OperationalMemberDirectoryItem {
+  readonly userId: string;
+  readonly displayName: string;
+  readonly email: string;
+  readonly grantedRoles: readonly OperationalRole[];
+}
+
 export function createStaffManagementUseCases(ports: WarehousesPorts) {
   async function requireActiveSystemAdmin(
     callerUserId: string,
@@ -76,6 +83,36 @@ export function createStaffManagementUseCases(ports: WarehousesPorts) {
         limit: pagination.limit ?? 50,
       });
       return ok(page);
+    },
+
+    async listWarehouseOperationalMembers(
+      callerUserId: string,
+      warehouseId: string,
+      options: { readonly role?: OperationalRole; readonly limit?: number } = {},
+    ): Promise<Result<readonly OperationalMemberDirectoryItem[], AppError>> {
+      if (!isValidUuid(warehouseId)) {
+        return err(createAppError("NOT_FOUND", "Warehouse not found."));
+      }
+      const membership = await ports.memberships.findByWarehouseAndUser(warehouseId, callerUserId);
+      if (!membership) {
+        return err(createAppError("NOT_FOUND", "Warehouse not found."));
+      }
+      const page = await ports.memberships.listWarehouseMembers(warehouseId, {
+        limit: options.limit ?? 100,
+      });
+      const filtered = options.role
+        ? page.items.filter((member) =>
+            member.grantedRoles.includes(options.role as OperationalRole),
+          )
+        : page.items;
+      return ok(
+        filtered.map((member) => ({
+          userId: member.userId,
+          displayName: member.displayName,
+          email: member.email,
+          grantedRoles: member.grantedRoles as readonly OperationalRole[],
+        })),
+      );
     },
 
     async directAddWarehouseMember(

@@ -58,15 +58,25 @@ const MODES: readonly SupervisorDialogMode[] = [
 
 const RECLAIM_MODES = ["release_open", "cart_recovery", "post_pick_cancel"] as const;
 
+const EMPTY_QUARANTINE_BINS: readonly { readonly id: string; readonly code: string }[] = [];
+const EMPTY_ACTIVE_TASKS: readonly { readonly id: string; readonly label: string }[] = [];
+const EMPTY_FREE_WORKERS: readonly { readonly id: string; readonly label: string }[] = [];
+const EMPTY_AFFECTED_LINES: readonly {
+  readonly id: string;
+  readonly skuCode: string;
+  readonly quantity: number;
+  readonly status: string;
+}[] = [];
+
 export function SupervisorExceptionDialog({
   open,
   onOpenChange,
   warehouseId,
   order,
-  quarantineBins = [],
-  activeTasks = [],
-  freeWorkers = [],
-  affectedLines = [],
+  quarantineBins = EMPTY_QUARANTINE_BINS,
+  activeTasks = EMPTY_ACTIVE_TASKS,
+  freeWorkers = EMPTY_FREE_WORKERS,
+  affectedLines = EMPTY_AFFECTED_LINES,
   initialMode = "reallocated_resumed",
   onResolved,
 }: SupervisorExceptionDialogProps) {
@@ -107,12 +117,26 @@ export function SupervisorExceptionDialog({
   const effectiveActiveTasks = activeTasks.length > 0 ? activeTasks : loadedTasks;
   const effectiveAffectedLines = affectedLines.length > 0 ? affectedLines : loadedLines;
 
+  const orderId = order?.id ?? null;
+  const orderHoldKind = order?.holdKind ?? null;
+  const orderStatus = order?.status ?? "";
+  const firstQuarantineBinId = quarantineBins[0]?.id ?? "";
+  const firstActiveTaskId = activeTasks[0]?.id ?? "";
+  const firstFreeWorkerId = freeWorkers[0]?.id ?? "";
+
   useEffect(() => {
-    if (!open || !order || (activeTasks.length > 0 && affectedLines.length > 0)) {
+    if (!open || !orderId) {
+      setLoadedTasks([]);
+      setLoadedLines([]);
       return;
     }
+    if (activeTasks.length > 0 && affectedLines.length > 0) {
+      return;
+    }
+    setLoadedTasks([]);
+    setLoadedLines([]);
     let cancelled = false;
-    void fetch(`/api/w/${warehouseId}/outbound/orders/${order.id}`, { cache: "no-store" })
+    void fetch(`/api/w/${warehouseId}/outbound/orders/${orderId}`, { cache: "no-store" })
       .then(async (response) => {
         if (response.status < 200 || response.status >= 300) return;
         const payload = (await response.json()) as {
@@ -160,7 +184,7 @@ export function SupervisorExceptionDialog({
                 id: line.id,
                 skuCode: line.skuCode,
                 quantity: line.requestedQuantity,
-                status: order.holdKind ?? order.status,
+                status: orderHoldKind ?? orderStatus,
               }));
         setLoadedLines(nextLines);
       })
@@ -170,23 +194,39 @@ export function SupervisorExceptionDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, order, warehouseId, activeTasks.length, affectedLines.length]);
+  }, [
+    open,
+    orderId,
+    orderHoldKind,
+    orderStatus,
+    warehouseId,
+    activeTasks.length,
+    affectedLines.length,
+  ]);
 
   useEffect(() => {
-    if (!open) return;
-    const defaultMode: SupervisorDialogMode = order?.holdKind ? initialMode : "post_pick_cancel";
+    if (!open || !orderId) return;
+    const defaultMode: SupervisorDialogMode = orderHoldKind ? initialMode : "post_pick_cancel";
     setMode(defaultMode);
     setReclaimMode("cart_recovery");
     setReasonCode(SUPERVISOR_HOLD_RESOLUTION_REASON_CODES[0] ?? "bin_unfrozen_resumed");
     setReclaimReasonCode(PUTAWAY_RECLAIM_REASON_CODES[0] ?? "worker_off_shift");
     setCancelReasonCode(OUTBOUND_CANCEL_REASON_CODES[0] ?? "customer_cancelled");
-    setQuarantineBinId(quarantineBins[0]?.id ?? "");
+    setQuarantineBinId(firstQuarantineBinId);
     setReasonExplanation("");
-    setTaskId(activeTasks[0]?.id ?? "");
-    setTargetWorkerId(freeWorkers[0]?.id ?? "");
+    setTaskId(firstActiveTaskId);
+    setTargetWorkerId(firstFreeWorkerId);
     setConfirmCartReassignment(false);
     setErrorMessage(null);
-  }, [open, initialMode, order, quarantineBins, activeTasks, freeWorkers]);
+  }, [
+    open,
+    orderId,
+    orderHoldKind,
+    initialMode,
+    firstQuarantineBinId,
+    firstActiveTaskId,
+    firstFreeWorkerId,
+  ]);
 
   const isPostPickCancel = mode === "post_pick_cancel";
   const isTaskReclaim = mode === "reclaim_pick_task";

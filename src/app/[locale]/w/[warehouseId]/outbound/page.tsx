@@ -1,8 +1,9 @@
 import { getTranslations } from "next-intl/server";
 import { getSkuDetail, listPartners, listSkus } from "@/modules/catalog";
 import { listOutboundOrders, OutboundOrdersDirectory } from "@/modules/outbound";
+import { listWarehouseTasks } from "@/modules/tasks";
 import { listBins } from "@/modules/topology";
-import { listWarehouseMembers, RoleClampedSync } from "@/modules/warehouses";
+import { listWarehouseOperationalMembers, RoleClampedSync } from "@/modules/warehouses";
 import { ErrorAlert } from "@/shared/ui";
 import { requireWorkspacePageContext } from "../workspace-guard";
 
@@ -19,19 +20,29 @@ export default async function WarehouseOutboundPage({
   });
   const t = await getTranslations();
 
-  const [ordersResult, partnersResult, skusResult, quarantineBinsResult, membersResult] =
-    await Promise.all([
-      listOutboundOrders(session.user.id, warehouseId, { limit: 50 }),
-      listPartners(session.user.id, warehouseId, { isActive: true, limit: 100 }),
-      listSkus(session.user.id, warehouseId, { isActive: true, limit: 100 }),
-      listBins(session.user.id, warehouseId, {
-        zoneType: "quarantine",
-        isActive: true,
-        isFrozen: false,
-        limit: 50,
-      }),
-      listWarehouseMembers(session.user.id, warehouseId, { limit: 100 }),
-    ]);
+  const [
+    ordersResult,
+    partnersResult,
+    skusResult,
+    quarantineBinsResult,
+    membersResult,
+    tasksResult,
+  ] = await Promise.all([
+    listOutboundOrders(session.user.id, warehouseId, { limit: 50 }),
+    listPartners(session.user.id, warehouseId, { isActive: true, limit: 100 }),
+    listSkus(session.user.id, warehouseId, { isActive: true, limit: 100 }),
+    listBins(session.user.id, warehouseId, {
+      zoneType: "quarantine",
+      isActive: true,
+      isFrozen: false,
+      limit: 50,
+    }),
+    listWarehouseOperationalMembers(session.user.id, warehouseId, {
+      role: "picker",
+      limit: 100,
+    }),
+    listWarehouseTasks(session.user.id, warehouseId, { limit: 100 }),
+  ]);
 
   if (!ordersResult.ok) {
     return (
@@ -76,9 +87,21 @@ export default async function WarehouseOutboundPage({
       )
     : [];
 
+  const busyUserIds = new Set(
+    tasksResult.ok
+      ? tasksResult.value.items
+          .filter(
+            (task) =>
+              (task.status === "in_progress" || task.status === "bound_pending") &&
+              task.assignedToUserId,
+          )
+          .map((task) => task.assignedToUserId as string)
+      : [],
+  );
+
   const freeWorkers = membersResult.ok
-    ? membersResult.value.items
-        .filter((member) => member.grantedRoles.includes("picker"))
+    ? membersResult.value
+        .filter((member) => !busyUserIds.has(member.userId))
         .map((member) => ({
           id: member.userId,
           label: member.displayName || member.email,
