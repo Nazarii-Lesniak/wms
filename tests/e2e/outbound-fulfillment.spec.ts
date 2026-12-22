@@ -194,6 +194,11 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
       timeout: 10_000,
     });
 
+    const getOrderRow = (targetOrderNumber: string) =>
+      page
+        .locator(isMobileProject ? "div.md\\:hidden > div" : "tbody tr")
+        .filter({ hasText: targetOrderNumber });
+
     // 4. SCR-02 Create Order + Allocate + VIP toggle as Dispatcher (wms_operator)
     await switchRole("wms_operator");
     await page.goto(`${warehouseBaseEn}/outbound`);
@@ -203,14 +208,14 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
     await orderDialog.getByLabel(/Order Number/i).fill(orderNumber);
     await orderDialog.getByLabel(/Quantity/i).fill("4");
     await orderDialog.getByRole("button", { name: /Save|Create/i }).click();
-    await expect(page.getByText(orderNumber)).toBeVisible({ timeout: 10_000 });
+    const primaryOrderRow = getOrderRow(orderNumber);
+    await expect(primaryOrderRow).toBeVisible({ timeout: 10_000 });
     await assertLayoutAndTouchTargets();
 
-    await page
-      .getByRole("button", { name: /Allocate/i })
-      .first()
-      .click();
-    await expect(page.getByText(/Allocated/i).first()).toBeVisible({ timeout: 10_000 });
+    await primaryOrderRow.getByRole("button", { name: /Allocate/i }).click();
+    await expect(primaryOrderRow.getByText("Allocated", { exact: true })).toBeVisible({
+      timeout: 10_000,
+    });
 
     // 5. SCR-03 Unified Task Queue + SCR-04 Picking Terminal as Picker
     await switchRole("picker");
@@ -218,7 +223,7 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
     await expect(page.locator("h1")).toContainText(/Warehouse Task Queue/i);
     if (isMobileProject) {
       await page.getByRole("button", { name: /Filters/i }).click();
-      await expect(page.getByText("VIP only")).toBeVisible();
+      await expect(page.getByRole("dialog").getByText("VIP only")).toBeVisible();
       await page
         .getByRole("button", { name: /Close|Done|Apply/i })
         .first()
@@ -280,10 +285,7 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
     await page.getByRole("button", { name: /Simulate Scan/i }).click();
     await page.getByTestId("confirm-shipment-button").click();
     await page.waitForURL("**/outbound", { timeout: 15_000 });
-    const shippedOrderRow = page
-      .locator("tr, article, [role='row']")
-      .filter({ hasText: orderNumber })
-      .first();
+    const shippedOrderRow = getOrderRow(orderNumber);
     await expect(shippedOrderRow.getByText("Shipped", { exact: true })).toBeVisible({
       timeout: 10_000,
     });
@@ -297,15 +299,9 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
     await cancelOrderDialog.getByLabel(/Order Number/i).fill(cancelOrderNumber);
     await cancelOrderDialog.getByLabel(/Quantity/i).fill("2");
     await cancelOrderDialog.getByRole("button", { name: /Save|Create/i }).click();
-    await expect(page.getByText(cancelOrderNumber)).toBeVisible({ timeout: 10_000 });
-    await page
-      .getByRole("button", { name: /Allocate/i })
-      .first()
-      .click();
-    const cancelOrderRow = page
-      .locator("tr, article, [role='row']")
-      .filter({ hasText: cancelOrderNumber })
-      .first();
+    const cancelOrderRow = getOrderRow(cancelOrderNumber);
+    await expect(cancelOrderRow).toBeVisible({ timeout: 10_000 });
+    await cancelOrderRow.getByRole("button", { name: /Allocate/i }).click();
     await expect(cancelOrderRow.getByText("Allocated", { exact: true })).toBeVisible({
       timeout: 10_000,
     });

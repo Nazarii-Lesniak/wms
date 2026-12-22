@@ -378,19 +378,6 @@ describe.skipIf(!hasDatabase)(
         expect(order2Expedition.reduce((sum, a) => sum + a.quantity, 0)).toBe(3);
       }
 
-      // Supervisor cancels co-mingled order2 post-pick -> spawns Putback task, leaving zero stranded allocations
-      await switchActiveRole(owner.id, warehouseId, { targetRole: "warehouse_manager" });
-      await cancelOutboundOrder(owner.id, warehouseId, order2.value.order.id, {
-        reasonCode: "customer_cancelled",
-      });
-
-      const db = getDatabase();
-      const ledgerRows = await db
-        .select({ count: sql<number>`COUNT(*)` })
-        .from(stockLedgerEntries)
-        .where(eq(stockLedgerEntries.warehouseId, warehouseId));
-      expect(Number(ledgerRows[0]?.count ?? 0)).toBeGreaterThan(0);
-
       // AC-16b: last active Packing/Expedition bin deactivation is blocked while outbound workflow exists
       await switchActiveRole(owner.id, warehouseId, { targetRole: "system_administrator" });
       const deactivateLastPacking = await deactivateBin(owner.id, warehouseId, packingBin.value.id);
@@ -399,6 +386,26 @@ describe.skipIf(!hasDatabase)(
         expect(deactivateLastPacking.error.code).toBe("CONFLICT");
       }
 
+      // Supervisor cancels co-mingled order2 post-pick -> spawns Putback task, leaving zero stranded allocations
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "warehouse_manager" });
+      const cancelOrder2Res = await cancelOutboundOrder(
+        owner.id,
+        warehouseId,
+        order2.value.order.id,
+        {
+          reasonCode: "customer_cancelled",
+        },
+      );
+      expect(cancelOrder2Res.ok).toBe(true);
+
+      const db = getDatabase();
+      const ledgerRows = await db
+        .select({ count: sql<number>`COUNT(*)` })
+        .from(stockLedgerEntries)
+        .where(eq(stockLedgerEntries.warehouseId, warehouseId));
+      expect(Number(ledgerRows[0]?.count ?? 0)).toBeGreaterThan(0);
+
+      await switchActiveRole(owner.id, warehouseId, { targetRole: "system_administrator" });
       await deleteWarehouseInDangerZone(owner.id, warehouseId, {
         confirmationName: warehouseResult.value.name,
       });
@@ -745,7 +752,7 @@ describe.skipIf(!hasDatabase)(
       expect(
         (
           await placeBatchHold(owner.id, warehouseId, batch1.value.id, {
-            reasonCode: "qa_inspection",
+            reasonCode: "quality_contamination_hold",
             note: "QA Hold",
           })
         ).ok,
