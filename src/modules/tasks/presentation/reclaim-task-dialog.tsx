@@ -40,12 +40,13 @@ export function ReclaimTaskDialog({
 
   useEffect(() => {
     if (open) {
+      setReclaimMode(cartQuantity > 0 ? "cart_recovery" : "release_open");
       setReasonCode("");
       setReasonExplanation("");
       setErrorMessage(null);
       setFieldErrors({});
     }
-  }, [open]);
+  }, [open, cartQuantity]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -130,9 +131,9 @@ export function ReclaimTaskDialog({
               )
             }
             options={[
-              { value: "release_open", label: "release_open" },
-              { value: "cart_recovery", label: "cart_recovery" },
-              { value: "post_pick_cancel", label: "post_pick_cancel" },
+              { value: "release_open", label: t("reclaimModes.release_open") },
+              { value: "cart_recovery", label: t("reclaimModes.cart_recovery") },
+              { value: "post_pick_cancel", label: t("reclaimModes.post_pick_cancel") },
             ]}
           />
         ) : null}

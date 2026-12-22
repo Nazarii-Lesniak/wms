@@ -12,11 +12,18 @@ export interface OutboundPartnerOption {
   readonly roleType: string;
 }
 
+export interface OutboundSkuPackagingOption {
+  readonly id: string;
+  readonly name: string;
+  readonly baseUomMultiplier: number;
+}
+
 export interface OutboundSkuOption {
   readonly id: string;
   readonly code: string;
   readonly name: string;
   readonly baseUom: string;
+  readonly packagings?: readonly OutboundSkuPackagingOption[];
 }
 
 export interface OutboundOrderFormDialogProps {
@@ -33,6 +40,7 @@ export interface OutboundOrderFormDialogProps {
 interface LineDraft {
   readonly key: string;
   readonly skuId: string;
+  readonly skuPackagingId: string;
   readonly quantity: string;
 }
 
@@ -53,7 +61,7 @@ export function OutboundOrderFormDialog({
   const [partnerId, setPartnerId] = useState(partners[0]?.id ?? "");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<readonly LineDraft[]>([
-    { key: "line-1", skuId: skus[0]?.id ?? "", quantity: "1" },
+    { key: "line-1", skuId: skus[0]?.id ?? "", skuPackagingId: "", quantity: "1" },
   ]);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [pending, setPending] = useState(false);
@@ -67,7 +75,7 @@ export function OutboundOrderFormDialog({
       setOrderNumber("");
       setPartnerId(partners[0]?.id ?? "");
       setNotes("");
-      setLines([{ key: "line-1", skuId: skus[0]?.id ?? "", quantity: "1" }]);
+      setLines([{ key: "line-1", skuId: skus[0]?.id ?? "", skuPackagingId: "", quantity: "1" }]);
       setLoadingDetail(false);
       return;
     }
@@ -82,9 +90,10 @@ export function OutboundOrderFormDialog({
           ? editingDetail.lines.map((line, index) => ({
               key: line.id || `line-${index + 1}`,
               skuId: line.skuId,
+              skuPackagingId: line.skuPackagingId ?? "",
               quantity: String(line.requestedQuantity),
             }))
-          : [{ key: "line-1", skuId: skus[0]?.id ?? "", quantity: "1" }],
+          : [{ key: "line-1", skuId: skus[0]?.id ?? "", skuPackagingId: "", quantity: "1" }],
       );
       setLoadingDetail(false);
       return;
@@ -108,9 +117,10 @@ export function OutboundOrderFormDialog({
             ? detail.lines.map((line, index) => ({
                 key: line.id || `line-${index + 1}`,
                 skuId: line.skuId,
+                skuPackagingId: line.skuPackagingId ?? "",
                 quantity: String(line.requestedQuantity),
               }))
-            : [{ key: "line-1", skuId: skus[0]?.id ?? "", quantity: "1" }],
+            : [{ key: "line-1", skuId: skus[0]?.id ?? "", skuPackagingId: "", quantity: "1" }],
         );
       })
       .catch(() => {
@@ -133,6 +143,7 @@ export function OutboundOrderFormDialog({
       {
         key: `line-${Date.now()}-${prev.length + 1}`,
         skuId: skus[0]?.id ?? "",
+        skuPackagingId: "",
         quantity: "1",
       },
     ]);
@@ -142,8 +153,20 @@ export function OutboundOrderFormDialog({
     setLines((prev) => (prev.length > 1 ? prev.filter((item) => item.key !== key) : prev));
   }
 
-  function handleLineChange(key: string, field: "skuId" | "quantity", value: string) {
-    setLines((prev) => prev.map((item) => (item.key === key ? { ...item, [field]: value } : item)));
+  function handleLineChange(
+    key: string,
+    field: "skuId" | "skuPackagingId" | "quantity",
+    value: string,
+  ) {
+    setLines((prev) =>
+      prev.map((item) => {
+        if (item.key !== key) return item;
+        if (field === "skuId") {
+          return { ...item, skuId: value, skuPackagingId: "" };
+        }
+        return { ...item, [field]: value };
+      }),
+    );
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -155,7 +178,11 @@ export function OutboundOrderFormDialog({
       return;
     }
 
-    const parsedLines: Array<{ skuId: string; requestedQuantity: number }> = [];
+    const parsedLines: Array<{
+      skuId: string;
+      skuPackagingId: string | null;
+      requestedQuantity: number;
+    }> = [];
     const seenSkuIds = new Set<string>();
     for (const line of lines) {
       const trimmed = line.quantity.trim();
@@ -169,7 +196,11 @@ export function OutboundOrderFormDialog({
         return;
       }
       seenSkuIds.add(line.skuId);
-      parsedLines.push({ skuId: line.skuId, requestedQuantity: parsedQuantity });
+      parsedLines.push({
+        skuId: line.skuId,
+        skuPackagingId: line.skuPackagingId || null,
+        requestedQuantity: parsedQuantity,
+      });
     }
 
     setPending(true);
@@ -269,42 +300,60 @@ export function OutboundOrderFormDialog({
           </div>
 
           <div className="space-y-2">
-            {lines.map((line) => (
-              <div
-                key={line.key}
-                className="grid grid-cols-1 gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3 sm:grid-cols-[1fr_120px_auto]"
-              >
-                <SelectField
-                  label={t("form.skuLabel")}
-                  value={line.skuId}
-                  onChange={(event) => handleLineChange(line.key, "skuId", event.target.value)}
-                  options={skus.map((sku) => ({
-                    value: sku.id,
-                    label: `${sku.code} — ${sku.name} (${sku.baseUom})`,
-                  }))}
-                />
-                <TextField
-                  label={t("form.quantityLabel")}
-                  type="number"
-                  min={1}
-                  step={1}
-                  value={line.quantity}
-                  onChange={(event) => handleLineChange(line.key, "quantity", event.target.value)}
-                />
-                <div className="flex items-end">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="min-h-11"
-                    disabled={lines.length <= 1}
-                    onClick={() => handleRemoveLine(line.key)}
-                    aria-label={t("form.removeLine")}
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </Button>
+            {lines.map((line) => {
+              const selectedSku = skus.find((sku) => sku.id === line.skuId);
+              const packagingOptions = selectedSku?.packagings ?? [];
+              return (
+                <div
+                  key={line.key}
+                  className="grid grid-cols-1 gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3 sm:grid-cols-[1fr_180px_120px_auto]"
+                >
+                  <SelectField
+                    label={t("form.skuLabel")}
+                    value={line.skuId}
+                    onChange={(event) => handleLineChange(line.key, "skuId", event.target.value)}
+                    options={skus.map((sku) => ({
+                      value: sku.id,
+                      label: `${sku.code} — ${sku.name} (${sku.baseUom})`,
+                    }))}
+                  />
+                  <SelectField
+                    label={t("form.packagingLabel")}
+                    value={line.skuPackagingId}
+                    onChange={(event) =>
+                      handleLineChange(line.key, "skuPackagingId", event.target.value)
+                    }
+                    options={[
+                      { value: "", label: t("form.baseUnitOption") },
+                      ...packagingOptions.map((pkg) => ({
+                        value: pkg.id,
+                        label: `${pkg.name} (${pkg.baseUomMultiplier}x)`,
+                      })),
+                    ]}
+                  />
+                  <TextField
+                    label={t("form.quantityLabel")}
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={line.quantity}
+                    onChange={(event) => handleLineChange(line.key, "quantity", event.target.value)}
+                  />
+                  <div className="flex items-end">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="min-h-11"
+                      disabled={lines.length <= 1}
+                      onClick={() => handleRemoveLine(line.key)}
+                      aria-label={t("form.removeLine")}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>

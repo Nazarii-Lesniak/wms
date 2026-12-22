@@ -1,11 +1,12 @@
 "use client";
 
-import { PackagePlus, Printer } from "lucide-react";
+import { PackagePlus, Plus, Printer, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { LabelPrintDialog } from "@/shared/labels";
 import {
+  BarcodeScanInput,
   Button,
   EmptyState,
   ErrorAlert,
@@ -50,10 +51,73 @@ export function PackerTerminal({
   const [expeditionBinId, setExpeditionBinId] = useState<string>(
     expeditionBins.length === 1 ? (expeditionBins[0]?.id ?? "") : "",
   );
-  const [parcelCount, setParcelCount] = useState<number>(1);
+  const [parcelDrafts, setParcelDrafts] = useState<
+    readonly { readonly id: string; readonly quantities: Readonly<Record<string, number>> }[]
+  >(() => [
+    {
+      id: "parcel-1",
+      quantities: Object.fromEntries(
+        packingAllocations.map((allocation) => [allocation.id, allocation.quantity]),
+      ),
+    },
+  ]);
   const [printOpen, setPrintOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const parcelCount = parcelDrafts.length;
+
+  const remainingByAllocationId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const allocation of packingAllocations) {
+      const assigned = parcelDrafts.reduce(
+        (sum, parcel) => sum + (parcel.quantities[allocation.id] ?? 0),
+        0,
+      );
+      map.set(allocation.id, allocation.quantity - assigned);
+    }
+    return map;
+  }, [packingAllocations, parcelDrafts]);
+
+  const totalRemainingUnits = useMemo(
+    () => Array.from(remainingByAllocationId.values()).reduce((sum, value) => sum + value, 0),
+    [remainingByAllocationId],
+  );
+
+  function handleAddParcel() {
+    if (parcelDrafts.length >= 50 || parcelDrafts.length >= Math.max(1, totalVerifiedUnits)) {
+      return;
+    }
+    setParcelDrafts((prev) => [
+      ...prev,
+      {
+        id: `parcel-${Date.now()}-${prev.length + 1}`,
+        quantities: Object.fromEntries(
+          packingAllocations.map((allocation) => [
+            allocation.id,
+            Math.max(0, remainingByAllocationId.get(allocation.id) ?? 0),
+          ]),
+        ),
+      },
+    ]);
+  }
+
+  function handleRemoveParcel(parcelId: string) {
+    setParcelDrafts((prev) =>
+      prev.length > 1 ? prev.filter((parcel) => parcel.id !== parcelId) : prev,
+    );
+  }
+
+  function handleParcelQuantityChange(parcelId: string, allocationId: string, rawValue: string) {
+    const parsed = Math.max(0, Number.parseInt(rawValue, 10) || 0);
+    setParcelDrafts((prev) =>
+      prev.map((parcel) =>
+        parcel.id === parcelId
+          ? { ...parcel, quantities: { ...parcel.quantities, [allocationId]: parsed } }
+          : parcel,
+      ),
+    );
+  }
 
   const selectedExpeditionBinCode =
     expeditionBins.find((bin) => bin.id === expeditionBinId)?.code ?? "";
@@ -106,48 +170,34 @@ export function PackerTerminal({
 
   async function handlePackAndStage() {
     if (!expeditionBinId || packingAllocations.length === 0) return;
+    const hasUnmatched = Array.from(remainingByAllocationId.values()).some((value) => value !== 0);
+    if (hasUnmatched) {
+      setErrorMessage(t("packing.unassignedUnitsError"));
+      return;
+    }
+
+    const parcels = parcelDrafts
+      .map((parcel, index) => ({
+        parcelSequence: index + 1,
+        items: packingAllocations
+          .map((allocation) => ({
+            outboundOrderLineId: allocation.outboundOrderLineId,
+            skuId: allocation.skuId,
+            batchId: allocation.batchId,
+            quantity: parcel.quantities[allocation.id] ?? 0,
+          }))
+          .filter((item) => item.quantity > 0),
+      }))
+      .filter((parcel) => parcel.items.length > 0);
+
+    if (parcels.length === 0) {
+      setErrorMessage(t("packing.unassignedUnitsError"));
+      return;
+    }
+
     setPending(true);
     setErrorMessage(null);
     try {
-      const count = Math.max(1, Math.min(50, Math.min(parcelCount, totalVerifiedUnits)));
-      // Distribute verified units flatly across 1..N parcels so every parcel has >= 1 unit and totals match 100%.
-      const parcelBuckets: Array<
-        Map<
-          string,
-          {
-            readonly outboundOrderLineId: string;
-            readonly skuId: string;
-            readonly batchId: string | null;
-            quantity: number;
-          }
-        >
-      > = Array.from({ length: count }, () => new Map());
-
-      let cursor = 0;
-      for (const allocation of packingAllocations) {
-        const key = `${allocation.outboundOrderLineId}:${allocation.skuId}:${allocation.batchId ?? "null"}`;
-        for (let unit = 0; unit < allocation.quantity; unit += 1) {
-          const bucket = parcelBuckets[cursor % count];
-          cursor += 1;
-          if (!bucket) continue;
-          const existing = bucket.get(key);
-          if (existing) {
-            existing.quantity += 1;
-          } else {
-            bucket.set(key, {
-              outboundOrderLineId: allocation.outboundOrderLineId,
-              skuId: allocation.skuId,
-              batchId: allocation.batchId,
-              quantity: 1,
-            });
-          }
-        }
-      }
-
-      const parcels = parcelBuckets
-        .map((bucket) => ({ items: Array.from(bucket.values()) }))
-        .filter((parcel) => parcel.items.length > 0);
-
       const result = await packAndStageOrderAction(warehouseId, detail.order.id, {
         expeditionBinId,
         parcels,
@@ -187,36 +237,110 @@ export function PackerTerminal({
           description={t("packing.emptyParcelsDescription")}
         />
       ) : (
-        <div className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
+        <div className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-[var(--color-ink)]">
+                {t("packing.remainingUnitsLabel")}:{" "}
+                <span className="font-mono tabular-nums">{totalRemainingUnits}</span> /{" "}
+                <span className="font-mono tabular-nums">{totalVerifiedUnits}</span>
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                className="min-h-11"
+                disabled={parcelDrafts.length >= 50 || parcelDrafts.length >= totalVerifiedUnits}
+                onClick={handleAddParcel}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>{t("packing.addParcel")}</span>
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {packingAllocations.map((allocation) => {
+                const remaining = remainingByAllocationId.get(allocation.id) ?? 0;
+                return (
+                  <div
+                    key={allocation.id}
+                    className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-xs"
+                  >
+                    <span className="font-mono font-medium">
+                      {allocation.skuCode}
+                      {allocation.batchNumber ? ` · ${allocation.batchNumber}` : ""}
+                    </span>
+                    <span className="font-mono tabular-nums">
+                      {remaining} / {allocation.quantity}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {parcelDrafts.map((parcel, index) => {
+              const sequence = index + 1;
+              return (
+                <div
+                  key={parcel.id}
+                  className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-sm font-semibold text-[var(--color-ink)]">
+                      {detail.order.orderNumber}-P{sequence} ({sequence}/{parcelDrafts.length})
+                    </span>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="min-h-11"
+                      disabled={parcelDrafts.length <= 1}
+                      onClick={() => handleRemoveParcel(parcel.id)}
+                      aria-label={t("packing.removeParcel")}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {packingAllocations.map((allocation) => (
+                      <TextField
+                        key={`${parcel.id}-${allocation.id}`}
+                        label={`${allocation.skuCode}${allocation.batchNumber ? ` · ${allocation.batchNumber}` : ""} (${t("packing.assignedUnitsLabel")})`}
+                        type="number"
+                        min={0}
+                        max={allocation.quantity}
+                        value={String(parcel.quantities[allocation.id] ?? 0)}
+                        onChange={(event) =>
+                          handleParcelQuantityChange(parcel.id, allocation.id, event.target.value)
+                        }
+                        className="min-h-11"
+                      />
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <BarcodeScanInput
+              label={t("packing.scanExpeditionBinLabel")}
+              placeholder={expeditionBins[0]?.code ?? "EXP-01"}
+              scanLabel={t("packing.packAndStage")}
+              cameraLabel="QR"
+              simulateLabel={t("packing.simulateScan")}
+              matchedLabel={(code) => code}
+              notFoundLabel={t("packing.expeditionBinLabel")}
+              options={expeditionBins.map((bin) => ({ id: bin.id, label: bin.code }))}
+              value={expeditionBinId}
+              onSelectId={setExpeditionBinId}
+            />
+
             <SelectField
               label={t("packing.expeditionBinLabel")}
               value={expeditionBinId}
               onChange={(event) => setExpeditionBinId(event.target.value)}
               options={expeditionBins.map((bin) => ({ value: bin.id, label: bin.code }))}
-              className="min-h-11"
-            />
-
-            <TextField
-              label={t("packing.addParcel")}
-              type="number"
-              min={1}
-              max={Math.min(50, Math.max(1, totalVerifiedUnits))}
-              value={String(parcelCount)}
-              onChange={(event) =>
-                setParcelCount(
-                  Math.max(
-                    1,
-                    Math.min(
-                      50,
-                      Math.min(
-                        Math.max(1, totalVerifiedUnits),
-                        Number.parseInt(event.target.value, 10) || 1,
-                      ),
-                    ),
-                  ),
-                )
-              }
               className="min-h-11"
             />
           </div>

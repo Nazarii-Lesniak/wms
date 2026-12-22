@@ -2,8 +2,19 @@
 
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useState } from "react";
-import { reassignCartPutbackTaskAction, reclaimOutboundTaskAction } from "@/modules/tasks";
-import { CheckboxField, FormDialog, SelectField, TextAreaField, TextField } from "@/shared/ui";
+import {
+  PUTAWAY_RECLAIM_REASON_CODES,
+  reassignCartPutbackTaskAction,
+  reclaimOutboundTaskAction,
+} from "@/modules/tasks";
+import {
+  CheckboxField,
+  DataTable,
+  FormDialog,
+  SelectField,
+  TextAreaField,
+  TextField,
+} from "@/shared/ui";
 import type { OutboundOrderDirectoryItem } from "../application/types";
 import {
   OUTBOUND_CANCEL_REASON_CODES,
@@ -24,6 +35,14 @@ export interface SupervisorExceptionDialogProps {
   readonly warehouseId: string;
   readonly order: OutboundOrderDirectoryItem | null;
   readonly quarantineBins?: readonly { readonly id: string; readonly code: string }[];
+  readonly activeTasks?: readonly { readonly id: string; readonly label: string }[];
+  readonly freeWorkers?: readonly { readonly id: string; readonly label: string }[];
+  readonly affectedLines?: readonly {
+    readonly id: string;
+    readonly skuCode: string;
+    readonly quantity: number;
+    readonly status: string;
+  }[];
   readonly initialMode?: SupervisorDialogMode;
   readonly onResolved: () => void;
 }
@@ -45,10 +64,14 @@ export function SupervisorExceptionDialog({
   warehouseId,
   order,
   quarantineBins = [],
+  activeTasks = [],
+  freeWorkers = [],
+  affectedLines = [],
   initialMode = "reallocated_resumed",
   onResolved,
 }: SupervisorExceptionDialogProps) {
   const t = useTranslations("outbound");
+  const tTasks = useTranslations("tasks");
   const [mode, setMode] = useState<SupervisorDialogMode>(initialMode);
   const [reclaimMode, setReclaimMode] = useState<
     "release_open" | "cart_recovery" | "post_pick_cancel"
@@ -56,13 +79,16 @@ export function SupervisorExceptionDialog({
   const [reasonCode, setReasonCode] = useState<string>(
     SUPERVISOR_HOLD_RESOLUTION_REASON_CODES[0] ?? "bin_unfrozen_resumed",
   );
+  const [reclaimReasonCode, setReclaimReasonCode] = useState<string>(
+    PUTAWAY_RECLAIM_REASON_CODES[0] ?? "worker_off_shift",
+  );
   const [cancelReasonCode, setCancelReasonCode] = useState<string>(
     OUTBOUND_CANCEL_REASON_CODES[0] ?? "customer_cancelled",
   );
   const [quarantineBinId, setQuarantineBinId] = useState<string>(quarantineBins[0]?.id ?? "");
   const [reasonExplanation, setReasonExplanation] = useState("");
-  const [taskId, setTaskId] = useState("");
-  const [targetWorkerId, setTargetWorkerId] = useState("");
+  const [taskId, setTaskId] = useState(activeTasks[0]?.id ?? "");
+  const [targetWorkerId, setTargetWorkerId] = useState(freeWorkers[0]?.id ?? "");
   const [confirmCartReassignment, setConfirmCartReassignment] = useState(false);
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -73,14 +99,15 @@ export function SupervisorExceptionDialog({
     setMode(defaultMode);
     setReclaimMode("cart_recovery");
     setReasonCode(SUPERVISOR_HOLD_RESOLUTION_REASON_CODES[0] ?? "bin_unfrozen_resumed");
+    setReclaimReasonCode(PUTAWAY_RECLAIM_REASON_CODES[0] ?? "worker_off_shift");
     setCancelReasonCode(OUTBOUND_CANCEL_REASON_CODES[0] ?? "customer_cancelled");
     setQuarantineBinId(quarantineBins[0]?.id ?? "");
     setReasonExplanation("");
-    setTaskId("");
-    setTargetWorkerId("");
+    setTaskId(activeTasks[0]?.id ?? "");
+    setTargetWorkerId(freeWorkers[0]?.id ?? "");
     setConfirmCartReassignment(false);
     setErrorMessage(null);
-  }, [open, initialMode, order, quarantineBins]);
+  }, [open, initialMode, order, quarantineBins, activeTasks, freeWorkers]);
 
   const isPostPickCancel = mode === "post_pick_cancel";
   const isTaskReclaim = mode === "reclaim_pick_task";
@@ -115,7 +142,7 @@ export function SupervisorExceptionDialog({
       } else if (isTaskReclaim) {
         const result = await reclaimOutboundTaskAction(warehouseId, taskId.trim(), {
           mode: reclaimMode,
-          reasonCode,
+          reasonCode: reclaimReasonCode,
           reasonExplanation: reasonExplanation.trim() || null,
         });
         if (!result.ok) {
@@ -201,9 +228,39 @@ export function SupervisorExceptionDialog({
           />
         ) : null}
 
+        {affectedLines.length > 0 ? (
+          <div className="space-y-1">
+            <span className="text-xs font-medium text-[var(--color-ink-muted)]">
+              {t("supervisor.affectedLinesTitle")}
+            </span>
+            <DataTable
+              rows={affectedLines}
+              getRowKey={(row) => row.id}
+              columns={[
+                { key: "sku", header: t("form.skuLabel"), renderCell: (row) => row.skuCode },
+                {
+                  key: "quantity",
+                  header: t("columns.requestedQuantity"),
+                  align: "right",
+                  renderCell: (row) => <span className="tabular-nums">{row.quantity}</span>,
+                },
+                { key: "status", header: t("columns.status"), renderCell: (row) => row.status },
+              ]}
+              renderMobileCard={(row) => (
+                <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border)] p-2 text-xs">
+                  <span className="font-mono font-medium">{row.skuCode}</span>
+                  <span className="tabular-nums">
+                    {row.quantity} · {row.status}
+                  </span>
+                </div>
+              )}
+            />
+          </div>
+        ) : null}
+
         {isPostPickCancel || mode === "cancelled" ? (
           <SelectField
-            label={t("supervisor.reasonCodeLabel")}
+            label={t("supervisor.cancelReasonCodeLabel")}
             value={cancelReasonCode}
             onChange={(event) => setCancelReasonCode(event.target.value)}
             options={OUTBOUND_CANCEL_REASON_CODES.map((code) => ({
@@ -214,7 +271,7 @@ export function SupervisorExceptionDialog({
           />
         ) : null}
 
-        {isHoldResolution || isTaskReclaim ? (
+        {isHoldResolution ? (
           <SelectField
             label={t("supervisor.reasonCodeLabel")}
             value={reasonCode}
@@ -222,6 +279,19 @@ export function SupervisorExceptionDialog({
             options={SUPERVISOR_HOLD_RESOLUTION_REASON_CODES.map((code) => ({
               value: code,
               label: t(`reasonCodes.${code}`),
+            }))}
+            className="min-h-11"
+          />
+        ) : null}
+
+        {isTaskReclaim ? (
+          <SelectField
+            label={t("supervisor.reasonCodeLabel")}
+            value={reclaimReasonCode}
+            onChange={(event) => setReclaimReasonCode(event.target.value)}
+            options={PUTAWAY_RECLAIM_REASON_CODES.map((code) => ({
+              value: code,
+              label: tTasks(`reasons.${code}`),
             }))}
             className="min-h-11"
           />
@@ -241,24 +311,44 @@ export function SupervisorExceptionDialog({
         ) : null}
 
         {isTaskReclaim || requiresCartConfirm ? (
-          <TextField
-            label={t("supervisor.taskIdLabel")}
-            value={taskId}
-            onChange={(event) => setTaskId(event.target.value)}
-            placeholder="0194f0b0-0000-7000-8000-..."
-            className="min-h-11"
-          />
+          activeTasks.length > 0 ? (
+            <SelectField
+              label={t("supervisor.taskIdLabel")}
+              value={taskId}
+              onChange={(event) => setTaskId(event.target.value)}
+              options={activeTasks.map((task) => ({ value: task.id, label: task.label }))}
+              className="min-h-11"
+            />
+          ) : (
+            <TextField
+              label={t("supervisor.taskIdLabel")}
+              value={taskId}
+              onChange={(event) => setTaskId(event.target.value)}
+              placeholder="0194f0b0-0000-7000-8000-..."
+              className="min-h-11"
+            />
+          )
         ) : null}
 
         {requiresCartConfirm ? (
           <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-warning)]/40 bg-[var(--color-warning-surface)] p-3">
-            <TextField
-              label={t("supervisor.targetWorkerLabel")}
-              value={targetWorkerId}
-              onChange={(event) => setTargetWorkerId(event.target.value)}
-              placeholder="0194f0b0-0000-7000-8000-..."
-              className="min-h-11"
-            />
+            {freeWorkers.length > 0 ? (
+              <SelectField
+                label={t("supervisor.targetWorkerLabel")}
+                value={targetWorkerId}
+                onChange={(event) => setTargetWorkerId(event.target.value)}
+                options={freeWorkers.map((worker) => ({ value: worker.id, label: worker.label }))}
+                className="min-h-11"
+              />
+            ) : (
+              <TextField
+                label={t("supervisor.targetWorkerLabel")}
+                value={targetWorkerId}
+                onChange={(event) => setTargetWorkerId(event.target.value)}
+                placeholder="0194f0b0-0000-7000-8000-..."
+                className="min-h-11"
+              />
+            )}
             <CheckboxField
               label={t("supervisor.confirmCartReassignmentLabel")}
               checked={confirmCartReassignment}

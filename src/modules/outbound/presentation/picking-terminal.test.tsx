@@ -131,7 +131,7 @@ describe("SCR-04 PickingTerminal", () => {
     expect(firstIndex).toBeGreaterThan(-1);
     expect(secondIndex).toBeGreaterThan(firstIndex);
     expect(html).toContain("ORD-2026-0010");
-    expect(html).toContain("Simulate Scan");
+    expect(html).toContain("Симулювати скан");
     expect(html).toContain("min-h-11");
   });
 

@@ -269,8 +269,11 @@ export function LabelPrintDialog({
     if (!previewItem) {
       return null;
     }
-    return renderLabelSvg(previewItem);
-  }, [previewItem]);
+    return renderLabelSvg({
+      ...previewItem,
+      ...(mode === "shipping_parcel" ? { preferredFormat: parcelBarcodeFormat } : {}),
+    });
+  }, [previewItem, mode, parcelBarcodeFormat]);
 
   function toggleMetadataSelection(key: string): void {
     setSelectedMetadataKeys((prev) => {
@@ -327,7 +330,7 @@ export function LabelPrintDialog({
     const preparedItems = effectiveItems.map((item) => ({
       ...item,
       copies: copiesPerItem,
-      ...(mode === "shipping_parcel" ? { barcodeFormat: parcelBarcodeFormat } : {}),
+      ...(mode === "shipping_parcel" ? { preferredFormat: parcelBarcodeFormat } : {}),
     }));
 
     const validation = validateLabelPrintRequest({

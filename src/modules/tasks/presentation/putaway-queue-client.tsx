@@ -9,16 +9,23 @@ import { LabelPrintDialog } from "@/shared/labels";
 import { useIdleVisibilityGate } from "@/shared/polling";
 import {
   Button,
+  CheckboxField,
   DataTable,
   EmptyState,
   ErrorAlert,
   FilterBar,
+  FormDialog,
   SelectField,
   StatusBadge,
+  TextField,
   Toast,
 } from "@/shared/ui";
 import type { WarehouseTaskDirectoryItem } from "../application/ports";
-import { claimOutboundTaskAction, claimPutawayTaskAction } from "./actions";
+import {
+  claimOutboundTaskAction,
+  claimPutawayTaskAction,
+  reassignCartPutbackTaskAction,
+} from "./actions";
 import { ReclaimTaskDialog } from "./reclaim-task-dialog";
 
 export interface PutawayQueueClientProps {
@@ -49,8 +56,16 @@ export function PutawayQueueClient({
   const [assigneeFilter, setAssigneeFilter] = useState("");
   const [vipOnly, setVipOnly] = useState(false);
   const [search, setSearch] = useState("");
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [cursorHistory, setCursorHistory] = useState<readonly (string | null)[]>([]);
+  const [hasNext, setHasNext] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [reclaimTarget, setReclaimTarget] = useState<WarehouseTaskDirectoryItem | null>(null);
+  const [reassignTarget, setReassignTarget] = useState<WarehouseTaskDirectoryItem | null>(null);
+  const [reassignWorkerId, setReassignWorkerId] = useState("");
+  const [reassignConfirmed, setReassignConfirmed] = useState(false);
+  const [reassignPending, setReassignPending] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -59,7 +74,7 @@ export function PutawayQueueClient({
   const canReclaim = activeRole === "warehouse_manager";
   const canPrintLabels = ["receiver", "wms_operator", "picker"].includes(activeRole);
   const isUnfiltered =
-    !statusFilter && !taskTypeFilter && !assigneeFilter && !vipOnly && !search.trim();
+    !statusFilter && !taskTypeFilter && !assigneeFilter && !vipOnly && !search.trim() && !cursor;
   const hasActiveTaskForCurrentUser = Boolean(
     currentUserId &&
       items.some(
@@ -100,6 +115,7 @@ export function PutawayQueueClient({
       assigneeFilter,
       vipOnly,
       search,
+      cursor,
     ],
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -108,15 +124,22 @@ export function PutawayQueueClient({
       if (assigneeFilter) params.set("assignedToUserId", assigneeFilter);
       if (vipOnly) params.set("isVip", "true");
       if (search.trim()) params.set("search", search.trim());
+      if (cursor) params.set("after", cursor);
       const response = await fetch(`/api/w/${warehouseId}/tasks?${params.toString()}`, {
         cache: "no-store",
       });
       if (response.status < 200 || response.status >= 300) {
         throw new Error("Failed to fetch tasks.");
       }
-      return (await response.json()) as { items?: WarehouseTaskDirectoryItem[] };
+      return (await response.json()) as {
+        items?: WarehouseTaskDirectoryItem[];
+        has_next?: boolean;
+        next_cursor?: string | null;
+      };
     },
-    initialData: isUnfiltered ? { items: [...initialItems] } : undefined,
+    initialData: isUnfiltered
+      ? { items: [...initialItems], has_next: false, next_cursor: null }
+      : undefined,
     refetchOnMount: false,
     refetchInterval,
   });
@@ -124,6 +147,8 @@ export function PutawayQueueClient({
   useEffect(() => {
     if (polledPage?.items) {
       setItems(polledPage.items);
+      setHasNext(Boolean(polledPage.has_next));
+      setNextCursor(polledPage.next_cursor ?? null);
     }
   }, [polledPage]);
 
@@ -198,9 +223,27 @@ export function PutawayQueueClient({
             {t("openTask")}
           </Link>
         ) : null}
-        {row.status === "in_progress" && canReclaim ? (
+        {row.status === "in_progress" &&
+        canReclaim &&
+        (row.taskType === "putaway" || row.taskType === "pick") ? (
           <Button type="button" variant="danger" onClick={() => setReclaimTarget(row)}>
             {t("reclaim")}
+          </Button>
+        ) : null}
+        {(row.status === "in_progress" || row.status === "bound_pending") &&
+        canReclaim &&
+        row.taskType === "putback" &&
+        row.sourceOrigin === "outbound_cancel_cart" ? (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setReassignTarget(row);
+              setReassignWorkerId(assigneeOptions[0]?.id ?? "");
+              setReassignConfirmed(false);
+            }}
+          >
+            {t("reassign")}
           </Button>
         ) : null}
       </div>
@@ -267,7 +310,11 @@ export function PutawayQueueClient({
             <SelectField
               label={t("columns.assignee")}
               value={assigneeFilter}
-              onChange={(event) => setAssigneeFilter(event.target.value)}
+              onChange={(event) => {
+                setAssigneeFilter(event.target.value);
+                setCursor(null);
+                setCursorHistory([]);
+              }}
               options={[
                 { value: "", label: t("allAssignees") },
                 ...assigneeOptions.map((assignee) => ({
@@ -276,6 +323,17 @@ export function PutawayQueueClient({
                 })),
               ]}
             />
+            <div className="flex items-end">
+              <CheckboxField
+                label={t("vipOnly")}
+                checked={vipOnly}
+                onCheckedChange={(checked) => {
+                  setVipOnly(checked);
+                  setCursor(null);
+                  setCursorHistory([]);
+                }}
+              />
+            </div>
           </>
         }
         filtersLabel={t("filters")}
@@ -285,6 +343,8 @@ export function PutawayQueueClient({
           setAssigneeFilter("");
           setVipOnly(false);
           setSearch("");
+          setCursor(null);
+          setCursorHistory([]);
         }}
         resetLabel={t("resetFilters")}
       />
@@ -364,6 +424,96 @@ export function PutawayQueueClient({
           </div>
         )}
       />
+
+      <div className="flex items-center justify-between gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          className="min-h-11"
+          disabled={cursorHistory.length === 0}
+          onClick={() => {
+            const previousCursor = cursorHistory[cursorHistory.length - 1] ?? null;
+            setCursorHistory((prev) => prev.slice(0, -1));
+            setCursor(previousCursor);
+          }}
+        >
+          {t("pagination.previous")}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          className="min-h-11"
+          disabled={!hasNext || !nextCursor}
+          onClick={() => {
+            if (!nextCursor) return;
+            setCursorHistory((prev) => [...prev, cursor]);
+            setCursor(nextCursor);
+          }}
+        >
+          {t("pagination.next")}
+        </Button>
+      </div>
+
+      <FormDialog
+        open={reassignTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setReassignTarget(null);
+        }}
+        title={t("reassign")}
+        description={t("reclaimDescription")}
+        cancelLabel={t("cancel")}
+        submitLabel={t("reassign")}
+        pending={reassignPending}
+        submitDisabled={reassignPending || !reassignConfirmed || !reassignWorkerId.trim()}
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (!reassignTarget) return;
+          setReassignPending(true);
+          setErrorMessage(null);
+          try {
+            const res = await reassignCartPutbackTaskAction(
+              warehouseId,
+              reassignTarget.id,
+              reassignWorkerId.trim(),
+              reassignConfirmed,
+            );
+            if (!res.ok) {
+              setErrorMessage(mapErrorMessage(res.errorCode));
+              return;
+            }
+            setReassignTarget(null);
+            await refetch();
+            router.refresh();
+          } finally {
+            setReassignPending(false);
+          }
+        }}
+      >
+        <div className="space-y-3">
+          {assigneeOptions.length > 0 ? (
+            <SelectField
+              label={t("columns.assignee")}
+              value={reassignWorkerId}
+              onChange={(event) => setReassignWorkerId(event.target.value)}
+              options={assigneeOptions.map((assignee) => ({
+                value: assignee.id,
+                label: assignee.label,
+              }))}
+            />
+          ) : (
+            <TextField
+              label={t("columns.assignee")}
+              value={reassignWorkerId}
+              onChange={(event) => setReassignWorkerId(event.target.value)}
+            />
+          )}
+          <CheckboxField
+            label={t("confirmReclaim")}
+            checked={reassignConfirmed}
+            onCheckedChange={setReassignConfirmed}
+          />
+        </div>
+      </FormDialog>
 
       <ReclaimTaskDialog
         open={reclaimTarget !== null}

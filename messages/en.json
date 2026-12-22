@@ -1089,12 +1089,21 @@
     }
   },
   "tasks": {
-    "title": "Putaway Queue",
-    "subtitle": "Claim open putaway tasks, pick staged goods into your cart, and confirm shelf placement.",
+    "title": "Warehouse Task Queue",
+    "subtitle": "Claim and execute Picking, Putback, and Putaway tasks with VIP priority ordering.",
     "printLabels": "Print Labels",
     "pollingPaused": "Auto-refresh paused while idle or hidden.",
-    "emptyTitle": "No putaway tasks",
-    "emptyDescription": "Putaway tasks appear automatically after dock receipts or quarantine releases.",
+    "emptyTitle": "No warehouse tasks",
+    "emptyDescription": "Picking, Putback, and Putaway tasks appear automatically as orders and receipts progress.",
+    "reclaimModes": {
+      "release_open": "Empty Cart — Release to Queue",
+      "cart_recovery": "Non-Empty Cart — Recover & Reallocate",
+      "post_pick_cancel": "Non-Empty Cart — Cancel Order & Putback"
+    },
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next"
+    },
     "searchPlaceholder": "Search SKU code or name...",
     "allStatuses": "All statuses",
     "allAssignees": "All assignees",
@@ -1265,6 +1274,8 @@
       "addLine": "Add Line",
       "removeLine": "Remove",
       "skuLabel": "SKU",
+      "packagingLabel": "SKU Packaging (optional)",
+      "baseUnitOption": "Base UoM (1x)",
       "quantityLabel": "Quantity (base units)",
       "createSubmit": "Create Order",
       "saveSubmit": "Save Changes",
@@ -1291,6 +1302,8 @@
       },
       "quarantineBinLabel": "Target Quarantine Bin",
       "reasonCodeLabel": "Reason Code",
+      "cancelReasonCodeLabel": "Cancel Reason Code",
+      "affectedLinesTitle": "Affected Lines",
       "notesLabel": "Reason Explanation",
       "taskIdLabel": "Task ID",
       "targetWorkerLabel": "Target Worker User ID",
@@ -1337,6 +1350,7 @@
       "sourceBinLabel": "Source Bin",
       "scanSourceLabel": "Scan Source Bin",
       "scanSkuLabel": "Scan SKU / Packaging / Batch QR",
+      "simulateScan": "Simulate Scan",
       "quantityLabel": "Picked Quantity",
       "confirmPick": "Confirm Pick",
       "reportShortPick": "Report Short Pick",
@@ -1376,6 +1390,11 @@
       "parcelCodeLabel": "Parcel Code",
       "weightGramsLabel": "Weight (g)",
       "expeditionBinLabel": "Target Expedition Bin",
+      "scanExpeditionBinLabel": "Scan Target Expedition Bin",
+      "remainingUnitsLabel": "Verified Units Remaining",
+      "assignedUnitsLabel": "Assigned",
+      "simulateScan": "Simulate Scan",
+      "unassignedUnitsError": "Assign 100% of verified units across parcels before staging.",
       "printLabels": "Print Parcel Labels",
       "packAndStage": "Pack & Stage to Expedition"
     },

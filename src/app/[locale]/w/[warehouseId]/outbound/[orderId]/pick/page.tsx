@@ -46,6 +46,18 @@ export default async function OutboundPickPage({
     );
   }
 
+  const activePickTask = detailResult.value.tasks?.find(
+    (task) => task.taskType === "pick" && task.status === "in_progress",
+  );
+  if (activePickTask?.assignedToUserId && activePickTask.assignedToUserId !== session.user.id) {
+    return (
+      <div className="max-w-xl space-y-4">
+        <RoleClampedSync pending={context.roleClamped} />
+        <ErrorAlert variant="error" message={t("errors.FORBIDDEN")} />
+      </div>
+    );
+  }
+
   const packingBins = binsResult.ok
     ? binsResult.value.items.map((bin) => ({ id: bin.id, code: bin.canonicalAddress }))
     : [];

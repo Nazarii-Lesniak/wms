@@ -1089,12 +1089,21 @@
     }
   },
   "tasks": {
-    "title": "Черга розміщення",
-    "subtitle": "Беріть відкриті завдання на розміщення, забирайте товар у візок та підтверджуйте комірку.",
+    "title": "Черга складських завдань",
+    "subtitle": "Беріть та виконуйте завдання відбору, повернення (Putback) та розміщення з пріоритетом VIP.",
     "printLabels": "Друк етикеток",
     "pollingPaused": "Автооновлення призупинено під час простою або у фоні.",
-    "emptyTitle": "Завдань на розміщення немає",
-    "emptyDescription": "Завдання з'являються автоматично після приймання на рампі або звільнення з карантину.",
+    "emptyTitle": "Складських завдань немає",
+    "emptyDescription": "Завдання відбору, повернення та розміщення з'являються автоматично у процесі роботи складу.",
+    "reclaimModes": {
+      "release_open": "Порожній візок — повернути в чергу",
+      "cart_recovery": "Непорожній візок — повернути та переалокувати",
+      "post_pick_cancel": "Непорожній візок — скасувати та Putback"
+    },
+    "pagination": {
+      "previous": "Назад",
+      "next": "Далі"
+    },
     "searchPlaceholder": "Пошук за кодом або назвою SKU...",
     "allStatuses": "Усі статуси",
     "allAssignees": "Усі виконавці",
@@ -1265,6 +1274,8 @@
       "addLine": "Додати позицію",
       "removeLine": "Видалити",
       "skuLabel": "SKU",
+      "packagingLabel": "Пакування SKU (необов'язково)",
+      "baseUnitOption": "Базова од. (1x)",
       "quantityLabel": "Кількість (баз. од.)",
       "createSubmit": "Створити замовлення",
       "saveSubmit": "Зберегти зміни",
@@ -1291,6 +1302,8 @@
       },
       "quarantineBinLabel": "Цільова комірка карантину",
       "reasonCodeLabel": "Код причини",
+      "cancelReasonCodeLabel": "Код причини скасування",
+      "affectedLinesTitle": "Пов'язані позиції",
       "notesLabel": "Пояснення причини",
       "taskIdLabel": "ID завдання",
       "targetWorkerLabel": "ID цільового працівника",
@@ -1337,6 +1350,7 @@
       "sourceBinLabel": "Комірка джерела",
       "scanSourceLabel": "Сканувати комірку джерела",
       "scanSkuLabel": "Сканувати SKU / пакування / QR партії",
+      "simulateScan": "Симулювати скан",
       "quantityLabel": "Відібрана кількість",
       "confirmPick": "Підтвердити відбір",
       "reportShortPick": "Зафіксувати нестачу",
@@ -1376,6 +1390,11 @@
       "parcelCodeLabel": "Код пакунка",
       "weightGramsLabel": "Вага (г)",
       "expeditionBinLabel": "Цільова комірка експедиції",
+      "scanExpeditionBinLabel": "Сканувати комірку експедиції",
+      "remainingUnitsLabel": "Залишок перевірених одиниць",
+      "assignedUnitsLabel": "Призначено",
+      "simulateScan": "Симулювати скан",
+      "unassignedUnitsError": "Розподіліть 100% перевірених одиниць по пакунках перед відправкою.",
       "printLabels": "Друк етикеток пакунків",
       "packAndStage": "Запакувати та передати в експедицію"
     },

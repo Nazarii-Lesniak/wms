@@ -64,6 +64,9 @@ export function PickingTerminal({
     storageStops.find((stop) => stop.id === selectedStopId) ?? storageStops[0] ?? null;
 
   const [scannedBinId, setScannedBinId] = useState<string>(activeStop?.locationId ?? "");
+  const [scannedItemKey, setScannedItemKey] = useState<string>(
+    activeStop ? `${activeStop.skuId}|${activeStop.batchId ?? ""}` : "",
+  );
   const [pickQuantity, setPickQuantity] = useState<string>(
     activeStop ? String(activeStop.quantity) : "1",
   );
@@ -113,10 +116,12 @@ export function PickingTerminal({
         if (nextFirst) {
           setSelectedStopId(nextFirst.id);
           setScannedBinId(nextFirst.locationId);
+          setScannedItemKey(`${nextFirst.skuId}|${nextFirst.batchId ?? ""}`);
           setPickQuantity(String(nextFirst.quantity));
         } else {
           setSelectedStopId("");
           setScannedBinId("");
+          setScannedItemKey("");
           setPickQuantity("1");
         }
       }
@@ -131,11 +136,12 @@ export function PickingTerminal({
     setStatusMessage(null);
     try {
       const parsedQuantity = Number.parseInt(pickQuantity, 10);
+      const [parsedSkuId, parsedBatchId] = scannedItemKey.split("|");
       const result = await recordPickTransferAction(warehouseId, detail.order.id, {
         allocationId: activeStop.id,
         scannedBinId: scannedBinId || activeStop.locationId,
-        scannedSkuId: activeStop.skuId,
-        scannedBatchId: activeStop.batchId,
+        scannedSkuId: parsedSkuId || activeStop.skuId,
+        scannedBatchId: scannedItemKey ? parsedBatchId || null : activeStop.batchId,
         quantity: Number.isNaN(parsedQuantity) ? activeStop.quantity : parsedQuantity,
       });
       if (!result.ok) {
@@ -293,7 +299,7 @@ export function PickingTerminal({
             placeholder={activeStop.canonicalAddress}
             scanLabel={t("picking.confirmPick")}
             cameraLabel="QR"
-            simulateLabel="Simulate Scan"
+            simulateLabel={t("picking.simulateScan")}
             matchedLabel={(address) => address}
             notFoundLabel={activeStop.canonicalAddress}
             options={storageStops.map((stop) => ({
@@ -302,6 +308,28 @@ export function PickingTerminal({
             }))}
             value={scannedBinId}
             onSelectId={setScannedBinId}
+          />
+
+          <BarcodeScanInput
+            label={t("picking.scanSkuLabel")}
+            placeholder={
+              activeStop.batchNumber
+                ? `${activeStop.skuCode} · ${activeStop.batchNumber}`
+                : activeStop.skuCode
+            }
+            scanLabel={t("picking.confirmPick")}
+            cameraLabel="QR"
+            simulateLabel={t("picking.simulateScan")}
+            matchedLabel={(itemLabel) => itemLabel}
+            notFoundLabel={activeStop.skuCode}
+            options={storageStops.map((stop) => ({
+              id: `${stop.skuId}|${stop.batchId ?? ""}`,
+              label: stop.batchNumber
+                ? `${stop.skuCode} · ${stop.batchNumber}`
+                : stop.skuCode,
+            }))}
+            value={scannedItemKey}
+            onSelectId={setScannedItemKey}
           />
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
