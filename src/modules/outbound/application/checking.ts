@@ -4,13 +4,13 @@ import {
   type OutboundHoldKind,
   validateOutboundReasonCode,
 } from "../domain";
+import type { OutboundAppPorts } from "./ports";
+import type { checkerFlagDiscrepancySchema, checkerVerifySchema } from "./schemas";
 import type {
   OutboundDiscrepancyEntity,
   OutboundOrderAllocationEntity,
   OutboundOrderEntity,
 } from "./types";
-import type { OutboundAppPorts } from "./ports";
-import type { checkerDiscrepancyItemSchema, checkerVerifySchema } from "./schemas";
 
 function resolveWarehouseLocalDate(timezone: string, now: Date): string {
   try {
@@ -172,10 +172,14 @@ export async function reportCheckerDiscrepancyUseCase(
   actorUserId: string,
   warehouseId: string,
   orderId: string,
-  input: ReturnType<typeof checkerDiscrepancyItemSchema.parse>,
+  input: ReturnType<typeof checkerFlagDiscrepancySchema.parse>,
 ): Promise<
   Result<
-    { readonly order: OutboundOrderEntity; readonly discrepancy: OutboundDiscrepancyEntity },
+    {
+      readonly order: OutboundOrderEntity;
+      readonly discrepancy: OutboundDiscrepancyEntity;
+      readonly discrepancies: readonly OutboundDiscrepancyEntity[];
+    },
     AppError
   >
 > {
@@ -190,6 +194,30 @@ export async function reportCheckerDiscrepancyUseCase(
     );
   }
 
+  const items = "items" in input ? input.items : [input];
+  if (items.length === 0) {
+    return err(createAppError("VALIDATION_ERROR", "At least one discrepancy item is required."));
+  }
+
+  const validatedItems: Array<{
+    readonly item: (typeof items)[number];
+    readonly reasonCode: string;
+    readonly reasonExplanation: string | null;
+  }> = [];
+  for (const item of items) {
+    const reasonResult = validateOutboundReasonCode({
+      catalog: "checker_discrepancy",
+      reasonCode: item.reasonCode,
+      reasonExplanation: item.reasonExplanation ?? null,
+    });
+    if (!reasonResult.ok) return reasonResult;
+    validatedItems.push({
+      item,
+      reasonCode: reasonResult.value.reasonCode,
+      reasonExplanation: reasonResult.value.reasonExplanation,
+    });
+  }
+
   const rate = await ports.consumeWriteRateLimit(warehouseId, actorUserId);
   if (!rate.allowed) {
     return err(
@@ -198,13 +226,6 @@ export async function reportCheckerDiscrepancyUseCase(
       }),
     );
   }
-
-  const reasonResult = validateOutboundReasonCode({
-    catalog: "checker_discrepancy",
-    reasonCode: input.reasonCode,
-    reasonExplanation: input.reasonExplanation ?? null,
-  });
-  if (!reasonResult.ok) return reasonResult;
 
   return ports.runInTransaction(async (transaction) => {
     const warehouse = await ports.lockWarehouseForUpdate(transaction, warehouseId);
@@ -228,61 +249,99 @@ export async function reportCheckerDiscrepancyUseCase(
       order.id,
       ["staged_packing"],
     );
-    const matching = stagedAllocations.filter(
-      (a) =>
-        a.outboundOrderLineId === input.outboundOrderLineId &&
-        a.skuId === input.skuId &&
-        (a.batchId ?? null) === (input.batchId ?? null),
-    );
     const openDiscrepancies = await ports.discrepancies.listOpenByOrderInTxForUpdate(
       transaction,
       warehouseId,
       order.id,
     );
-    const alreadyDiscrepantQuantity = openDiscrepancies
-      .filter(
-        (d) =>
-          d.outboundOrderLineId === input.outboundOrderLineId &&
-          d.skuId === input.skuId &&
-          (d.batchId ?? null) === (input.batchId ?? null),
-      )
-      .reduce((sum, d) => sum + d.quantity, 0);
-    const stagedQuantity = matching.reduce((sum, a) => sum + a.quantity, 0);
-    const remainingEligibleQuantity = stagedQuantity - alreadyDiscrepantQuantity;
-    const sourcePackingBinId = matching[0]?.locationId;
-    if (!sourcePackingBinId || remainingEligibleQuantity < input.quantity) {
-      return err(
-        createAppError(
-          "VALIDATION_ERROR",
-          `Discrepancy quantity (${input.quantity}) exceeds remaining staged Packing quantity (${remainingEligibleQuantity}).`,
-        ),
-      );
+
+    const stagedByLot = new Map<string, { quantity: number; sourcePackingBinId: string }>();
+    for (const allocation of stagedAllocations) {
+      const key = buildLotKey(allocation.outboundOrderLineId, allocation.skuId, allocation.batchId);
+      const existing = stagedByLot.get(key);
+      if (existing) {
+        existing.quantity += allocation.quantity;
+      } else {
+        stagedByLot.set(key, {
+          quantity: allocation.quantity,
+          sourcePackingBinId: allocation.locationId,
+        });
+      }
     }
 
-    const discrepancy = await ports.discrepancies.insertDiscrepancyInTx(transaction, {
-      id: ports.generateId(),
-      warehouseId,
-      outboundOrderId: order.id,
-      outboundOrderLineId: input.outboundOrderLineId,
-      skuId: input.skuId,
-      batchId: input.batchId,
-      sourcePackingBinId,
-      discrepancyKind: input.discrepancyKind,
-      quantity: input.quantity,
-      reasonCode: reasonResult.value.reasonCode,
-      reasonExplanation: reasonResult.value.reasonExplanation,
-      reportedByUserId: actorUserId,
-    });
+    const discrepantByLot = new Map<string, number>();
+    for (const existing of openDiscrepancies) {
+      const key = buildLotKey(existing.outboundOrderLineId, existing.skuId, existing.batchId);
+      discrepantByLot.set(key, (discrepantByLot.get(key) ?? 0) + existing.quantity);
+    }
+
+    // Validate all items up front so an invalid later item never inserts earlier rows.
+    const plannedInserts: Array<{
+      readonly item: (typeof items)[number];
+      readonly sourcePackingBinId: string;
+      readonly reasonCode: string;
+      readonly reasonExplanation: string | null;
+    }> = [];
+    for (const entry of validatedItems) {
+      const key = buildLotKey(entry.item.outboundOrderLineId, entry.item.skuId, entry.item.batchId);
+      const staged = stagedByLot.get(key);
+      const alreadyDiscrepant = discrepantByLot.get(key) ?? 0;
+      const remainingEligibleQuantity = (staged?.quantity ?? 0) - alreadyDiscrepant;
+      if (!staged?.sourcePackingBinId || remainingEligibleQuantity < entry.item.quantity) {
+        return err(
+          createAppError(
+            "VALIDATION_ERROR",
+            `Discrepancy quantity (${entry.item.quantity}) exceeds remaining staged Packing quantity (${remainingEligibleQuantity}).`,
+          ),
+        );
+      }
+      discrepantByLot.set(key, alreadyDiscrepant + entry.item.quantity);
+      plannedInserts.push({
+        item: entry.item,
+        sourcePackingBinId: staged.sourcePackingBinId,
+        reasonCode: entry.reasonCode,
+        reasonExplanation: entry.reasonExplanation,
+      });
+    }
+
+    const insertedDiscrepancies: OutboundDiscrepancyEntity[] = [];
+    for (const planned of plannedInserts) {
+      const inserted = await ports.discrepancies.insertDiscrepancyInTx(transaction, {
+        id: ports.generateId(),
+        warehouseId,
+        outboundOrderId: order.id,
+        outboundOrderLineId: planned.item.outboundOrderLineId,
+        skuId: planned.item.skuId,
+        batchId: planned.item.batchId,
+        sourcePackingBinId: planned.sourcePackingBinId,
+        discrepancyKind: planned.item.discrepancyKind,
+        quantity: planned.item.quantity,
+        reasonCode: planned.reasonCode,
+        reasonExplanation: planned.reasonExplanation,
+        reportedByUserId: actorUserId,
+      });
+      insertedDiscrepancies.push(inserted);
+    }
+
+    const lastInserted = insertedDiscrepancies[insertedDiscrepancies.length - 1];
+    const lastPlanned = plannedInserts[plannedInserts.length - 1];
+    if (!lastInserted || !lastPlanned) {
+      return err(createAppError("VALIDATION_ERROR", "At least one discrepancy item is required."));
+    }
 
     const updated = await ports.orders.updateOrderInTx(transaction, warehouseId, order.id, {
       holdKind: "checker_discrepancy",
-      holdReasonCode: reasonResult.value.reasonCode,
-      holdReasonExplanation: reasonResult.value.reasonExplanation,
+      holdReasonCode: lastPlanned.reasonCode,
+      holdReasonExplanation: lastPlanned.reasonExplanation,
       holdSetByUserId: actorUserId,
       holdSetAt: ports.now(),
     });
     if (!updated) return err(createAppError("NOT_FOUND", "Outbound order not found."));
 
-    return ok({ order: updated, discrepancy });
+    return ok({
+      order: updated,
+      discrepancy: lastInserted,
+      discrepancies: insertedDiscrepancies,
+    });
   });
 }

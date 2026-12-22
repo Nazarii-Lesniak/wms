@@ -5,10 +5,10 @@ import {
   assertOrderCanShip,
   validateParcelPlan,
 } from "../domain";
-import type { OutboundOrderEntity, OutboundShippingParcelEntity } from "./types";
 import { detectBatchHoldOrExpiryInTx } from "./checking";
 import type { OutboundAppPorts } from "./ports";
 import type { confirmShipmentSchema, packAndStageOrderSchema } from "./schemas";
+import type { OutboundOrderEntity, OutboundShippingParcelEntity } from "./types";
 
 export async function packAndStageOrderUseCase(
   ports: OutboundAppPorts,

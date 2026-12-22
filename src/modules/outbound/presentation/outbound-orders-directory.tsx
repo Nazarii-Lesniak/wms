@@ -21,11 +21,7 @@ import {
   Toast,
 } from "@/shared/ui";
 import type { OutboundOrderDirectoryItem } from "../application/types";
-import {
-  OUTBOUND_HOLD_KINDS,
-  OUTBOUND_ORDER_STATUSES,
-  type OutboundOrderStatus,
-} from "../domain";
+import { OUTBOUND_HOLD_KINDS, OUTBOUND_ORDER_STATUSES, type OutboundOrderStatus } from "../domain";
 import {
   allocateOutboundOrderAction,
   cancelOutboundOrderAction,
@@ -524,11 +520,7 @@ export function OutboundOrdersDirectory({
       {!isPollingActive ? <ErrorAlert variant="info" message={t("pollingPaused")} /> : null}
       {queryError ? <ErrorAlert variant="error" message={t("errors.loadFailed")} /> : null}
       {actionError ? <ErrorAlert message={actionError} /> : null}
-      <Toast
-        message={toastMessage}
-        variant="success"
-        onDismiss={() => setToastMessage(null)}
-      />
+      <Toast message={toastMessage} variant="success" onDismiss={() => setToastMessage(null)} />
 
       <FilterBar
         searchValue={search}

@@ -58,7 +58,11 @@ export const cancelOutboundOrderSchema = z.preprocess(
     return raw;
   },
   z.object({
-    reasonCode: z.enum(OUTBOUND_CANCEL_REASON_CODES).nullable().optional().transform((v) => v ?? undefined),
+    reasonCode: z
+      .enum(OUTBOUND_CANCEL_REASON_CODES)
+      .nullable()
+      .optional()
+      .transform((v) => v ?? undefined),
     reasonExplanation: z.string().nullable().optional(),
   }),
 );

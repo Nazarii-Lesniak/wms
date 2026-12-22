@@ -1,4 +1,5 @@
 import type { DatabaseTransaction } from "@/shared/db/transaction";
+
 export type {
   OutboundCursorPage,
   OutboundDiscrepancyEntity,

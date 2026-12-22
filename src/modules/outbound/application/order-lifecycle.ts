@@ -6,7 +6,6 @@ import {
   assertOrderCanToggleVip,
   validateOutboundReasonCode,
 } from "../domain";
-import type { OutboundOrderEntity, OutboundOrderLineEntity } from "./types";
 import type { OutboundAppPorts } from "./ports";
 import {
   type cancelOutboundOrderSchema,
@@ -14,6 +13,7 @@ import {
   setOutboundVipSchema,
   type updateNewOutboundOrderSchema,
 } from "./schemas";
+import type { OutboundOrderEntity, OutboundOrderLineEntity } from "./types";
 
 async function requireRoleAndRateLimit(
   ports: OutboundAppPorts,

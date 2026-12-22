@@ -185,7 +185,9 @@ export class TaskQueryRepository {
       hasNext,
       hasPrev,
       nextCursor:
-        hasNext && last ? `${last.isVip ? "1" : "0"}|${last.createdAt.toISOString()}|${last.id}` : null,
+        hasNext && last
+          ? `${last.isVip ? "1" : "0"}|${last.createdAt.toISOString()}|${last.id}`
+          : null,
     };
   }
 

@@ -13,8 +13,8 @@ import {
   StatusBadge,
   TextField,
 } from "@/shared/ui";
-import { SHORT_SHIP_REASON_CODES, sortPickStopsBySnakeRoute } from "../domain";
 import type { OutboundOrderDetailAllocation, OutboundOrderDetailDto } from "../application/types";
+import { SHORT_SHIP_REASON_CODES, sortPickStopsBySnakeRoute } from "../domain";
 import {
   confirmPickShortShipAction,
   dropoffOrderToPackingAction,
@@ -325,9 +325,7 @@ export function PickingTerminal({
             notFoundLabel={activeStop.skuCode}
             options={storageStops.map((stop) => ({
               id: `${stop.skuId}|${stop.batchId ?? ""}`,
-              label: stop.batchNumber
-                ? `${stop.skuCode} · ${stop.batchNumber}`
-                : stop.skuCode,
+              label: stop.batchNumber ? `${stop.skuCode} · ${stop.batchNumber}` : stop.skuCode,
             }))}
             value={scannedItemKey}
             onSelectId={setScannedItemKey}

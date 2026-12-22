@@ -1,8 +1,8 @@
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
 import type { OutboundHoldKind } from "../domain";
-import type { OutboundOrderAllocationEntity, OutboundOrderEntity } from "./types";
 import type { OutboundAppPorts } from "./ports";
 import type { confirmPickStopSchema, dropOffPickToPackingSchema } from "./schemas";
+import type { OutboundOrderAllocationEntity, OutboundOrderEntity } from "./types";
 
 function resolveWarehouseLocalDate(timezone: string, now: Date): string {
   try {
@@ -118,7 +118,10 @@ export async function recordPickTransferUseCase(
     if (input.scannedBinId) {
       if (targetAllocation.locationId !== input.scannedBinId) {
         return err(
-          createAppError("VALIDATION_ERROR", "Scanned Bin does not match the selected picking stop."),
+          createAppError(
+            "VALIDATION_ERROR",
+            "Scanned Bin does not match the selected picking stop.",
+          ),
         );
       }
     } else if (input.scannedBinBarcode) {
@@ -127,7 +130,10 @@ export async function recordPickTransferUseCase(
         targetAllocation.locationId !== input.scannedBinBarcode
       ) {
         return err(
-          createAppError("VALIDATION_ERROR", "Scanned Bin does not match the selected picking stop."),
+          createAppError(
+            "VALIDATION_ERROR",
+            "Scanned Bin does not match the selected picking stop.",
+          ),
         );
       }
     }
@@ -142,8 +148,15 @@ export async function recordPickTransferUseCase(
         );
       }
     } else if (input.scannedItemBarcode) {
-      const sku = await ports.catalog.findSkuByIdInTx(transaction, warehouseId, targetAllocation.skuId);
-      if (!sku || (sku.skuCode !== input.scannedItemBarcode && sku.id !== input.scannedItemBarcode)) {
+      const sku = await ports.catalog.findSkuByIdInTx(
+        transaction,
+        warehouseId,
+        targetAllocation.skuId,
+      );
+      if (
+        !sku ||
+        (sku.skuCode !== input.scannedItemBarcode && sku.id !== input.scannedItemBarcode)
+      ) {
         return err(
           createAppError(
             "VALIDATION_ERROR",

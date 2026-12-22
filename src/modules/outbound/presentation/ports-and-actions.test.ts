@@ -189,7 +189,16 @@ describe("T11: outbound Route Handlers and Server Actions", () => {
     expect(getRes.status).toBe(200);
 
     updateNewOutboundOrderMock.mockResolvedValueOnce(ok({ order: { id: "ord-1" }, lines: [] }));
-    getOutboundOrderDetailMock.mockResolvedValueOnce(ok({ order: { id: "ord-1" }, lines: [], allocations: [], parcels: [], discrepancies: [], tasks: [] }));
+    getOutboundOrderDetailMock.mockResolvedValueOnce(
+      ok({
+        order: { id: "ord-1" },
+        lines: [],
+        allocations: [],
+        parcels: [],
+        discrepancies: [],
+        tasks: [],
+      }),
+    );
     const patchRes = await patchOrderRoute(
       new NextRequest("http://localhost/api/w/wh-1/outbound/orders/ord-1", {
         method: "PATCH",
@@ -272,7 +281,13 @@ describe("T11: outbound Route Handlers and Server Actions", () => {
     expect(deleteRes.status).toBe(204);
 
     getOrderParcelLabelMetadataMock.mockResolvedValueOnce(
-      ok({ orderId: "ord-1", orderNumber: "ORD-1", partnerName: "P", expeditionBinCode: "EXP-1", parcels: [] }),
+      ok({
+        orderId: "ord-1",
+        orderNumber: "ORD-1",
+        partnerName: "P",
+        expeditionBinCode: "EXP-1",
+        parcels: [],
+      }),
     );
     const labelsRes = await getParcelLabelsRoute(
       new NextRequest("http://localhost/api/w/wh-1/outbound/orders/ord-1/parcel-labels"),

@@ -429,9 +429,7 @@ export function PutawayQueueClient({
         renderMobileCard={(row) => (
           <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-medium">
-                {row.outboundOrderNumber ?? row.skuCode}
-              </span>
+              <span className="font-medium">{row.outboundOrderNumber ?? row.skuCode}</span>
               <StatusBadge variant={row.status === "completed" ? "success" : "info"}>
                 {t(`statuses.${row.status}` as "statuses.open")}
               </StatusBadge>

@@ -232,7 +232,8 @@ export async function reclaimOutboundTaskUseCase(
         if (!res.ok) return res;
         if (res.value) {
           lifecycleOrder = res.value.order ?? null;
-          spawnedPutbackTasks = (res.value.spawnedPutbackTasks ?? []) as readonly WarehouseTaskSnapshot[];
+          spawnedPutbackTasks = (res.value.spawnedPutbackTasks ??
+            []) as readonly WarehouseTaskSnapshot[];
         }
       }
       return ok({
@@ -270,7 +271,8 @@ export async function reclaimOutboundTaskUseCase(
       if (!res.ok) return res;
       if (res.value) {
         lifecycleOrder = res.value.order ?? null;
-        spawnedPutbackTasks = (res.value.spawnedPutbackTasks ?? []) as readonly WarehouseTaskSnapshot[];
+        spawnedPutbackTasks = (res.value.spawnedPutbackTasks ??
+          []) as readonly WarehouseTaskSnapshot[];
       }
     }
 

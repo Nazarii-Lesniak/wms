@@ -136,7 +136,10 @@ export async function reportShortPickUseCase(
           targetAllocation.batchId,
         );
         const todayDate = getWarehouseLocalDateString(ports.now(), warehouse.timezone);
-        if (batch && (batch.isHeld || (batch.expiryDate !== null && batch.expiryDate < todayDate))) {
+        if (
+          batch &&
+          (batch.isHeld || (batch.expiryDate !== null && batch.expiryDate < todayDate))
+        ) {
           return err(
             createAppError(
               "CONFLICT",
@@ -197,7 +200,12 @@ export async function reportShortPickUseCase(
       targetAllocation.locationId,
       actorUserId,
     );
-    if (freezeResult && typeof freezeResult === "object" && "ok" in freezeResult && !freezeResult.ok) {
+    if (
+      freezeResult &&
+      typeof freezeResult === "object" &&
+      "ok" in freezeResult &&
+      !freezeResult.ok
+    ) {
       return freezeResult;
     }
 

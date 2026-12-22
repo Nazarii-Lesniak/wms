@@ -224,15 +224,15 @@ export async function reportCheckerDiscrepancyAction(
       errorMessage: parsed.error.issues[0]?.message ?? "Invalid discrepancy payload.",
     };
   }
-  const items = "items" in parsed.data ? parsed.data.items : [parsed.data];
-  let lastData: unknown = null;
-  for (const item of items) {
-    const result = await reportCheckerDiscrepancy(auth.value.user.id, warehouseId, orderId, item);
-    if (!result.ok) return toFailure(result.error);
-    lastData = result.value;
-  }
+  const result = await reportCheckerDiscrepancy(
+    auth.value.user.id,
+    warehouseId,
+    orderId,
+    parsed.data,
+  );
+  if (!result.ok) return toFailure(result.error);
   revalidateOutboundPaths();
-  return { ok: true as const, data: lastData };
+  return { ok: true as const, data: result.value };
 }
 
 export async function resolveOutboundSupervisorHoldAction(

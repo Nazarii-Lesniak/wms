@@ -363,10 +363,15 @@ export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
 
   async onPickTaskReclaimedEmptyInTx(transaction, warehouseId, outboundOrderId) {
     const orderRepo = new OutboundOrderRepository();
-    const updatedOrder = await orderRepo.updateOrderInTx(transaction, warehouseId, outboundOrderId, {
-      status: "allocated",
-      pickingStartedAt: null,
-    });
+    const updatedOrder = await orderRepo.updateOrderInTx(
+      transaction,
+      warehouseId,
+      outboundOrderId,
+      {
+        status: "allocated",
+        pickingStartedAt: null,
+      },
+    );
     return ok({ order: updatedOrder, spawnedPutbackTasks: [] });
   },
 

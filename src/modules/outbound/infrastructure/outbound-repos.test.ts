@@ -14,7 +14,9 @@ describe("T5: outbound Drizzle repositories", () => {
 
   it("rejects non-UUID warehouseId or orderId cleanly in getOutboundOrderDetail without hitting DB", async () => {
     const queryRepo = new OutboundQueryRepository();
-    await expect(queryRepo.getOutboundOrderDetail("not-a-uuid", "also-not-uuid")).resolves.toBeNull();
+    await expect(
+      queryRepo.getOutboundOrderDetail("not-a-uuid", "also-not-uuid"),
+    ).resolves.toBeNull();
     await expect(
       queryRepo.getOutboundOrderDetail("0194f0b0-0000-7000-8000-000000000001", "bad-id"),
     ).resolves.toBeNull();

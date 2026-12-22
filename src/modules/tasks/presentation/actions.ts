@@ -287,8 +287,13 @@ const reassignCartPutbackActionSchema = z.preprocess(
 export async function claimOutboundTaskAction(warehouseId: string, taskId: string) {
   const auth = await requireAuth();
   if (!auth.ok) return toFailure(auth.error);
-  if (!uuidParamSchema.safeParse(warehouseId).success || !uuidParamSchema.safeParse(taskId).success) {
-    return toFailure(createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."));
+  if (
+    !uuidParamSchema.safeParse(warehouseId).success ||
+    !uuidParamSchema.safeParse(taskId).success
+  ) {
+    return toFailure(
+      createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."),
+    );
   }
   const result = await claimOutboundTask(auth.value.user.id, warehouseId, taskId);
   if (!result.ok) return toFailure(result.error);
@@ -308,13 +313,21 @@ export async function reclaimOutboundTaskAction(
 ) {
   const auth = await requireAuth();
   if (!auth.ok) return toFailure(auth.error);
-  if (!uuidParamSchema.safeParse(warehouseId).success || !uuidParamSchema.safeParse(taskId).success) {
-    return toFailure(createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."));
+  if (
+    !uuidParamSchema.safeParse(warehouseId).success ||
+    !uuidParamSchema.safeParse(taskId).success
+  ) {
+    return toFailure(
+      createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."),
+    );
   }
   const parsed = reclaimOutboundTaskActionSchema.safeParse(input);
   if (!parsed.success) {
     return toFailure(
-      createAppError("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid reclaim input."),
+      createAppError(
+        "VALIDATION_ERROR",
+        parsed.error.issues[0]?.message ?? "Invalid reclaim input.",
+      ),
     );
   }
   const result = await reclaimOutboundTask(auth.value.user.id, warehouseId, taskId, parsed.data);
@@ -330,13 +343,21 @@ export async function pickupPutbackTaskAction(
 ) {
   const auth = await requireAuth();
   if (!auth.ok) return toFailure(auth.error);
-  if (!uuidParamSchema.safeParse(warehouseId).success || !uuidParamSchema.safeParse(taskId).success) {
-    return toFailure(createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."));
+  if (
+    !uuidParamSchema.safeParse(warehouseId).success ||
+    !uuidParamSchema.safeParse(taskId).success
+  ) {
+    return toFailure(
+      createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."),
+    );
   }
   const parsed = pickupPutbackTaskActionSchema.safeParse(input);
   if (!parsed.success) {
     return toFailure(
-      createAppError("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid pickup input."),
+      createAppError(
+        "VALIDATION_ERROR",
+        parsed.error.issues[0]?.message ?? "Invalid pickup input.",
+      ),
     );
   }
   const result = await pickupPutbackTask(auth.value.user.id, warehouseId, taskId, parsed.data);
@@ -348,8 +369,13 @@ export async function pickupPutbackTaskAction(
 export async function completePutbackTaskAction(warehouseId: string, taskId: string) {
   const auth = await requireAuth();
   if (!auth.ok) return toFailure(auth.error);
-  if (!uuidParamSchema.safeParse(warehouseId).success || !uuidParamSchema.safeParse(taskId).success) {
-    return toFailure(createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."));
+  if (
+    !uuidParamSchema.safeParse(warehouseId).success ||
+    !uuidParamSchema.safeParse(taskId).success
+  ) {
+    return toFailure(
+      createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."),
+    );
   }
   const result = await completePutbackTask(auth.value.user.id, warehouseId, taskId);
   if (!result.ok) return toFailure(result.error);
@@ -360,8 +386,13 @@ export async function completePutbackTaskAction(warehouseId: string, taskId: str
 export async function abortPutbackTaskAction(warehouseId: string, taskId: string) {
   const auth = await requireAuth();
   if (!auth.ok) return toFailure(auth.error);
-  if (!uuidParamSchema.safeParse(warehouseId).success || !uuidParamSchema.safeParse(taskId).success) {
-    return toFailure(createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."));
+  if (
+    !uuidParamSchema.safeParse(warehouseId).success ||
+    !uuidParamSchema.safeParse(taskId).success
+  ) {
+    return toFailure(
+      createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."),
+    );
   }
   const result = await abortPutbackTask(auth.value.user.id, warehouseId, taskId);
   if (!result.ok) return toFailure(result.error);
@@ -377,8 +408,13 @@ export async function reassignCartPutbackTaskAction(
 ) {
   const auth = await requireAuth();
   if (!auth.ok) return toFailure(auth.error);
-  if (!uuidParamSchema.safeParse(warehouseId).success || !uuidParamSchema.safeParse(taskId).success) {
-    return toFailure(createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."));
+  if (
+    !uuidParamSchema.safeParse(warehouseId).success ||
+    !uuidParamSchema.safeParse(taskId).success
+  ) {
+    return toFailure(
+      createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."),
+    );
   }
   const parsed = reassignCartPutbackActionSchema.safeParse({
     targetWorkerUserId,
@@ -392,7 +428,12 @@ export async function reassignCartPutbackTaskAction(
       ),
     );
   }
-  const result = await reassignCartPutbackTask(auth.value.user.id, warehouseId, taskId, parsed.data);
+  const result = await reassignCartPutbackTask(
+    auth.value.user.id,
+    warehouseId,
+    taskId,
+    parsed.data,
+  );
   if (!result.ok) return toFailure(result.error);
   revalidateTasksPaths();
   return { ok: true as const, data: result.value };
