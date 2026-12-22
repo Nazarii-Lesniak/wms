@@ -1,11 +1,11 @@
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
-import type { OutboundOrderStatus } from "../domain";
+import type { OutboundHoldKind, OutboundOrderStatus } from "../domain";
+import type { OutboundAppPorts } from "./ports";
 import type {
   OutboundCursorPage,
   OutboundOrderDetailDto,
   OutboundOrderDirectoryItem,
 } from "./types";
-import type { OutboundAppPorts } from "./ports";
 
 export async function listOutboundOrdersUseCase(
   ports: OutboundAppPorts,
@@ -18,8 +18,11 @@ export async function listOutboundOrdersUseCase(
     readonly isVip?: boolean;
     readonly isShortShipped?: boolean;
     readonly hasHold?: boolean;
+    readonly holdKind?: OutboundHoldKind;
+    readonly assigneeUserId?: string;
     readonly search?: string;
     readonly cursor?: string;
+    readonly before?: string;
     readonly limit?: number;
   },
 ): Promise<Result<OutboundCursorPage<OutboundOrderDirectoryItem>, AppError>> {

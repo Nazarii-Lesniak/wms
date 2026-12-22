@@ -17,6 +17,15 @@ export default async function OutboundShipPage({
   });
   const t = await getTranslations();
 
+  if (context.activeRole !== "loader") {
+    return (
+      <div className="max-w-xl space-y-4">
+        <RoleClampedSync pending={context.roleClamped} />
+        <ErrorAlert variant="error" message={t("errors.FORBIDDEN")} />
+      </div>
+    );
+  }
+
   const detailResult = await getOutboundOrderDetail(session.user.id, warehouseId, orderId);
 
   if (!detailResult.ok) {

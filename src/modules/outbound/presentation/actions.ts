@@ -50,7 +50,10 @@ function toFailure(error: AppError) {
 
 function revalidateOutboundPaths(): void {
   revalidatePath("/[locale]/w/[warehouseId]/outbound", "page");
-  revalidatePath("/[locale]/w/[warehouseId]/outbound/[orderId]", "page");
+  revalidatePath("/[locale]/w/[warehouseId]/outbound/[orderId]/pick", "page");
+  revalidatePath("/[locale]/w/[warehouseId]/outbound/[orderId]/verify", "page");
+  revalidatePath("/[locale]/w/[warehouseId]/outbound/[orderId]/pack", "page");
+  revalidatePath("/[locale]/w/[warehouseId]/outbound/[orderId]/ship", "page");
   revalidatePath("/[locale]/w/[warehouseId]/tasks", "page");
 }
 

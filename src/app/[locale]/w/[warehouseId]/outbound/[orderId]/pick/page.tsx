@@ -18,6 +18,15 @@ export default async function OutboundPickPage({
   });
   const t = await getTranslations();
 
+  if (context.activeRole !== "picker") {
+    return (
+      <div className="max-w-xl space-y-4">
+        <RoleClampedSync pending={context.roleClamped} />
+        <ErrorAlert variant="error" message={t("errors.FORBIDDEN")} />
+      </div>
+    );
+  }
+
   const [detailResult, binsResult] = await Promise.all([
     getOutboundOrderDetail(session.user.id, warehouseId, orderId),
     listBins(session.user.id, warehouseId, {

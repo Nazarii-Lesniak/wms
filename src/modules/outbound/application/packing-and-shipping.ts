@@ -208,7 +208,6 @@ export async function getOrderParcelLabelMetadataUseCase(
       readonly orderNumber: string;
       readonly partnerName: string;
       readonly expeditionBinCode: string;
-      readonly maxItems: 50;
       readonly parcels: readonly {
         readonly parcelId: string;
         readonly parcelSequence: number;
@@ -224,6 +223,14 @@ export async function getOrderParcelLabelMetadataUseCase(
   if (!member.ok) {
     return err(createAppError("NOT_FOUND", "Warehouse not found."));
   }
+  if (member.value.activeRole !== "packer" && member.value.activeRole !== "loader") {
+    return err(
+      createAppError(
+        "FORBIDDEN",
+        "Active role Packer or Loader / Shipper is required to access shipping parcel label metadata.",
+      ),
+    );
+  }
 
   const detail = await ports.queries.getOutboundOrderDetail(warehouseId, orderId);
   if (!detail) {
@@ -236,7 +243,6 @@ export async function getOrderParcelLabelMetadataUseCase(
     orderNumber: detail.order.orderNumber,
     partnerName: detail.partnerName,
     expeditionBinCode: activeParcels[0]?.expeditionBinCode ?? "",
-    maxItems: 50,
     parcels: activeParcels.map((p) => ({
       parcelId: p.id,
       parcelSequence: p.parcelSequence,

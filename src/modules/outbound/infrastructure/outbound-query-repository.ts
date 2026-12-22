@@ -11,6 +11,7 @@ import {
   outboundShippingParcels,
   partners,
   skus,
+  warehouseTasks,
 } from "@/shared/db/schema";
 import { isValidUuid } from "@/shared/ids";
 import type {
@@ -45,8 +46,11 @@ export class OutboundQueryRepository {
       readonly isVip?: boolean;
       readonly isShortShipped?: boolean;
       readonly hasHold?: boolean;
+      readonly holdKind?: OutboundHoldKind;
+      readonly assigneeUserId?: string;
       readonly search?: string;
       readonly cursor?: string;
+      readonly before?: string;
       readonly limit?: number;
     },
   ): Promise<OutboundCursorPage<OutboundOrderDirectoryItem>> {
@@ -68,6 +72,28 @@ export class OutboundQueryRepository {
     }
     if (filters.hasHold === true) {
       conditions.push(isNotNull(outboundOrders.holdKind));
+    }
+    if (filters.holdKind) {
+      conditions.push(eq(outboundOrders.holdKind, filters.holdKind));
+    }
+    if (filters.assigneeUserId && isValidUuid(filters.assigneeUserId)) {
+      const assignedRows = await database
+        .select({ outboundOrderId: warehouseTasks.outboundOrderId })
+        .from(warehouseTasks)
+        .where(
+          and(
+            eq(warehouseTasks.warehouseId, warehouseId),
+            eq(warehouseTasks.assignedToUserId, filters.assigneeUserId),
+            isNotNull(warehouseTasks.outboundOrderId),
+          ),
+        );
+      const assignedOrderIds = assignedRows
+        .map((r) => r.outboundOrderId)
+        .filter((id): id is string => Boolean(id));
+      if (assignedOrderIds.length === 0) {
+        return { items: [], hasNext: false, nextCursor: null };
+      }
+      conditions.push(inArray(outboundOrders.id, assignedOrderIds));
     }
     if (filters.skuId && isValidUuid(filters.skuId)) {
       const orderIdsWithSku = await database
@@ -92,15 +118,27 @@ export class OutboundQueryRepository {
         conditions.push(cond);
       }
     }
-    if (filters.cursor) {
-      const [createdIso, cursorId] = filters.cursor.split("|");
+    const rawCursor = filters.cursor ?? filters.before;
+    if (rawCursor) {
+      const parts = rawCursor.split("|");
+      const hasVipPrefix = parts.length === 3 && (parts[0] === "0" || parts[0] === "1");
+      const cursorIsVip = hasVipPrefix ? parts[0] === "1" : null;
+      const createdIso = hasVipPrefix ? parts[1] : parts[0];
+      const cursorId = hasVipPrefix ? parts[2] : parts[1];
       if (createdIso && cursorId && isValidUuid(cursorId)) {
         const cursorDate = new Date(createdIso);
         if (!Number.isNaN(cursorDate.getTime())) {
-          const cond = or(
+          const sameVipTail = or(
             lt(outboundOrders.createdAt, cursorDate),
             and(eq(outboundOrders.createdAt, cursorDate), lt(outboundOrders.id, cursorId)),
           );
+          const cond =
+            cursorIsVip !== null
+              ? or(
+                  ...(cursorIsVip ? [eq(outboundOrders.isVip, false)] : []),
+                  and(eq(outboundOrders.isVip, cursorIsVip), sameVipTail),
+                )
+              : sameVipTail;
           if (cond) {
             conditions.push(cond);
           }
@@ -196,7 +234,10 @@ export class OutboundQueryRepository {
         };
       }),
       hasNext,
-      nextCursor: hasNext && last ? `${last.createdAt.toISOString()}|${last.id}` : null,
+      nextCursor:
+        hasNext && last
+          ? `${last.isVip ? "1" : "0"}|${last.createdAt.toISOString()}|${last.id}`
+          : null,
     };
   }
 
@@ -229,7 +270,7 @@ export class OutboundQueryRepository {
       return null;
     }
 
-    const [lineRows, allocationRows, parcelRows, discrepancyRows] = await Promise.all([
+    const [lineRows, allocationRows, parcelRows, discrepancyRows, taskRows] = await Promise.all([
       database
         .select({
           id: outboundOrderLines.id,
@@ -338,6 +379,31 @@ export class OutboundQueryRepository {
           ),
         )
         .orderBy(asc(outboundDiscrepancies.createdAt)),
+      database
+        .select({
+          id: warehouseTasks.id,
+          taskType: warehouseTasks.taskType,
+          status: warehouseTasks.status,
+          sourceOrigin: warehouseTasks.sourceOrigin,
+          needsTargetBin: warehouseTasks.needsTargetBin,
+          isVip: warehouseTasks.isVip,
+          sourceBinId: warehouseTasks.sourceBinId,
+          targetBinId: warehouseTasks.targetBinId,
+          skuId: warehouseTasks.skuId,
+          batchId: warehouseTasks.batchId,
+          quantity: warehouseTasks.quantity,
+          assignedToUserId: warehouseTasks.assignedToUserId,
+          pickedUpAt: warehouseTasks.pickedUpAt,
+          createdAt: warehouseTasks.createdAt,
+        })
+        .from(warehouseTasks)
+        .where(
+          and(
+            eq(warehouseTasks.warehouseId, warehouseId),
+            eq(warehouseTasks.outboundOrderId, orderId),
+          ),
+        )
+        .orderBy(asc(warehouseTasks.createdAt), asc(warehouseTasks.id)),
     ]);
 
     const parcelIds = parcelRows.map((p) => p.id);
@@ -421,6 +487,7 @@ export class OutboundQueryRepository {
           | "resolved_short_ship"
           | "resolved_cancelled",
       })),
+      tasks: taskRows,
     };
   }
 }

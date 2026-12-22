@@ -3,8 +3,10 @@ import { getSession } from "@/modules/auth";
 import {
   createOutboundOrder,
   createOutboundOrderSchema,
+  getOutboundOrderDetail,
   listOutboundOrders,
   mapOutboundErrorToHttpStatus,
+  type OutboundHoldKind,
   type OutboundOrderStatus,
   toOutboundErrorEnvelope,
 } from "@/modules/outbound";
@@ -22,20 +24,23 @@ export async function GET(
   }
 
   const { warehouseId } = await context.params;
-  const sp = request.nextUrl.searchParams;
-  const status = (sp.get("status") ?? undefined) as OutboundOrderStatus | undefined;
-  const partnerId = sp.get("partnerId") ?? undefined;
-  const skuId = sp.get("skuId") ?? undefined;
-  const isVipParam = sp.get("isVip");
+  const searchParams = request.nextUrl.searchParams;
+  const status = (searchParams.get("status") ?? undefined) as OutboundOrderStatus | undefined;
+  const partnerId = searchParams.get("partnerId") ?? undefined;
+  const skuId = searchParams.get("skuId") ?? undefined;
+  const isVipParam = searchParams.get("isVip");
   const isVip = isVipParam === "true" ? true : isVipParam === "false" ? false : undefined;
-  const isShortParam = sp.get("isShortShipped");
+  const isShortParam = searchParams.get("isShortShipped");
   const isShortShipped =
     isShortParam === "true" ? true : isShortParam === "false" ? false : undefined;
-  const hasHoldParam = sp.get("hasHold");
+  const hasHoldParam = searchParams.get("hasHold");
   const hasHold = hasHoldParam === "true" ? true : undefined;
-  const search = sp.get("search") ?? undefined;
-  const cursor = sp.get("after") ?? sp.get("cursor") ?? undefined;
-  const limitParam = sp.get("limit");
+  const holdKind = (searchParams.get("holdKind") ?? undefined) as OutboundHoldKind | undefined;
+  const assigneeUserId = searchParams.get("assigneeUserId") ?? undefined;
+  const search = searchParams.get("search") ?? undefined;
+  const cursor = searchParams.get("after") ?? searchParams.get("cursor") ?? undefined;
+  const before = searchParams.get("before") ?? undefined;
+  const limitParam = searchParams.get("limit");
   const limit = limitParam ? Number(limitParam) : undefined;
 
   const result = await listOutboundOrders(session.user.id, warehouseId, {
@@ -45,8 +50,11 @@ export async function GET(
     isVip,
     isShortShipped,
     hasHold,
+    holdKind,
+    assigneeUserId,
     search,
     cursor,
+    before,
     limit,
   });
 
@@ -59,10 +67,9 @@ export async function GET(
   return NextResponse.json(
     {
       items: result.value.items,
-      pageInfo: {
-        hasNext: result.value.hasNext,
-        nextCursor: result.value.nextCursor,
-      },
+      has_next: result.value.hasNext,
+      has_prev: Boolean(cursor),
+      next_cursor: result.value.nextCursor,
     },
     { status: 200 },
   );
@@ -109,5 +116,6 @@ export async function POST(
     });
   }
 
-  return NextResponse.json(result.value, { status: 201 });
+  const detail = await getOutboundOrderDetail(session.user.id, warehouseId, result.value.order.id);
+  return NextResponse.json(detail.ok ? detail.value : result.value, { status: 201 });
 }

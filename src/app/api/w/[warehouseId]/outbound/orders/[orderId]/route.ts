@@ -71,7 +71,8 @@ export async function PATCH(
       status: mapOutboundErrorToHttpStatus(result.error.code),
     });
   }
-  return NextResponse.json(result.value, { status: 200 });
+  const detail = await getOutboundOrderDetail(session.user.id, warehouseId, orderId);
+  return NextResponse.json(detail.ok ? detail.value : result.value, { status: 200 });
 }
 
 export async function DELETE(
@@ -93,5 +94,5 @@ export async function DELETE(
       status: mapOutboundErrorToHttpStatus(result.error.code),
     });
   }
-  return NextResponse.json(result.value, { status: 200 });
+  return new NextResponse(null, { status: 204 });
 }

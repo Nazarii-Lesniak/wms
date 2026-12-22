@@ -52,9 +52,8 @@ export default async function WarehouseOutboundPage({
       }))
     : [];
 
-  const canWrite = context.activeRole !== "inventory_auditor" && context.activeRole !== "receiver";
-  const canSupervisor =
-    context.activeRole === "warehouse_manager" || context.activeRole === "system_administrator";
+  const canWrite = context.activeRole === "wms_operator";
+  const canSupervisor = context.activeRole === "warehouse_manager";
 
   return (
     <div className="space-y-4">

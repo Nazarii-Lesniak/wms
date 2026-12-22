@@ -191,7 +191,7 @@ export async function createOutboundOrderUseCase(
         warehouseId,
         orderNumber: input.orderNumber.trim().toUpperCase(),
         partnerId: partner.id,
-        isVip: input.isVip ?? false,
+        isVip: false,
         notes: input.notes?.trim() || null,
         createdByUserId: actorUserId,
       },
@@ -259,7 +259,7 @@ export async function updateNewOutboundOrderUseCase(
       order.id,
       {
         partnerId: partner.id,
-        isVip: input.isVip ?? false,
+        isVip: order.isVip,
         notes: input.notes?.trim() || null,
       },
       linesResult.value,

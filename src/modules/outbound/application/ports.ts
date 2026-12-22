@@ -544,8 +544,11 @@ export interface OutboundAppPorts {
         readonly isVip?: boolean;
         readonly isShortShipped?: boolean;
         readonly hasHold?: boolean;
+        readonly holdKind?: OutboundHoldKind;
+        readonly assigneeUserId?: string;
         readonly search?: string;
         readonly cursor?: string;
+        readonly before?: string;
         readonly limit?: number;
       },
     ): Promise<OutboundCursorPage<OutboundOrderDirectoryItem>>;

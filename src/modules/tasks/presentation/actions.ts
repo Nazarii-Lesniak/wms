@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAuth } from "@/modules/auth";
-import type { AppError } from "@/shared/errors";
+import { type AppError, createAppError } from "@/shared/errors";
 import {
   abortPutawayTask,
   abortPutbackTask,
@@ -41,6 +41,7 @@ function toFailure(error: AppError) {
 function revalidateTasksPaths(): void {
   revalidatePath("/[locale]/w/[warehouseId]/tasks", "page");
   revalidatePath("/[locale]/w/[warehouseId]/tasks/[taskId]", "page");
+  revalidatePath("/[locale]/w/[warehouseId]/tasks/[taskId]/putback", "page");
 }
 
 const taskUuidPairSchema = z.object({
@@ -240,9 +241,31 @@ export async function reclaimPutawayTaskAction(input: {
   return { ok: true as const, data: result.value };
 }
 
+const uuidParamSchema = z.string().uuid();
+
+const reclaimOutboundTaskActionSchema = z.object({
+  mode: z.enum(["release_open", "cart_recovery", "post_pick_cancel"]),
+  reasonCode: z.string().min(1),
+  reasonExplanation: z.string().max(1000).nullable().optional(),
+});
+
+const pickupPutbackTaskActionSchema = z
+  .object({
+    scannedSourceBinId: z.string().uuid().optional(),
+  })
+  .optional();
+
+const reassignCartPutbackActionSchema = z.object({
+  targetWorkerUserId: z.string().uuid(),
+  physicalHandoffConfirmed: z.boolean().optional(),
+});
+
 export async function claimOutboundTaskAction(warehouseId: string, taskId: string) {
   const auth = await requireAuth();
   if (!auth.ok) return toFailure(auth.error);
+  if (!uuidParamSchema.safeParse(warehouseId).success || !uuidParamSchema.safeParse(taskId).success) {
+    return toFailure(createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."));
+  }
   const result = await claimOutboundTask(auth.value.user.id, warehouseId, taskId);
   if (!result.ok) return toFailure(result.error);
   revalidateTasksPaths();
@@ -260,16 +283,38 @@ export async function reclaimOutboundTaskAction(
 ) {
   const auth = await requireAuth();
   if (!auth.ok) return toFailure(auth.error);
-  const result = await reclaimOutboundTask(auth.value.user.id, warehouseId, taskId, input);
+  if (!uuidParamSchema.safeParse(warehouseId).success || !uuidParamSchema.safeParse(taskId).success) {
+    return toFailure(createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."));
+  }
+  const parsed = reclaimOutboundTaskActionSchema.safeParse(input);
+  if (!parsed.success) {
+    return toFailure(
+      createAppError("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid reclaim input."),
+    );
+  }
+  const result = await reclaimOutboundTask(auth.value.user.id, warehouseId, taskId, parsed.data);
   if (!result.ok) return toFailure(result.error);
   revalidateTasksPaths();
   return { ok: true as const, data: result.value };
 }
 
-export async function pickupPutbackTaskAction(warehouseId: string, taskId: string) {
+export async function pickupPutbackTaskAction(
+  warehouseId: string,
+  taskId: string,
+  input?: { readonly scannedSourceBinId?: string },
+) {
   const auth = await requireAuth();
   if (!auth.ok) return toFailure(auth.error);
-  const result = await pickupPutbackTask(auth.value.user.id, warehouseId, taskId);
+  if (!uuidParamSchema.safeParse(warehouseId).success || !uuidParamSchema.safeParse(taskId).success) {
+    return toFailure(createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."));
+  }
+  const parsed = pickupPutbackTaskActionSchema.safeParse(input);
+  if (!parsed.success) {
+    return toFailure(
+      createAppError("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Invalid pickup input."),
+    );
+  }
+  const result = await pickupPutbackTask(auth.value.user.id, warehouseId, taskId, parsed.data);
   if (!result.ok) return toFailure(result.error);
   revalidateTasksPaths();
   return { ok: true as const, data: result.value };
@@ -278,6 +323,9 @@ export async function pickupPutbackTaskAction(warehouseId: string, taskId: strin
 export async function completePutbackTaskAction(warehouseId: string, taskId: string) {
   const auth = await requireAuth();
   if (!auth.ok) return toFailure(auth.error);
+  if (!uuidParamSchema.safeParse(warehouseId).success || !uuidParamSchema.safeParse(taskId).success) {
+    return toFailure(createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."));
+  }
   const result = await completePutbackTask(auth.value.user.id, warehouseId, taskId);
   if (!result.ok) return toFailure(result.error);
   revalidateTasksPaths();
@@ -287,6 +335,9 @@ export async function completePutbackTaskAction(warehouseId: string, taskId: str
 export async function abortPutbackTaskAction(warehouseId: string, taskId: string) {
   const auth = await requireAuth();
   if (!auth.ok) return toFailure(auth.error);
+  if (!uuidParamSchema.safeParse(warehouseId).success || !uuidParamSchema.safeParse(taskId).success) {
+    return toFailure(createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."));
+  }
   const result = await abortPutbackTask(auth.value.user.id, warehouseId, taskId);
   if (!result.ok) return toFailure(result.error);
   revalidateTasksPaths();
@@ -297,12 +348,26 @@ export async function reassignCartPutbackTaskAction(
   warehouseId: string,
   taskId: string,
   targetWorkerUserId: string,
+  physicalHandoffConfirmed = true,
 ) {
   const auth = await requireAuth();
   if (!auth.ok) return toFailure(auth.error);
-  const result = await reassignCartPutbackTask(auth.value.user.id, warehouseId, taskId, {
+  if (!uuidParamSchema.safeParse(warehouseId).success || !uuidParamSchema.safeParse(taskId).success) {
+    return toFailure(createAppError("VALIDATION_ERROR", "Valid warehouseId and taskId are required."));
+  }
+  const parsed = reassignCartPutbackActionSchema.safeParse({
     targetWorkerUserId,
+    physicalHandoffConfirmed,
   });
+  if (!parsed.success) {
+    return toFailure(
+      createAppError(
+        "VALIDATION_ERROR",
+        parsed.error.issues[0]?.message ?? "Valid targetWorkerUserId is required.",
+      ),
+    );
+  }
+  const result = await reassignCartPutbackTask(auth.value.user.id, warehouseId, taskId, parsed.data);
   if (!result.ok) return toFailure(result.error);
   revalidateTasksPaths();
   return { ok: true as const, data: result.value };

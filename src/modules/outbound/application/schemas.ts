@@ -7,11 +7,20 @@ import {
   SUPERVISOR_HOLD_RESOLUTION_REASON_CODES,
 } from "../domain";
 
-export const outboundOrderLineInputSchema = z.object({
-  skuId: z.string().min(1),
-  skuPackagingId: z.string().min(1).nullable().optional(),
-  quantity: z.number().int().positive(),
-});
+export const outboundOrderLineInputSchema = z.preprocess(
+  (raw) => {
+    if (raw && typeof raw === "object" && "requestedQuantity" in raw && !("quantity" in raw)) {
+      const record = raw as Record<string, unknown>;
+      return { ...record, quantity: record.requestedQuantity };
+    }
+    return raw;
+  },
+  z.object({
+    skuId: z.string().min(1),
+    skuPackagingId: z.string().min(1).nullable().optional(),
+    quantity: z.number().int().positive(),
+  }),
+);
 
 export const createOutboundOrderSchema = z.object({
   orderNumber: z
@@ -22,14 +31,12 @@ export const createOutboundOrderSchema = z.object({
       "Order number must be 1..40 uppercase alphanumeric, _ or - characters.",
     ),
   partnerId: z.string().min(1),
-  isVip: z.boolean().optional().default(false),
   notes: z.string().max(1000).nullable().optional(),
   lines: z.array(outboundOrderLineInputSchema).min(1),
 });
 
 export const updateNewOutboundOrderSchema = z.object({
   partnerId: z.string().min(1),
-  isVip: z.boolean().optional().default(false),
   notes: z.string().max(1000).nullable().optional(),
   lines: z.array(outboundOrderLineInputSchema).min(1),
 });
@@ -131,5 +138,16 @@ export const packAndStageOrderSchema = z.object({
 });
 
 export const confirmShipmentSchema = z.object({
-  scannedParcelBarcodes: z.array(z.string().min(1)).min(1),
+  scannedParcelBarcodes: z
+    .array(
+      z
+        .string()
+        .trim()
+        .regex(/^[A-Z0-9_-]{1,64}$/, "Parcel barcode must match ^[A-Z0-9_-]{1,64}$."),
+    )
+    .min(1)
+    .refine(
+      (barcodes) => new Set(barcodes).size === barcodes.length,
+      "Duplicate parcel barcodes are not permitted.",
+    ),
 });

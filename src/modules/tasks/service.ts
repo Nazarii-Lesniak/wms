@@ -345,6 +345,8 @@ export async function listWarehouseTasks(
     readonly skuId?: string;
     readonly assignedToUserId?: string;
     readonly needsTargetBin?: boolean;
+    readonly isVip?: boolean;
+    readonly outboundOrderId?: string;
     readonly search?: string;
     readonly cursor?: string;
     readonly limit?: number;

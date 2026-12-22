@@ -46,7 +46,7 @@ import {
   updateNewOutboundOrderUseCase,
   verifyPickedOrderUseCase,
 } from "./application";
-import type { OutboundOrderStatus } from "./domain";
+import type { OutboundHoldKind, OutboundOrderStatus } from "./domain";
 import {
   OutboundAllocationRepository,
   OutboundDiscrepancyRepository,
@@ -379,18 +379,26 @@ export async function listOutboundOrders(
     readonly isVip?: boolean;
     readonly isShortShipped?: boolean;
     readonly hasHold?: boolean;
+    readonly holdKind?: OutboundHoldKind;
+    readonly assigneeUserId?: string;
     readonly search?: string;
     readonly cursor?: string;
+    readonly before?: string;
     readonly limit?: number;
   } = {},
 ) {
+  if (!isValidUuid(warehouseId)) {
+    return err(createAppError("NOT_FOUND", "Warehouse not found."));
+  }
   return listOutboundOrdersUseCase(buildDefaultOutboundPorts(), userId, warehouseId, filters);
 }
 
+function invalidOrderIdError() {
+  return err(createAppError("NOT_FOUND", "Outbound order not found."));
+}
+
 export async function getOutboundOrderDetail(userId: string, warehouseId: string, orderId: string) {
-  if (!isValidUuid(orderId)) {
-    return err(createAppError("NOT_FOUND", "Outbound order not found."));
-  }
+  if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
   return getOutboundOrderUseCase(buildDefaultOutboundPorts(), userId, warehouseId, orderId);
 }
 
@@ -399,6 +407,9 @@ export async function createOutboundOrder(
   warehouseId: string,
   input: Parameters<typeof createOutboundOrderUseCase>[3],
 ) {
+  if (!isValidUuid(warehouseId)) {
+    return err(createAppError("NOT_FOUND", "Warehouse not found."));
+  }
   return createOutboundOrderUseCase(buildDefaultOutboundPorts(), userId, warehouseId, input);
 }
 
@@ -408,6 +419,7 @@ export async function updateNewOutboundOrder(
   orderId: string,
   input: Parameters<typeof updateNewOutboundOrderUseCase>[4],
 ) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
   return updateNewOutboundOrderUseCase(
     buildDefaultOutboundPorts(),
     userId,
@@ -418,10 +430,12 @@ export async function updateNewOutboundOrder(
 }
 
 export async function deleteNewOutboundOrder(userId: string, warehouseId: string, orderId: string) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
   return deleteNewOutboundOrderUseCase(buildDefaultOutboundPorts(), userId, warehouseId, orderId);
 }
 
 export async function allocateOutboundOrder(userId: string, warehouseId: string, orderId: string) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
   return allocateOutboundOrderUseCase(buildDefaultOutboundPorts(), userId, warehouseId, orderId);
 }
 
@@ -431,6 +445,7 @@ export async function setOutboundOrderVip(
   orderId: string,
   input: unknown,
 ) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
   return setOutboundOrderVipUseCase(
     buildDefaultOutboundPorts(),
     userId,
@@ -446,6 +461,7 @@ export async function cancelOutboundOrder(
   orderId: string,
   input: Parameters<typeof cancelOutboundOrderUseCase>[4],
 ) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
   return cancelOutboundOrderUseCase(
     buildDefaultOutboundPorts(),
     userId,
@@ -461,6 +477,7 @@ export async function recordPickTransfer(
   orderId: string,
   input: Parameters<typeof recordPickTransferUseCase>[4],
 ) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
   return recordPickTransferUseCase(
     buildDefaultOutboundPorts(),
     userId,
@@ -476,6 +493,7 @@ export async function reportShortPick(
   orderId: string,
   input: Parameters<typeof reportShortPickUseCase>[4],
 ) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
   return reportShortPickUseCase(buildDefaultOutboundPorts(), userId, warehouseId, orderId, input);
 }
 
@@ -485,6 +503,7 @@ export async function confirmPickShortShip(
   orderId: string,
   input: Parameters<typeof confirmPickShortShipUseCase>[4],
 ) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
   return confirmPickShortShipUseCase(
     buildDefaultOutboundPorts(),
     userId,
@@ -500,6 +519,7 @@ export async function dropoffOrderToPacking(
   orderId: string,
   input: Parameters<typeof dropoffOrderToPackingUseCase>[4],
 ) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
   return dropoffOrderToPackingUseCase(
     buildDefaultOutboundPorts(),
     userId,
@@ -515,6 +535,7 @@ export async function verifyPickedOrder(
   orderId: string,
   input: Parameters<typeof verifyPickedOrderUseCase>[4],
 ) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
   return verifyPickedOrderUseCase(buildDefaultOutboundPorts(), userId, warehouseId, orderId, input);
 }
 
@@ -524,6 +545,7 @@ export async function reportCheckerDiscrepancy(
   orderId: string,
   input: Parameters<typeof reportCheckerDiscrepancyUseCase>[4],
 ) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
   return reportCheckerDiscrepancyUseCase(
     buildDefaultOutboundPorts(),
     userId,
@@ -539,6 +561,7 @@ export async function resolveOutboundSupervisorHold(
   orderId: string,
   input: Parameters<typeof resolveOutboundSupervisorHoldUseCase>[4],
 ) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
   return resolveOutboundSupervisorHoldUseCase(
     buildDefaultOutboundPorts(),
     userId,
@@ -554,6 +577,7 @@ export async function packAndStageOrder(
   orderId: string,
   input: Parameters<typeof packAndStageOrderUseCase>[4],
 ) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
   return packAndStageOrderUseCase(buildDefaultOutboundPorts(), userId, warehouseId, orderId, input);
 }
 
@@ -562,6 +586,7 @@ export async function getOrderParcelLabelMetadata(
   warehouseId: string,
   orderId: string,
 ) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
   return getOrderParcelLabelMetadataUseCase(
     buildDefaultOutboundPorts(),
     userId,
@@ -576,6 +601,7 @@ export async function confirmOrderShipment(
   orderId: string,
   input: Parameters<typeof confirmOrderShipmentUseCase>[4],
 ) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
   return confirmOrderShipmentUseCase(
     buildDefaultOutboundPorts(),
     userId,

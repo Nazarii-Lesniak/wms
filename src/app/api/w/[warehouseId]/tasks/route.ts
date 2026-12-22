@@ -28,6 +28,9 @@ export async function GET(
   const needsTargetBinParam = searchParams.get("needsTargetBin");
   const needsTargetBin =
     needsTargetBinParam === "true" ? true : needsTargetBinParam === "false" ? false : undefined;
+  const isVipParam = searchParams.get("isVip");
+  const isVip = isVipParam === "true" ? true : isVipParam === "false" ? false : undefined;
+  const outboundOrderId = searchParams.get("outboundOrderId") ?? undefined;
   const search = searchParams.get("search") ?? undefined;
   const cursor = searchParams.get("after") ?? searchParams.get("cursor") ?? undefined;
   const limitParam = searchParams.get("limit");
@@ -39,6 +42,8 @@ export async function GET(
     skuId,
     assignedToUserId,
     needsTargetBin,
+    isVip,
+    outboundOrderId,
     search,
     cursor,
     limit,
@@ -48,5 +53,14 @@ export async function GET(
       status: mapAppErrorToHttpStatus(result.error.code),
     });
   }
-  return NextResponse.json(toOpenApiCursorPage(result.value), { status: 200 });
+  const openApiPage = toOpenApiCursorPage({
+    ...result.value,
+    items: result.value.items.map((item) => ({
+      ...item,
+      sourceBinId: item.sourceBinId || null,
+      skuId: item.skuId || null,
+      quantity: item.quantity > 0 ? item.quantity : null,
+    })),
+  });
+  return NextResponse.json(openApiPage, { status: 200 });
 }

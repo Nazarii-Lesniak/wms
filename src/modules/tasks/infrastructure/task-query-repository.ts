@@ -17,6 +17,8 @@ export class TaskQueryRepository {
       readonly skuId?: string;
       readonly assignedToUserId?: string;
       readonly needsTargetBin?: boolean;
+      readonly isVip?: boolean;
+      readonly outboundOrderId?: string;
       readonly search?: string;
       readonly cursor?: string;
       readonly limit?: number;
@@ -41,22 +43,43 @@ export class TaskQueryRepository {
     if (filters.needsTargetBin !== undefined) {
       conditions.push(eq(warehouseTasks.needsTargetBin, filters.needsTargetBin));
     }
+    if (filters.isVip !== undefined) {
+      conditions.push(eq(warehouseTasks.isVip, filters.isVip));
+    }
+    if (filters.outboundOrderId && isValidUuid(filters.outboundOrderId)) {
+      conditions.push(eq(warehouseTasks.outboundOrderId, filters.outboundOrderId));
+    }
     if (filters.search?.trim()) {
       const term = `%${filters.search.trim()}%`;
-      const searchCond = or(ilike(skus.skuCode, term), ilike(skus.name, term));
+      const searchCond = or(
+        ilike(skus.skuCode, term),
+        ilike(skus.name, term),
+        ilike(outboundOrders.orderNumber, term),
+      );
       if (searchCond) {
         conditions.push(searchCond);
       }
     }
     if (filters.cursor) {
-      const [createdIso, cursorId] = filters.cursor.split("|");
+      const parts = filters.cursor.split("|");
+      const hasVipPrefix = parts.length === 3 && (parts[0] === "0" || parts[0] === "1");
+      const cursorIsVip = hasVipPrefix ? parts[0] === "1" : null;
+      const createdIso = hasVipPrefix ? parts[1] : parts[0];
+      const cursorId = hasVipPrefix ? parts[2] : parts[1];
       if (createdIso && cursorId && isValidUuid(cursorId)) {
         const cursorDate = new Date(createdIso);
         if (!Number.isNaN(cursorDate.getTime())) {
-          const cursorCondition = or(
+          const sameVipTail = or(
             gt(warehouseTasks.createdAt, cursorDate),
             and(eq(warehouseTasks.createdAt, cursorDate), gt(warehouseTasks.id, cursorId)),
           );
+          const cursorCondition =
+            cursorIsVip !== null
+              ? or(
+                  ...(cursorIsVip ? [eq(warehouseTasks.isVip, false)] : []),
+                  and(eq(warehouseTasks.isVip, cursorIsVip), sameVipTail),
+                )
+              : sameVipTail;
           if (cursorCondition) {
             conditions.push(cursorCondition);
           }
@@ -140,7 +163,8 @@ export class TaskQueryRepository {
           : null,
       })),
       hasNext,
-      nextCursor: hasNext && last ? `${last.createdAt.toISOString()}|${last.id}` : null,
+      nextCursor:
+        hasNext && last ? `${last.isVip ? "1" : "0"}|${last.createdAt.toISOString()}|${last.id}` : null,
     };
   }
 

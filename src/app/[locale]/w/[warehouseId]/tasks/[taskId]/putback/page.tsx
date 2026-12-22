@@ -18,6 +18,15 @@ export default async function PutbackTaskPage({
   });
   const t = await getTranslations();
 
+  if (context.activeRole !== "picker") {
+    return (
+      <div className="max-w-xl space-y-4">
+        <RoleClampedSync pending={context.roleClamped} />
+        <ErrorAlert variant="error" message={t("errors.FORBIDDEN")} />
+      </div>
+    );
+  }
+
   const [detailResult, binsResult] = await Promise.all([
     getWarehouseTaskDetail(session.user.id, warehouseId, taskId),
     listBins(session.user.id, warehouseId, {
@@ -33,6 +42,18 @@ export default async function PutbackTaskPage({
       <div className="max-w-xl space-y-4">
         <RoleClampedSync pending={context.roleClamped} />
         <ErrorAlert variant="error" message={t("errors.NOT_FOUND")} />
+      </div>
+    );
+  }
+
+  if (
+    detailResult.value.assignedToUserId &&
+    detailResult.value.assignedToUserId !== session.user.id
+  ) {
+    return (
+      <div className="max-w-xl space-y-4">
+        <RoleClampedSync pending={context.roleClamped} />
+        <ErrorAlert variant="error" message={t("errors.FORBIDDEN")} />
       </div>
     );
   }
