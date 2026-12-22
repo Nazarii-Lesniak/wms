@@ -147,7 +147,16 @@ describe.skipIf(!hasDatabase)(
         picker.id,
         warehouseId,
         orderResult.value.order.id,
-        { verifiedItems: [{ outboundOrderLineId: orderResult.value.lines[0]?.id ?? "", skuId: sku.value.id, batchId: null, quantity: 2 }] },
+        {
+          verifiedItems: [
+            {
+              outboundOrderLineId: orderResult.value.lines[0]?.id ?? "",
+              skuId: sku.value.id,
+              batchId: null,
+              quantity: 2,
+            },
+          ],
+        },
       );
       expect(pickerVerify.ok).toBe(false);
       if (!pickerVerify.ok) expect(pickerVerify.error.code).toBe("FORBIDDEN");
@@ -158,7 +167,18 @@ describe.skipIf(!hasDatabase)(
         orderResult.value.order.id,
         {
           expeditionBinId: generateUuidV7(),
-          parcels: [{ items: [{ outboundOrderLineId: orderResult.value.lines[0]?.id ?? "", skuId: sku.value.id, batchId: null, quantity: 2 }] }],
+          parcels: [
+            {
+              items: [
+                {
+                  outboundOrderLineId: orderResult.value.lines[0]?.id ?? "",
+                  skuId: sku.value.id,
+                  batchId: null,
+                  quantity: 2,
+                },
+              ],
+            },
+          ],
         },
       );
       expect(pickerPack.ok).toBe(false);
@@ -248,9 +268,14 @@ describe.skipIf(!hasDatabase)(
       if (!staleVipDenied.ok) expect(staleVipDenied.error.code).toBe("FORBIDDEN");
 
       // Cancel order cleanly
-      const cancelNew = await cancelOutboundOrder(owner.id, warehouseId, orderResult.value.order.id, {
-        reasonCode: "customer_cancelled",
-      });
+      const cancelNew = await cancelOutboundOrder(
+        owner.id,
+        warehouseId,
+        orderResult.value.order.id,
+        {
+          reasonCode: "customer_cancelled",
+        },
+      );
       expect(cancelNew.ok).toBe(true);
 
       await switchActiveRole(owner.id, warehouseId, { targetRole: "system_administrator" });

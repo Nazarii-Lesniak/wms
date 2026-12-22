@@ -4,11 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { registerWorkspaceCrossModuleProviders } from "@/instrumentation";
 import { createBatch, createPartner, createSku, placeBatchHold } from "@/modules/catalog";
 import { createLostAndFoundAdjustment, createManualStockMove } from "@/modules/inventory";
-import {
-  claimOutboundTask,
-  completePutbackTask,
-  listWarehouseTasks,
-} from "@/modules/tasks";
+import { claimOutboundTask, completePutbackTask, listWarehouseTasks } from "@/modules/tasks";
 import { createBin, createZone, deactivateBin } from "@/modules/topology";
 import {
   createCustomWarehouse,
@@ -280,9 +276,7 @@ describe.skipIf(!hasDatabase)(
       });
       expect(tasks2.ok).toBe(true);
       if (!tasks2.ok) return;
-      const openPick2 = tasks2.value.items.find(
-        (t) => t.outboundOrderId === order2.value.order.id,
-      );
+      const openPick2 = tasks2.value.items.find((t) => t.outboundOrderId === order2.value.order.id);
       expect(openPick2).toBeDefined();
       const alloc2Stop = detail2.value.allocations[0];
       expect(alloc2Stop).toBeDefined();
@@ -564,7 +558,7 @@ describe.skipIf(!hasDatabase)(
       if (!multiOrder.ok) return;
       await allocateOutboundOrder(owner.id, warehouseId, multiOrder.value.order.id);
 
-      // AC-16a: manual Storage move retargets Allocated order cleanly to binB
+      // AC-16a: manual Storage move of all 10 units forces movedAllocated = 2 and retargets Allocated order cleanly to binB
       await switchActiveRole(owner.id, warehouseId, { targetRole: "picker" });
       const moveAllocated = await createManualStockMove(owner.id, warehouseId, {
         skuId: sku2.value.id,
@@ -572,7 +566,7 @@ describe.skipIf(!hasDatabase)(
         sourceBinId: binA.value.id,
         destinationBinId: binB.value.id,
         qualityStatus: "good",
-        quantity: 2,
+        quantity: 10,
       });
       expect(moveAllocated.ok).toBe(true);
       const detailAfterAllocatedMove = await getOutboundOrderDetail(
@@ -602,7 +596,7 @@ describe.skipIf(!hasDatabase)(
       const claimMulti = await claimOutboundTask(picker.id, warehouseId, openMultiPick.id);
       expect(claimMulti.ok).toBe(true);
 
-      // AC-16a: manual Storage move on an In Picking order is blocked with CONFLICT
+      // AC-16a: manual Storage move touching In Picking allocated units (quantity: 10 > 8 available) is blocked with CONFLICT
       await switchActiveRole(owner.id, warehouseId, { targetRole: "picker" });
       const moveInPickingBlocked = await createManualStockMove(owner.id, warehouseId, {
         skuId: sku2.value.id,
@@ -610,7 +604,7 @@ describe.skipIf(!hasDatabase)(
         sourceBinId: binB.value.id,
         destinationBinId: binA.value.id,
         qualityStatus: "good",
-        quantity: 2,
+        quantity: 10,
       });
       expect(moveInPickingBlocked.ok).toBe(false);
       if (!moveInPickingBlocked.ok) {
@@ -685,7 +679,11 @@ describe.skipIf(!hasDatabase)(
       });
       expect(holdOrder.ok).toBe(true);
       if (!holdOrder.ok) return;
-      const allocHold = await allocateOutboundOrder(owner.id, warehouseId, holdOrder.value.order.id);
+      const allocHold = await allocateOutboundOrder(
+        owner.id,
+        warehouseId,
+        holdOrder.value.order.id,
+      );
       expect(allocHold.ok).toBe(true);
 
       const holdTasks = await listWarehouseTasks(picker.id, warehouseId, {
