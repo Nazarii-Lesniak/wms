@@ -11,6 +11,14 @@ import {
   transferStagingBinToStagingBinInTx,
   writeOffAllocatedShortageInTx,
 } from "@/modules/inventory";
+import {
+  cancelOpenPickTasksByOutboundOrderInTx,
+  completePickTasksByOutboundOrderInTx,
+  findTasksByOutboundOrderInTxForUpdate,
+  insertOutboundTaskInTx,
+  updateVipByOutboundOrderInTx,
+  upsertBlindRecountTaskInTx,
+} from "@/modules/tasks";
 import { applyAutomaticShortPickFreeze } from "@/modules/topology";
 import { lockWarehouseForUpdate, requireWarehouseContext } from "@/modules/warehouses";
 import { batches, bins, partners, skuPackaging, skus, warehouses, zones } from "@/shared/db/schema";
@@ -329,118 +337,27 @@ export function buildDefaultOutboundPorts(): OutboundAppPorts {
         discrepancyRepo.resolveOpenByOrderInTx(tx, warehouseId, orderId, patch),
     },
     tasks: {
-      insertOutboundTaskInTx: async (tx, input) => {
-        const { warehouseTasks } = await import("@/shared/db/schema");
-        return toDrizzleTransaction(tx).insert(warehouseTasks).values({
-          id: input.id,
-          warehouseId: input.warehouseId,
-          taskType: input.taskType,
-          status: input.status,
-          needsTargetBin: input.needsTargetBin,
-          sourceOrigin: input.sourceOrigin,
-          outboundOrderId: input.outboundOrderId,
-          isVip: input.isVip,
-          sourceBinId: input.sourceBinId,
-          targetBinId: input.targetBinId,
-          expectedCommitmentId: input.expectedCommitmentId,
-          skuId: input.skuId,
-          batchId: input.batchId,
-          qualityStatus: "good",
-          quantity: input.quantity,
-          assignedToUserId: input.assignedToUserId,
-          claimedAt: input.claimedAt,
-          pickedUpAt: input.pickedUpAt,
-          createdByUserId: input.createdByUserId,
-        });
-      },
-      upsertBlindRecountTaskInTx: async (tx, input) => {
-        const { warehouseTasks } = await import("@/shared/db/schema");
-        const inserted = await toDrizzleTransaction(tx)
-          .insert(warehouseTasks)
-          .values({
-            id: input.id,
-            warehouseId: input.warehouseId,
-            taskType: "blind_recount",
-            status: "open",
-            needsTargetBin: false,
-            sourceOrigin: "short_pick_freeze",
-            outboundOrderId: input.outboundOrderId,
-            isVip: false,
-            sourceBinId: input.sourceBinId,
-            qualityStatus: "good",
-            createdByUserId: input.createdByUserId,
-          })
-          .onConflictDoNothing()
-          .returning({ id: warehouseTasks.id });
-        return inserted[0]?.id ?? input.id;
-      },
-      updateVipByOutboundOrderInTx: async (tx, warehouseId, outboundOrderId, isVip) => {
-        const { warehouseTasks } = await import("@/shared/db/schema");
-        const rows = await toDrizzleTransaction(tx)
-          .update(warehouseTasks)
-          .set({ isVip })
-          .where(
-            and(
-              eq(warehouseTasks.warehouseId, warehouseId),
-              eq(warehouseTasks.outboundOrderId, outboundOrderId),
-            ),
-          )
-          .returning({ id: warehouseTasks.id });
-        return rows.length;
-      },
-      cancelOpenPickTasksByOutboundOrderInTx: async (tx, warehouseId, outboundOrderId) => {
-        const { warehouseTasks } = await import("@/shared/db/schema");
-        const rows = await toDrizzleTransaction(tx)
-          .update(warehouseTasks)
-          .set({ status: "cancelled" })
-          .where(
-            and(
-              eq(warehouseTasks.warehouseId, warehouseId),
-              eq(warehouseTasks.outboundOrderId, outboundOrderId),
-              eq(warehouseTasks.taskType, "pick"),
-            ),
-          )
-          .returning({ id: warehouseTasks.id });
-        return rows.length;
-      },
-      completePickTasksByOutboundOrderInTx: async (
-        tx,
-        warehouseId,
-        outboundOrderId,
-        completedAt,
-      ) => {
-        const { warehouseTasks } = await import("@/shared/db/schema");
-        const rows = await toDrizzleTransaction(tx)
-          .update(warehouseTasks)
-          .set({ status: "completed", completedAt })
-          .where(
-            and(
-              eq(warehouseTasks.warehouseId, warehouseId),
-              eq(warehouseTasks.outboundOrderId, outboundOrderId),
-              eq(warehouseTasks.taskType, "pick"),
-              eq(warehouseTasks.status, "in_progress"),
-            ),
-          )
-          .returning({ id: warehouseTasks.id });
-        return rows.length;
-      },
-      findByOutboundOrderIdInTxForUpdate: async (tx, warehouseId, outboundOrderId) => {
-        const { warehouseTasks } = await import("@/shared/db/schema");
-        return toDrizzleTransaction(tx)
-          .select({
-            id: warehouseTasks.id,
-            taskType: warehouseTasks.taskType,
-            status: warehouseTasks.status,
-            assignedToUserId: warehouseTasks.assignedToUserId,
-          })
-          .from(warehouseTasks)
-          .where(
-            and(
-              eq(warehouseTasks.warehouseId, warehouseId),
-              eq(warehouseTasks.outboundOrderId, outboundOrderId),
-            ),
-          )
-          .for("update");
+      insertOutboundTaskInTx: async (tx, input) => insertOutboundTaskInTx(tx, input),
+      upsertBlindRecountTaskInTx: async (tx, input) => upsertBlindRecountTaskInTx(tx, input),
+      updateVipByOutboundOrderInTx: async (tx, warehouseId, outboundOrderId, isVip) =>
+        updateVipByOutboundOrderInTx(tx, warehouseId, outboundOrderId, isVip),
+      cancelOpenPickTasksByOutboundOrderInTx: async (tx, warehouseId, outboundOrderId) =>
+        cancelOpenPickTasksByOutboundOrderInTx(tx, warehouseId, outboundOrderId),
+      completePickTasksByOutboundOrderInTx: async (tx, warehouseId, outboundOrderId, completedAt) =>
+        completePickTasksByOutboundOrderInTx(tx, warehouseId, outboundOrderId, completedAt),
+      findByOutboundOrderIdInTxForUpdate: async (tx, warehouseId, outboundOrderId, taskTypes) => {
+        const rows = await findTasksByOutboundOrderInTxForUpdate(
+          tx,
+          warehouseId,
+          outboundOrderId,
+          taskTypes as readonly ("putaway" | "pick" | "putback" | "blind_recount")[] | undefined,
+        );
+        return rows.map((row) => ({
+          id: row.id,
+          taskType: row.taskType,
+          status: row.status,
+          assignedToUserId: row.assignedToUserId,
+        }));
       },
     },
     queries: {

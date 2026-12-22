@@ -57,6 +57,7 @@ function makeTasksPorts(
   const onPickReclaimedEmptySpy = vi.fn(async () => ok(undefined));
   const onPickReclaimedCartSpy = vi.fn(async () => ok(undefined));
   const onPutbackCompletedSpy = vi.fn(async () => ok(undefined));
+  const onCartPutbackReassignedSpy = vi.fn(async () => ok(undefined));
   const transferVirtualCartsSpy = vi.fn(async () => ok({ ledgerEntryId: "led-handoff" }));
   const transferVirtualLocationSpy = vi.fn(async () => ok({ ledgerEntryId: "led-putback" }));
   const promoteBoundPendingSpy = vi.fn(async () =>
@@ -73,8 +74,11 @@ function makeTasksPorts(
     generateId: () => `11111111-1111-7111-8111-${String(++idCounter).padStart(12, "0")}`,
     now: () => new Date("2026-12-21T10:00:00Z"),
     runInTransaction: async (work) => work("mock-tx"),
-    requireWarehouseMember: async () =>
-      ok({ warehouseId: "wh-1", activeRole: overrides?.role ?? "picker" }),
+    requireWarehouseMember: async (userId) =>
+      ok({
+        warehouseId: "wh-1",
+        activeRole: userId.startsWith("picker-") ? "picker" : (overrides?.role ?? "picker"),
+      }),
     lockWarehouseForUpdate: async () => ({ id: "wh-1" }),
     consumeWriteRateLimit: async () => ({ allowed: true, retryAfterSeconds: 0 }),
     inventory: {
@@ -117,6 +121,7 @@ function makeTasksPorts(
       onPickTaskReclaimedEmptyInTx: onPickReclaimedEmptySpy,
       onPickTaskReclaimedWithCartInTx: onPickReclaimedCartSpy,
       onPutbackCompletedInTx: onPutbackCompletedSpy,
+      onCartPutbackReassignedInTx: onCartPutbackReassignedSpy,
     },
   };
 
@@ -126,6 +131,7 @@ function makeTasksPorts(
     onPickReclaimedEmptySpy,
     onPickReclaimedCartSpy,
     onPutbackCompletedSpy,
+    onCartPutbackReassignedSpy,
     transferVirtualCartsSpy,
     transferVirtualLocationSpy,
     promoteBoundPendingSpy,
@@ -156,6 +162,19 @@ describe("T9: extended tasks outbound & putback use cases", () => {
     expect(empty.onPickReclaimedEmptySpy).toHaveBeenCalledTimes(1);
 
     const withCart = makeTasksPorts(task, { role: "warehouse_manager", hasCartStock: true });
+    const releaseWithCartDenied = await reclaimOutboundTaskUseCase(
+      withCart.ports,
+      "sup-1",
+      "wh-1",
+      "task-1",
+      {
+        mode: "release_open",
+        reasonCode: "stalled_cart",
+      },
+    );
+    expect(releaseWithCartDenied.ok).toBe(false);
+    if (!releaseWithCartDenied.ok) expect(releaseWithCartDenied.error.code).toBe("CONFLICT");
+
     const rCart = await reclaimOutboundTaskUseCase(withCart.ports, "sup-1", "wh-1", "task-1", {
       mode: "cart_recovery",
       reasonCode: "stalled_cart",
@@ -205,10 +224,22 @@ describe("T9: extended tasks outbound & putback use cases", () => {
       "sup-1",
       "wh-1",
       "task-pb-1",
-      { targetWorkerUserId: "picker-2" },
+      { targetWorkerUserId: "picker-2", physicalHandoffConfirmed: true },
     );
     expect(reassigned.ok).toBe(true);
     expect(sup.transferVirtualCartsSpy).toHaveBeenCalledTimes(1);
+    expect(sup.onCartPutbackReassignedSpy).toHaveBeenCalledTimes(1);
+    expect(sup.promoteBoundPendingSpy).toHaveBeenCalledTimes(1);
+
+    const nonPickerTarget = await reassignCartPutbackTaskUseCase(
+      sup.ports,
+      "sup-1",
+      "wh-1",
+      "task-pb-1",
+      { targetWorkerUserId: "mgr-2", physicalHandoffConfirmed: true },
+    );
+    expect(nonPickerTarget.ok).toBe(false);
+    if (!nonPickerTarget.ok) expect(nonPickerTarget.error.code).toBe("CONFLICT");
 
     const stagingOpen = buildTask({
       id: "task-pb-stg",

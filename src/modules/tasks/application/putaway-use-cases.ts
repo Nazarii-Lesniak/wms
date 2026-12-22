@@ -173,6 +173,15 @@ export async function claimPutawayTaskUseCase(
       );
     }
 
+    if (claimedRow.taskType !== "putaway") {
+      return err(
+        createAppError(
+          "CONFLICT",
+          `Task type '${claimedRow.taskType}' cannot be claimed via the putaway endpoint.`,
+        ),
+      );
+    }
+
     const canClaim = assertTaskCanClaim({
       taskStatus: claimedRow.status,
       assignedToUserId: claimedRow.assignedToUserId,
@@ -611,6 +620,8 @@ export async function abortPutawayTaskUseCase(
     }
 
     const check = assertTaskCanAbort({
+      taskType: task.taskType,
+      sourceOrigin: task.sourceOrigin,
       taskStatus: task.status,
       assignedToUserId: task.assignedToUserId,
       actorUserId: input.actorUserId,

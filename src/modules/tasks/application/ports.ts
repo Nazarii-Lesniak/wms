@@ -79,6 +79,7 @@ export interface TasksAppPorts {
   consumeWriteRateLimit(
     warehouseId: string,
     userId: string,
+    scope?: "inbound_tasks_write" | "outbound_write",
   ): Promise<{ readonly allowed: boolean; readonly retryAfterSeconds: number }>;
   readonly inventory: {
     suggestAndCommitPutawayInTx(
@@ -153,6 +154,31 @@ export interface TasksAppPorts {
         readonly quantity: number;
         readonly reasonCode: "outbound_cart_handoff" | "outbound_pick_reclaim" | "other";
         readonly reasonExplanation?: string | null;
+        readonly operationReference?: string | null;
+      },
+    ): Promise<Result<unknown, AppError>>;
+    transferAllocatedToCartInTx?(
+      transaction: unknown,
+      input: {
+        readonly warehouseId: string;
+        readonly actorUserId: string;
+        readonly sourceBinId: string;
+        readonly skuId: string;
+        readonly batchId: string | null;
+        readonly quantity: number;
+        readonly operationReference?: string | null;
+        readonly allowedSourceZoneTypes?: readonly ("storage" | "packing" | "expedition")[];
+      },
+    ): Promise<Result<unknown, AppError>>;
+    transferCartToStagingBinInTx?(
+      transaction: unknown,
+      input: {
+        readonly warehouseId: string;
+        readonly actorUserId: string;
+        readonly destinationBinId: string;
+        readonly skuId: string;
+        readonly batchId: string | null;
+        readonly quantity: number;
         readonly operationReference?: string | null;
       },
     ): Promise<Result<unknown, AppError>>;
@@ -257,5 +283,14 @@ export interface OutboundTaskLifecyclePort {
     batchId: string | null,
     originLocationType: "bin" | "cart_user",
     originLocationId: string,
+  ): Promise<Result<void, AppError>>;
+  onCartPutbackReassignedInTx?(
+    transaction: unknown,
+    warehouseId: string,
+    outboundOrderId: string,
+    skuId: string,
+    batchId: string | null,
+    fromWorkerUserId: string,
+    toWorkerUserId: string,
   ): Promise<Result<void, AppError>>;
 }

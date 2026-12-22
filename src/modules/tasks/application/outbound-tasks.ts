@@ -24,7 +24,7 @@ export async function claimOutboundTaskUseCase(
     );
   }
 
-  const rate = await ports.consumeWriteRateLimit(warehouseId, actorUserId);
+  const rate = await ports.consumeWriteRateLimit(warehouseId, actorUserId, "outbound_write");
   if (!rate.allowed) {
     return err(
       createAppError("RATE_LIMITED", "Too many task write attempts. Please wait and retry.", {
@@ -53,6 +53,15 @@ export async function claimOutboundTaskUseCase(
           createAppError(
             "TASK_ALREADY_CLAIMED",
             "Task not found or already claimed by another worker.",
+          ),
+        );
+      }
+
+      if (lockedTask.taskType !== "pick" && lockedTask.taskType !== "putback") {
+        return err(
+          createAppError(
+            "CONFLICT",
+            `Task type '${lockedTask.taskType}' cannot be claimed through the outbound floor claim endpoint.`,
           ),
         );
       }
@@ -144,7 +153,7 @@ export async function reclaimOutboundTaskUseCase(
     );
   }
 
-  const rate = await ports.consumeWriteRateLimit(warehouseId, actorUserId);
+  const rate = await ports.consumeWriteRateLimit(warehouseId, actorUserId, "outbound_write");
   if (!rate.allowed) {
     return err(
       createAppError("RATE_LIMITED", "Too many task write attempts. Please wait and retry.", {
@@ -182,7 +191,16 @@ export async function reclaimOutboundTaskUseCase(
       )) ?? false;
 
     const now = ports.now();
-    if (!hasCartStock || input.mode === "release_open") {
+    if (hasCartStock && input.mode === "release_open") {
+      return err(
+        createAppError(
+          "CONFLICT",
+          "Cannot release_open a picking task with units already in the picker's virtual cart; choose cart_recovery or post_pick_cancel.",
+        ),
+      );
+    }
+
+    if (!hasCartStock) {
       const updated = await ports.tasks.updateTaskInTx(transaction, warehouseId, task.id, {
         status: "open",
         assignedToUserId: null,

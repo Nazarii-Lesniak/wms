@@ -1,5 +1,9 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { releaseStockAllocationInTx, suggestAndCommitPutawayInTx } from "@/modules/inventory";
+import {
+  allocateStockFefoFifoInTx,
+  releaseStockAllocationInTx,
+  suggestAndCommitPutawayInTx,
+} from "@/modules/inventory";
 import type { OutboundTaskLifecyclePort } from "@/modules/tasks";
 import type { ZoneType } from "@/modules/topology";
 import {
@@ -273,11 +277,19 @@ export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
     );
 
     const now = new Date();
-    let activeCartSpawned = false;
+    const cartGroups = new Map<
+      string,
+      {
+        readonly skuId: string;
+        readonly batchId: string | null;
+        quantity: number;
+        readonly allocationIds: string[];
+      }
+    >();
 
     for (const alloc of activeAllocations) {
       if (alloc.stage === "allocated_storage") {
-        await releaseStockAllocationInTx(transaction as DatabaseTransaction, {
+        const released = await releaseStockAllocationInTx(transaction as DatabaseTransaction, {
           warehouseId,
           slices: [
             {
@@ -289,21 +301,39 @@ export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
             },
           ],
         });
+        if (!released.ok) return released;
         await allocRepo.updateAllocationInTx(transaction, warehouseId, alloc.id, {
           stage: "released",
         });
         continue;
       }
 
+      const key = `${alloc.skuId}:${alloc.batchId ?? "null"}`;
+      const existingGroup = cartGroups.get(key);
+      if (existingGroup) {
+        existingGroup.quantity += alloc.quantity;
+        existingGroup.allocationIds.push(alloc.id);
+      } else {
+        cartGroups.set(key, {
+          skuId: alloc.skuId,
+          batchId: alloc.batchId,
+          quantity: alloc.quantity,
+          allocationIds: [alloc.id],
+        });
+      }
+    }
+
+    let activeCartSpawned = false;
+    for (const group of cartGroups.values()) {
       const suggestion = await suggestAndCommitPutawayInTx(transaction as DatabaseTransaction, {
         warehouseId,
         actorUserId: input.actorUserId,
-        skuId: alloc.skuId,
-        batchId: alloc.batchId,
+        skuId: group.skuId,
+        batchId: group.batchId,
         qualityStatus: "good",
-        quantity: alloc.quantity,
+        quantity: group.quantity,
         commitExpected: true,
-        sourceReference: `outbound_reclaim:${outboundOrderId}:${alloc.id}`,
+        sourceReference: `outbound_reclaim:${outboundOrderId}:${group.skuId}`,
       });
       const needsTargetBin = !suggestion.ok;
       const targetBinId = suggestion.ok ? suggestion.value.targetBinId : null;
@@ -321,10 +351,10 @@ export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
         sourceBinId: null,
         targetBinId,
         expectedCommitmentId,
-        skuId: alloc.skuId,
-        batchId: alloc.batchId,
+        skuId: group.skuId,
+        batchId: group.batchId,
         qualityStatus: "good",
-        quantity: alloc.quantity,
+        quantity: group.quantity,
         assignedToUserId: input.previousPickerUserId,
         claimedAt: now,
         pickedUpAt: now,
@@ -332,20 +362,156 @@ export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
       });
       activeCartSpawned = true;
 
-      await allocRepo.updateAllocationInTx(transaction, warehouseId, alloc.id, {
-        stage: "putback_pending",
+      for (const allocationId of group.allocationIds) {
+        await allocRepo.updateAllocationInTx(transaction, warehouseId, allocationId, {
+          stage: "putback_pending",
+        });
+      }
+    }
+
+    if (input.mode === "post_pick_cancel") {
+      await orderRepo.updateOrderInTx(transaction, warehouseId, outboundOrderId, {
+        status: "cancelled",
+        cancelReasonCode: "customer_cancelled",
+        cancelReasonExplanation: input.reasonExplanation,
+        cancelledByUserId: input.actorUserId,
+        cancelledAt: now,
+        pickingStartedAt: null,
+      });
+      return ok(undefined);
+    }
+
+    // ADR-0005 cart_recovery: attempt 100% FEFO/FIFO reallocation back to 'allocated', fallback to 'new'.
+    const orderLines = await tx
+      .select()
+      .from(outboundOrderLines)
+      .where(
+        and(
+          eq(outboundOrderLines.warehouseId, warehouseId),
+          eq(outboundOrderLines.outboundOrderId, outboundOrderId),
+        ),
+      );
+    const reallocatedRows: Array<{
+      id: string;
+      warehouseId: string;
+      outboundOrderId: string;
+      outboundOrderLineId: string;
+      skuId: string;
+      batchId: string | null;
+      stage: "allocated_storage";
+      locationType: "bin";
+      locationId: string;
+      quantity: number;
+    }> = [];
+
+    let fullReallocationSucceeded = orderLines.length > 0;
+    for (const line of orderLines) {
+      const fefo = await allocateStockFefoFifoInTx(transaction as DatabaseTransaction, {
+        warehouseId,
+        skuId: line.skuId,
+        quantity: line.requestedQuantity,
+        mode: "all_or_nothing",
+      });
+      if (!fefo.ok) {
+        fullReallocationSucceeded = false;
+        break;
+      }
+      for (const slice of fefo.value.slices) {
+        reallocatedRows.push({
+          id: generateUuidV7(),
+          warehouseId,
+          outboundOrderId,
+          outboundOrderLineId: line.id,
+          skuId: line.skuId,
+          batchId: slice.batchId,
+          stage: "allocated_storage",
+          locationType: "bin",
+          locationId: slice.binId,
+          quantity: slice.quantity,
+        });
+      }
+    }
+
+    if (fullReallocationSucceeded) {
+      await allocRepo.insertAllocationsBatchInTx(transaction, reallocatedRows);
+      await tx.insert(warehouseTasks).values({
+        id: generateUuidV7(),
+        warehouseId,
+        taskType: "pick",
+        status: "open",
+        needsTargetBin: false,
+        sourceOrigin: "outbound_order_pick",
+        outboundOrderId,
+        isVip: order.isVip,
+        sourceBinId: null,
+        targetBinId: null,
+        expectedCommitmentId: null,
+        skuId: null,
+        batchId: null,
+        qualityStatus: "good",
+        quantity: null,
+        assignedToUserId: null,
+        claimedAt: null,
+        pickedUpAt: null,
+        createdByUserId: input.actorUserId,
+      });
+      await orderRepo.updateOrderInTx(transaction, warehouseId, outboundOrderId, {
+        status: "allocated",
+        pickingStartedAt: null,
+      });
+    } else {
+      for (const slice of reallocatedRows) {
+        const rolledBack = await releaseStockAllocationInTx(transaction as DatabaseTransaction, {
+          warehouseId,
+          slices: [
+            {
+              binId: slice.locationId,
+              skuId: slice.skuId,
+              batchId: slice.batchId,
+              qualityStatus: "good",
+              quantity: slice.quantity,
+            },
+          ],
+        });
+        if (!rolledBack.ok) return rolledBack;
+      }
+      await orderRepo.updateOrderInTx(transaction, warehouseId, outboundOrderId, {
+        status: "new",
+        pickingStartedAt: null,
       });
     }
 
-    await orderRepo.updateOrderInTx(transaction, warehouseId, outboundOrderId, {
-      status: input.mode === "post_pick_cancel" ? "cancelled" : "new",
-      cancelReasonCode: input.mode === "post_pick_cancel" ? "customer_cancelled" : null,
-      cancelReasonExplanation: input.mode === "post_pick_cancel" ? input.reasonExplanation : null,
-      cancelledByUserId: input.mode === "post_pick_cancel" ? input.actorUserId : null,
-      cancelledAt: input.mode === "post_pick_cancel" ? now : null,
-      pickingStartedAt: null,
-    });
+    return ok(undefined);
+  },
 
+  async onCartPutbackReassignedInTx(
+    transaction,
+    warehouseId,
+    outboundOrderId,
+    skuId,
+    batchId,
+    fromWorkerUserId,
+    toWorkerUserId,
+  ) {
+    const tx = toDrizzleTransaction(transaction);
+    const batchPred =
+      batchId === null
+        ? sql`${outboundOrderAllocations.batchId} IS NULL`
+        : eq(outboundOrderAllocations.batchId, batchId);
+    await tx
+      .update(outboundOrderAllocations)
+      .set({ locationId: toWorkerUserId, updatedAt: sql`NOW()` })
+      .where(
+        and(
+          eq(outboundOrderAllocations.warehouseId, warehouseId),
+          eq(outboundOrderAllocations.outboundOrderId, outboundOrderId),
+          eq(outboundOrderAllocations.skuId, skuId),
+          batchPred,
+          eq(outboundOrderAllocations.locationType, "cart_user"),
+          eq(outboundOrderAllocations.locationId, fromWorkerUserId),
+          inArray(outboundOrderAllocations.stage, ["putback_pending"]),
+        ),
+      );
     return ok(undefined);
   },
 

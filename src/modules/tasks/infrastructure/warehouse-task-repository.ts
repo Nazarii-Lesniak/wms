@@ -180,7 +180,7 @@ export class WarehouseTaskRepository {
       .where(
         and(
           eq(warehouseTasks.warehouseId, warehouseId),
-          inArray(warehouseTasks.status, ["open", "in_progress"]),
+          inArray(warehouseTasks.status, ["open", "in_progress", "bound_pending"]),
           sql`(${warehouseTasks.sourceBinId} = ${binId} OR ${warehouseTasks.targetBinId} = ${binId})`,
         ),
       )
@@ -278,7 +278,7 @@ export class WarehouseTaskRepository {
           and(
             eq(warehouseTasks.warehouseId, warehouseId),
             eq(warehouseTasks.expectedCommitmentId, commitment.id),
-            inArray(warehouseTasks.status, ["open", "in_progress"]),
+            inArray(warehouseTasks.status, ["open", "in_progress", "bound_pending"]),
           ),
         )
         .returning({ id: warehouseTasks.id });
@@ -296,7 +296,7 @@ export class WarehouseTaskRepository {
         and(
           eq(warehouseTasks.warehouseId, warehouseId),
           eq(warehouseTasks.targetBinId, frozenBinId),
-          inArray(warehouseTasks.status, ["open", "in_progress"]),
+          inArray(warehouseTasks.status, ["open", "in_progress", "bound_pending"]),
         ),
       )
       .returning({ id: warehouseTasks.id });

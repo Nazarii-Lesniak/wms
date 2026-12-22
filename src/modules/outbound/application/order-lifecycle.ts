@@ -353,7 +353,7 @@ export async function allocateOutboundOrderUseCase(
         // Throw or return error inside tx? Returning err works only if we haven't mutated prior lines,
         // or we can release already-allocated slices on error so even non-PG mock transactions roll back!
         for (const allocated of allocationRows) {
-          await ports.inventory.releaseStockAllocationInTx(transaction, {
+          const released = await ports.inventory.releaseStockAllocationInTx(transaction, {
             warehouseId,
             actorUserId,
             binId: allocated.locationId,
@@ -361,6 +361,7 @@ export async function allocateOutboundOrderUseCase(
             batchId: allocated.batchId,
             quantity: allocated.quantity,
           });
+          if (!released.ok) return released;
         }
         return fefoResult;
       }
@@ -523,13 +524,24 @@ export async function cancelOutboundOrderUseCase(
       ["allocated_storage", "in_cart", "staged_packing", "staged_expedition"],
     );
 
-    // Track whether the holding worker already has an active in_progress task (from cart putback spawn)
+    // Group transit allocations by (locationType, locationId, skuId, batchId) so incremental picks spawn 1 Putback Task per tuple (AC-13).
     const activeCartTaskSpawnedByWorker = new Set<string>();
+    const transitGroups = new Map<
+      string,
+      {
+        readonly locationType: "bin" | "cart_user";
+        readonly locationId: string;
+        readonly skuId: string;
+        readonly batchId: string | null;
+        quantity: number;
+        readonly allocationIds: string[];
+      }
+    >();
     const now = ports.now();
 
     for (const allocation of activeAllocations) {
       if (allocation.stage === "allocated_storage") {
-        await ports.inventory.releaseStockAllocationInTx(transaction, {
+        const released = await ports.inventory.releaseStockAllocationInTx(transaction, {
           warehouseId,
           actorUserId,
           binId: allocation.locationId,
@@ -537,37 +549,55 @@ export async function cancelOutboundOrderUseCase(
           batchId: allocation.batchId,
           quantity: allocation.quantity,
         });
+        if (!released.ok) return released;
         await ports.allocations.updateAllocationInTx(transaction, warehouseId, allocation.id, {
           stage: "released",
         });
         continue;
       }
 
-      // Transit stock in cart_user_<id>, Packing, or Expedition requires a mandatory Putback Task
+      const key = `${allocation.locationType}:${allocation.locationId}:${allocation.skuId}:${allocation.batchId ?? "null"}`;
+      const existing = transitGroups.get(key);
+      if (existing) {
+        existing.quantity += allocation.quantity;
+        existing.allocationIds.push(allocation.id);
+      } else {
+        transitGroups.set(key, {
+          locationType: allocation.locationType,
+          locationId: allocation.locationId,
+          skuId: allocation.skuId,
+          batchId: allocation.batchId,
+          quantity: allocation.quantity,
+          allocationIds: [allocation.id],
+        });
+      }
+    }
+
+    for (const group of transitGroups.values()) {
       const suggestion = await ports.inventory.suggestAndCommitPutawayInTx(transaction, {
         warehouseId,
         actorUserId,
-        skuId: allocation.skuId,
-        batchId: allocation.batchId,
+        skuId: group.skuId,
+        batchId: group.batchId,
         qualityStatus: "good",
-        quantity: allocation.quantity,
-        sourceReference: `outbound_cancel:${order.id}:${allocation.id}`,
+        quantity: group.quantity,
+        sourceReference: `outbound_cancel:${order.id}:${group.skuId}`,
       });
       if (!suggestion.ok) return suggestion;
 
-      const isCartOrigin = allocation.locationType === "cart_user";
+      const isCartOrigin = group.locationType === "cart_user";
       let taskStatus: "open" | "in_progress" | "bound_pending" = "open";
       let assignedToUserId: string | null = null;
       let claimedAt: Date | null = null;
       let pickedUpAt: Date | null = null;
 
       if (isCartOrigin) {
-        assignedToUserId = allocation.locationId;
-        if (!activeCartTaskSpawnedByWorker.has(allocation.locationId)) {
+        assignedToUserId = group.locationId;
+        if (!activeCartTaskSpawnedByWorker.has(group.locationId)) {
           taskStatus = "in_progress";
           claimedAt = now;
           pickedUpAt = now;
-          activeCartTaskSpawnedByWorker.add(allocation.locationId);
+          activeCartTaskSpawnedByWorker.add(group.locationId);
         } else {
           taskStatus = "bound_pending";
         }
@@ -581,22 +611,24 @@ export async function cancelOutboundOrderUseCase(
         sourceOrigin: isCartOrigin ? "outbound_cancel_cart" : "outbound_cancel_staging",
         outboundOrderId: order.id,
         isVip: order.isVip,
-        sourceBinId: isCartOrigin ? null : allocation.locationId,
+        sourceBinId: isCartOrigin ? null : group.locationId,
         targetBinId: suggestion.value.targetBinId,
         expectedCommitmentId: suggestion.value.expectedCommitmentId,
         needsTargetBin: suggestion.value.needsTargetBin,
-        skuId: allocation.skuId,
-        batchId: allocation.batchId,
-        quantity: allocation.quantity,
+        skuId: group.skuId,
+        batchId: group.batchId,
+        quantity: group.quantity,
         assignedToUserId,
         claimedAt,
         pickedUpAt,
         createdByUserId: actorUserId,
       });
 
-      await ports.allocations.updateAllocationInTx(transaction, warehouseId, allocation.id, {
-        stage: "putback_pending",
-      });
+      for (const allocationId of group.allocationIds) {
+        await ports.allocations.updateAllocationInTx(transaction, warehouseId, allocationId, {
+          stage: "putback_pending",
+        });
+      }
     }
 
     const updated = await ports.orders.updateOrderInTx(transaction, warehouseId, order.id, {

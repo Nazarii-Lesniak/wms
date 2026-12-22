@@ -27,6 +27,7 @@ export interface TransferAllocatedToCartInTxInput {
   readonly batchId: string | null;
   readonly quantity: number;
   readonly operationReference?: string | null;
+  readonly allowedSourceZoneTypes?: readonly ("storage" | "packing" | "expedition")[];
 }
 
 export interface TransferCartToStagingBinInTxInput {
@@ -159,7 +160,7 @@ export async function transferAllocatedToCartInTxUseCase(
     input.transaction,
     input.warehouseId,
     input.sourceBinId,
-    ["storage"],
+    input.allowedSourceZoneTypes ?? ["storage"],
   );
   if (!sourceBinResult.ok) return sourceBinResult;
 
