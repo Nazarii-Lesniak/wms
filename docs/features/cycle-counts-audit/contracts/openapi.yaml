@@ -1,0 +1,2408 @@
+openapi: 3.1.0
+
+info:
+  title: Cycle Counts & Audit Adjustments API
+  version: 0.1.0
+  description: |
+    Multi-tenant bilingual (uk default, en) Warehouse Management System contract for Step 8
+    (cycle-counts-audit): manual Cycle Count Campaign launches (selected active Storage Bins,
+    Storage Zone/aisle range, or SKU union with on_hand > 0, capped at 100 Bins) and open
+    campaign-origin cancellations; Short-Pick and campaign Blind Recount Task queues with
+    atomic claiming, claim_token-bound client drafts, general-catalog Simulate Scan,
+    unconditional empty-Bin confirmation, and Unmatched Finding capture; whole-Bin
+    Discrepancy Adjustment review with inline catalog re-linking, Account Holder-level
+    segregation of duties, live on_hand baseline re-verification, Quarantine routing, and
+    Reject -> attempt + 1 recount spawning; stalled recount reclaim; independent origin-tagged
+    Freeze Hold layering/release; and server-side Inventory Auditor redaction with coarse
+    prior-view tracking.
+
+    Transport note (reconciled with Next.js 16 modular monolith architecture):
+    - Query & CRUD Route Handlers mount at `/api/w/{warehouseId}/audit/*`.
+    - Workflow transition mutations may also be invoked via Next.js Server Actions
+      (`src/modules/audit/presentation/actions.ts`) enforcing identical Zod, domain, RBAC,
+      redaction, and persistent 60 writes/min rate-limit invariants.
+    - No async message bus or background cron jobs exist (strict $0 hosting ceiling); queue
+      polling runs every 8-10s only while tab is visible and user idle <= 90s.
+
+servers:
+  - url: https://api.example.com
+    description: Production
+  - url: http://localhost:3000
+    description: Local
+
+security:
+  - BearerAuth: []
+
+paths:
+  /api/w/{warehouseId}/audit/campaigns:
+    get:
+      summary: List Cycle Count Campaigns in the active warehouse (all 9 roles; redacted for Inventory Auditor)
+      description: |
+        Cursor-paginated campaign directory (US-01, US-06, AC-01, AC-11, AC-12). Non-members
+        receive a hide-existence 404. When activeRole is `inventory_auditor`, SKU-scoped
+        campaign titles and `targetSkuIds` are redacted via `CycleCountCampaignRedacted` and
+        excluded from `search` / `skuId` filter predicates (and `audit_balance_view_logs` is
+        NOT updated).
+      operationId: listCycleCountCampaigns
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/CycleCountCampaignStatus"
+        - in: query
+          name: targetZoneId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: binId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: skuId
+          description: Ignored server-side when activeRole is inventory_auditor (prevents search oracle)
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: search
+          description: Matches non-redacted fields only; excludes SKU-scoped titles for inventory_auditor
+          schema:
+            type: string
+            maxLength: 120
+      responses:
+        "200":
+          description: Paginated Cycle Count Campaign directory (redacted DTO when activeRole is inventory_auditor)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CycleCountCampaignPage"
+              example:
+                items:
+                  - id: "01940000-0000-7000-8000-000000003001"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    title: "Aisle A weekly storage count"
+                    selectionMode: "zone_range"
+                    isSkuScoped: false
+                    targetZoneId: "01940000-0000-7000-8000-000000000101"
+                    targetAisleFrom: "A"
+                    targetAisleTo: "A"
+                    targetSkuIds: []
+                    status: "in_progress"
+                    totalBinsCount: 4
+                    completedBinsCount: 1
+                    cancelledBinsCount: 0
+                    createdByUserId: "01940000-0000-7000-8000-000000000010"
+                    completedAt: null
+                    cancelledAt: null
+                    createdAt: "2026-12-23T08:00:00Z"
+                    updatedAt: "2026-12-23T08:15:00Z"
+                has_next: false
+                has_prev: false
+                next_cursor: null
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    post:
+      summary: Launch a manual Cycle Count Campaign (Warehouse Manager / Supervisor or WMS Operator / Dispatcher)
+      description: |
+        Locks targeted active Storage Bins (1..100 per launch) with `cycle_count` Freeze Holds,
+        triggers Soft Freeze `expected`-commitment redirection, warns on active `allocated` or
+        `expected` balances without blocking, links overlapping active Blind Recount Tasks or
+        Pending Review Discrepancy Adjustments instead of duplicating them, and creates open
+        `blind_recount` tasks for remaining Bins (US-01, AC-01, AC-02, AC-12, AC-13).
+      operationId: launchCycleCountCampaign
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CycleCountCampaignLaunchInput"
+            example:
+              title: "Aisle A weekly storage count"
+              selectionMode: "zone_range"
+              targetZoneId: "01940000-0000-7000-8000-000000000101"
+              targetAisleFrom: "A"
+              targetAisleTo: "A"
+              binIds: []
+              targetSkuIds: []
+      responses:
+        "201":
+          description: Campaign launched atomically with Freeze Holds and linked/created Blind Recount Tasks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CycleCountCampaignLaunchResult"
+              example:
+                campaign:
+                  id: "01940000-0000-7000-8000-000000003001"
+                  warehouseId: "01940000-0000-7000-8000-000000000001"
+                  title: "Aisle A weekly storage count"
+                  selectionMode: "zone_range"
+                  isSkuScoped: false
+                  targetZoneId: "01940000-0000-7000-8000-000000000101"
+                  targetAisleFrom: "A"
+                  targetAisleTo: "A"
+                  targetSkuIds: []
+                  status: "in_progress"
+                  totalBinsCount: 2
+                  completedBinsCount: 0
+                  cancelledBinsCount: 0
+                  createdByUserId: "01940000-0000-7000-8000-000000000010"
+                  completedAt: null
+                  cancelledAt: null
+                  createdAt: "2026-12-23T08:00:00Z"
+                  updatedAt: "2026-12-23T08:00:00Z"
+                links:
+                  - id: "01940000-0000-7000-8000-000000003101"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    campaignId: "01940000-0000-7000-8000-000000003001"
+                    binId: "01940000-0000-7000-8000-000000000201"
+                    binCanonicalAddress: "STG-A-01-1-A"
+                    linkStatus: "active"
+                    warehouseTaskId: "01940000-0000-7000-8000-000000004001"
+                    discrepancyAdjustmentId: null
+                    isSharedLink: false
+                    hadAllocatedWarning: false
+                    hadExpectedWarning: true
+                    settledAt: null
+                    cancelledByUserId: null
+                    cancelledAt: null
+                    createdAt: "2026-12-23T08:00:00Z"
+                    updatedAt: "2026-12-23T08:00:00Z"
+                warnings:
+                  allocatedBinsCount: 0
+                  expectedBinsCount: 1
+                  linkedExistingTaskCount: 0
+                  linkedPendingAdjustmentCount: 0
+                  skippedInactiveBinsCount: 1
+                createdTaskIds:
+                  - "01940000-0000-7000-8000-000000004001"
+        "400":
+          description: Invalid selection mode, zero targets, explicit inactive or non-Storage Bin, empty SKU union (on_hand > 0), or cap > 100
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "VALIDATION_ERROR"
+                message: "Selected SKU union has zero active Storage Bins with positive on_hand balance."
+                details:
+                  rule: "empty_sku_union"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/audit/campaigns/{campaignId}:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/CampaignId"
+    get:
+      summary: Fetch Cycle Count Campaign detail and per-Bin links (all 9 roles; redacted for Inventory Auditor)
+      description: |
+        Returns full campaign progress and linked Bins (US-01, US-05, US-06, AC-01, AC-11, AC-12,
+        AC-13(e)). Non-redacted access by any role other than `inventory_auditor` upserts
+        `audit_balance_view_logs` for `(warehouseId, userId)`.
+      operationId: getCycleCountCampaign
+      responses:
+        "200":
+          description: Campaign header and Bin link list (redacted when activeRole is inventory_auditor)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/CycleCountCampaignDetail"
+                  - $ref: "#/components/schemas/CycleCountCampaignRedactedDetail"
+              example:
+                campaign:
+                  id: "01940000-0000-7000-8000-000000003001"
+                  warehouseId: "01940000-0000-7000-8000-000000000001"
+                  title: "Aisle A weekly storage count"
+                  selectionMode: "zone_range"
+                  isSkuScoped: false
+                  targetZoneId: "01940000-0000-7000-8000-000000000101"
+                  targetAisleFrom: "A"
+                  targetAisleTo: "A"
+                  targetSkuIds: []
+                  status: "in_progress"
+                  totalBinsCount: 2
+                  completedBinsCount: 0
+                  cancelledBinsCount: 0
+                  createdByUserId: "01940000-0000-7000-8000-000000000010"
+                  completedAt: null
+                  cancelledAt: null
+                  createdAt: "2026-12-23T08:00:00Z"
+                  updatedAt: "2026-12-23T08:00:00Z"
+                bins:
+                  - id: "01940000-0000-7000-8000-000000003101"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    campaignId: "01940000-0000-7000-8000-000000003001"
+                    binId: "01940000-0000-7000-8000-000000000201"
+                    binCanonicalAddress: "STG-A-01-1-A"
+                    linkStatus: "active"
+                    warehouseTaskId: "01940000-0000-7000-8000-000000004001"
+                    discrepancyAdjustmentId: null
+                    isSharedLink: false
+                    hadAllocatedWarning: false
+                    hadExpectedWarning: true
+                    settledAt: null
+                    cancelledByUserId: null
+                    cancelledAt: null
+                    createdAt: "2026-12-23T08:00:00Z"
+                    updatedAt: "2026-12-23T08:00:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/w/{warehouseId}/audit/campaigns/{campaignId}/bins/{campaignBinId}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/CampaignId"
+      - $ref: "#/components/parameters/CampaignBinId"
+    post:
+      summary: Cancel an open campaign-origin Bin count (or detach shared link only)
+      description: |
+        Restricted to `warehouse_manager` or `wms_operator` (US-01, AC-01, AC-02, AC-12).
+        Detaches only this campaign's link when `isSharedLink` is true (never cancels shared
+        `Short-Pick` or other campaign tasks or releases their holds). For standalone open
+        campaign-origin tasks, cancels the task and releases only its `cycle_count` Freeze Hold
+        while preserving coexisting `manual` or `short_pick` holds. Recomputes campaign status
+        (`cancelled` if all cancelled, `completed` with cancelled indicator if remaining settle).
+      operationId: cancelCampaignBinCount
+      responses:
+        "200":
+          description: Campaign Bin count cancelled or shared link detached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignBinCancelResult"
+              example:
+                campaign:
+                  id: "01940000-0000-7000-8000-000000003001"
+                  warehouseId: "01940000-0000-7000-8000-000000000001"
+                  title: "Aisle A weekly storage count"
+                  selectionMode: "zone_range"
+                  isSkuScoped: false
+                  targetZoneId: "01940000-0000-7000-8000-000000000101"
+                  targetAisleFrom: "A"
+                  targetAisleTo: "A"
+                  targetSkuIds: []
+                  status: "in_progress"
+                  totalBinsCount: 2
+                  completedBinsCount: 0
+                  cancelledBinsCount: 1
+                  createdByUserId: "01940000-0000-7000-8000-000000000010"
+                  completedAt: null
+                  cancelledAt: null
+                  createdAt: "2026-12-23T08:00:00Z"
+                  updatedAt: "2026-12-23T08:05:00Z"
+                campaignBin:
+                  id: "01940000-0000-7000-8000-000000003101"
+                  warehouseId: "01940000-0000-7000-8000-000000000001"
+                  campaignId: "01940000-0000-7000-8000-000000003001"
+                  binId: "01940000-0000-7000-8000-000000000201"
+                  binCanonicalAddress: "STG-A-01-1-A"
+                  linkStatus: "cancelled"
+                  warehouseTaskId: "01940000-0000-7000-8000-000000004001"
+                  discrepancyAdjustmentId: null
+                  isSharedLink: false
+                  hadAllocatedWarning: false
+                  hadExpectedWarning: true
+                  settledAt: null
+                  cancelledByUserId: "01940000-0000-7000-8000-000000000010"
+                  cancelledAt: "2026-12-23T08:05:00Z"
+                  createdAt: "2026-12-23T08:00:00Z"
+                  updatedAt: "2026-12-23T08:05:00Z"
+                sharedTaskPreserved: false
+                cycleCountHoldReleased: true
+                otherHoldRemainedActive: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Count is already in_progress, awaiting Discrepancy Adjustment review, a mandatory rejected attempt+1 recount, or already settled/cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "CONFLICT"
+                message: "Only open campaign-origin counts can be cancelled; in-progress, pending-review, and mandatory rejected recounts cannot be cancelled."
+                details:
+                  rule: "invalid_cancel_lifecycle"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/audit/recounts:
+    get:
+      summary: List Blind Recount Tasks in the active warehouse (all 9 roles; strictly blind)
+      description: |
+        Cursor-paginated queue backing SCR-03 (US-02, US-06, AC-03, AC-11, AC-12). Never exposes
+        expected SKU lists, Batch codes, quantities, or `claimToken`. Search matches only
+        canonical Bin address and non-sensitive task metadata.
+      operationId: listBlindRecountTasks
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/BlindRecountTaskStatus"
+        - in: query
+          name: sourceOrigin
+          schema:
+            $ref: "#/components/schemas/BlindRecountSourceOrigin"
+        - in: query
+          name: zoneId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: binId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: assignedToUserId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: search
+          schema:
+            type: string
+            maxLength: 120
+      responses:
+        "200":
+          description: Paginated Blind Recount Task queue (zero expected-stock fields)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlindRecountTaskPage"
+              example:
+                items:
+                  - id: "01940000-0000-7000-8000-000000004001"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    status: "open"
+                    sourceOrigin: "cycle_count_campaign"
+                    sourceBinId: "01940000-0000-7000-8000-000000000201"
+                    sourceBinCanonicalAddress: "STG-A-01-1-A"
+                    attemptNumber: 1
+                    priorAuditorUserId: null
+                    assignedToUserId: null
+                    claimedAt: null
+                    completedAt: null
+                    lastReclaimedByUserId: null
+                    lastReclaimedAt: null
+                    lastReclaimReasonCode: null
+                    createdAt: "2026-12-23T08:00:00Z"
+                    updatedAt: "2026-12-23T08:00:00Z"
+                has_next: false
+                has_prev: false
+                next_cursor: null
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/w/{warehouseId}/audit/recounts/{taskId}/claim:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/TaskId"
+    post:
+      summary: Atomically claim an open Blind Recount Task (Inventory Auditor)
+      description: |
+        Claims using `FOR UPDATE SKIP LOCKED`, enforces single-active-task-per-worker across
+        putaway, pick, putback, and blind_recount, evaluates rejected `attempt + 1` exclusion
+        dynamically against active accepted `inventory_auditor` and `Warehouse Owner`
+        memberships at Claim time (ADR-0006), generates a fresh `claimToken` (UUIDv7) for
+        client-side drafts, and returns only the target Bin canonical address (US-02, AC-03,
+        AC-05, AC-06, AC-12, AC-13(f)).
+      operationId: claimBlindRecountTask
+      responses:
+        "200":
+          description: Blind Recount Task claimed with fresh claimToken and blind target Bin only
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlindRecountClaimResult"
+              example:
+                task:
+                  id: "01940000-0000-7000-8000-000000004001"
+                  warehouseId: "01940000-0000-7000-8000-000000000001"
+                  status: "in_progress"
+                  sourceOrigin: "cycle_count_campaign"
+                  sourceBinId: "01940000-0000-7000-8000-000000000201"
+                  sourceBinCanonicalAddress: "STG-A-01-1-A"
+                  attemptNumber: 1
+                  priorAuditorUserId: null
+                  assignedToUserId: "01940000-0000-7000-8000-000000000020"
+                  claimedAt: "2026-12-23T08:10:00Z"
+                  completedAt: null
+                  lastReclaimedByUserId: null
+                  lastReclaimedAt: null
+                  lastReclaimReasonCode: null
+                  createdAt: "2026-12-23T08:00:00Z"
+                  updatedAt: "2026-12-23T08:10:00Z"
+                claimToken: "01940000-0000-7000-8000-000000009001"
+                targetBinBarcode: "STG-A-01-1-A"
+                sameAuditorRecountBadge: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Caller active role is not inventory_auditor, or prior Account Holder is blocked from claiming attempt+1 in a multi-auditor Custom Warehouse
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "FORBIDDEN"
+                message: "Another active Inventory Auditor must perform this rejected recount attempt."
+                details:
+                  rule: "prior_auditor_excluded"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Task already claimed, closed, or worker already holds another in_progress floor task
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "TASK_ALREADY_CLAIMED"
+                message: "You already hold an active in-progress floor task in this warehouse."
+                details:
+                  rule: "single_active_task_per_worker"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/audit/recounts/{taskId}/simulate-scan-catalog:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/TaskId"
+    get:
+      summary: Load general active warehouse catalog pool for Simulate Scan on SCR-04 (Inventory Auditor)
+      description: |
+        Returns strictly the assigned Bin barcode and general active warehouse SKU / SKU
+        Packaging entries — NEVER filtered by or exposing the target Bin's expected Stock Quant
+        rows or Batch codes (US-02, AC-03, AC-05, AC-12).
+      operationId: listBlindCountSimulateScanCatalog
+      parameters:
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorLimit"
+        - in: query
+          name: search
+          schema:
+            type: string
+            maxLength: 120
+      responses:
+        "200":
+          description: Assigned Bin barcode and paginated general active warehouse catalog items
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SimulateScanCatalogResponse"
+              example:
+                assignedBinId: "01940000-0000-7000-8000-000000000201"
+                assignedBinBarcode: "STG-A-01-1-A"
+                items:
+                  - skuId: "01940000-0000-7000-8000-000000000301"
+                    skuCode: "SKU-001"
+                    skuName: "Sample Widget"
+                    barcode: "4820000000012"
+                    isBatchTracked: true
+                    packagingId: null
+                    packagingName: null
+                    baseUnitsPerPackage: 1
+                has_next: false
+                has_prev: false
+                next_cursor: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/w/{warehouseId}/audit/recounts/{taskId}/submit:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/TaskId"
+    post:
+      summary: Submit a completed blind full-Bin physical count (Inventory Auditor)
+      description: |
+        Verifies active role, matching `claimToken`, and `in_progress` state. Requires
+        `confirmedEmptyBin: true` when `countedLines` and `unmatchedFindings` are both empty
+        (identical prompt regardless of expected stock). Treats omitted expected
+        `(SKU, Batch, Quality Status)` tuples as `0`. Zero variance with zero Unmatched Findings
+        auto-closes the task and releases only `cycle_count`/`short_pick` Freeze Holds; any
+        non-zero variance or Unmatched Finding creates one whole-Bin `pending_review`
+        Discrepancy Adjustment (US-02, AC-03, AC-04, AC-05, AC-12, AC-13(e)).
+        Never returns expected quantities or variance amounts to the auditor.
+      operationId: submitBlindCount
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BlindCountSubmitInput"
+            example:
+              claimToken: "01940000-0000-7000-8000-000000009001"
+              confirmedEmptyBin: false
+              countedLines:
+                - skuId: "01940000-0000-7000-8000-000000000301"
+                  skuPackagingId: null
+                  batchId: "01940000-0000-7000-8000-000000000401"
+                  qualityStatus: "good"
+                  quantity: 10
+              unmatchedFindings:
+                - findingKind: "defect_in_storage"
+                  scannedSkuCode: "SKU-001"
+                  scannedBatchCode: "LOT-2026-A"
+                  linkedSkuId: "01940000-0000-7000-8000-000000000301"
+                  linkedBatchId: "01940000-0000-7000-8000-000000000401"
+                  quantity: 2
+                  note: "Crushed outer carton found at back of shelf"
+      responses:
+        "200":
+          description: Blind count processed atomically without leaking expected balances or variances
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlindCountSubmitResult"
+              example:
+                outcome: "pending_discrepancy_review"
+                taskId: "01940000-0000-7000-8000-000000004001"
+                discrepancyAdjustmentId: "01940000-0000-7000-8000-000000005001"
+                freezeHoldsReleased: false
+                manualHoldRemainedActive: false
+                advancedCampaignIds: []
+        "400":
+          description: Malformed count, qty <= 0, blank Batch on tracked SKU, missing unconditional empty-Bin confirmation, or text/code length violation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "VALIDATION_ERROR"
+                message: "Confirm the empty-Bin declaration before submitting zero scanned lines."
+                details:
+                  rule: "empty_bin_confirmation_required"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Stale/reclaimed claimToken or task already closed (no expected-stock hint leaked)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "CONFLICT"
+                message: "This count session is no longer active. Refresh the queue to continue."
+                details:
+                  rule: "stale_claim_token"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/audit/recounts/{taskId}/reclaim:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/TaskId"
+    post:
+      summary: Reclaim a stalled in_progress Blind Recount Task (Warehouse Manager / Supervisor)
+      description: |
+        Returns the task to `open`, clears assignee, rotates `claimToken` to invalidate any
+        client-held scan drafts, records `lastReclaimReasonCode`, and keeps the Bin's active
+        Freeze Hold intact (US-04, AC-09, AC-12).
+      operationId: reclaimBlindRecountTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BlindRecountReclaimInput"
+            example:
+              reasonCode: "stalled_recount"
+              reasonExplanation: "Scanner battery died mid-aisle; reassigning to next shift."
+      responses:
+        "200":
+          description: Task returned to open with rotated claimToken and active Freeze Hold preserved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlindRecountTask"
+              example:
+                id: "01940000-0000-7000-8000-000000004001"
+                warehouseId: "01940000-0000-7000-8000-000000000001"
+                status: "open"
+                sourceOrigin: "cycle_count_campaign"
+                sourceBinId: "01940000-0000-7000-8000-000000000201"
+                sourceBinCanonicalAddress: "STG-A-01-1-A"
+                attemptNumber: 1
+                priorAuditorUserId: null
+                assignedToUserId: null
+                claimedAt: null
+                completedAt: null
+                lastReclaimedByUserId: "01940000-0000-7000-8000-000000000010"
+                lastReclaimedAt: "2026-12-23T08:45:00Z"
+                lastReclaimReasonCode: "stalled_recount"
+                createdAt: "2026-12-23T08:00:00Z"
+                updatedAt: "2026-12-23T08:45:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Task is not currently in_progress
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "CONFLICT"
+                message: "Only in-progress Blind Recount Tasks can be reclaimed."
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/audit/adjustments:
+    get:
+      summary: List Discrepancy Adjustments queue and history (all 9 roles; redacted for Inventory Auditor)
+      description: |
+        Cursor-paginated queue & history backing SCR-05 (US-03, US-05, US-06, AC-11, AC-12,
+        AC-13(e)). When activeRole is `inventory_auditor`, returns `DiscrepancyAdjustmentRedacted`
+        (no detail rows, outcome tags, expected quantities, or variance numbers; `skuId` filter
+        and redacted search fields are ignored; `audit_balance_view_logs` is NOT updated).
+        Non-auditor access upserts `audit_balance_view_logs` per `(warehouseId, userId)`.
+      operationId: listDiscrepancyAdjustments
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/CursorLimit"
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/DiscrepancyAdjustmentStatus"
+        - in: query
+          name: zoneId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: binId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: skuId
+          description: Ignored server-side when activeRole is inventory_auditor
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: countedByUserId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: search
+          description: Excludes redacted SKU, outcome tag, and variance fields when activeRole is inventory_auditor
+          schema:
+            type: string
+            maxLength: 120
+      responses:
+        "200":
+          description: Paginated Discrepancy Adjustments queue/history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscrepancyAdjustmentPage"
+              example:
+                items:
+                  - id: "01940000-0000-7000-8000-000000005001"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    binId: "01940000-0000-7000-8000-000000000201"
+                    binCanonicalAddress: "STG-A-01-1-A"
+                    warehouseTaskId: "01940000-0000-7000-8000-000000004001"
+                    attemptNumber: 1
+                    status: "pending_review"
+                    countedByUserId: "01940000-0000-7000-8000-000000000020"
+                    countedAt: "2026-12-23T08:30:00Z"
+                    confirmedEmptyBin: false
+                    priorBalanceViewedFlag: false
+                    priorBalanceViewedAt: null
+                    sameAuditorRecountBadge: false
+                    defaultQuarantineBinId: "01940000-0000-7000-8000-000000000299"
+                    resolvedByUserId: null
+                    resolvedAt: null
+                    approvalReasonCode: null
+                    selfApprovalBadge: null
+                    selfApprovalReasonCode: null
+                    selfApprovalExplanation: null
+                    rejectionReasonCode: null
+                    rejectionReasonExplanation: null
+                    nextRecountTaskId: null
+                    unmatchedCount: 1
+                    hasNonZeroVariance: true
+                    createdAt: "2026-12-23T08:30:00Z"
+                    updatedAt: "2026-12-23T08:30:00Z"
+                has_next: false
+                has_prev: false
+                next_cursor: null
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/w/{warehouseId}/audit/adjustments/{adjustmentId}:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/AdjustmentId"
+    get:
+      summary: Fetch whole-Bin Discrepancy Adjustment detail (redacted for Inventory Auditor)
+      description: |
+        Returns full supervisor review snapshot on SCR-06 (matched, shorted, omitted-as-0,
+        surplus, swapped-Batch pairs, Batch Hold/expiry badges, advisory warnings, prior-view
+        notice, Unmatched Findings, and selectable active unfrozen Quarantine Bins), upserting
+        `audit_balance_view_logs`. When activeRole is `inventory_auditor`, returns strictly
+        `DiscrepancyAdjustmentRedactedDetail` (auditor's own raw count lines only).
+      operationId: getDiscrepancyAdjustment
+      responses:
+        "200":
+          description: Discrepancy Adjustment detail (full or redacted by activeRole)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/DiscrepancyAdjustmentDetail"
+                  - $ref: "#/components/schemas/DiscrepancyAdjustmentRedactedDetail"
+              example:
+                adjustment:
+                  id: "01940000-0000-7000-8000-000000005001"
+                  warehouseId: "01940000-0000-7000-8000-000000000001"
+                  binId: "01940000-0000-7000-8000-000000000201"
+                  binCanonicalAddress: "STG-A-01-1-A"
+                  warehouseTaskId: "01940000-0000-7000-8000-000000004001"
+                  attemptNumber: 1
+                  status: "pending_review"
+                  countedByUserId: "01940000-0000-7000-8000-000000000020"
+                  countedAt: "2026-12-23T08:30:00Z"
+                  confirmedEmptyBin: false
+                  priorBalanceViewedFlag: true
+                  priorBalanceViewedAt: "2026-12-23T07:40:00Z"
+                  sameAuditorRecountBadge: false
+                  defaultQuarantineBinId: "01940000-0000-7000-8000-000000000299"
+                  resolvedByUserId: null
+                  resolvedAt: null
+                  approvalReasonCode: null
+                  selfApprovalBadge: null
+                  selfApprovalReasonCode: null
+                  selfApprovalExplanation: null
+                  rejectionReasonCode: null
+                  rejectionReasonExplanation: null
+                  nextRecountTaskId: null
+                  unmatchedCount: 1
+                  hasNonZeroVariance: true
+                  createdAt: "2026-12-23T08:30:00Z"
+                  updatedAt: "2026-12-23T08:30:00Z"
+                lines:
+                  - id: "01940000-0000-7000-8000-000000005101"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    discrepancyAdjustmentId: "01940000-0000-7000-8000-000000005001"
+                    skuId: "01940000-0000-7000-8000-000000000301"
+                    skuCode: "SKU-001"
+                    batchId: "01940000-0000-7000-8000-000000000401"
+                    batchCode: "LOT-2026-A"
+                    qualityStatus: "good"
+                    expectedQuantity: 12
+                    countedQuantity: 10
+                    varianceQuantity: -2
+                    outcomeTag: "shorted"
+                    isBatchOnHold: false
+                    isBatchExpiredAtReview: false
+                    targetQuarantineBinId: null
+                    createdAt: "2026-12-23T08:30:00Z"
+                unmatchedFindings:
+                  - id: "01940000-0000-7000-8000-000000005201"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    discrepancyAdjustmentId: "01940000-0000-7000-8000-000000005001"
+                    findingKind: "defect_in_storage"
+                    scannedSkuCode: "SKU-001"
+                    scannedBatchCode: "LOT-2026-A"
+                    quantity: 2
+                    note: "Crushed outer carton found at back of shelf"
+                    linkedSkuId: "01940000-0000-7000-8000-000000000301"
+                    linkedBatchId: "01940000-0000-7000-8000-000000000401"
+                    relinkedByUserId: null
+                    relinkedAt: null
+                    targetQuarantineBinId: null
+                    createdAt: "2026-12-23T08:30:00Z"
+                    updatedAt: "2026-12-23T08:30:00Z"
+                availableQuarantineBins:
+                  - id: "01940000-0000-7000-8000-000000000299"
+                    canonicalAddress: "QRN-A-01-1-A"
+                advisoryWarnings:
+                  exceedsBinMaxWeight: false
+                  staticBinPrimarySkuMismatch: false
+                canSelfApprove: false
+                requiresSoleSupervisorOverride: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/w/{warehouseId}/audit/adjustments/{adjustmentId}/unmatched-findings/{findingId}/relink:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/AdjustmentId"
+      - $ref: "#/components/parameters/FindingId"
+    post:
+      summary: Re-link an Unmatched Finding row to an active catalog SKU / Batch (Warehouse Manager / Supervisor)
+      description: |
+        Links a newly registered or activated catalog SKU and/or Batch onto an Unmatched Finding
+        before whole-Bin Approval (US-03, AC-06, AC-07, AC-12). Typoed or false findings are
+        resolved via Reject instead of deletion.
+      operationId: relinkUnmatchedFinding
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnmatchedFindingRelinkInput"
+            example:
+              linkedSkuId: "01940000-0000-7000-8000-000000000302"
+              linkedBatchId: "01940000-0000-7000-8000-000000000402"
+      responses:
+        "200":
+          description: Unmatched Finding linked to active catalog SKU/Batch
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnmatchedFinding"
+              example:
+                id: "01940000-0000-7000-8000-000000005201"
+                warehouseId: "01940000-0000-7000-8000-000000000001"
+                discrepancyAdjustmentId: "01940000-0000-7000-8000-000000005001"
+                findingKind: "unknown_batch"
+                scannedSkuCode: "SKU-002"
+                scannedBatchCode: "LOT-NEW-99"
+                quantity: 3
+                note: "Dispatcher created LOT-NEW-99"
+                linkedSkuId: "01940000-0000-7000-8000-000000000302"
+                linkedBatchId: "01940000-0000-7000-8000-000000000402"
+                relinkedByUserId: "01940000-0000-7000-8000-000000000010"
+                relinkedAt: "2026-12-23T08:40:00Z"
+                targetQuarantineBinId: null
+                createdAt: "2026-12-23T08:30:00Z"
+                updatedAt: "2026-12-23T08:40:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/audit/adjustments/{adjustmentId}/approve:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/AdjustmentId"
+    post:
+      summary: Atomically approve a whole-Bin Discrepancy Adjustment (Warehouse Manager / Supervisor)
+      description: |
+        Settles the entire Bin count atomically (no partial-line approval), auto-stamps
+        `cycle_count_variance`, enforces dynamic Account Holder-level segregation of duties
+        (ADR-0006), checks all Unmatched Findings are linked, re-verifies live `on_hand`
+        baseline drift per `(SKU, Batch, Quality Status)` (ignoring unrelated `allocated` or
+        `expected` changes while enforcing `on_hand >= allocated` on write-offs and direct
+        `Storage -> Quarantine` reclassifications), evaluates expiry against warehouse-local
+        calendar date at Approval time, routes expired/held surplus as `quarantine`, splits
+        `min(expected_good, found)` direct reclass + excess via `lost_and_found -> Quarantine`,
+        posts balanced zero-sum Stock Ledger rows via `settleAuditDiscrepancyInTx` (ADR-0004),
+        advances linked campaigns, and releases only `cycle_count`/`short_pick` Freeze Holds
+        (US-03, AC-06, AC-07, AC-08, AC-12, AC-13(b)).
+      operationId: approveDiscrepancyAdjustment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscrepancyAdjustmentApproveInput"
+            example:
+              defaultQuarantineBinId: "01940000-0000-7000-8000-000000000299"
+              lineQuarantineBinOverrides: []
+              findingQuarantineBinOverrides: []
+              selfApprovalReasonCode: null
+              selfApprovalExplanation: null
+      responses:
+        "200":
+          description: Discrepancy Adjustment approved and settled atomically with zero Stock Ledger drift
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscrepancyAdjustmentApproveResult"
+              example:
+                adjustment:
+                  id: "01940000-0000-7000-8000-000000005001"
+                  warehouseId: "01940000-0000-7000-8000-000000000001"
+                  binId: "01940000-0000-7000-8000-000000000201"
+                  binCanonicalAddress: "STG-A-01-1-A"
+                  warehouseTaskId: "01940000-0000-7000-8000-000000004001"
+                  attemptNumber: 1
+                  status: "approved"
+                  countedByUserId: "01940000-0000-7000-8000-000000000020"
+                  countedAt: "2026-12-23T08:30:00Z"
+                  confirmedEmptyBin: false
+                  priorBalanceViewedFlag: false
+                  priorBalanceViewedAt: null
+                  sameAuditorRecountBadge: false
+                  defaultQuarantineBinId: "01940000-0000-7000-8000-000000000299"
+                  resolvedByUserId: "01940000-0000-7000-8000-000000000010"
+                  resolvedAt: "2026-12-23T08:50:00Z"
+                  approvalReasonCode: "cycle_count_variance"
+                  selfApprovalBadge: null
+                  selfApprovalReasonCode: null
+                  selfApprovalExplanation: null
+                  rejectionReasonCode: null
+                  rejectionReasonExplanation: null
+                  nextRecountTaskId: null
+                  unmatchedCount: 1
+                  hasNonZeroVariance: true
+                  createdAt: "2026-12-23T08:30:00Z"
+                  updatedAt: "2026-12-23T08:50:00Z"
+                ledgerEntryIds:
+                  - "01940000-0000-7000-8000-000000006001"
+                freezeHoldsReleased: true
+                manualHoldRemainedActive: false
+                advancedCampaignIds:
+                  - "01940000-0000-7000-8000-000000003001"
+                advisoryWarnings:
+                  exceedsBinMaxWeight: false
+                  staticBinPrimarySkuMismatch: false
+        "400":
+          description: Missing sole-supervisor override Reason Code/note, partial-line payload rejected, or invalid Quarantine Bin target
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "VALIDATION_ERROR"
+                message: "Sole-supervisor self-approval requires both a Reason Code and explanation."
+                details:
+                  rule: "sole_supervisor_reason_required"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Unauthorized role or Account Holder SoD self-approval blocked in multi-supervisor Custom Warehouse
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "FORBIDDEN"
+                message: "You cannot approve your own blind count while another active supervisor or Warehouse Owner exists."
+                details:
+                  rule: "segregation_of_duties_violation"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Concurrent duplicate settlement, unlinked Unmatched Finding, drifted live on_hand baseline, on_hand below allocated, or missing active unfrozen Quarantine Bin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "INSUFFICIENT_STOCK"
+                message: "Write-off or Storage-to-Quarantine reclassification would reduce good on_hand below allocated stock. Cancel or re-allocate the blocking Outbound Order first or reject for a fresh recount."
+                details:
+                  rule: "allocated_stock_protected"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/audit/adjustments/{adjustmentId}/reject:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/AdjustmentId"
+    post:
+      summary: Reject a whole-Bin Discrepancy Adjustment and spawn mandatory attempt+1 recount (Warehouse Manager / Supervisor)
+      description: |
+        Closes attempt N as `rejected` with mandatory `rejectionReasonCode` (explanation
+        required when `other`), keeps the Bin's audit Freeze Hold active, and spawns one open
+        `attempt + 1` Blind Recount Task recording `priorAuditorUserId` (US-03, AC-06, AC-07, AC-12).
+      operationId: rejectDiscrepancyAdjustment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscrepancyAdjustmentRejectInput"
+            example:
+              rejectionReasonCode: "unmatched_finding_typo"
+              rejectionReasonExplanation: "Scanned label typo; re-count shelf cleanly."
+      responses:
+        "200":
+          description: Adjustment rejected, Bin remains frozen, and attempt+1 Blind Recount Task queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscrepancyAdjustmentRejectResult"
+              example:
+                adjustment:
+                  id: "01940000-0000-7000-8000-000000005001"
+                  warehouseId: "01940000-0000-7000-8000-000000000001"
+                  binId: "01940000-0000-7000-8000-000000000201"
+                  binCanonicalAddress: "STG-A-01-1-A"
+                  warehouseTaskId: "01940000-0000-7000-8000-000000004001"
+                  attemptNumber: 1
+                  status: "rejected"
+                  countedByUserId: "01940000-0000-7000-8000-000000000020"
+                  countedAt: "2026-12-23T08:30:00Z"
+                  confirmedEmptyBin: false
+                  priorBalanceViewedFlag: false
+                  priorBalanceViewedAt: null
+                  sameAuditorRecountBadge: false
+                  defaultQuarantineBinId: null
+                  resolvedByUserId: "01940000-0000-7000-8000-000000000010"
+                  resolvedAt: "2026-12-23T08:52:00Z"
+                  approvalReasonCode: null
+                  selfApprovalBadge: null
+                  selfApprovalReasonCode: null
+                  selfApprovalExplanation: null
+                  rejectionReasonCode: "unmatched_finding_typo"
+                  rejectionReasonExplanation: "Scanned label typo; re-count shelf cleanly."
+                  nextRecountTaskId: "01940000-0000-7000-8000-000000004002"
+                  unmatchedCount: 1
+                  hasNonZeroVariance: true
+                  createdAt: "2026-12-23T08:30:00Z"
+                  updatedAt: "2026-12-23T08:52:00Z"
+                nextRecountTask:
+                  id: "01940000-0000-7000-8000-000000004002"
+                  warehouseId: "01940000-0000-7000-8000-000000000001"
+                  status: "open"
+                  sourceOrigin: "recount_rejection"
+                  sourceBinId: "01940000-0000-7000-8000-000000000201"
+                  sourceBinCanonicalAddress: "STG-A-01-1-A"
+                  attemptNumber: 2
+                  priorAuditorUserId: "01940000-0000-7000-8000-000000000020"
+                  assignedToUserId: null
+                  claimedAt: null
+                  completedAt: null
+                  lastReclaimedByUserId: null
+                  lastReclaimedAt: null
+                  lastReclaimReasonCode: null
+                  createdAt: "2026-12-23T08:52:00Z"
+                  updatedAt: "2026-12-23T08:52:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/audit/bins/{binId}/freeze-holds:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/BinId"
+    get:
+      summary: List origin-tagged Freeze Holds for a Bin (all 9 roles)
+      description: |
+        Returns active and historical `bin_freeze_holds` records alongside cached `isFrozen`
+        and any blocking active Blind Recount Task / Pending Review adjustment IDs (US-04,
+        AC-09, AC-10, AC-12).
+      operationId: listBinFreezeHolds
+      responses:
+        "200":
+          description: Origin-tagged Freeze Holds and audit blockers for the Bin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BinFreezeHoldsResponse"
+              example:
+                binId: "01940000-0000-7000-8000-000000000201"
+                isFrozen: true
+                activeRecountTaskId: "01940000-0000-7000-8000-000000004001"
+                pendingAdjustmentId: null
+                holds:
+                  - id: "01940000-0000-7000-8000-000000007001"
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    binId: "01940000-0000-7000-8000-000000000201"
+                    holdOrigin: "cycle_count"
+                    reasonCode: "inventory_discrepancy_cycle_count"
+                    note: null
+                    isActive: true
+                    placedByUserId: "01940000-0000-7000-8000-000000000010"
+                    placedAt: "2026-12-23T08:00:00Z"
+                    releasedByUserId: null
+                    releasedAt: null
+                    releaseReasonCode: null
+                    releaseNote: null
+                    createdAt: "2026-12-23T08:00:00Z"
+                    updatedAt: "2026-12-23T08:00:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    post:
+      summary: Layer a manual supervisor Freeze Hold onto a Bin (Warehouse Manager / Supervisor)
+      description: |
+        Inserts an independent `manual` Freeze Hold without forcing an unfreeze window on
+        audit-frozen Bins (US-04, AC-09, AC-12). Rejects a duplicate active `manual` hold on
+        the same Bin (`uq_bin_freeze_holds_active_manual_per_bin`).
+      operationId: layerManualFreezeHold
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManualFreezeHoldCreateInput"
+            example:
+              reasonCode: "damaged_rack_safety_hazard"
+              note: "Bent upright beam detected during aisle walk."
+      responses:
+        "201":
+          description: Manual Freeze Hold layered atomically
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BinFreezeHoldMutationResult"
+              example:
+                hold:
+                  id: "01940000-0000-7000-8000-000000007002"
+                  warehouseId: "01940000-0000-7000-8000-000000000001"
+                  binId: "01940000-0000-7000-8000-000000000201"
+                  holdOrigin: "manual"
+                  reasonCode: "damaged_rack_safety_hazard"
+                  note: "Bent upright beam detected during aisle walk."
+                  isActive: true
+                  placedByUserId: "01940000-0000-7000-8000-000000000010"
+                  placedAt: "2026-12-23T08:48:00Z"
+                  releasedByUserId: null
+                  releasedAt: null
+                  releaseReasonCode: null
+                  releaseNote: null
+                  createdAt: "2026-12-23T08:48:00Z"
+                  updatedAt: "2026-12-23T08:48:00Z"
+                isFrozen: true
+                remainingActiveHoldOrigins:
+                  - "cycle_count"
+                  - "manual"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Bin is inactive or already carries an active manual Freeze Hold
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "LOCATION_FROZEN"
+                message: "This Bin already carries an active manual Freeze Hold."
+                details:
+                  rule: "duplicate_manual_freeze_hold"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/audit/bins/{binId}/freeze-holds/{holdId}/release:
+    parameters:
+      - $ref: "#/components/parameters/WarehouseId"
+      - $ref: "#/components/parameters/BinId"
+      - $ref: "#/components/parameters/HoldId"
+    post:
+      summary: Release a manual Freeze Hold record or attempt full Bin unblock (Warehouse Manager / Supervisor)
+      description: |
+        In `full_unblock` mode, blocks while any active Blind Recount Task or Pending Review
+        Discrepancy Adjustment exists. In `manual_only` mode, releases specifically a coexisting
+        `manual` hold record while keeping active `short_pick`/`cycle_count` holds and Soft
+        Freeze intact until the count settles (US-04, AC-10, AC-12).
+      operationId: releaseManualFreezeHold
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FreezeHoldReleaseInput"
+            example:
+              mode: "manual_only"
+              releaseReasonCode: "issue_resolved_repaired"
+              releaseNote: "Rack upright repaired; awaiting cycle count completion."
+      responses:
+        "200":
+          description: Manual Freeze Hold released; cached bins.is_frozen recomputed from remaining active holds
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BinFreezeHoldMutationResult"
+              example:
+                hold:
+                  id: "01940000-0000-7000-8000-000000007002"
+                  warehouseId: "01940000-0000-7000-8000-000000000001"
+                  binId: "01940000-0000-7000-8000-000000000201"
+                  holdOrigin: "manual"
+                  reasonCode: "damaged_rack_safety_hazard"
+                  note: "Bent upright beam detected during aisle walk."
+                  isActive: false
+                  placedByUserId: "01940000-0000-7000-8000-000000000010"
+                  placedAt: "2026-12-23T08:48:00Z"
+                  releasedByUserId: "01940000-0000-7000-8000-000000000010"
+                  releasedAt: "2026-12-23T09:05:00Z"
+                  releaseReasonCode: "issue_resolved_repaired"
+                  releaseNote: "Rack upright repaired; awaiting cycle count completion."
+                  createdAt: "2026-12-23T08:48:00Z"
+                  updatedAt: "2026-12-23T09:05:00Z"
+                isFrozen: true
+                remainingActiveHoldOrigins:
+                  - "cycle_count"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Premature full unblock during active recount/Pending Review adjustment, or hold is not an active manual hold
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "CONFLICT"
+                message: "Cannot fully unblock this Bin while an active Blind Recount Task or Pending Review Discrepancy Adjustment exists."
+                details:
+                  rule: "audit_blocker_active"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: SessionToken
+
+  parameters:
+    WarehouseId:
+      in: path
+      name: warehouseId
+      required: true
+      schema: { type: string, format: uuid }
+    CampaignId:
+      in: path
+      name: campaignId
+      required: true
+      schema: { type: string, format: uuid }
+    CampaignBinId:
+      in: path
+      name: campaignBinId
+      required: true
+      schema: { type: string, format: uuid }
+    TaskId:
+      in: path
+      name: taskId
+      required: true
+      schema: { type: string, format: uuid }
+    AdjustmentId:
+      in: path
+      name: adjustmentId
+      required: true
+      schema: { type: string, format: uuid }
+    FindingId:
+      in: path
+      name: findingId
+      required: true
+      schema: { type: string, format: uuid }
+    BinId:
+      in: path
+      name: binId
+      required: true
+      schema: { type: string, format: uuid }
+    HoldId:
+      in: path
+      name: holdId
+      required: true
+      schema: { type: string, format: uuid }
+    CursorAfter:
+      in: query
+      name: after
+      schema: { type: string, format: uuid }
+    CursorBefore:
+      in: query
+      name: before
+      schema: { type: string, format: uuid }
+    CursorLimit:
+      in: query
+      name: limit
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  responses:
+    ValidationError:
+      description: Validation error (zero state mutation)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "VALIDATION_ERROR"
+            message: "Invalid audit request payload."
+    Unauthorized:
+      description: Missing or invalid Better Auth session
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "UNAUTHORIZED"
+            message: "Authentication required."
+    Forbidden:
+      description: Active role lacks authority or Account Holder SoD/exclusion rule triggered
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "FORBIDDEN"
+            message: "Active role is not authorized to perform this audit operation."
+    NotFound:
+      description: Record not found or caller lacks active membership in target warehouse (hide-existence)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "NOT_FOUND"
+            message: "Resource not found."
+    Conflict:
+      description: Lifecycle, single-winner race, stale token/snapshot, Freeze Hold, or invariant conflict
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "CONFLICT"
+            message: "Audit operation conflicts with the current record state."
+    RateLimited:
+      description: Exceeded persistent audit write rate limit (60 requests/min per Account Holder + warehouse)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "RATE_LIMITED"
+            message: "Too many audit write requests; please retry shortly."
+
+  schemas:
+    AppErrorCode:
+      type: string
+      enum:
+        - INSUFFICIENT_STOCK
+        - LOCATION_FROZEN
+        - TASK_ALREADY_CLAIMED
+        - QUOTA_EXCEEDED
+        - VALIDATION_ERROR
+        - UNAUTHORIZED
+        - FORBIDDEN
+        - NOT_FOUND
+        - CONFLICT
+        - RATE_LIMITED
+        - INTERNAL_ERROR
+
+    Error:
+      type: object
+      required: [code, message]
+      additionalProperties: false
+      properties:
+        code: { $ref: "#/components/schemas/AppErrorCode" }
+        message: { type: string }
+        details: { type: object, additionalProperties: true }
+
+    QualityStatus:
+      type: string
+      enum: [good, defect, quarantine]
+
+    FreezeHoldOrigin:
+      type: string
+      enum: [manual, short_pick, cycle_count]
+
+    FreezeReasonCode:
+      type: string
+      enum:
+        - damaged_rack_safety_hazard
+        - quality_contamination_hold
+        - inventory_discrepancy_cycle_count
+        - blocked_access_maintenance
+        - short_pick_discrepancy
+        - other
+
+    ManualFreezeReasonCode:
+      type: string
+      description: Stricter manual placement subset (excludes short_pick_discrepancy per Step 3 ADR-0006)
+      enum:
+        - damaged_rack_safety_hazard
+        - quality_contamination_hold
+        - inventory_discrepancy_cycle_count
+        - blocked_access_maintenance
+        - other
+
+    FreezeReleaseReasonCode:
+      type: string
+      enum:
+        - issue_resolved_repaired
+        - count_audit_verified
+        - freeze_placed_in_error
+        - cycle_count_cancelled
+        - other
+
+    BlindRecountTaskStatus:
+      type: string
+      enum: [open, in_progress, completed, cancelled]
+
+    BlindRecountSourceOrigin:
+      type: string
+      enum: [short_pick_freeze, cycle_count_campaign, recount_rejection]
+
+    TaskReclaimReasonCode:
+      type: string
+      enum:
+        - worker_off_shift
+        - lost_device
+        - role_changed
+        - stalled_cart
+        - stalled_recount
+        - other
+
+    CycleCountSelectionMode:
+      type: string
+      enum: [bins, zone_range, sku_union]
+
+    CycleCountCampaignStatus:
+      type: string
+      enum: [in_progress, completed, cancelled]
+
+    CampaignBinLinkStatus:
+      type: string
+      enum: [active, completed, cancelled, detached]
+
+    DiscrepancyAdjustmentStatus:
+      type: string
+      enum: [pending_review, approved, rejected]
+
+    ApprovalReasonCode:
+      type: string
+      enum: [cycle_count_variance]
+
+    SelfApprovalBadge:
+      type: string
+      enum: [sole_supervisor_self_approved, sandbox_self_approved]
+
+    SelfApprovalReasonCode:
+      type: string
+      enum:
+        - sole_active_supervisor_override
+        - emergency_stock_release
+        - other
+
+    RejectionReasonCode:
+      type: string
+      enum:
+        - count_suspected_error
+        - unmatched_finding_typo
+        - bin_condition_changed
+        - partial_shelf_missed
+        - other
+
+    DiscrepancyOutcomeTag:
+      type: string
+      enum: [matched, shorted, missing_in_full, surplus]
+
+    UnmatchedFindingKind:
+      type: string
+      enum:
+        - defect_in_storage
+        - quarantine_in_storage
+        - unknown_batch
+        - inactive_or_unlisted_sku
+
+    BinFreezeHold:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - binId
+        - holdOrigin
+        - reasonCode
+        - note
+        - isActive
+        - placedByUserId
+        - placedAt
+        - releasedByUserId
+        - releasedAt
+        - releaseReasonCode
+        - releaseNote
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        binId: { type: string, format: uuid }
+        holdOrigin: { $ref: "#/components/schemas/FreezeHoldOrigin" }
+        reasonCode: { $ref: "#/components/schemas/FreezeReasonCode" }
+        note: { type: [string, "null"], maxLength: 500 }
+        isActive: { type: boolean }
+        placedByUserId: { type: [string, "null"], format: uuid }
+        placedAt: { type: string, format: date-time }
+        releasedByUserId: { type: [string, "null"], format: uuid }
+        releasedAt: { type: [string, "null"], format: date-time }
+        releaseReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/FreezeReleaseReasonCode" }
+            - { type: "null" }
+        releaseNote: { type: [string, "null"], maxLength: 500 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    BinFreezeHoldsResponse:
+      type: object
+      required: [binId, isFrozen, activeRecountTaskId, pendingAdjustmentId, holds]
+      additionalProperties: false
+      properties:
+        binId: { type: string, format: uuid }
+        isFrozen: { type: boolean }
+        activeRecountTaskId: { type: [string, "null"], format: uuid }
+        pendingAdjustmentId: { type: [string, "null"], format: uuid }
+        holds:
+          type: array
+          items: { $ref: "#/components/schemas/BinFreezeHold" }
+
+    ManualFreezeHoldCreateInput:
+      type: object
+      required: [reasonCode]
+      additionalProperties: false
+      properties:
+        reasonCode: { $ref: "#/components/schemas/ManualFreezeReasonCode" }
+        note: { type: [string, "null"], maxLength: 500 }
+
+    FreezeHoldReleaseInput:
+      type: object
+      required: [mode, releaseReasonCode]
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum: [manual_only, full_unblock]
+        releaseReasonCode: { $ref: "#/components/schemas/FreezeReleaseReasonCode" }
+        releaseNote: { type: [string, "null"], maxLength: 500 }
+
+    BinFreezeHoldMutationResult:
+      type: object
+      required: [hold, isFrozen, remainingActiveHoldOrigins]
+      additionalProperties: false
+      properties:
+        hold: { $ref: "#/components/schemas/BinFreezeHold" }
+        isFrozen: { type: boolean }
+        remainingActiveHoldOrigins:
+          type: array
+          items: { $ref: "#/components/schemas/FreezeHoldOrigin" }
+
+    CycleCountCampaign:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - title
+        - selectionMode
+        - isSkuScoped
+        - targetZoneId
+        - targetAisleFrom
+        - targetAisleTo
+        - targetSkuIds
+        - status
+        - totalBinsCount
+        - completedBinsCount
+        - cancelledBinsCount
+        - createdByUserId
+        - completedAt
+        - cancelledAt
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 120 }
+        selectionMode: { $ref: "#/components/schemas/CycleCountSelectionMode" }
+        isSkuScoped: { type: boolean }
+        targetZoneId: { type: [string, "null"], format: uuid }
+        targetAisleFrom: { type: [string, "null"], pattern: "^[A-Z0-9]{1,4}$", maxLength: 4 }
+        targetAisleTo: { type: [string, "null"], pattern: "^[A-Z0-9]{1,4}$", maxLength: 4 }
+        targetSkuIds:
+          type: array
+          items: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/CycleCountCampaignStatus" }
+        totalBinsCount: { type: integer, minimum: 1, maximum: 100 }
+        completedBinsCount: { type: integer, minimum: 0 }
+        cancelledBinsCount: { type: integer, minimum: 0 }
+        createdByUserId: { type: string, format: uuid }
+        completedAt: { type: [string, "null"], format: date-time }
+        cancelledAt: { type: [string, "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CycleCountCampaignRedacted:
+      type: object
+      description: Redacted view served whenever activeRole is inventory_auditor (omits SKU-scoped title and targetSkuIds)
+      required:
+        - id
+        - warehouseId
+        - displayLabel
+        - selectionMode
+        - isSkuScoped
+        - targetZoneId
+        - targetAisleFrom
+        - targetAisleTo
+        - status
+        - totalBinsCount
+        - completedBinsCount
+        - cancelledBinsCount
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        displayLabel: { type: [string, "null"], maxLength: 120, description: "null when isSkuScoped is true" }
+        selectionMode: { $ref: "#/components/schemas/CycleCountSelectionMode" }
+        isSkuScoped: { type: boolean }
+        targetZoneId: { type: [string, "null"], format: uuid }
+        targetAisleFrom: { type: [string, "null"], pattern: "^[A-Z0-9]{1,4}$", maxLength: 4 }
+        targetAisleTo: { type: [string, "null"], pattern: "^[A-Z0-9]{1,4}$", maxLength: 4 }
+        status: { $ref: "#/components/schemas/CycleCountCampaignStatus" }
+        totalBinsCount: { type: integer, minimum: 1, maximum: 100 }
+        completedBinsCount: { type: integer, minimum: 0 }
+        cancelledBinsCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CycleCountCampaignPage:
+      type: object
+      required: [items, has_next, has_prev]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            oneOf:
+              - { $ref: "#/components/schemas/CycleCountCampaign" }
+              - { $ref: "#/components/schemas/CycleCountCampaignRedacted" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+
+    CycleCountCampaignBin:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - campaignId
+        - binId
+        - binCanonicalAddress
+        - linkStatus
+        - warehouseTaskId
+        - discrepancyAdjustmentId
+        - isSharedLink
+        - hadAllocatedWarning
+        - hadExpectedWarning
+        - settledAt
+        - cancelledByUserId
+        - cancelledAt
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        campaignId: { type: string, format: uuid }
+        binId: { type: string, format: uuid }
+        binCanonicalAddress: { type: string, maxLength: 32 }
+        linkStatus: { $ref: "#/components/schemas/CampaignBinLinkStatus" }
+        warehouseTaskId: { type: [string, "null"], format: uuid }
+        discrepancyAdjustmentId: { type: [string, "null"], format: uuid }
+        isSharedLink: { type: boolean }
+        hadAllocatedWarning: { type: boolean }
+        hadExpectedWarning: { type: boolean }
+        settledAt: { type: [string, "null"], format: date-time }
+        cancelledByUserId: { type: [string, "null"], format: uuid }
+        cancelledAt: { type: [string, "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CycleCountCampaignBinRedacted:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - campaignId
+        - binId
+        - binCanonicalAddress
+        - linkStatus
+        - warehouseTaskId
+        - discrepancyAdjustmentId
+        - isSharedLink
+        - settledAt
+        - cancelledAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        campaignId: { type: string, format: uuid }
+        binId: { type: string, format: uuid }
+        binCanonicalAddress: { type: string, maxLength: 32 }
+        linkStatus: { $ref: "#/components/schemas/CampaignBinLinkStatus" }
+        warehouseTaskId: { type: [string, "null"], format: uuid }
+        discrepancyAdjustmentId: { type: [string, "null"], format: uuid }
+        isSharedLink: { type: boolean }
+        settledAt: { type: [string, "null"], format: date-time }
+        cancelledAt: { type: [string, "null"], format: date-time }
+
+    CycleCountCampaignDetail:
+      type: object
+      required: [campaign, bins]
+      additionalProperties: false
+      properties:
+        campaign: { $ref: "#/components/schemas/CycleCountCampaign" }
+        bins:
+          type: array
+          items: { $ref: "#/components/schemas/CycleCountCampaignBin" }
+
+    CycleCountCampaignRedactedDetail:
+      type: object
+      required: [campaign, bins]
+      additionalProperties: false
+      properties:
+        campaign: { $ref: "#/components/schemas/CycleCountCampaignRedacted" }
+        bins:
+          type: array
+          items: { $ref: "#/components/schemas/CycleCountCampaignBinRedacted" }
+
+    CycleCountCampaignLaunchInput:
+      type: object
+      required: [title, selectionMode]
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120 }
+        selectionMode: { $ref: "#/components/schemas/CycleCountSelectionMode" }
+        binIds:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        targetZoneId: { type: [string, "null"], format: uuid }
+        targetAisleFrom: { type: [string, "null"], pattern: "^[A-Z0-9]{1,4}$", maxLength: 4 }
+        targetAisleTo: { type: [string, "null"], pattern: "^[A-Z0-9]{1,4}$", maxLength: 4 }
+        targetSkuIds:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items: { type: string, format: uuid }
+
+    CycleCountLaunchWarnings:
+      type: object
+      required:
+        - allocatedBinsCount
+        - expectedBinsCount
+        - linkedExistingTaskCount
+        - linkedPendingAdjustmentCount
+        - skippedInactiveBinsCount
+      additionalProperties: false
+      properties:
+        allocatedBinsCount: { type: integer, minimum: 0 }
+        expectedBinsCount: { type: integer, minimum: 0 }
+        linkedExistingTaskCount: { type: integer, minimum: 0 }
+        linkedPendingAdjustmentCount: { type: integer, minimum: 0 }
+        skippedInactiveBinsCount: { type: integer, minimum: 0 }
+
+    CycleCountCampaignLaunchResult:
+      type: object
+      required: [campaign, links, warnings, createdTaskIds]
+      additionalProperties: false
+      properties:
+        campaign: { $ref: "#/components/schemas/CycleCountCampaign" }
+        links:
+          type: array
+          items: { $ref: "#/components/schemas/CycleCountCampaignBin" }
+        warnings: { $ref: "#/components/schemas/CycleCountLaunchWarnings" }
+        createdTaskIds:
+          type: array
+          items: { type: string, format: uuid }
+
+    CampaignBinCancelResult:
+      type: object
+      required:
+        - campaign
+        - campaignBin
+        - sharedTaskPreserved
+        - cycleCountHoldReleased
+        - otherHoldRemainedActive
+      additionalProperties: false
+      properties:
+        campaign: { $ref: "#/components/schemas/CycleCountCampaign" }
+        campaignBin: { $ref: "#/components/schemas/CycleCountCampaignBin" }
+        sharedTaskPreserved: { type: boolean }
+        cycleCountHoldReleased: { type: boolean }
+        otherHoldRemainedActive: { type: boolean }
+
+    BlindRecountTask:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - status
+        - sourceOrigin
+        - sourceBinId
+        - sourceBinCanonicalAddress
+        - attemptNumber
+        - priorAuditorUserId
+        - assignedToUserId
+        - claimedAt
+        - completedAt
+        - lastReclaimedByUserId
+        - lastReclaimedAt
+        - lastReclaimReasonCode
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/BlindRecountTaskStatus" }
+        sourceOrigin: { $ref: "#/components/schemas/BlindRecountSourceOrigin" }
+        sourceBinId: { type: string, format: uuid }
+        sourceBinCanonicalAddress: { type: string, maxLength: 32 }
+        attemptNumber: { type: integer, minimum: 1 }
+        priorAuditorUserId: { type: [string, "null"], format: uuid }
+        assignedToUserId: { type: [string, "null"], format: uuid }
+        claimedAt: { type: [string, "null"], format: date-time }
+        completedAt: { type: [string, "null"], format: date-time }
+        lastReclaimedByUserId: { type: [string, "null"], format: uuid }
+        lastReclaimedAt: { type: [string, "null"], format: date-time }
+        lastReclaimReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/TaskReclaimReasonCode" }
+            - { type: "null" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    BlindRecountTaskPage:
+      type: object
+      required: [items, has_next, has_prev]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/BlindRecountTask" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+
+    BlindRecountClaimResult:
+      type: object
+      required: [task, claimToken, targetBinBarcode, sameAuditorRecountBadge]
+      additionalProperties: false
+      properties:
+        task: { $ref: "#/components/schemas/BlindRecountTask" }
+        claimToken: { type: string, format: uuid }
+        targetBinBarcode: { type: string, maxLength: 32 }
+        sameAuditorRecountBadge: { type: boolean }
+
+    SimulateScanCatalogItem:
+      type: object
+      required:
+        - skuId
+        - skuCode
+        - skuName
+        - barcode
+        - isBatchTracked
+        - packagingId
+        - packagingName
+        - baseUnitsPerPackage
+      additionalProperties: false
+      properties:
+        skuId: { type: string, format: uuid }
+        skuCode: { type: string, maxLength: 64 }
+        skuName: { type: string, maxLength: 160 }
+        barcode: { type: string, maxLength: 120 }
+        isBatchTracked: { type: boolean }
+        packagingId: { type: [string, "null"], format: uuid }
+        packagingName: { type: [string, "null"], maxLength: 80 }
+        baseUnitsPerPackage: { type: integer, minimum: 1 }
+
+    SimulateScanCatalogResponse:
+      type: object
+      required: [assignedBinId, assignedBinBarcode, items, has_next, has_prev]
+      additionalProperties: false
+      properties:
+        assignedBinId: { type: string, format: uuid }
+        assignedBinBarcode: { type: string, maxLength: 32 }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SimulateScanCatalogItem" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+
+    BlindCountLineInput:
+      type: object
+      required: [skuId, qualityStatus, quantity]
+      additionalProperties: false
+      properties:
+        skuId: { type: string, format: uuid }
+        skuPackagingId: { type: [string, "null"], format: uuid }
+        batchId: { type: [string, "null"], format: uuid }
+        qualityStatus:
+          type: string
+          const: good
+        quantity: { type: integer, minimum: 1 }
+
+    UnmatchedFindingInput:
+      type: object
+      description: Requires at least one of scannedSkuCode or linkedSkuId (mirrors chk_unmatched_findings_sku_present)
+      required: [findingKind, quantity]
+      additionalProperties: false
+      properties:
+        findingKind: { $ref: "#/components/schemas/UnmatchedFindingKind" }
+        scannedSkuCode: { type: [string, "null"], minLength: 1, maxLength: 120 }
+        scannedBatchCode: { type: [string, "null"], minLength: 1, maxLength: 120 }
+        linkedSkuId: { type: [string, "null"], format: uuid }
+        linkedBatchId: { type: [string, "null"], format: uuid }
+        quantity: { type: integer, minimum: 1 }
+        note: { type: [string, "null"], maxLength: 500 }
+
+    BlindCountSubmitInput:
+      type: object
+      required: [claimToken, confirmedEmptyBin, countedLines, unmatchedFindings]
+      additionalProperties: false
+      properties:
+        claimToken: { type: string, format: uuid }
+        confirmedEmptyBin: { type: boolean }
+        countedLines:
+          type: array
+          items: { $ref: "#/components/schemas/BlindCountLineInput" }
+        unmatchedFindings:
+          type: array
+          items: { $ref: "#/components/schemas/UnmatchedFindingInput" }
+
+    BlindCountSubmitResult:
+      type: object
+      required:
+        - outcome
+        - taskId
+        - discrepancyAdjustmentId
+        - freezeHoldsReleased
+        - manualHoldRemainedActive
+        - advancedCampaignIds
+      additionalProperties: false
+      properties:
+        outcome:
+          type: string
+          enum: [auto_closed_zero_variance, pending_discrepancy_review]
+        taskId: { type: string, format: uuid }
+        discrepancyAdjustmentId: { type: [string, "null"], format: uuid }
+        freezeHoldsReleased: { type: boolean }
+        manualHoldRemainedActive: { type: boolean }
+        advancedCampaignIds:
+          type: array
+          items: { type: string, format: uuid }
+
+    BlindRecountReclaimInput:
+      type: object
+      required: [reasonCode]
+      additionalProperties: false
+      properties:
+        reasonCode: { $ref: "#/components/schemas/TaskReclaimReasonCode" }
+        reasonExplanation: { type: [string, "null"], maxLength: 500 }
+
+    DiscrepancyAdjustment:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - binId
+        - binCanonicalAddress
+        - warehouseTaskId
+        - attemptNumber
+        - status
+        - countedByUserId
+        - countedAt
+        - confirmedEmptyBin
+        - priorBalanceViewedFlag
+        - priorBalanceViewedAt
+        - sameAuditorRecountBadge
+        - defaultQuarantineBinId
+        - resolvedByUserId
+        - resolvedAt
+        - approvalReasonCode
+        - selfApprovalBadge
+        - selfApprovalReasonCode
+        - selfApprovalExplanation
+        - rejectionReasonCode
+        - rejectionReasonExplanation
+        - nextRecountTaskId
+        - unmatchedCount
+        - hasNonZeroVariance
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        binId: { type: string, format: uuid }
+        binCanonicalAddress: { type: string, maxLength: 32 }
+        warehouseTaskId: { type: string, format: uuid }
+        attemptNumber: { type: integer, minimum: 1 }
+        status: { $ref: "#/components/schemas/DiscrepancyAdjustmentStatus" }
+        countedByUserId: { type: string, format: uuid }
+        countedAt: { type: string, format: date-time }
+        confirmedEmptyBin: { type: boolean }
+        priorBalanceViewedFlag: { type: boolean }
+        priorBalanceViewedAt: { type: [string, "null"], format: date-time }
+        sameAuditorRecountBadge: { type: boolean }
+        defaultQuarantineBinId: { type: [string, "null"], format: uuid }
+        resolvedByUserId: { type: [string, "null"], format: uuid }
+        resolvedAt: { type: [string, "null"], format: date-time }
+        approvalReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/ApprovalReasonCode" }
+            - { type: "null" }
+        selfApprovalBadge:
+          oneOf:
+            - { $ref: "#/components/schemas/SelfApprovalBadge" }
+            - { type: "null" }
+        selfApprovalReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/SelfApprovalReasonCode" }
+            - { type: "null" }
+        selfApprovalExplanation: { type: [string, "null"], maxLength: 500 }
+        rejectionReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/RejectionReasonCode" }
+            - { type: "null" }
+        rejectionReasonExplanation: { type: [string, "null"], maxLength: 500 }
+        nextRecountTaskId: { type: [string, "null"], format: uuid }
+        unmatchedCount: { type: integer, minimum: 0 }
+        hasNonZeroVariance: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    DiscrepancyAdjustmentRedacted:
+      type: object
+      description: Redacted summary served whenever activeRole is inventory_auditor (zero variance, outcome tags, or prior-view flags)
+      required:
+        - id
+        - warehouseId
+        - binId
+        - binCanonicalAddress
+        - warehouseTaskId
+        - attemptNumber
+        - status
+        - countedAt
+        - resolvedAt
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        binId: { type: string, format: uuid }
+        binCanonicalAddress: { type: string, maxLength: 32 }
+        warehouseTaskId: { type: string, format: uuid }
+        attemptNumber: { type: integer, minimum: 1 }
+        status: { $ref: "#/components/schemas/DiscrepancyAdjustmentStatus" }
+        countedAt: { type: string, format: date-time }
+        resolvedAt: { type: [string, "null"], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    DiscrepancyAdjustmentPage:
+      type: object
+      required: [items, has_next, has_prev]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            oneOf:
+              - { $ref: "#/components/schemas/DiscrepancyAdjustment" }
+              - { $ref: "#/components/schemas/DiscrepancyAdjustmentRedacted" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+
+    DiscrepancyAdjustmentLine:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - discrepancyAdjustmentId
+        - skuId
+        - skuCode
+        - batchId
+        - batchCode
+        - qualityStatus
+        - expectedQuantity
+        - countedQuantity
+        - varianceQuantity
+        - outcomeTag
+        - isBatchOnHold
+        - isBatchExpiredAtReview
+        - targetQuarantineBinId
+        - createdAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        discrepancyAdjustmentId: { type: string, format: uuid }
+        skuId: { type: string, format: uuid }
+        skuCode: { type: string, maxLength: 64 }
+        batchId: { type: [string, "null"], format: uuid }
+        batchCode: { type: [string, "null"], maxLength: 120 }
+        qualityStatus: { $ref: "#/components/schemas/QualityStatus" }
+        expectedQuantity: { type: integer, minimum: 0 }
+        countedQuantity: { type: integer, minimum: 0 }
+        varianceQuantity: { type: integer }
+        outcomeTag: { $ref: "#/components/schemas/DiscrepancyOutcomeTag" }
+        isBatchOnHold: { type: boolean }
+        isBatchExpiredAtReview: { type: boolean }
+        targetQuarantineBinId: { type: [string, "null"], format: uuid }
+        createdAt: { type: string, format: date-time }
+
+    AuditorSubmittedRawLine:
+      type: object
+      description: Auditor's own submitted physical count line (only countedQuantity > 0; never omitted expected tuples or variance)
+      required: [skuId, skuCode, batchId, batchCode, qualityStatus, countedQuantity]
+      additionalProperties: false
+      properties:
+        skuId: { type: string, format: uuid }
+        skuCode: { type: string, maxLength: 64 }
+        batchId: { type: [string, "null"], format: uuid }
+        batchCode: { type: [string, "null"], maxLength: 120 }
+        qualityStatus: { $ref: "#/components/schemas/QualityStatus" }
+        countedQuantity: { type: integer, minimum: 1 }
+
+    UnmatchedFinding:
+      type: object
+      required:
+        - id
+        - warehouseId
+        - discrepancyAdjustmentId
+        - findingKind
+        - scannedSkuCode
+        - scannedBatchCode
+        - quantity
+        - note
+        - linkedSkuId
+        - linkedBatchId
+        - relinkedByUserId
+        - relinkedAt
+        - targetQuarantineBinId
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouseId: { type: string, format: uuid }
+        discrepancyAdjustmentId: { type: string, format: uuid }
+        findingKind: { $ref: "#/components/schemas/UnmatchedFindingKind" }
+        scannedSkuCode: { type: [string, "null"], minLength: 1, maxLength: 120 }
+        scannedBatchCode: { type: [string, "null"], minLength: 1, maxLength: 120 }
+        quantity: { type: integer, minimum: 1 }
+        note: { type: [string, "null"], maxLength: 500 }
+        linkedSkuId: { type: [string, "null"], format: uuid }
+        linkedBatchId: { type: [string, "null"], format: uuid }
+        relinkedByUserId: { type: [string, "null"], format: uuid }
+        relinkedAt: { type: [string, "null"], format: date-time }
+        targetQuarantineBinId: { type: [string, "null"], format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    QuarantineBinOption:
+      type: object
+      required: [id, canonicalAddress]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        canonicalAddress: { type: string, maxLength: 32 }
+
+    AuditAdvisoryWarnings:
+      type: object
+      required: [exceedsBinMaxWeight, staticBinPrimarySkuMismatch]
+      additionalProperties: false
+      properties:
+        exceedsBinMaxWeight: { type: boolean }
+        staticBinPrimarySkuMismatch: { type: boolean }
+
+    DiscrepancyAdjustmentDetail:
+      type: object
+      required:
+        - adjustment
+        - lines
+        - unmatchedFindings
+        - availableQuarantineBins
+        - advisoryWarnings
+        - canSelfApprove
+        - requiresSoleSupervisorOverride
+      additionalProperties: false
+      properties:
+        adjustment: { $ref: "#/components/schemas/DiscrepancyAdjustment" }
+        lines:
+          type: array
+          items: { $ref: "#/components/schemas/DiscrepancyAdjustmentLine" }
+        unmatchedFindings:
+          type: array
+          items: { $ref: "#/components/schemas/UnmatchedFinding" }
+        availableQuarantineBins:
+          type: array
+          items: { $ref: "#/components/schemas/QuarantineBinOption" }
+        advisoryWarnings: { $ref: "#/components/schemas/AuditAdvisoryWarnings" }
+        canSelfApprove: { type: boolean }
+        requiresSoleSupervisorOverride: { type: boolean }
+
+    DiscrepancyAdjustmentRedactedDetail:
+      type: object
+      required: [adjustment, submittedLines, unmatchedFindings]
+      additionalProperties: false
+      properties:
+        adjustment: { $ref: "#/components/schemas/DiscrepancyAdjustmentRedacted" }
+        submittedLines:
+          type: array
+          items: { $ref: "#/components/schemas/AuditorSubmittedRawLine" }
+        unmatchedFindings:
+          type: array
+          items: { $ref: "#/components/schemas/UnmatchedFinding" }
+
+    UnmatchedFindingRelinkInput:
+      type: object
+      required: [linkedSkuId]
+      additionalProperties: false
+      properties:
+        linkedSkuId: { type: string, format: uuid }
+        linkedBatchId: { type: [string, "null"], format: uuid }
+
+    LineQuarantineBinOverride:
+      type: object
+      required: [lineId, targetQuarantineBinId]
+      additionalProperties: false
+      properties:
+        lineId: { type: string, format: uuid }
+        targetQuarantineBinId: { type: string, format: uuid }
+
+    FindingQuarantineBinOverride:
+      type: object
+      required: [findingId, targetQuarantineBinId]
+      additionalProperties: false
+      properties:
+        findingId: { type: string, format: uuid }
+        targetQuarantineBinId: { type: string, format: uuid }
+
+    DiscrepancyAdjustmentApproveInput:
+      type: object
+      additionalProperties: false
+      properties:
+        defaultQuarantineBinId: { type: [string, "null"], format: uuid }
+        lineQuarantineBinOverrides:
+          type: array
+          items: { $ref: "#/components/schemas/LineQuarantineBinOverride" }
+        findingQuarantineBinOverrides:
+          type: array
+          items: { $ref: "#/components/schemas/FindingQuarantineBinOverride" }
+        selfApprovalReasonCode:
+          oneOf:
+            - { $ref: "#/components/schemas/SelfApprovalReasonCode" }
+            - { type: "null" }
+        selfApprovalExplanation: { type: [string, "null"], maxLength: 500 }
+
+    DiscrepancyAdjustmentApproveResult:
+      type: object
+      required:
+        - adjustment
+        - ledgerEntryIds
+        - freezeHoldsReleased
+        - manualHoldRemainedActive
+        - advancedCampaignIds
+        - advisoryWarnings
+      additionalProperties: false
+      properties:
+        adjustment: { $ref: "#/components/schemas/DiscrepancyAdjustment" }
+        ledgerEntryIds:
+          type: array
+          items: { type: string, format: uuid }
+        freezeHoldsReleased: { type: boolean }
+        manualHoldRemainedActive: { type: boolean }
+        advancedCampaignIds:
+          type: array
+          items: { type: string, format: uuid }
+        advisoryWarnings: { $ref: "#/components/schemas/AuditAdvisoryWarnings" }
+
+    DiscrepancyAdjustmentRejectInput:
+      type: object
+      required: [rejectionReasonCode]
+      additionalProperties: false
+      properties:
+        rejectionReasonCode: { $ref: "#/components/schemas/RejectionReasonCode" }
+        rejectionReasonExplanation: { type: [string, "null"], maxLength: 500 }
+
+    DiscrepancyAdjustmentRejectResult:
+      type: object
+      required: [adjustment, nextRecountTask]
+      additionalProperties: false
+      properties:
+        adjustment: { $ref: "#/components/schemas/DiscrepancyAdjustment" }
+        nextRecountTask: { $ref: "#/components/schemas/BlindRecountTask" }
