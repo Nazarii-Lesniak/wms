@@ -1,0 +1,6 @@
+DROP INDEX IF EXISTS idx_discrepancy_adjustment_lines_quarantine_bin;
+DROP INDEX IF EXISTS idx_discrepancy_adjustment_lines_warehouse_batch;
+DROP INDEX IF EXISTS idx_discrepancy_adjustment_lines_warehouse_sku;
+DROP INDEX IF EXISTS idx_discrepancy_adjustment_lines_warehouse_adjustment;
+
+DROP TABLE IF EXISTS discrepancy_adjustment_lines;
