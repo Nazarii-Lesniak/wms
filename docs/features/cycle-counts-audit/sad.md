@@ -220,6 +220,322 @@ sequenceDiagram
     Web-->>Supervisor: Return to SCR-05 or SCR-03
 ```
 
+### Flow US-01 — Launch and cancel Cycle Count Campaigns
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant UI as ui
+    participant S as service
+    participant D as data-store
+
+    Note over U,UI: Precondition: Active Supervisor or Dispatcher in SCR-01 and SCR-02
+    U->>UI: Select Storage Bins, Zone range, or SKU union (full-Bin label) and confirm launch
+    UI->>S: Launch Cycle Count Campaign
+    S->>D: Verify active membership, active role, and rate limit
+    alt Non-member or unauthorized role
+        S-->>UI: Hide-existence denial or role authorization error
+        UI-->>U: Show denial without mutation
+    else Zero targets, explicit inactive or non-Storage Bin, empty SKU union, or cap exceeded
+        S-->>UI: Validation error naming target, union, or cap rule
+        UI-->>U: Keep SCR-02 open with inline feedback
+    else Valid launch targets
+        S->>D: Lock warehouse, bins, tasks, and check allocated/expected plus active overlaps
+        S->>D: Acquire cycle_count Freeze Hold and redirect expected commitments
+        Note over S,D: persists cycle_count_campaigns, cycle_count_campaign_bins, bin_freeze_holds, bins.is_frozen
+        S->>D: Link overlapping active task or Pending Review adjustment, else create open Blind Recount Tasks
+        Note over S,D: persists warehouse_tasks (source_origin = cycle_count_campaign)
+        D-->>S: Commit
+        S-->>UI: Campaign created with overlap and allocated/expected warnings
+        UI-->>U: Show SCR-01 campaign progress
+    end
+
+    Note over U,UI: Cancel branch for open campaign-origin count from SCR-01
+    U->>UI: Cancel open campaign count
+    UI->>S: Cancel campaign bin count
+    S->>D: Lock warehouse, campaign, campaign_bin, task, and bin
+    alt Not authorized or count is in_progress, Pending Review, or rejected attempt+1
+        S-->>UI: Block cancellation with lifecycle or role explanation
+    else Linked to shared Short-Pick or other campaign
+        S->>D: Detach only this campaign link and update campaign status
+        Note over S,D: persists cycle_count_campaign_bins detach and campaign status (shared task and hold stay active)
+        S-->>UI: Detached without cancelling shared task
+    else Standalone open campaign-origin task
+        S->>D: Cancel task, release cycle_count Freeze Hold only, keep manual or short_pick holds
+        Note over S,D: persists warehouse_tasks cancelled, bin_freeze_holds released, bins.is_frozen, campaign status
+        S-->>UI: Cancelled (campaign Cancelled if all cancelled, else Completed with indicator)
+    end
+    Note over U,UI: Postcondition: Zero duplicate active Blind Recount Tasks per Bin
+```
+
+### Flow US-02 — Claim and execute strictly blind full-Bin counts
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant UI as ui
+    participant S as service
+    participant D as data-store
+
+    Note over U,UI: Precondition: Active Inventory Auditor in SCR-03 with open Blind Recount Task
+    U->>UI: Claim open Blind Recount Task
+    UI->>S: Claim Blind Recount Task
+    S->>D: Lock warehouse, check role, single active task, and Claim-time attempt+1 exclusion
+    alt Unauthorized, already claimed, holds another active task, or prior auditor blocked in Custom Warehouse
+        S-->>UI: Block claim with plain-language reason
+        UI-->>U: Remain on SCR-03
+    else Claim succeeds
+        S->>D: Assign task in_progress and generate fresh claim token
+        Note over S,D: persists warehouse_tasks assignee and claim_token
+        D-->>S: Task assigned with Bin canonical address only (no expected SKUs or quantities)
+        S-->>UI: Open SCR-04 with claim token and general catalog Simulate Scan pool
+    end
+
+    Note over U,UI: Scanning happens locally in browser draft keyed by claim token (zero server writes per scan)
+    U->>UI: Scan Bin, SKU or Packaging or QR, Batch, or log Unmatched Finding
+    UI->>UI: Validate barcode, Bin match, integer qty >= 1, non-blank Batch if tracked, live UoM preview
+
+    U->>UI: Submit count (or check unconditional empty-Bin confirmation if 0 lines)
+    UI->>S: Submit blind count with claim token and raw lines
+    S->>D: Verify active role, rate limit, matching claim token, and in_progress state
+    alt Zero lines without empty-Bin confirmation or stale/reclaimed token or already closed
+        S-->>UI: Reject submission without leaking expected stock
+    else Valid submission
+        S->>D: Lock warehouse, task, bin, and read live Stock Quant on_hand baseline
+        S->>S: Compute whole-Bin variance (omitted expected tuples = 0) and inspect Unmatched Findings
+        S->>D: Check prior-view log within lookback window
+        alt Zero variance and zero Unmatched Findings
+            S->>D: Mark task completed, advance campaigns, release cycle_count and short_pick holds only
+            Note over S,D: persists warehouse_tasks completed, bin_freeze_holds released, bins.is_frozen, campaign status
+            D-->>S: Commit
+            S-->>UI: Auto-closed cleanly
+        else Any non-zero variance or Unmatched Finding
+            S->>D: Mark task completed and create whole-Bin Pending Review adjustment with baseline snapshot
+            Note over S,D: persists discrepancy_adjustments, discrepancy_adjustment_lines, unmatched_findings
+            D-->>S: Commit
+            S-->>UI: Pending supervisor review (audit Freeze Hold remains active)
+        end
+        UI-->>U: Clear client draft and return to SCR-03
+    end
+    Note over U,UI: Postcondition: Omitted expected tuples are always accounted as 0 and manual holds stay active
+```
+
+### Flow US-03 — Review, re-link, and settle Discrepancy Adjustments
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant UI as ui
+    participant S as service
+    participant D as data-store
+
+    Note over U,UI: Precondition: Active Warehouse Manager / Supervisor in SCR-05 and SCR-06
+    U->>UI: Open Pending Review Discrepancy Adjustment
+    UI->>S: Fetch whole-Bin adjustment detail
+    S->>D: Verify membership, active role, and load lines, badges, advisories, and prior-view notice
+    S-->>UI: Whole-Bin detail (matched, shorted, omitted 0, surplus, swapped Batch, Unmatched Findings)
+
+    opt Missing SKU or Batch was registered or activated by Dispatcher
+        U->>UI: Re-link Unmatched Finding to active catalog SKU or Batch
+        UI->>S: Re-link finding
+        S->>D: Verify Supervisor role and active catalog record
+        Note over S,D: persists unmatched_findings linked catalog reference
+        S-->>UI: Updated finding row
+    end
+
+    U->>UI: Submit whole-Bin decision (Approve or Reject)
+    UI->>S: Resolve Discrepancy Adjustment
+    S->>D: Begin transaction and lock warehouse, adjustment, bin, and quants
+    alt Adjustment already settled (concurrent Approve or Reject race)
+        S-->>UI: Reject duplicate settlement cleanly
+    else Approve (automatically stamps cycle_count_variance)
+        S->>D: Check Account Holder SoD against active accepted supervisors and Warehouse Owner
+        alt Blocked self-approval in Custom Warehouse or sole supervisor missing Reason Code and note
+            S-->>UI: Block approval with SoD or Reason Code message
+        else Unlinked SKU or Batch finding, missing Quarantine Bin, drifted on_hand baseline, or on_hand below allocated
+            S-->>UI: Block atomically naming invariant (direct to cancel/re-allocate order or Reject)
+        else All invariants pass
+            S->>D: Post zero-sum Stock Ledger entries, Quarantine routing (expired or held surplus = quarantine), direct reclass min(expected, found)
+            Note over S,D: persists stock_quants, stock_ledger (cycle_count_variance), discrepancy_adjustments Approved, audit badges
+            S->>D: Release cycle_count and short_pick holds only (manual holds stay) and advance campaigns
+            D-->>S: Commit
+            S-->>UI: Approved whole-Bin settlement
+        end
+    else Reject with mandatory Reason Code (including typoed findings)
+        alt Missing Reason Code or note for other
+            S-->>UI: Block rejection requiring Reason Code
+        else Valid Reason Code
+            S->>D: Mark attempt N Rejected, keep Bin frozen, spawn open attempt+1 Blind Recount Task
+            Note over S,D: persists discrepancy_adjustments Rejected, warehouse_tasks attempt+1 with prior_auditor_user_id
+            D-->>S: Commit
+            S-->>UI: Rejected and mandatory recount queued in SCR-03
+        end
+    end
+    Note over U,UI: Postcondition: Single-winner whole-Bin outcome with zero Stock Ledger drift
+```
+
+### Flow US-04 — Reclaim stalled recounts and manage Freeze Holds
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant UI as ui
+    participant S as service
+    participant D as data-store
+
+    Note over U,UI: Precondition: Active Warehouse Manager / Supervisor opening SCR-07 from SCR-01, SCR-03, or Bin detail
+    U->>UI: Choose Reclaim, Layer manual hold, Full unblock, or Release manual hold only
+    UI->>S: Submit Freeze Hold or reclaim command
+    S->>D: Verify active role, rate limit, and lock warehouse, task, and bin
+    alt Unauthorized or missing Reason Code (and note for other)
+        S-->>UI: Block command with plain-language error
+    else Reclaim stalled in_progress Blind Recount Task
+        alt Task is not in_progress
+            S-->>UI: Block reclaim (task already open or closed)
+        else Valid reclaim
+            S->>D: Return task to open, clear assignee, rotate claim_token, keep Freeze Hold active
+            Note over S,D: persists warehouse_tasks open with rotated claim_token (invalidates client drafts)
+            D-->>S: Commit
+            S-->>UI: Reclaimed to SCR-03
+        end
+    else Layer manual Freeze Hold
+        alt Active manual Freeze Hold already exists on Bin
+            S-->>UI: Reject duplicate manual hold
+        else Safe to layer onto audit-frozen or unfrozen Bin
+            S->>D: Insert manual bin_freeze_holds row and ensure bins.is_frozen = true
+            Note over S,D: persists bin_freeze_holds manual, bin_freeze_events, bins.is_frozen
+            D-->>S: Commit
+            S-->>UI: Manual Freeze Hold layered without unfreeze window
+        end
+    else Full manual Bin unblock
+        alt Active Blind Recount Task or Pending Review Discrepancy Adjustment exists
+            S-->>UI: Block premature unblock until count or adjustment settles
+        else No active audit blocker
+            S->>D: Release active manual hold and set bins.is_frozen = EXISTS(active holds)
+            Note over S,D: persists bin_freeze_holds released, bin_freeze_events, bins.is_frozen
+            D-->>S: Commit
+            S-->>UI: Bin unblocked if zero holds remain
+        end
+    else Release coexisting manual hold record only
+        S->>D: Release manual hold record while keeping active audit or short_pick hold and bins.is_frozen = true
+        Note over S,D: persists bin_freeze_holds manual released (audit hold keeps Soft Freeze active)
+        D-->>S: Commit
+        S-->>UI: Manual hold cleared (Bin remains frozen under audit)
+    end
+    Note over U,UI: Postcondition: Manual holds never clear on audit close and premature unblock is prevented
+```
+
+### Flow US-05 — Blind-count secrecy, prior-view tracking, and cross-module guards
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant UI as ui
+    participant S as service
+    participant D as data-store
+
+    Note over U,UI: Precondition: Authenticated warehouse member navigating Workspace Shell or switching roles
+    alt Member active role is Inventory Auditor browsing audit or inventory views
+        U->>UI: Open SCR-01, SCR-03, SCR-05, or inventory stock/ledger view
+        UI->>S: Query warehouse records with activeRole = inventory_auditor
+        S->>D: Query excluding redacted fields from filter and search predicates
+        Note over S,D: does NOT upsert audit_balance_view_logs on redacted routes
+        S-->>UI: Redacted DTO (no SKU titles, target filters, expected SKUs, outcome tags, balances, or variances)
+    else Member visits non-redacted balance-bearing view (inventory, inbound, outbound, campaign targets, adjustment history)
+        U->>UI: Open non-redacted balance view
+        UI->>S: Fetch records
+        S->>D: Upsert last_viewed_at per (warehouse_id, user_id)
+        Note over S,D: persists audit_balance_view_logs (coarse per-member warehouse timestamp)
+        S-->>UI: Full role-scoped records
+    else Member switches role while holding in_progress Blind Recount Task
+        U->>UI: Switch role via Role Switcher
+        S-->>UI: Return active task summary
+        UI-->>U: Show persistent Active Task/Cart Banner linking back to SCR-04
+    else Admin revokes Inventory Auditor role, removes member, or member departs voluntarily
+        UI->>S: Request membership or role mutation
+        S->>D: Check active-work guard for in_progress Blind Recount Task
+        alt Holds in_progress Blind Recount Task
+            S-->>UI: Block mutation until task submitted or supervisor-reclaimed in SCR-07
+        else No active task or cart
+            S-->>UI: Apply membership or role change
+        end
+    else Dual-role worker claims any floor task (putaway, pick, putback, blind_recount)
+        UI->>S: Claim task
+        S->>D: Enforce single active in_progress task per worker across all task types
+        alt Already holds an active task
+            S-->>UI: Block claim with active-task explanation
+        else Free worker
+            S-->>UI: Claim succeeds
+        end
+    end
+    Note over U,UI: Postcondition: Zero network-level blind leaks and zero stranded recounts on role changes
+```
+
+### Flow US-06 — Monitor audit directories and queues with idle-gated polling
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant UI as ui
+    participant S as service
+    participant D as data-store
+
+    Note over U,UI: Precondition: Authenticated user in bilingual uk (default) or en workspace on mobile or desktop
+    U->>UI: Open SCR-01, SCR-03, or SCR-05 and apply search or filter
+    UI->>S: Fetch tenant-scoped audit directory or queue
+    S->>D: Verify active warehouse membership
+    alt Non-member probing another warehouse
+        S-->>UI: Hide warehouse existence completely (Not Found)
+    else Active warehouse member (any of 9 roles)
+        S->>D: Cursor-paginated query (redacted fields excluded from search when Inventory Auditor)
+        D-->>S: Bounded page (<= 100 rows)
+        S-->>UI: Role-scoped or redacted DTO
+        UI-->>U: Render responsive desktop table or mobile stacked cards
+    end
+    loop Every 8-10 seconds while screen stays open
+        alt Tab visible AND user idle <= 90 seconds
+            UI->>S: Refresh active directory or queue (zero cron jobs)
+        else Tab hidden OR user idle > 90 seconds
+            UI-->>UI: Pause polling (0 background requests)
+        end
+    end
+    Note over U,UI: Postcondition: Live multi-role visibility within free-tier compute ceiling
+```
+
+### §6 Use-case and AC coverage map
+
+| §4 User Story / §5 AC | Covered by §6 Flow | Branch / Note |
+|---|---|---|
+| `US-01` | Flow US-01 | Full launch + cancel lifecycle (`SCR-01`, `SCR-02`) |
+| `US-02` | Flow US-02 + Critical flow 1 | Atomic claim, client draft, empty-`Bin`, variance split (`SCR-03`, `SCR-04`) |
+| `US-03` | Flow US-03 + Critical flow 2 | Review, re-link, SoD, Approve/Reject (`SCR-05`, `SCR-06`) |
+| `US-04` | Flow US-04 | Reclaim, layer manual hold, unblock guards (`SCR-07`) |
+| `US-05` | Flow US-05 | Redaction, prior-view log, banner, revoke/max-1 guards |
+| `US-06` | Flow US-06 | 9-role browse/filter, hide-existence, idle-gated polling |
+| `AC-01` | Flow US-01 | Valid launch targets, `cycle_count` hold, overlap link, detach-only cancel |
+| `AC-02` | Flow US-01 | Invalid targets, empty `SKU` union, cap overflow, cancel block |
+| `AC-03` | Flow US-02, Critical flow 1 | Blind claim, `Simulate Scan` catalog pool, empty-`Bin`, zero-variance auto-close |
+| `AC-04` | Flow US-02, Critical flow 1 | Omitted = `0`, `Unmatched Finding`, whole-`Bin` `Pending Review` adjustment |
+| `AC-05` | Flow US-02 | Bad scan, qty `<= 0`, blank `Batch`, missing empty confirm, stale claim token, max-1 |
+| `AC-06` | Flow US-03, Critical flow 2 | Re-link, `cycle_count_variance`, approval-time expiry, `Quarantine` routing, Reject `attempt + 1` |
+| `AC-07` | Flow US-03 | Race guard, no partial approve, `on_hand` drift, `allocated`, unlinked finding, missing `Quarantine` `Bin` |
+| `AC-08` | Flow US-03 | `Account Holder` SoD, `Custom Warehouse` sole-supervisor override, `Sandbox` badge |
+| `AC-09` | Flow US-04 | Reclaim (`claim_token` rotation), layer manual hold, reject duplicate manual hold |
+| `AC-10` | Flow US-04 | Block full unblock during active count; release coexisting manual hold only |
+| `AC-11` | Flow US-05, Flow US-06 | 9-role `uk`/`en` parity, 8–10 s idle-gated polling, full `Inventory Auditor` redaction |
+| `AC-12` | Flows US-01..US-04, US-06 | Hide-existence non-member denial + server-side role guards on every mutation |
+| `AC-13` | Flows US-01..US-05 | (a) overlap link, (b) `settleAuditDiscrepancyInTx`, (c) `expected` redirect & Bin guard, (d) revoke/leave block, (e) banner + prior-view log, (f) max-1 across task types |
+
+**Flagged items for `data-model` / `design` (not auto-authored ADRs):**
+- Persist notes highlight indexes needed in `0043+`: `bin_freeze_holds (warehouse_id, bin_id, is_active)` + partial unique active `manual`; `cycle_count_campaign_bins (warehouse_id, campaign_id)` and `(warehouse_id, warehouse_task_id)` / `(warehouse_id, discrepancy_adjustment_id)`; `discrepancy_adjustments (warehouse_id, status, bin_id)`; `audit_balance_view_logs (warehouse_id, user_id)` PK/unique.
+- Extending `setBinOccupancyProvider` and `setActiveWorkProvider` in `src/instrumentation.ts` (already noted in `sad.md` §8) keeps `warehouses` and `topology` decoupled from `audit` internals.
+
 ## 7. Deployment view
 
 `cycle-counts-audit` deploys inside the existing Vercel Free Next.js `16.5` serverless application and Neon Free PostgreSQL `18` database with zero new infrastructure units, zero background workers, and zero cron jobs. Paired SQL migrations (`0043+`) run via `pnpm db:migrate` before rollout.
