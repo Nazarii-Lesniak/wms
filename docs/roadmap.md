@@ -1,6 +1,6 @@
 ---
 status: living
-updated_at: "2026-12-22"
+updated_at: "2026-12-23"
 ---
 
 # Roadmap — wms
@@ -26,7 +26,7 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 | 5 | ACID three-counter inventory ledger & movement engine (`Stock_Quant` on-hand/allocated/expected, immutable zero-sum `Stock_Ledger`, virtual transit/system locations `cart_user_<id>` / `external_supplier` / `shipped` / `lost_and_found`, deterministic `FOR UPDATE` locking, static-bin & rule-based putaway suggestion, FEFO/FIFO allocation, manual bin-to-bin moves & stock view) — [`inventory-ledger`](features/inventory-ledger/spec.md) | `docs/idea-brief.md` `## 2. Problem`, `## 5. Out of scope` | L | shipped |
 | 6 | Inbound ASN receiving, quarantine & putaway tasks (`Draft -> Expected -> In Receiving -> Received/Discrepancy -> Closed`, 3-way barcode input with USB wedge / camera / 1-tap Simulate Scan, batch/expiry entry, defect/quarantine/surplus/shortage Reason Codes, SKU/bin label printing, `FOR UPDATE SKIP LOCKED` task queue for rule-suggested putaway with soft-frozen bin redirection) — [`inbound-receiving`](features/inbound-receiving/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | shipped |
 | 7 | Outbound orders, FEFO snake-picking, packing & shipping (`New -> Allocated -> In Picking -> Picked -> Checked -> Packed -> Shipped` / `Cancelled`, VIP priority, bound transit reservations across `cart -> pack_station -> expedition`, `pick_sequence` snake-route picking, `short-pick` soft-freeze + alternate re-allocation / Short-Shipped completion, distinct Checker & Packer verification + package labels, Loader/Shipper final write-off, post-pick `Cancelled` mandatory `Putback` task) — [`outbound-fulfillment`](features/outbound-fulfillment/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | L | shipped |
-| 8 | Blind cycle counts, short-pick recounts & supervisor audit adjustments → see [Not yet specified](#not-yet-specified) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | fog | idea |
+| 8 | Blind cycle counts, short-pick recounts & supervisor audit adjustments (manual `Cycle Count Campaign` launches + `Short-Pick` `Blind Recount Task` queue, full-`Bin` blind counting with `Unmatched Finding` capture & secrecy redaction, origin-tagged `Freeze Hold` coexistence, whole-`Bin` `Discrepancy Adjustment` review with `lost_and_found` & `Quarantine` routing, `Account Holder` segregation of duties, stalled recount reclaim) — [`cycle-counts-audit`](features/cycle-counts-audit/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | spec'd |
 | 9 | Evaluator Sandbox Warehouse seeder & operational/analytical dashboards → see [Not yet specified](#not-yet-specified) | `docs/idea-brief.md` `## 2. Problem`, `## 7. Recommendation` | fog | idea |
 | 10 | Public landing page, simulated Pricing tier & visual brand polish → see [Not yet specified](#not-yet-specified) | `docs/idea-brief.md` `## 5. Out of scope`, `## 8. Open questions` | fog | idea |
 
@@ -34,7 +34,6 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 
 | Area | What we'd have to learn | Blocks | How it gets sharpened |
 |---|---|:---:|---|
-| Blind cycle counts, short-pick recounts & supervisor audit adjustments (`src/modules/audit`) | Exact blind-count UX on mobile/desktop, discrepancy tolerance thresholds, supervisor approval queue flow for `lost_and_found` compensating ledger entries, and automatic bin unfreeze rules after recount sign-off | 8 | Recon + `/sdd:specify` after Outbound orders, FEFO snake-picking, packing & shipping proves real `short-pick` and ledger behaviors |
 | Evaluator Sandbox Warehouse seeder & operational/analytical dashboards (`src/modules/sandbox`, `src/modules/analytics`) | Representative pre-seeded dataset shape (SKUs, bins, open ASNs, outbound orders) for a 5-minute solo evaluator walkthrough within Neon 1 GB storage, 1-click reset isolation semantics, and exact KPI query shapes (fill rate, ABC, dead stock, active tasks, document progress) under idle/visibility-gated polling | 9 | Recon + `/sdd:specify` once real Inbound and Outbound domain tables are materialized |
 | Public landing page, simulated Pricing tier & visual brand polish | Chosen service name, color palette, typography, SVG/CSS 3D isometric box-loop logo art direction, final `uk`/`en` marketing copy, simulated `$0` Free vs. `$19.99` Paid Pricing upgrade UX, and global search scope | 10 | `/sdd:design-system` session with owner for brand canon, followed by `/sdd:specify` last after the core WMS works |
 
@@ -77,7 +76,7 @@ flowchart LR
   s5 -->|sole-owner stock facade, virtual locations & putaway rules| s6["6 · Inbound ASN receiving & putaway"]
   s5 -->|sole-owner stock facade, FEFO allocation & transit carts| s7["7 · Outbound picking, packing & shipping"]
   s6 -->|shared SKIP LOCKED task queue & 3-way barcode input| s7
-  s5 -->|lost_and_found compensating ledger entries| s8["8 · Blind cycle counts & audit (fog)"]
+  s5 -->|lost_and_found compensating ledger entries| s8["8 · Blind cycle counts & audit"]
   s7 -->|short-pick recount triggers & frozen bins| s8
   s6 -->|inbound ASN & putaway domain tables| s9["9 · Sandbox seeder & dashboards (fog)"]
   s7 -->|outbound order & picking domain tables| s9
