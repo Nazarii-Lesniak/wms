@@ -65,7 +65,7 @@
         "src/modules/audit/domain/audit-domain.test.ts"
       ],
       "file": "docs/features/cycle-counts-audit/tasks/t03-audit-domain-rules-and-schemas.md",
-      "status": "in_progress"
+      "status": "done"
     },
     {
       "id": "T4",

@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|---|---|
 | T1 | Promote freeze-hold and task-audit migrations with Drizzle schema | migration | Nazarii Lesniak | S | — | done | COMMIT |
 | T2 | Promote audit schema migrations and Drizzle definitions | migration | Nazarii Lesniak | M | T1 | done | COMMIT |
-| T3 | Implement audit domain rules, reason codes, and Zod schemas | domain | Nazarii Lesniak | M | — | in_progress | RED |
+| T3 | Implement audit domain rules, reason codes, and Zod schemas | domain | Nazarii Lesniak | M | — | done | COMMIT |
 | T4 | Implement origin-tagged bin freeze holds in topology | infra | Nazarii Lesniak | M | T1 | todo | — |
 | T5 | Extend tasks module for blind recount campaigns and reclaim | infra | Nazarii Lesniak | M | T1 | todo | — |
 | T6 | Add inventory audit settlement facade and auditor read redaction | app | Nazarii Lesniak | M | T1, T3 | todo | — |
