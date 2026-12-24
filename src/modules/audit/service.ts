@@ -657,25 +657,20 @@ export async function releaseManualFreezeHoldService(command: {
 export async function inspectActiveAuditBlockersInTx(
   transaction: DatabaseTransaction,
   warehouseId: string,
-  binIds: readonly string[],
+  binId: string,
 ): Promise<{
-  readonly hasActiveTask: boolean;
-  readonly hasPendingAdjustment: boolean;
+  readonly activeRecountTaskId: string | null;
+  readonly pendingAdjustmentId: string | null;
 }> {
   const adjustmentRepo = new AdjustmentRepository();
-  for (const binId of binIds) {
-    const [activeTask, pendingAdjustment] = await Promise.all([
-      findActiveBlindRecountForBinInTx(transaction, warehouseId, binId),
-      adjustmentRepo.findPendingAdjustmentForBinInTx(transaction, warehouseId, binId),
-    ]);
-    if (activeTask || pendingAdjustment) {
-      return {
-        hasActiveTask: Boolean(activeTask),
-        hasPendingAdjustment: Boolean(pendingAdjustment),
-      };
-    }
-  }
-  return { hasActiveTask: false, hasPendingAdjustment: false };
+  const [activeTask, pendingAdjustment] = await Promise.all([
+    findActiveBlindRecountForBinInTx(transaction, warehouseId, binId),
+    adjustmentRepo.findPendingAdjustmentForBinInTx(transaction, warehouseId, binId),
+  ]);
+  return {
+    activeRecountTaskId: activeTask?.id ?? null,
+    pendingAdjustmentId: pendingAdjustment?.id ?? null,
+  };
 }
 
 export async function recordNonRedactedBalanceViewInTx(input: {

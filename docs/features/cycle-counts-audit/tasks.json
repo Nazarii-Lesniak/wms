@@ -206,7 +206,7 @@
         "src/modules/audit/application/prior-view-wiring.test.ts"
       ],
       "file": "docs/features/cycle-counts-audit/tasks/t11-cross-module-ioc-and-prior-view-wiring.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T12",

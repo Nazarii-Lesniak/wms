@@ -14,8 +14,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T11 — Wire cross-module IoC hooks and non-redacted prior-view logging

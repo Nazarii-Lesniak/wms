@@ -369,6 +369,18 @@ export function buildDefaultOutboundPorts(): OutboundAppPorts {
   };
 }
 
+export type OutboundBalanceViewLogger = (input: {
+  readonly warehouseId: string;
+  readonly userId: string;
+  readonly activeRole: string;
+}) => Promise<void>;
+
+let balanceViewLogger: OutboundBalanceViewLogger | null = null;
+
+export function setBalanceViewLogger(logger: OutboundBalanceViewLogger | null): void {
+  balanceViewLogger = logger;
+}
+
 export async function listOutboundOrders(
   userId: string,
   warehouseId: string,
@@ -390,7 +402,19 @@ export async function listOutboundOrders(
   if (!isValidUuid(warehouseId)) {
     return err(createAppError("NOT_FOUND", "Warehouse not found."));
   }
-  return listOutboundOrdersUseCase(buildDefaultOutboundPorts(), userId, warehouseId, filters);
+  const ports = buildDefaultOutboundPorts();
+  const result = await listOutboundOrdersUseCase(ports, userId, warehouseId, filters);
+  if (result.ok) {
+    const ctx = await requireWarehouseContext(userId, warehouseId);
+    if (ctx.ok && ctx.value.activeRole !== "inventory_auditor") {
+      await balanceViewLogger?.({
+        warehouseId,
+        userId,
+        activeRole: ctx.value.activeRole,
+      });
+    }
+  }
+  return result;
 }
 
 function invalidOrderIdError() {
@@ -399,7 +423,19 @@ function invalidOrderIdError() {
 
 export async function getOutboundOrderDetail(userId: string, warehouseId: string, orderId: string) {
   if (!isValidUuid(warehouseId) || !isValidUuid(orderId)) return invalidOrderIdError();
-  return getOutboundOrderUseCase(buildDefaultOutboundPorts(), userId, warehouseId, orderId);
+  const ports = buildDefaultOutboundPorts();
+  const result = await getOutboundOrderUseCase(ports, userId, warehouseId, orderId);
+  if (result.ok) {
+    const ctx = await requireWarehouseContext(userId, warehouseId);
+    if (ctx.ok && ctx.value.activeRole !== "inventory_auditor") {
+      await balanceViewLogger?.({
+        warehouseId,
+        userId,
+        activeRole: ctx.value.activeRole,
+      });
+    }
+  }
+  return result;
 }
 
 export async function createOutboundOrder(

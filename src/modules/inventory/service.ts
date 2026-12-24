@@ -355,6 +355,18 @@ async function withInventoryAuditLog<TValue>(
   }
 }
 
+export type BalanceViewLogger = (input: {
+  readonly warehouseId: string;
+  readonly userId: string;
+  readonly activeRole: string;
+}) => Promise<void>;
+
+let balanceViewLogger: BalanceViewLogger | null = null;
+
+export function setBalanceViewLogger(logger: BalanceViewLogger | null): void {
+  balanceViewLogger = logger;
+}
+
 export async function listStockQuants(
   actorUserId: string,
   warehouseId: string,
@@ -400,6 +412,11 @@ export async function listStockQuants(
         },
       };
     }
+    await balanceViewLogger?.({
+      warehouseId,
+      userId: actorUserId,
+      activeRole: memberResult.value.activeRole,
+    });
     return { ok: true, value: page };
   });
 }
@@ -440,6 +457,11 @@ export async function listStockLedgerEntries(
         },
       };
     }
+    await balanceViewLogger?.({
+      warehouseId,
+      userId: actorUserId,
+      activeRole: memberResult.value.activeRole,
+    });
     return { ok: true, value: page };
   });
 }
