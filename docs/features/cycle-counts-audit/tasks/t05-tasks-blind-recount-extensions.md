@@ -14,8 +14,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T5 — Extend tasks module for blind recount campaigns and reclaim

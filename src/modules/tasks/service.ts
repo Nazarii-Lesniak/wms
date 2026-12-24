@@ -517,3 +517,68 @@ export async function findTasksByOutboundOrderInTxForUpdate(
     taskTypes,
   );
 }
+
+export async function createBlindRecountTaskInTx(
+  transaction: unknown,
+  input: Parameters<WarehouseTaskRepository["createBlindRecountTaskInTx"]>[1],
+) {
+  return new WarehouseTaskRepository().createBlindRecountTaskInTx(transaction, input);
+}
+
+export async function findActiveBlindRecountForBinInTx(
+  transaction: unknown,
+  warehouseId: string,
+  binId: string,
+) {
+  return new WarehouseTaskRepository().findActiveBlindRecountForBinInTx(
+    transaction,
+    warehouseId,
+    binId,
+  );
+}
+
+export async function lockBlindRecountTaskInTx(
+  transaction: unknown,
+  warehouseId: string,
+  taskId: string,
+) {
+  return new WarehouseTaskRepository().lockBlindRecountTaskInTx(transaction, warehouseId, taskId);
+}
+
+export async function claimBlindRecountTaskInTx(
+  transaction: unknown,
+  input: Parameters<WarehouseTaskRepository["claimBlindRecountTaskInTx"]>[1],
+) {
+  return new WarehouseTaskRepository().claimBlindRecountTaskInTx(transaction, input);
+}
+
+export async function completeBlindRecountTaskInTx(
+  transaction: unknown,
+  warehouseId: string,
+  taskId: string,
+) {
+  return new WarehouseTaskRepository().completeBlindRecountTaskInTx(
+    transaction,
+    warehouseId,
+    taskId,
+  );
+}
+
+export async function cancelOpenCampaignBlindRecountTaskInTx(
+  transaction: unknown,
+  warehouseId: string,
+  taskId: string,
+) {
+  return new WarehouseTaskRepository().cancelOpenCampaignBlindRecountTaskInTx(
+    transaction,
+    warehouseId,
+    taskId,
+  );
+}
+
+export async function reclaimBlindRecountTaskInTx(
+  transaction: unknown,
+  input: Parameters<WarehouseTaskRepository["reclaimBlindRecountTaskInTx"]>[1],
+) {
+  return new WarehouseTaskRepository().reclaimBlindRecountTaskInTx(transaction, input);
+}

@@ -19,8 +19,20 @@ export const WAREHOUSE_TASK_ORIGINS = [
   "outbound_cancel_cart",
   "outbound_cancel_staging",
   "short_pick_freeze",
+  "cycle_count_campaign",
+  "recount_rejection",
 ] as const;
 export type WarehouseTaskOrigin = (typeof WAREHOUSE_TASK_ORIGINS)[number];
+
+export const TASK_RECLAIM_REASON_CODES = [
+  "worker_off_shift",
+  "lost_device",
+  "role_changed",
+  "stalled_cart",
+  "stalled_recount",
+  "other",
+] as const;
+export type TaskReclaimReasonCode = (typeof TASK_RECLAIM_REASON_CODES)[number];
 
 export function assertTaskCanClaim(input: {
   taskStatus: WarehouseTaskStatus;
@@ -173,6 +185,85 @@ function unwrapPgError(error: unknown): { code?: string; constraint?: string } |
     current = candidate.cause;
   }
   return null;
+}
+
+export function assertBlindRecountCanComplete(input: {
+  readonly taskType: WarehouseTaskType;
+  readonly status: WarehouseTaskStatus;
+  readonly assignedToUserId: string | null;
+  readonly actorUserId: string;
+  readonly expectedClaimToken: string | null;
+  readonly providedClaimToken: string;
+}): Result<void, AppError> {
+  if (input.taskType !== "blind_recount") {
+    return err(createAppError("CONFLICT", "Task is not a Blind Recount Task."));
+  }
+  if (input.status !== "in_progress") {
+    return err(
+      createAppError(
+        "CONFLICT",
+        "This count session is no longer active. Refresh the queue to continue.",
+        {
+          rule: "stale_claim_token",
+        },
+      ),
+    );
+  }
+  if (input.assignedToUserId !== input.actorUserId) {
+    return err(
+      createAppError("FORBIDDEN", "Only the assigned Inventory Auditor can submit this count."),
+    );
+  }
+  if (!input.expectedClaimToken || input.expectedClaimToken !== input.providedClaimToken) {
+    return err(
+      createAppError(
+        "CONFLICT",
+        "This count session is no longer active. Refresh the queue to continue.",
+        {
+          rule: "stale_claim_token",
+        },
+      ),
+    );
+  }
+  return ok(undefined);
+}
+
+export function assertBlindRecountCanCancel(input: {
+  readonly taskType: WarehouseTaskType;
+  readonly status: WarehouseTaskStatus;
+  readonly sourceOrigin: WarehouseTaskOrigin;
+}): Result<void, AppError> {
+  if (input.taskType !== "blind_recount" || input.status !== "open") {
+    return err(
+      createAppError(
+        "CONFLICT",
+        "Only open campaign-origin counts can be cancelled; in-progress and pending-review counts cannot be cancelled.",
+        { rule: "invalid_cancel_lifecycle" },
+      ),
+    );
+  }
+  if (input.sourceOrigin !== "cycle_count_campaign") {
+    return err(
+      createAppError(
+        "CONFLICT",
+        "Mandatory rejected attempt+1 or Short-Pick recounts cannot be cancelled.",
+        { rule: "invalid_cancel_lifecycle" },
+      ),
+    );
+  }
+  return ok(undefined);
+}
+
+export function assertBlindRecountCanReclaim(input: {
+  readonly taskType: WarehouseTaskType;
+  readonly status: WarehouseTaskStatus;
+}): Result<void, AppError> {
+  if (input.taskType !== "blind_recount" || input.status !== "in_progress") {
+    return err(
+      createAppError("CONFLICT", "Only in-progress Blind Recount Tasks can be reclaimed."),
+    );
+  }
+  return ok(undefined);
 }
 
 export function isSingleActiveTaskViolation(error: unknown): boolean {
