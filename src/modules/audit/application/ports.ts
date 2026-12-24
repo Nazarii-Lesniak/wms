@@ -141,6 +141,7 @@ export interface AuditPorts {
       },
     ): Promise<{ readonly releasedCount: number }>;
     listBinFreezeHolds(
+      callerUserId: string,
       warehouseId: string,
       binId: string,
     ): Promise<readonly Record<string, unknown>[]>;
@@ -154,6 +155,7 @@ export interface AuditPorts {
     releaseManualFreezeHold(input: {
       readonly warehouseId: string;
       readonly binId: string;
+      readonly holdId?: string;
       readonly callerUserId: string;
       readonly mode: "manual_only" | "full_unblock";
       readonly releaseReasonCode: AuditFreezeReleaseReasonCode;
@@ -476,14 +478,14 @@ export interface AuditPorts {
       readonly search?: string | null;
       readonly after?: string | null;
       readonly limit?: number;
-    }): Promise<AuditCursorPage<Record<string, unknown>>>;
+    }): Promise<AuditCursorPage<unknown>>;
     getCampaignDetail(input: {
       readonly warehouseId: string;
       readonly campaignId: string;
       readonly activeRole: OperationalRole;
     }): Promise<{
-      readonly campaign: Record<string, unknown>;
-      readonly bins: readonly Record<string, unknown>[];
+      readonly campaign: unknown;
+      readonly bins: readonly unknown[];
     } | null>;
     listAdjustments(input: {
       readonly warehouseId: string;
@@ -492,12 +494,12 @@ export interface AuditPorts {
       readonly binId?: string | null;
       readonly after?: string | null;
       readonly limit?: number;
-    }): Promise<AuditCursorPage<Record<string, unknown>>>;
+    }): Promise<AuditCursorPage<unknown>>;
     getAdjustmentDetail(input: {
       readonly warehouseId: string;
       readonly adjustmentId: string;
       readonly activeRole: OperationalRole;
-    }): Promise<Record<string, unknown> | null>;
+    }): Promise<unknown>;
     listActiveQuarantineBinOptions(warehouseId: string): Promise<
       readonly {
         readonly id: string;

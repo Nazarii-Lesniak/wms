@@ -189,7 +189,7 @@
         "src/modules/audit/application/adjustment-use-cases.test.ts"
       ],
       "file": "docs/features/cycle-counts-audit/tasks/t10-audit-adjustment-and-hold-use-cases.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T11",
