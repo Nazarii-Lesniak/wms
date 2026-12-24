@@ -16,7 +16,7 @@
 | T6 | Add inventory audit settlement facade and auditor read redaction | app | Nazarii Lesniak | M | T1, T3 | done | COMMIT |
 | T7 | Add warehouses SoD counter, auditor revoke guard, and nav access | app | Nazarii Lesniak | S | T3 | done | COMMIT |
 | T8 | Build audit Drizzle repositories, redacted queries, and test fixtures | infra | Nazarii Lesniak | M | T2, T3 | done | COMMIT |
-| T9 | Implement campaign launch/cancel and blind recount use cases | app | Nazarii Lesniak | M | T3, T4, T5, T6, T7, T8 | todo | — |
+| T9 | Implement campaign launch/cancel and blind recount use cases | app | Nazarii Lesniak | M | T3, T4, T5, T6, T7, T8 | done | COMMIT |
 | T10 | Implement adjustment settlement, freeze-hold facades, and audit service | app | Nazarii Lesniak | M | T6, T7, T8, T9 | todo | — |
 | T11 | Wire cross-module IoC hooks and non-redacted prior-view logging | wiring | Nazarii Lesniak | S | T4, T5, T6, T10 | todo | — |
 | T12 | Expose campaign and recount API routes, Server Actions, and error map | ports | Nazarii Lesniak | M | T10 | todo | — |
