@@ -117,7 +117,7 @@
         "src/modules/inventory/application/audit-settlement.test.ts"
       ],
       "file": "docs/features/cycle-counts-audit/tasks/t06-inventory-audit-settlement-and-redaction.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T7",

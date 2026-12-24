@@ -5,6 +5,12 @@ import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/tra
 import { type AppError, err, ok, type Result } from "@/shared/errors";
 import { generateUuidV7, isValidUuid } from "@/shared/ids";
 import {
+  redactInventoryLedgerForRole,
+  redactInventoryQuantsForRole,
+  type SettleAuditDiscrepancyInput,
+  settleAuditDiscrepancyInTxUseCase,
+} from "./application/audit-settlement";
+import {
   type AllocateStockFefoFifoInput,
   allocateStockFefoFifoInTx as allocateStockFefoFifoInTxUseCase,
   allocateStockFefoFifoUseCase,
@@ -368,16 +374,34 @@ export async function listStockQuants(
   }
   const ports = buildDefaultInventoryPorts();
   const queryRepository = new InventoryQueryRepository();
-  return withInventoryAuditLog("listStockQuants", warehouseId, actorUserId, () =>
-    executeAuthorizedWarehouseReadQuery({
-      ports,
-      warehouseId,
-      actorUserId,
-      runQuery: (scopedWarehouseId, queryFilters) =>
-        queryRepository.listStockQuants(scopedWarehouseId, queryFilters),
-      filters,
-    }),
-  );
+  return withInventoryAuditLog("listStockQuants", warehouseId, actorUserId, async () => {
+    const memberResult = await ports.requireWarehouseMember(actorUserId, warehouseId);
+    if (!memberResult.ok) return memberResult;
+    const page = await queryRepository.listStockQuants(warehouseId, {
+      ...filters,
+      activeRole: memberResult.value.activeRole,
+    });
+    if (memberResult.value.activeRole === "inventory_auditor") {
+      return {
+        ok: true,
+        value: {
+          ...page,
+          items: redactInventoryQuantsForRole(
+            "inventory_auditor",
+            page.items as unknown as never[],
+          ) as unknown as typeof page.items,
+          reconciliation: {
+            ...page.reconciliation,
+            totalOnHand: 0,
+            totalAllocated: 0,
+            totalAvailable: 0,
+            totalExpected: 0,
+          },
+        },
+      };
+    }
+    return { ok: true, value: page };
+  });
 }
 
 export async function listStockLedgerEntries(
@@ -397,16 +421,27 @@ export async function listStockLedgerEntries(
   }
   const ports = buildDefaultInventoryPorts();
   const queryRepository = new InventoryQueryRepository();
-  return withInventoryAuditLog("listStockLedgerEntries", warehouseId, actorUserId, () =>
-    executeAuthorizedWarehouseReadQuery({
-      ports,
-      warehouseId,
-      actorUserId,
-      runQuery: (scopedWarehouseId, queryFilters) =>
-        queryRepository.listStockLedgerEntries(scopedWarehouseId, queryFilters),
-      filters,
-    }),
-  );
+  return withInventoryAuditLog("listStockLedgerEntries", warehouseId, actorUserId, async () => {
+    const memberResult = await ports.requireWarehouseMember(actorUserId, warehouseId);
+    if (!memberResult.ok) return memberResult;
+    const page = await queryRepository.listStockLedgerEntries(warehouseId, {
+      ...filters,
+      activeRole: memberResult.value.activeRole,
+    });
+    if (memberResult.value.activeRole === "inventory_auditor") {
+      return {
+        ok: true,
+        value: {
+          ...page,
+          items: redactInventoryLedgerForRole(
+            "inventory_auditor",
+            page.items as unknown as never[],
+          ) as unknown as typeof page.items,
+        },
+      };
+    }
+    return { ok: true, value: page };
+  });
 }
 
 export async function listPutawayRules(
@@ -1071,6 +1106,92 @@ export async function moveAllocatedToQuarantineInTx(
     transaction,
     ...input,
   });
+}
+
+export async function settleAuditDiscrepancyInTx(
+  transaction: DatabaseTransaction,
+  input: SettleAuditDiscrepancyInput,
+) {
+  if (
+    !isValidUuid(input.warehouseId) ||
+    !isValidUuid(input.actorUserId) ||
+    !isValidUuid(input.binId)
+  ) {
+    return err(createInventoryNotFoundError("Warehouse"));
+  }
+  const ports = buildDefaultInventoryPorts();
+  return settleAuditDiscrepancyInTxUseCase(
+    {
+      lockWarehouseForUpdate: ports.lockWarehouseForUpdate,
+      lockBinForUpdate: ports.topology.findBinByIdInTxForUpdate,
+      findQuarantineBinForUpdate: ports.topology.findBinByIdInTxForUpdate,
+      ensureAndLockQuantsInTx: ports.stockQuants.ensureAndLockQuantsInTx,
+      updateQuantBalancesInTx: ports.stockQuants.updateQuantBalancesInTx,
+      insertLedgerEntryInTx: ports.stockLedger.insertEntryInTx,
+      generateId: ports.generateId,
+      now: ports.now,
+    },
+    input,
+    transaction,
+  );
+}
+
+export async function listBinOnHandBaselineInTx(
+  transaction: DatabaseTransaction,
+  warehouseId: string,
+  binId: string,
+) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(binId)) {
+    return [];
+  }
+  return new InventoryQueryRepository().listBinOnHandBaselineInTx(transaction, warehouseId, binId);
+}
+
+export async function listActiveStorageBinIdsForSkusInTx(
+  transaction: DatabaseTransaction,
+  warehouseId: string,
+  skuIds: readonly string[],
+) {
+  if (!isValidUuid(warehouseId) || skuIds.length === 0) {
+    return [];
+  }
+  return new InventoryQueryRepository().listActiveStorageBinIdsForSkusInTx(
+    transaction,
+    warehouseId,
+    skuIds,
+  );
+}
+
+export async function inspectBinsAllocatedExpectedInTx(
+  transaction: DatabaseTransaction,
+  warehouseId: string,
+  binIds: readonly string[],
+) {
+  if (!isValidUuid(warehouseId) || binIds.length === 0) {
+    return new Map<string, { readonly hasAllocated: boolean; readonly hasExpected: boolean }>();
+  }
+  return new InventoryQueryRepository().inspectBinsAllocatedExpectedInTx(
+    transaction,
+    warehouseId,
+    binIds,
+  );
+}
+
+export async function evaluateAuditAdvisoryWarningsInTx(
+  transaction: DatabaseTransaction,
+  warehouseId: string,
+  binId: string,
+  countedSkuIds: readonly string[],
+) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(binId)) {
+    return { exceedsBinMaxWeight: false, staticBinPrimarySkuMismatch: false };
+  }
+  return new InventoryQueryRepository().evaluateAuditAdvisoryWarningsInTx(
+    transaction,
+    warehouseId,
+    binId,
+    countedSkuIds,
+  );
 }
 
 export type {

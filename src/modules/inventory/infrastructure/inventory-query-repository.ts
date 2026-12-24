@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, ilike, lt, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, lt, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { getDatabase } from "@/shared/db/client";
 import {
@@ -13,6 +13,7 @@ import {
   users,
   zones,
 } from "@/shared/db/schema";
+import type { DatabaseTransaction } from "@/shared/db/transaction";
 import { isValidUuid } from "@/shared/ids";
 import {
   INVENTORY_CURSOR_DEFAULT_LIMIT,
@@ -190,7 +191,7 @@ export class InventoryQueryRepository {
 
   async listStockQuants(
     warehouseId: string,
-    filters: StockQuantListFilters,
+    filters: StockQuantListFilters & { readonly activeRole?: string },
   ): Promise<
     DirectoryCursorPage<StockQuantDirectoryItem> & {
       readonly reconciliation: ReconciliationSummary;
@@ -209,10 +210,11 @@ export class InventoryQueryRepository {
       ) ?? sql`TRUE`,
     ];
 
-    if (filters.skuId && isValidUuid(filters.skuId)) {
+    const isAuditor = filters.activeRole === "inventory_auditor";
+    if (!isAuditor && filters.skuId && isValidUuid(filters.skuId)) {
       conditions.push(eq(stockQuants.skuId, filters.skuId));
     }
-    if (filters.batchId && isValidUuid(filters.batchId)) {
+    if (!isAuditor && filters.batchId && isValidUuid(filters.batchId)) {
       conditions.push(eq(stockQuants.batchId, filters.batchId));
     }
     if (filters.zoneId && isValidUuid(filters.zoneId)) {
@@ -227,10 +229,10 @@ export class InventoryQueryRepository {
     if (filters.locationType) {
       conditions.push(eq(stockQuants.locationType, filters.locationType));
     }
-    if (filters.qualityStatus) {
+    if (!isAuditor && filters.qualityStatus) {
       conditions.push(eq(stockQuants.qualityStatus, filters.qualityStatus));
     }
-    if (filters.unplacedOnly) {
+    if (!isAuditor && filters.unplacedOnly) {
       conditions.push(
         sql`EXISTS (
           SELECT 1 FROM expected_commitments ec
@@ -248,12 +250,14 @@ export class InventoryQueryRepository {
     if (filters.search && filters.search.trim().length > 0) {
       const pattern = `%${escapeLikePattern(filters.search.trim())}%`;
       conditions.push(
-        or(
-          ilike(skus.skuCode, pattern),
-          ilike(skus.name, pattern),
-          ilike(bins.canonicalAddress, pattern),
-          ilike(batches.batchNumber, pattern),
-        ) ?? sql`TRUE`,
+        isAuditor
+          ? ilike(bins.canonicalAddress, pattern)
+          : (or(
+              ilike(skus.skuCode, pattern),
+              ilike(skus.name, pattern),
+              ilike(bins.canonicalAddress, pattern),
+              ilike(batches.batchNumber, pattern),
+            ) ?? sql`TRUE`),
       );
     }
 
@@ -415,7 +419,7 @@ export class InventoryQueryRepository {
 
   async listStockLedgerEntries(
     warehouseId: string,
-    filters: StockLedgerListFilters,
+    filters: StockLedgerListFilters & { readonly activeRole?: string },
   ): Promise<
     DirectoryCursorPage<StockLedgerDirectoryItem> & {
       readonly boundaryTotals: BoundaryTotalsSummary;
@@ -428,10 +432,11 @@ export class InventoryQueryRepository {
 
     const conditions: SQL[] = [eq(stockLedgerEntries.warehouseId, warehouseId)];
 
-    if (filters.skuId && isValidUuid(filters.skuId)) {
+    const isAuditor = filters.activeRole === "inventory_auditor";
+    if (!isAuditor && filters.skuId && isValidUuid(filters.skuId)) {
       conditions.push(eq(stockLedgerEntries.skuId, filters.skuId));
     }
-    if (filters.batchId && isValidUuid(filters.batchId)) {
+    if (!isAuditor && filters.batchId && isValidUuid(filters.batchId)) {
       conditions.push(eq(stockLedgerEntries.batchId, filters.batchId));
     }
     if (filters.binId && isValidUuid(filters.binId)) {
@@ -486,14 +491,20 @@ export class InventoryQueryRepository {
     if (filters.search && filters.search.trim().length > 0) {
       const pattern = `%${escapeLikePattern(filters.search.trim())}%`;
       conditions.push(
-        or(
-          ilike(skus.skuCode, pattern),
-          ilike(skus.name, pattern),
-          ilike(batches.batchNumber, pattern),
-          ilike(fromBins.canonicalAddress, pattern),
-          ilike(toBins.canonicalAddress, pattern),
-          ilike(stockLedgerEntries.operationReference, pattern),
-        ) ?? sql`TRUE`,
+        isAuditor
+          ? (or(
+              ilike(fromBins.canonicalAddress, pattern),
+              ilike(toBins.canonicalAddress, pattern),
+              ilike(stockLedgerEntries.operationReference, pattern),
+            ) ?? sql`TRUE`)
+          : (or(
+              ilike(skus.skuCode, pattern),
+              ilike(skus.name, pattern),
+              ilike(batches.batchNumber, pattern),
+              ilike(fromBins.canonicalAddress, pattern),
+              ilike(toBins.canonicalAddress, pattern),
+              ilike(stockLedgerEntries.operationReference, pattern),
+            ) ?? sql`TRUE`),
       );
     }
     const afterAnchor = filters.after ? decodeLedgerCursor(filters.after) : null;
@@ -765,6 +776,148 @@ export class InventoryQueryRepository {
         hasPrev && firstItem
           ? encodePutawayRuleCursor(firstItem.priorityRank, firstItem.createdAtIso, firstItem.id)
           : null,
+    };
+  }
+
+  async listBinOnHandBaselineInTx(
+    transaction: DatabaseTransaction,
+    warehouseId: string,
+    binId: string,
+  ): Promise<
+    readonly {
+      readonly skuId: string;
+      readonly batchId: string | null;
+      readonly qualityStatus: "good" | "defect" | "quarantine";
+      readonly expectedQuantity: number;
+    }[]
+  > {
+    const rows = await transaction
+      .select({
+        skuId: stockQuants.skuId,
+        batchId: stockQuants.batchId,
+        qualityStatus: stockQuants.qualityStatus,
+        expectedQuantity: stockQuants.quantityOnHand,
+      })
+      .from(stockQuants)
+      .where(
+        and(
+          eq(stockQuants.warehouseId, warehouseId),
+          eq(stockQuants.locationType, "bin"),
+          eq(stockQuants.locationId, binId),
+          gt(stockQuants.quantityOnHand, 0),
+        ),
+      );
+    return rows.map((row) => ({
+      skuId: row.skuId,
+      batchId: row.batchId,
+      qualityStatus: row.qualityStatus as "good" | "defect" | "quarantine",
+      expectedQuantity: row.expectedQuantity,
+    }));
+  }
+
+  async listActiveStorageBinIdsForSkusInTx(
+    transaction: DatabaseTransaction,
+    warehouseId: string,
+    skuIds: readonly string[],
+  ): Promise<readonly string[]> {
+    if (skuIds.length === 0) return [];
+    const rows = await transaction
+      .selectDistinct({ binId: stockQuants.locationId })
+      .from(stockQuants)
+      .innerJoin(
+        bins,
+        and(eq(bins.warehouseId, stockQuants.warehouseId), eq(bins.id, stockQuants.locationId)),
+      )
+      .innerJoin(zones, and(eq(zones.warehouseId, bins.warehouseId), eq(zones.id, bins.zoneId)))
+      .where(
+        and(
+          eq(stockQuants.warehouseId, warehouseId),
+          eq(stockQuants.locationType, "bin"),
+          inArray(stockQuants.skuId, [...skuIds]),
+          gt(stockQuants.quantityOnHand, 0),
+          eq(bins.isActive, true),
+          eq(zones.zoneType, "storage"),
+        ),
+      );
+    return rows.map((row) => row.binId);
+  }
+
+  async inspectBinsAllocatedExpectedInTx(
+    transaction: DatabaseTransaction,
+    warehouseId: string,
+    binIds: readonly string[],
+  ): Promise<
+    ReadonlyMap<string, { readonly hasAllocated: boolean; readonly hasExpected: boolean }>
+  > {
+    const result = new Map<
+      string,
+      { readonly hasAllocated: boolean; readonly hasExpected: boolean }
+    >();
+    if (binIds.length === 0) return result;
+    const rows = await transaction
+      .select({
+        binId: stockQuants.locationId,
+        allocated: stockQuants.quantityAllocated,
+        expected: stockQuants.quantityExpected,
+      })
+      .from(stockQuants)
+      .where(
+        and(
+          eq(stockQuants.warehouseId, warehouseId),
+          eq(stockQuants.locationType, "bin"),
+          inArray(stockQuants.locationId, [...binIds]),
+        ),
+      );
+    for (const row of rows) {
+      const prev = result.get(row.binId) ?? { hasAllocated: false, hasExpected: false };
+      result.set(row.binId, {
+        hasAllocated: prev.hasAllocated || row.allocated > 0,
+        hasExpected: prev.hasExpected || row.expected > 0,
+      });
+    }
+    return result;
+  }
+
+  async evaluateAuditAdvisoryWarningsInTx(
+    transaction: DatabaseTransaction,
+    warehouseId: string,
+    binId: string,
+    countedSkuIds: readonly string[],
+  ): Promise<{
+    readonly exceedsBinMaxWeight: boolean;
+    readonly staticBinPrimarySkuMismatch: boolean;
+  }> {
+    const [binRow] = await transaction
+      .select({ storageMode: bins.storageMode, maxWeightKg: bins.maxWeightKg })
+      .from(bins)
+      .where(and(eq(bins.warehouseId, warehouseId), eq(bins.id, binId)))
+      .limit(1);
+    if (!binRow) {
+      return { exceedsBinMaxWeight: false, staticBinPrimarySkuMismatch: false };
+    }
+    let staticBinPrimarySkuMismatch = false;
+    if (binRow.storageMode === "static" && countedSkuIds.length > 0) {
+      const rules = await transaction
+        .select({ skuId: putawayRules.skuId })
+        .from(putawayRules)
+        .where(
+          and(
+            eq(putawayRules.warehouseId, warehouseId),
+            eq(putawayRules.ruleKind, "static_bin"),
+            eq(putawayRules.staticBinId, binId),
+            eq(putawayRules.isActive, true),
+          ),
+        );
+      const allowedSkuIds = new Set(
+        rules.map((r) => r.skuId).filter((id): id is string => Boolean(id)),
+      );
+      if (allowedSkuIds.size > 0 && countedSkuIds.some((id) => !allowedSkuIds.has(id))) {
+        staticBinPrimarySkuMismatch = true;
+      }
+    }
+    return {
+      exceedsBinMaxWeight: false,
+      staticBinPrimarySkuMismatch,
     };
   }
 }
