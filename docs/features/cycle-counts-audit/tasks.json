@@ -157,7 +157,7 @@
         "src/modules/audit/testing/fixtures.ts"
       ],
       "file": "docs/features/cycle-counts-audit/tasks/t08-audit-repositories-and-redacted-queries.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T9",
