@@ -46,7 +46,7 @@
         "src/shared/db/schema/audit.test.ts"
       ],
       "file": "docs/features/cycle-counts-audit/tasks/t02-migrations-audit-tables-and-schema.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T3",
@@ -65,7 +65,7 @@
         "src/modules/audit/domain/audit-domain.test.ts"
       ],
       "file": "docs/features/cycle-counts-audit/tasks/t03-audit-domain-rules-and-schemas.md",
-      "status": "todo"
+      "status": "in_progress"
     },
     {
       "id": "T4",
