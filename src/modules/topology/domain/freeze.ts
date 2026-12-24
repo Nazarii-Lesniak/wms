@@ -37,6 +37,7 @@ export const UNBLOCK_REASON_CODES = [
   "issue_resolved_repaired",
   "count_audit_verified",
   "freeze_placed_in_error",
+  "cycle_count_cancelled",
   "other",
 ] as const;
 

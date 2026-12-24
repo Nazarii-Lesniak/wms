@@ -84,7 +84,7 @@
         "src/modules/topology/application/bulk-lifecycle-freeze.test.ts"
       ],
       "file": "docs/features/cycle-counts-audit/tasks/t04-topology-origin-tagged-freeze-holds.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T5",

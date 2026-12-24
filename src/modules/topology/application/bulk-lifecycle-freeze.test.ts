@@ -27,6 +27,7 @@ function makeExtendedMockPorts(params?: {
     zones: ZoneDto[];
     bins: BinDto[];
     freezeEvents: BinFreezeEventDto[];
+    freezeHolds: import("../domain").BinFreezeHoldDto[];
     rateLimitAttempts: number;
     isSandbox: boolean;
     activeRole: "system_administrator" | "warehouse_manager" | "picker";
@@ -53,6 +54,7 @@ function makeExtendedMockPorts(params?: {
     ],
     bins: [],
     freezeEvents: [],
+    freezeHolds: [],
     rateLimitAttempts: 0,
     isSandbox: params?.isSandbox ?? false,
     activeRole: "system_administrator",
@@ -207,6 +209,79 @@ function makeExtendedMockPorts(params?: {
         };
         state.freezeEvents.unshift(event);
         return event;
+      },
+    },
+    freezeHolds: {
+      listByBin: async (warehouseId, binId) =>
+        state.freezeHolds.filter((h) => h.warehouseId === warehouseId && h.binId === binId),
+      findActiveByBinInTx: async (_tx, warehouseId, binId) =>
+        state.freezeHolds.filter(
+          (h) => h.warehouseId === warehouseId && h.binId === binId && h.isActive,
+        ),
+      findByIdInTx: async (_tx, warehouseId, binId, holdId) =>
+        state.freezeHolds.find(
+          (h) => h.warehouseId === warehouseId && h.binId === binId && h.id === holdId,
+        ) ?? null,
+      insertHoldInTx: async (_tx, input) => {
+        const hold: import("../domain").BinFreezeHoldDto = {
+          ...input,
+          isActive: true,
+          placedAt: now,
+          releasedByUserId: null,
+          releasedAt: null,
+          releaseReasonCode: null,
+          releaseNote: null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        state.freezeHolds.push(hold);
+        return hold;
+      },
+      releaseHoldInTx: async (_tx, input) => {
+        const target = state.freezeHolds.find(
+          (h) =>
+            h.warehouseId === input.warehouseId &&
+            h.binId === input.binId &&
+            h.id === input.holdId &&
+            h.isActive,
+        );
+        if (!target) return null;
+        const updated: import("../domain").BinFreezeHoldDto = {
+          ...target,
+          isActive: false,
+          releasedByUserId: input.releasedByUserId,
+          releasedAt: now,
+          releaseReasonCode: input.releaseReasonCode,
+          releaseNote: input.releaseNote,
+          updatedAt: now,
+        };
+        state.freezeHolds = state.freezeHolds.map((h) => (h.id === target.id ? updated : h));
+        return updated;
+      },
+      releaseByOriginsInTx: async (_tx, input) => {
+        const released: import("../domain").BinFreezeHoldDto[] = [];
+        state.freezeHolds = state.freezeHolds.map((h) => {
+          if (
+            h.warehouseId === input.warehouseId &&
+            h.binId === input.binId &&
+            h.isActive &&
+            input.origins.includes(h.holdOrigin)
+          ) {
+            const next: import("../domain").BinFreezeHoldDto = {
+              ...h,
+              isActive: false,
+              releasedByUserId: input.releasedByUserId,
+              releasedAt: now,
+              releaseReasonCode: input.releaseReasonCode,
+              releaseNote: input.releaseNote,
+              updatedAt: now,
+            };
+            released.push(next);
+            return next;
+          }
+          return h;
+        });
+        return released;
       },
     },
   };
@@ -871,5 +946,116 @@ describe("T7: Bulk Bin Generator, Bin lifecycle + BinOccupancyPort, and Soft Fre
     expect(freezeResult.ok).toBe(true);
     expect(redirectCalls).toEqual([bin.id]);
     expect(lockOrder).toEqual(["warehouse:wh-1", `bin:${bin.id}`]);
+  });
+
+  it("supports origin-tagged freeze hold coexistence, duplicate manual rejection, audit blocker guard, and audit-only release (AC-09, AC-10)", async () => {
+    const { ports, state } = makeExtendedMockPorts({
+      occupancyProvider: {
+        ...noopBinOccupancyProvider,
+        inspectActiveAuditBlockersInTx: async (_tx, _wh, binId) => ({
+          activeRecountTaskId: binId === "b-hold" ? "task-1" : null,
+          pendingAdjustmentId: null,
+        }),
+      },
+    });
+    const bin = await ports.bins.insertBin(
+      {},
+      {
+        id: "b-hold",
+        warehouseId: "wh-1",
+        zoneId: "z-stg",
+        aisle: "01",
+        rack: "03",
+        tier: 1,
+        slot: "A",
+        canonicalAddress: "STG-01-03-1-A",
+        tierLevel: 1,
+        storageMode: "dynamic",
+        pickSequence: 2,
+        maxWeightKg: null,
+        maxLengthCm: null,
+        maxWidthCm: null,
+        maxHeightCm: null,
+      },
+    );
+
+    const freezeUc = createSoftFreezeUseCases(ports);
+    state.activeRole = "warehouse_manager";
+
+    const cycleHold = await freezeUc.acquireFreezeHoldInTx(
+      {},
+      {
+        warehouseId: "wh-1",
+        binId: bin.id,
+        actorUserId: "u-1",
+        holdOrigin: "cycle_count",
+        reasonCode: "inventory_discrepancy_cycle_count",
+      },
+    );
+    expect(cycleHold.ok).toBe(true);
+    expect(state.bins.find((b) => b.id === bin.id)?.isFrozen).toBe(true);
+
+    // Layering manual hold onto audit-frozen Bin succeeds without unfreeze window
+    const manualHold = await freezeUc.layerManualFreezeHold("u-1", "wh-1", bin.id, {
+      reasonCode: "damaged_rack_safety_hazard",
+      note: "Bent upright",
+    });
+    expect(manualHold.ok).toBe(true);
+    if (manualHold.ok) {
+      expect(manualHold.value.remainingActiveHoldOrigins).toEqual(["cycle_count", "manual"]);
+    }
+
+    // Duplicate manual hold rejected
+    const dupManual = await freezeUc.layerManualFreezeHold("u-1", "wh-1", bin.id, {
+      reasonCode: "blocked_access_maintenance",
+    });
+    expect(dupManual).toMatchObject({
+      ok: false,
+      error: { code: "LOCATION_FROZEN", details: { rule: "duplicate_manual_freeze_hold" } },
+    });
+
+    // Full unblock blocked during active Blind Recount Task
+    if (manualHold.ok) {
+      const blockedUnblock = await freezeUc.releaseManualFreezeHold(
+        "u-1",
+        "wh-1",
+        bin.id,
+        manualHold.value.hold.id,
+        { mode: "full_unblock", releaseReasonCode: "issue_resolved_repaired" },
+      );
+      expect(blockedUnblock).toMatchObject({
+        ok: false,
+        error: { code: "CONFLICT", details: { rule: "audit_blocker_active" } },
+      });
+
+      // manual_only release succeeds while cycle_count keeps Bin frozen
+      const manualOnlyRelease = await freezeUc.releaseManualFreezeHold(
+        "u-1",
+        "wh-1",
+        bin.id,
+        manualHold.value.hold.id,
+        { mode: "manual_only", releaseReasonCode: "issue_resolved_repaired" },
+      );
+      expect(manualOnlyRelease).toMatchObject({
+        ok: true,
+        value: { isFrozen: true, remainingActiveHoldOrigins: ["cycle_count"] },
+      });
+    }
+
+    // Audit-only release clears cycle_count hold and unfreezes Bin
+    const auditRelease = await freezeUc.releaseFreezeHoldsByOriginInTx(
+      {},
+      {
+        warehouseId: "wh-1",
+        binId: bin.id,
+        actorUserId: "u-1",
+        origins: ["cycle_count", "short_pick"],
+        releaseReasonCode: "cycle_count_cancelled",
+      },
+    );
+    expect(auditRelease).toMatchObject({
+      ok: true,
+      value: { isFrozen: false, manualHoldRemainedActive: false },
+    });
   });
 });
