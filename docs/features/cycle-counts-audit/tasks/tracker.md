@@ -8,7 +8,7 @@
 
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
-| T1 | Promote freeze-hold and task-audit migrations with Drizzle schema | migration | Nazarii Lesniak | S | — | todo | — |
+| T1 | Promote freeze-hold and task-audit migrations with Drizzle schema | migration | Nazarii Lesniak | S | — | done | COMMIT |
 | T2 | Promote audit schema migrations and Drizzle definitions | migration | Nazarii Lesniak | M | T1 | todo | — |
 | T3 | Implement audit domain rules, reason codes, and Zod schemas | domain | Nazarii Lesniak | M | — | todo | — |
 | T4 | Implement origin-tagged bin freeze holds in topology | infra | Nazarii Lesniak | M | T1 | todo | — |

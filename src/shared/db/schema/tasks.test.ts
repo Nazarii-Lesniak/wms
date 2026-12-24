@@ -70,4 +70,35 @@ describe("T1: tasks SQL migration and Drizzle schema", () => {
     expect(taskIndexNames).toContain("idx_warehouse_tasks_last_reclaimed_by");
     expect(taskIndexNames).toContain("idx_warehouse_tasks_created_by");
   });
+
+  it("promotes staged 02_alter_warehouse_tasks_for_audit SQL verbatim to live migrations/0044 and mirrors audit columns", () => {
+    const pairs = [
+      [
+        "docs/features/cycle-counts-audit/migrations/02_alter_warehouse_tasks_for_audit.up.sql",
+        "migrations/0044_alter_warehouse_tasks_for_audit.up.sql",
+      ],
+      [
+        "docs/features/cycle-counts-audit/migrations/02_alter_warehouse_tasks_for_audit.down.sql",
+        "migrations/0044_alter_warehouse_tasks_for_audit.down.sql",
+      ],
+    ] as const;
+
+    for (const [stagedRelativePath, liveRelativePath] of pairs) {
+      const stagedSql = normalizeLineEndings(
+        readFileSync(path.join(REPO_ROOT, stagedRelativePath), "utf8"),
+      );
+      const liveSql = normalizeLineEndings(
+        readFileSync(path.join(REPO_ROOT, liveRelativePath), "utf8"),
+      );
+      expect(liveSql).toBe(stagedSql);
+    }
+
+    expect(warehouseTasks.claimToken.name).toBe("claim_token");
+    expect(warehouseTasks.attemptNumber.name).toBe("attempt_number");
+    expect(warehouseTasks.priorAuditorUserId.name).toBe("prior_auditor_user_id");
+
+    const tasksConfig = getTableConfig(warehouseTasks);
+    const taskIndexNames = tasksConfig.indexes.map((item) => item.config.name);
+    expect(taskIndexNames).toContain("idx_warehouse_tasks_prior_auditor_user");
+  });
 });

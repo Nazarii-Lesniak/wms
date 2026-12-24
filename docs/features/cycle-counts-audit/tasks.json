@@ -19,7 +19,7 @@
         "src/shared/db/schema/tasks.test.ts"
       ],
       "file": "docs/features/cycle-counts-audit/tasks/t01-migrations-freeze-holds-and-tasks.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T2",

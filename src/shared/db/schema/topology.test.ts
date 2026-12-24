@@ -1,8 +1,15 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { getTableName } from "drizzle-orm";
+import { getTableConfig } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
-import { binFreezeEvents, bins, topologyBulkRateLimitEvents, zones } from "./topology";
+import {
+  binFreezeEvents,
+  binFreezeHolds,
+  bins,
+  topologyBulkRateLimitEvents,
+  zones,
+} from "./topology";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 
@@ -80,5 +87,42 @@ describe("T1: topology SQL migrations and Drizzle schema", () => {
 
     expect(topologyBulkRateLimitEvents.userId.name).toBe("user_id");
     expect(topologyBulkRateLimitEvents.attemptedAt.name).toBe("attempted_at");
+  });
+
+  it("promotes staged 01_create_bin_freeze_holds SQL verbatim to live migrations/0043 and mirrors binFreezeHolds", () => {
+    const pairs = [
+      [
+        "docs/features/cycle-counts-audit/migrations/01_create_bin_freeze_holds.up.sql",
+        "migrations/0043_create_bin_freeze_holds.up.sql",
+      ],
+      [
+        "docs/features/cycle-counts-audit/migrations/01_create_bin_freeze_holds.down.sql",
+        "migrations/0043_create_bin_freeze_holds.down.sql",
+      ],
+    ] as const;
+
+    for (const [stagedRelativePath, liveRelativePath] of pairs) {
+      const stagedSql = normalizeLineEndings(
+        readFileSync(path.join(REPO_ROOT, stagedRelativePath), "utf8"),
+      );
+      const liveSql = normalizeLineEndings(
+        readFileSync(path.join(REPO_ROOT, liveRelativePath), "utf8"),
+      );
+      expect(liveSql).toBe(stagedSql);
+    }
+
+    expect(getTableName(binFreezeHolds)).toBe("bin_freeze_holds");
+    expect(binFreezeHolds.holdOrigin.name).toBe("hold_origin");
+    expect(binFreezeHolds.reasonCode.name).toBe("reason_code");
+    expect(binFreezeHolds.isActive.name).toBe("is_active");
+    expect(binFreezeHolds.placedByUserId.name).toBe("placed_by_user_id");
+    expect(binFreezeHolds.releasedByUserId.name).toBe("released_by_user_id");
+    expect(binFreezeHolds.releaseReasonCode.name).toBe("release_reason_code");
+    expect(binFreezeHolds.releaseNote.name).toBe("release_note");
+
+    const holdsConfig = getTableConfig(binFreezeHolds);
+    const holdIndexNames = holdsConfig.indexes.map((item) => item.config.name);
+    expect(holdIndexNames).toContain("uq_bin_freeze_holds_active_manual_per_bin");
+    expect(holdIndexNames).toContain("idx_bin_freeze_holds_warehouse_bin_active");
   });
 });
