@@ -17,8 +17,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T7 — Add warehouses SoD counter, auditor revoke guard, and nav access

@@ -288,7 +288,13 @@ export function createStaffManagementUseCases(ports: WarehousesPorts) {
 
         const hadPicker = target.isOwner || target.grantedRoles.includes("picker");
         const willHavePicker = target.isOwner || parsed.data.grantedRoles.includes("picker");
-        if (hadPicker && !willHavePicker && ports.activeWorkProvider.hasActiveWorkInTx) {
+        const hadAuditor = target.isOwner || target.grantedRoles.includes("inventory_auditor");
+        const willHaveAuditor =
+          target.isOwner || parsed.data.grantedRoles.includes("inventory_auditor");
+        if (
+          ((hadPicker && !willHavePicker) || (hadAuditor && !willHaveAuditor)) &&
+          ports.activeWorkProvider.hasActiveWorkInTx
+        ) {
           const hasActive = await ports.activeWorkProvider.hasActiveWorkInTx(
             transaction,
             warehouseId,
@@ -298,7 +304,7 @@ export function createStaffManagementUseCases(ports: WarehousesPorts) {
             return err(
               createAppError(
                 "CONFLICT",
-                "Cannot revoke Picker role while this member holds an active putaway task or non-empty cart.",
+                "Cannot revoke floor role while this member holds an active task, blind recount, or non-empty cart.",
               ),
             );
           }
@@ -386,7 +392,7 @@ export function createStaffManagementUseCases(ports: WarehousesPorts) {
             return err(
               createAppError(
                 "CONFLICT",
-                "Cannot remove member while they hold an active putaway task or non-empty cart.",
+                "Cannot remove member while they hold an active task, blind recount, or non-empty cart.",
               ),
             );
           }

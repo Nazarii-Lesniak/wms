@@ -175,4 +175,12 @@ describe("T4: warehouses domain roles, quotas, invariants, and ActiveWorkProvide
       }).success,
     ).toBe(true);
   });
+
+  it("enables the audit navigation destination for all 9 operational roles", async () => {
+    const { WORKSPACE_NAVIGATION_GROUPS, OPERATIONAL_ROLES } = await import("./roles");
+    const inventoryGroup = WORKSPACE_NAVIGATION_GROUPS.find((g) => g.key === "inventory");
+    const auditItem = inventoryGroup?.items.find((i) => i.key === "audit");
+    expect(auditItem?.availableInStep2).toBe(true);
+    expect(auditItem?.allowedRoles).toEqual(OPERATIONAL_ROLES);
+  });
 });

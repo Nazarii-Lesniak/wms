@@ -132,8 +132,8 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "audit",
         segment: "audit",
         messageKey: "shell.nav.items.audit",
-        availableInStep2: false,
-        allowedRoles: ["system_administrator", "warehouse_manager", "inventory_auditor"],
+        availableInStep2: true,
+        allowedRoles: ALL_ROLES,
       },
       {
         key: "analytics",

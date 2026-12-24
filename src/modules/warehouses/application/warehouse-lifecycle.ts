@@ -271,7 +271,7 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
             return err(
               createAppError(
                 "CONFLICT",
-                "Cannot leave warehouse while holding an active putaway task or non-empty cart.",
+                "Cannot leave warehouse while holding an active task, blind recount, or non-empty cart.",
               ),
             );
           }

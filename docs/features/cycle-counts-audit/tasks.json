@@ -137,7 +137,7 @@
         "src/modules/warehouses/domain/warehouses-domain.test.ts"
       ],
       "file": "docs/features/cycle-counts-audit/tasks/t07-warehouses-sod-revocation-and-nav.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T8",
