@@ -14,7 +14,7 @@
         "src/shared/db/schema/warehouses.ts"
       ],
       "file": "docs/features/sandbox-dashboards/tasks/migrate-warehouses-sandbox-lifecycle.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T2",

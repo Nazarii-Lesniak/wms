@@ -9,8 +9,8 @@ files_hint: ["docs/features/sandbox-dashboards/migrations/01_alter_warehouses_sa
 owner: "Nazarii Lesniak"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T1 — Promote migration 01 (`warehouses.sandbox_seeded_at` + unique sandbox index) and sync Drizzle schema

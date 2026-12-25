@@ -8,6 +8,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -24,14 +25,22 @@ export const warehouses = pgTable(
     address: varchar("address", { length: 255 }),
     timezone: varchar("timezone", { length: 64 }).notNull().default("Europe/Kyiv"),
     isSandbox: boolean("is_sandbox").notNull().default(false),
+    sandboxSeededAt: timestamp("sandbox_seeded_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index("idx_warehouses_owner_id").on(table.ownerId, table.isSandbox),
+    uniqueIndex("uq_warehouses_one_sandbox_per_owner")
+      .on(table.ownerId)
+      .where(sql`${table.isSandbox} = TRUE`),
     check(
       "chk_warehouses_name_trimmed_length",
       sql`char_length(btrim(${table.name})) BETWEEN 2 AND 80`,
+    ),
+    check(
+      "chk_warehouses_sandbox_seeded_at",
+      sql`${table.isSandbox} = TRUE OR ${table.sandboxSeededAt} IS NULL`,
     ),
   ],
 );
