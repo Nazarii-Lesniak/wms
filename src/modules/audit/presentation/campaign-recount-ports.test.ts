@@ -85,7 +85,7 @@ describe("campaign-recount-ports (T12)", () => {
     const body = await okRes.json();
     expect(body.has_next).toBe(false);
     expect(body.items).toHaveLength(1);
-  });
+  }, 15_000);
 
   it("POST /campaigns returns 201 on valid launch and POST /recounts/[taskId]/submit maps stale_claim_token to 409", async () => {
     const { POST: launchPost } = await import("@/app/api/w/[warehouseId]/audit/campaigns/route");

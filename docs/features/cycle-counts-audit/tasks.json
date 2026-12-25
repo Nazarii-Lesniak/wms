@@ -366,7 +366,7 @@
         "tests/e2e/cycle-counts-audit.spec.ts"
       ],
       "file": "docs/features/cycle-counts-audit/tasks/t20-audit-e2e-desktop-mobile-tests.md",
-      "status": "in_progress"
+      "status": "done"
     }
   ]
 }

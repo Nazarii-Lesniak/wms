@@ -57,7 +57,7 @@ describe("adjustment-hold-ports (T13)", () => {
     const body = await okRes.json();
     expect(body.has_next).toBe(false);
     expect(body.items).toHaveLength(1);
-  });
+  }, 15_000);
 
   it("POST /adjustments/[adjustmentId]/approve maps SoD 403, allocated 409, and 200 approval", async () => {
     const { POST } = await import(

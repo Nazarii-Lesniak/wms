@@ -27,6 +27,6 @@
 | T17 | Build SCR-05 Adjustments Queue and SCR-06 Review & Settlement UI | ui | Nazarii Lesniak | M | T13, T14 | done | COMMIT |
 | T18 | Build SCR-07 Reclaim & Freeze Hold Dialog and Bin detail hold panel | ui | Nazarii Lesniak | M | T13, T14 | done | COMMIT |
 | T19 | Add PostgreSQL 18 concurrency, hold-coexistence, and secrecy tests | tests | Nazarii Lesniak | M | T11, T15, T16, T17, T18 | done | COMMIT (NON-red PG18 offline) |
-| T20 | Add Playwright desktop and mobile E2E tests for cycle-counts-audit | tests | Nazarii Lesniak | M | T11, T15, T16, T17, T18 | in_progress | GREEN |
+| T20 | Add Playwright desktop and mobile E2E tests for cycle-counts-audit | tests | Nazarii Lesniak | M | T11, T15, T16, T17, T18 | done | COMMIT (NON-red E2E offline) |
 
 **Total:** 20 tasks, ~11–13 person-days (solo sequential; ~5–6 days critical path with parallel lanes).

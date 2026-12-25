@@ -10,8 +10,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT (NON-red: local app/DB server offline)"
 ---
 
 # T20 — Add Playwright desktop and mobile E2E tests for cycle-counts-audit
