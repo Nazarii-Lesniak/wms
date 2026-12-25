@@ -307,7 +307,7 @@
         "src/modules/audit/presentation/recounts-ui.test.ts"
       ],
       "file": "docs/features/cycle-counts-audit/tasks/t16-ui-recount-queue-and-blind-terminal.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T17",

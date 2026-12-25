@@ -21,6 +21,10 @@ export {
   type AdjustmentsQueueClientProps,
 } from "./presentation/adjustments-queue-client";
 export {
+  BlindCountTerminalClient,
+  type BlindCountTerminalClientProps,
+} from "./presentation/blind-count-terminal-client";
+export {
   CampaignDetailClient,
   type CampaignDetailClientProps,
 } from "./presentation/campaign-detail-client";
@@ -48,4 +52,8 @@ export {
   ReclaimRecountDialog,
   type ReclaimRecountDialogProps,
 } from "./presentation/reclaim-recount-dialog";
+export {
+  RecountQueueClient,
+  type RecountQueueClientProps,
+} from "./presentation/recount-queue-client";
 export * from "./service";

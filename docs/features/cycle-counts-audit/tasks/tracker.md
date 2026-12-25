@@ -23,7 +23,7 @@
 | T13 | Expose adjustment and freeze-hold API routes and Server Actions | ports | Nazarii Lesniak | M | T10, T12 | done | COMMIT |
 | T14 | Add bilingual audit copy, idle-gated polling hook, and draft store | ui | Nazarii Lesniak | S | T10 | done | COMMIT |
 | T15 | Build SCR-01 Campaigns Directory and SCR-02 Launch Campaign Dialog | ui | Nazarii Lesniak | M | T12, T14, T18 | done | COMMIT |
-| T16 | Build SCR-03 Recount Queue and SCR-04 Blind Count Execution Terminal | ui | Nazarii Lesniak | M | T12, T14, T18 | todo | — |
+| T16 | Build SCR-03 Recount Queue and SCR-04 Blind Count Execution Terminal | ui | Nazarii Lesniak | M | T12, T14, T18 | done | COMMIT |
 | T17 | Build SCR-05 Adjustments Queue and SCR-06 Review & Settlement UI | ui | Nazarii Lesniak | M | T13, T14 | done | COMMIT |
 | T18 | Build SCR-07 Reclaim & Freeze Hold Dialog and Bin detail hold panel | ui | Nazarii Lesniak | M | T13, T14 | done | COMMIT |
 | T19 | Add PostgreSQL 18 concurrency, hold-coexistence, and secrecy tests | tests | Nazarii Lesniak | M | T11, T15, T16, T17, T18 | todo | — |
