@@ -1838,9 +1838,10 @@
     "adjustmentReasons": {
       "cycle_count_variance": "Розбіжність інвентаризації",
       "quarantine_scrap": "Утилізація з карантину",
-      "damaged_goods": "Пошкоджений товар",
-      "expired_goods": "Прострочений товар",
-      "found_unrecorded_stock": "Знайдений необлікований залишок",
+      "found_stock": "Знайдений залишок",
+      "damage_write_off": "Списання пошкодження",
+      "missing_write_off": "Списання нестачі",
+      "outbound_shortage_write_off": "Списання нестачі відвантаження",
       "opening_balance": "Початковий залишок",
       "other": "Інше"
     },

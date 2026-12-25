@@ -198,9 +198,10 @@ export function AnalyticalDashboardClient({
     const knownReasons = new Set([
       "cycle_count_variance",
       "quarantine_scrap",
-      "damaged_goods",
-      "expired_goods",
-      "found_unrecorded_stock",
+      "found_stock",
+      "damage_write_off",
+      "missing_write_off",
+      "outbound_shortage_write_off",
       "opening_balance",
       "other",
     ]);

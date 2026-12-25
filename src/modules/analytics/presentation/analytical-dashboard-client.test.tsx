@@ -245,4 +245,34 @@ describe("T19: SCR-07 Analytical Dashboard UI", () => {
     expect(deniedHtml).toContain("Management Role Required");
     expect(deniedHtml).not.toContain("Space Utilization");
   });
+
+  it("localizes real LedgerReasonCode adjustment reason codes in Shrinkage & Surplus", () => {
+    const html = renderDashboard({
+      initialData: makeSampleDashboard({
+        shrinkageAndSurplus: {
+          baseUom: "piece",
+          totalWriteOffQuantity: 12,
+          quarantineScrapQuantity: 0,
+          otherWriteOffQuantity: 12,
+          totalSurplusQuantity: 5,
+          excludedOpeningBalanceQuantity: 0,
+          byReasonCode: [
+            { reasonCode: "found_stock", direction: "surplus", quantity: 5 },
+            { reasonCode: "damage_write_off", direction: "write_off", quantity: 4 },
+            { reasonCode: "missing_write_off", direction: "write_off", quantity: 5 },
+            { reasonCode: "outbound_shortage_write_off", direction: "write_off", quantity: 3 },
+          ],
+        },
+      }),
+    });
+
+    expect(html).toContain("Found Stock");
+    expect(html).toContain("Damage Write-Off");
+    expect(html).toContain("Missing Stock Write-Off");
+    expect(html).toContain("Outbound Shortage Write-Off");
+    expect(html).not.toContain("found_stock");
+    expect(html).not.toContain("damage_write_off");
+    expect(html).not.toContain("missing_write_off");
+    expect(html).not.toContain("outbound_shortage_write_off");
+  });
 });

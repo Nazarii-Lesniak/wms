@@ -1838,9 +1838,10 @@
     "adjustmentReasons": {
       "cycle_count_variance": "Cycle-Count Variance",
       "quarantine_scrap": "Quarantine Scrap",
-      "damaged_goods": "Damaged Goods",
-      "expired_goods": "Expired Goods",
-      "found_unrecorded_stock": "Found Unrecorded Stock",
+      "found_stock": "Found Stock",
+      "damage_write_off": "Damage Write-Off",
+      "missing_write_off": "Missing Stock Write-Off",
+      "outbound_shortage_write_off": "Outbound Shortage Write-Off",
       "opening_balance": "Opening Balance",
       "other": "Other"
     },
