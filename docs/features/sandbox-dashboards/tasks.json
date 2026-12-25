@@ -29,7 +29,7 @@
         "src/shared/db/schema/auth.ts"
       ],
       "file": "docs/features/sandbox-dashboards/tasks/migrate-auth-rate-limits-scopes.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T3",

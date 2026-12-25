@@ -9,7 +9,7 @@
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
 | T1 | Promote migration 01 (`warehouses.sandbox_seeded_at` + unique sandbox index) and sync Drizzle schema | migration | Nazarii Lesniak | S | — | done | COMMIT |
-| T2 | Promote migration 02 (`auth_rate_limits` scopes) and sync Drizzle schema | migration | Nazarii Lesniak | S | T1 | todo | — |
+| T2 | Promote migration 02 (`auth_rate_limits` scopes) and sync Drizzle schema | migration | Nazarii Lesniak | S | T1 | done | COMMIT |
 | T3 | Promote migration 03 (4 composite analytics indexes) | migration | Nazarii Lesniak | S | T2 | todo | — |
 | T4 | Implement `sandbox` deterministic ~95-day baseline builder, cooldown constants, and errors | domain | Nazarii Lesniak | M | — | todo | — |
 | T5 | Implement `analytics` domain rules, strict filter validation, and role-discriminated DTOs | domain | Nazarii Lesniak | M | — | todo | — |

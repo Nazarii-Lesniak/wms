@@ -9,8 +9,8 @@ files_hint: ["docs/features/sandbox-dashboards/migrations/02_alter_auth_rate_lim
 owner: "Nazarii Lesniak"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T2 — Promote migration 02 (`auth_rate_limits` scopes) and sync Drizzle schema
