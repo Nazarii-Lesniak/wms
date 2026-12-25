@@ -1,7 +1,19 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@radix-ui/react-dialog", () => ({
+  Root: ({ open, children }: { open?: boolean; children?: ReactNode }) => (open ? children : null),
+  Portal: ({ children }: { children?: ReactNode }) => children,
+  Overlay: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  Content: ({ children }: { children?: ReactNode }) => <div role="dialog">{children}</div>,
+  Title: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>,
+  Description: ({ children }: { children?: ReactNode }) => <p>{children}</p>,
+  Close: ({ children }: { children?: ReactNode }) => <>{children}</>,
+}));
+
 import {
   AbcParetoChart,
   ConfirmDialog,
@@ -115,6 +127,13 @@ describe("T15: shared MetricCard, SVG/CSS chart primitives, ConfirmDialog mobile
       <DailyFlowChart
         days={[
           {
+            day: "2026-12-23",
+            inboundQuantity: 10,
+            outboundQuantity: 5,
+            returnToSupplierQuantity: 1,
+            isPartialToday: false,
+          },
+          {
             day: "2026-12-24",
             inboundQuantity: 30,
             outboundQuantity: 10,
@@ -140,19 +159,44 @@ describe("T15: shared MetricCard, SVG/CSS chart primitives, ConfirmDialog mobile
     expect(html).toContain("2026-12-25");
     expect(html).toContain("Partial today");
     expect(html).toContain("stroke-dasharray");
+    // With 3 days (padX=32, plotW=576), day 1 is x=32.0, day 2 is x=320.0, partial day 3 is x=608.0.
+    // The solid inbound polyline must end at 320.0, NOT stretch to 608.0.
+    const polylineMatches = [...html.matchAll(/<polyline[^>]*points="([^"]+)"/g)].map(
+      (match) => match[1],
+    );
+    expect(polylineMatches[0]).toContain("320.0,");
+    expect(polylineMatches[0]).not.toContain("608.0,");
     expect(html).not.toContain("NaN");
   });
 
-  it("supports mobileSheet and confirmDisabled on ConfirmDialog and registers all 4 components in docs/design-system.md", () => {
-    expect(typeof ConfirmDialog).toBe("function");
+  it("renders ConfirmDialog with confirmDisabled keeping Cancel enabled and registers all 4 components in docs/design-system.md", () => {
+    const dialogHtml = renderToStaticMarkup(
+      <ConfirmDialog
+        open={true}
+        onOpenChange={() => {}}
+        title="Reset Sandbox"
+        description="Cooldown active"
+        confirmLabel="Confirm Reset"
+        cancelLabel="Cancel"
+        pending={false}
+        confirmDisabled={true}
+        onConfirm={() => {}}
+      />,
+    );
+    const buttons = [...dialogHtml.matchAll(/<button[^>]*>[\s\S]*?<\/button>/g)].map(
+      (match) => match[0],
+    );
+    const cancelButton = buttons.find((button) => button.includes("Cancel"));
+    const confirmButton = buttons.find((button) => button.includes("Confirm Reset"));
+    expect(cancelButton).toBeDefined();
+    expect(cancelButton).not.toContain("disabled=");
+    expect(confirmButton).toBeDefined();
+    expect(confirmButton).toContain("disabled=");
+    expect(confirmButton).not.toContain("animate-spin");
+
     const designSystem = readFileSync(path.join(REPO_ROOT, "docs/design-system.md"), "utf8");
     for (const name of ["MetricCard", "ZoneFillBarChart", "AbcParetoChart", "DailyFlowChart"]) {
       expect(designSystem).toContain(name);
     }
-    const dialogSource = readFileSync(
-      path.join(REPO_ROOT, "src/shared/ui/confirm-dialog.tsx"),
-      "utf8",
-    );
-    expect(dialogSource).toContain("confirmDisabled");
   });
 });

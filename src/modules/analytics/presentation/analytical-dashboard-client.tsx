@@ -55,7 +55,7 @@ export function AnalyticalDashboardClient({
   const [deadStockDays, setDeadStockDays] = useState<number>(
     initialData?.filters.deadStockDays ?? 30,
   );
-  const [baseUom, setBaseUom] = useState<string>(initialData?.filters.selectedBaseUom ?? "piece");
+  const [baseUom, setBaseUom] = useState<string>(initialData?.filters.selectedBaseUom ?? "");
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [errorKey, setErrorKey] = useState<string | null>(initialErrorKey);
   const [refreshing, setRefreshing] = useState(false);
@@ -89,9 +89,11 @@ export function AnalyticalDashboardClient({
       const params = new URLSearchParams({
         periodDays: String(periodDays),
         deadStockDays: String(deadStockDays),
-        baseUom,
         refresh: "false",
       });
+      if (baseUom.trim().length > 0) {
+        params.set("baseUom", baseUom);
+      }
       const response = await fetch(
         `/api/w/${warehouseId}/analytics/dashboard?${params.toString()}`,
         { cache: "no-store" },
@@ -109,7 +111,11 @@ export function AnalyticalDashboardClient({
         return null;
       }
       setErrorKey(null);
-      return (await response.json()) as AnalyticalDashboardResponse;
+      const parsed = (await response.json()) as AnalyticalDashboardResponse;
+      if (parsed.filters.selectedBaseUom && parsed.filters.selectedBaseUom !== baseUom) {
+        setBaseUom(parsed.filters.selectedBaseUom);
+      }
+      return parsed;
     },
   });
 
@@ -132,8 +138,10 @@ export function AnalyticalDashboardClient({
     const params = new URLSearchParams({
       periodDays: String(nextPeriod),
       deadStockDays: String(nextDeadStock),
-      baseUom: nextUom,
     });
+    if (nextUom.trim().length > 0) {
+      params.set("baseUom", nextUom);
+    }
     router.replace(`${pathname}?${params.toString()}`);
   }
 
@@ -148,9 +156,11 @@ export function AnalyticalDashboardClient({
       const params = new URLSearchParams({
         periodDays: String(periodDays),
         deadStockDays: String(deadStockDays),
-        baseUom,
         refresh: "true",
       });
+      if (baseUom.trim().length > 0) {
+        params.set("baseUom", baseUom);
+      }
       const response = await fetch(
         `/api/w/${warehouseId}/analytics/dashboard?${params.toString()}`,
         { cache: "no-store" },
@@ -181,8 +191,23 @@ export function AnalyticalDashboardClient({
     }
   }
 
-  const data = query.data ?? initialData;
-  const availableUoms = data?.filters.availableBaseUoms.map((u) => u.baseUom) ?? [baseUom];
+  const data = errorKey || query.data === null ? null : (query.data ?? initialData);
+  const availableUoms =
+    data?.filters.availableBaseUoms.map((u) => u.baseUom) ?? (baseUom ? [baseUom] : []);
+  const translateReasonCode = (reasonCode: string): string => {
+    const knownReasons = new Set([
+      "cycle_count_variance",
+      "quarantine_scrap",
+      "damaged_goods",
+      "expired_goods",
+      "found_unrecorded_stock",
+      "opening_balance",
+      "other",
+    ]);
+    return knownReasons.has(reasonCode)
+      ? t(`analytics.adjustmentReasons.${reasonCode}`)
+      : reasonCode;
+  };
 
   const renderDeadStockColumns = (showStatusBadge: boolean) => [
     {
@@ -240,7 +265,14 @@ export function AnalyticalDashboardClient({
 
   return (
     <div className="space-y-6" data-locale={locale}>
-      {toastMessage ? <Toast message={toastMessage} variant="success" /> : null}
+      {toastMessage ? (
+        <Toast
+          message={toastMessage}
+          variant="success"
+          onDismiss={() => setToastMessage(null)}
+          closeLabel={t("common.close")}
+        />
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -270,7 +302,7 @@ export function AnalyticalDashboardClient({
           {errorKey === "errors.reasons.analytics_unsupported_filter" ? (
             <Button
               variant="secondary"
-              onClick={() => applyFilterUrl(30, 30, availableUoms[0] ?? "piece")}
+              onClick={() => applyFilterUrl(30, 30, availableUoms[0] ?? "")}
             >
               {t("analytics.resetFilters")}
             </Button>
@@ -366,6 +398,65 @@ export function AnalyticalDashboardClient({
               }))}
               emptyLabel={t("analytics.noShippedVolume")}
             />
+            {data.abcClassification.items.length > 0 ? (
+              <DataTable
+                rows={data.abcClassification.items}
+                getRowKey={(row) => row.skuId}
+                columns={[
+                  {
+                    key: "sku",
+                    header: t("analytics.colSku"),
+                    renderCell: (row) => `${row.skuCode} — ${row.skuName}`,
+                  },
+                  {
+                    key: "quantity",
+                    header: t("analytics.colQuantity"),
+                    align: "right",
+                    renderCell: (row) => row.dispatchedQuantity,
+                  },
+                  {
+                    key: "share",
+                    header: t("analytics.colSharePercent"),
+                    align: "right",
+                    renderCell: (row) => `${row.sharePercent}%`,
+                  },
+                  {
+                    key: "cumulative",
+                    header: t("analytics.colCumulativePercent"),
+                    align: "right",
+                    renderCell: (row) => `${row.cumulativeSharePercent}%`,
+                  },
+                  {
+                    key: "class",
+                    header: t("analytics.colClass"),
+                    align: "right",
+                    renderCell: (row) => (
+                      <StatusBadge
+                        variant={
+                          row.classification === "A"
+                            ? "info"
+                            : row.classification === "B"
+                              ? "warning"
+                              : "neutral"
+                        }
+                      >
+                        {row.classification}
+                      </StatusBadge>
+                    ),
+                  },
+                ]}
+                renderMobileCard={(row) => (
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-medium">
+                      {row.skuCode} ({row.classification})
+                    </span>
+                    <span className="tabular-nums">
+                      {row.dispatchedQuantity} · {row.sharePercent}% ({row.cumulativeSharePercent}%)
+                    </span>
+                  </div>
+                )}
+              />
+            ) : null}
           </section>
 
           <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-5">
@@ -451,9 +542,19 @@ export function AnalyticalDashboardClient({
           </section>
 
           <section className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-5">
-            <h2 className="text-base font-semibold text-[var(--color-ink)]">
-              {t("analytics.flowTrendsTitle")}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-[var(--color-ink)]">
+                {t("analytics.flowTrendsTitle")}
+              </h2>
+              <span className="text-xs text-[var(--color-ink-muted)] tabular-nums">
+                {t("analytics.returnToSupplierTotal", {
+                  count: data.flowTrends.points.reduce(
+                    (sum, point) => sum + point.quarantineReturnToSupplierQuantity,
+                    0,
+                  ),
+                })}
+              </span>
+            </div>
             <DailyFlowChart
               days={data.flowTrends.points.map((point) => ({
                 day: point.date,
@@ -496,6 +597,7 @@ export function AnalyticalDashboardClient({
                     ? "—"
                     : `${data.cycleCountAccuracy.accuracyPercent}%`
                 }
+                hint={`${data.cycleCountAccuracy.exactMatchTaskCount}/${data.cycleCountAccuracy.completedTaskCount}`}
                 tone="info"
               />
               <MetricCard
@@ -530,7 +632,7 @@ export function AnalyticalDashboardClient({
                       </div>
                       <Link
                         href={`/${locale}/w/${warehouseId}${record.reviewPath}`}
-                        className="text-xs font-medium text-[var(--color-accent)] hover:underline"
+                        className="inline-flex min-h-11 items-center text-xs font-medium text-[var(--color-accent)] hover:underline"
                       >
                         {t("analytics.openAuditRecord")}
                       </Link>
@@ -576,7 +678,8 @@ export function AnalyticalDashboardClient({
                   {
                     key: "reasonCode",
                     header: t("analytics.colReasonCode"),
-                    renderCell: (row: ShrinkageReasonBreakdown) => row.reasonCode,
+                    renderCell: (row: ShrinkageReasonBreakdown) =>
+                      translateReasonCode(row.reasonCode),
                   },
                   {
                     key: "direction",
@@ -594,7 +697,8 @@ export function AnalyticalDashboardClient({
                 renderMobileCard={(row: ShrinkageReasonBreakdown) => (
                   <div className="flex items-center justify-between text-sm">
                     <span>
-                      {row.reasonCode} ({t(`analytics.directions.${row.direction}`)})
+                      {translateReasonCode(row.reasonCode)} (
+                      {t(`analytics.directions.${row.direction}`)})
                     </span>
                     <span className="font-semibold tabular-nums">{row.quantity}</span>
                   </div>

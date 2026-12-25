@@ -167,9 +167,8 @@ function ManagementOverviewView({
                 {t("overview.asnProgressLabel")}
               </span>
               <span className="font-semibold text-[var(--color-ink)] tabular-nums">
-                {data.documentProgress.asns.expected +
-                  data.documentProgress.asns.inReceiving +
-                  data.documentProgress.asns.discrepancy}
+                {data.documentProgress.asns.draft}/{data.documentProgress.asns.expected}/
+                {data.documentProgress.asns.inReceiving}/{data.documentProgress.asns.discrepancy}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -177,12 +176,44 @@ function ManagementOverviewView({
                 {t("overview.outboundProgressLabel")}
               </span>
               <span className="font-semibold text-[var(--color-ink)] tabular-nums">
-                {data.documentProgress.outboundOrders.new +
-                  data.documentProgress.outboundOrders.allocated +
-                  data.documentProgress.outboundOrders.inPicking +
-                  data.documentProgress.outboundOrders.picked +
-                  data.documentProgress.outboundOrders.checked +
-                  data.documentProgress.outboundOrders.packed}
+                {data.documentProgress.outboundOrders.new}/
+                {data.documentProgress.outboundOrders.allocated}/
+                {data.documentProgress.outboundOrders.inPicking}/
+                {data.documentProgress.outboundOrders.picked}/
+                {data.documentProgress.outboundOrders.checked}/
+                {data.documentProgress.outboundOrders.packed}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-3 text-xs text-[var(--color-ink-muted)]">
+              <span>
+                {t("overview.outboundOnHold", {
+                  count: data.documentProgress.outboundOrders.onHoldCount,
+                })}
+              </span>
+              <span>
+                {t("overview.outboundVipOpen", {
+                  count: data.documentProgress.outboundOrders.vipOpenCount,
+                })}
+              </span>
+              <span>
+                {t("overview.shortShipped30d", {
+                  count: data.shortageAlerts.shortShippedLast30DaysCount,
+                })}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-3 text-xs text-[var(--color-ink-muted)]">
+              <span>
+                {t("overview.freezeOriginManual", { count: data.frozenBins.byOrigin.manual })}
+              </span>
+              <span>
+                {t("overview.freezeOriginCycleCount", {
+                  count: data.frozenBins.byOrigin.cycleCount,
+                })}
+              </span>
+              <span>
+                {t("overview.freezeOriginShortPick", {
+                  count: data.frozenBins.byOrigin.shortPick,
+                })}
               </span>
             </div>
           </div>

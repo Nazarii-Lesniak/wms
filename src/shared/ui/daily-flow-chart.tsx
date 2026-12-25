@@ -20,13 +20,12 @@ function buildPolylinePoints(
   maxVal: number,
   padX: number,
   padY: number,
-  plotW: number,
+  stepX: number,
   plotH: number,
 ): string {
   if (days.length === 0) {
     return "";
   }
-  const stepX = days.length === 1 ? 0 : plotW / (days.length - 1);
   return days
     .map((point, idx) => {
       const x = padX + idx * stepX;
@@ -68,7 +67,7 @@ export function DailyFlowChart({
     maxVal,
     padX,
     padY,
-    plotW,
+    stepX,
     plotH,
   );
   const outboundPoints = buildPolylinePoints(
@@ -77,16 +76,16 @@ export function DailyFlowChart({
     maxVal,
     padX,
     padY,
-    plotW,
+    stepX,
     plotH,
   );
   const returnPoints = buildPolylinePoints(
-    days,
+    solidDays,
     (d) => d.returnToSupplierQuantity,
     maxVal,
     padX,
     padY,
-    plotW,
+    stepX,
     plotH,
   );
 
@@ -151,7 +150,7 @@ export function DailyFlowChart({
               <polyline
                 fill="none"
                 stroke="var(--color-warning)"
-                strokeDasharray="4 4"
+                strokeDasharray="2 3"
                 strokeWidth="2"
                 points={returnPoints}
               />
@@ -160,16 +159,23 @@ export function DailyFlowChart({
                   <polyline
                     fill="none"
                     stroke="var(--color-success)"
-                    strokeDasharray="4 4"
+                    strokeDasharray="6 4"
                     strokeWidth="2"
                     points={buildPartialSegment((d) => d.inboundQuantity)}
                   />
                   <polyline
                     fill="none"
                     stroke="var(--color-accent)"
-                    strokeDasharray="4 4"
+                    strokeDasharray="6 4"
                     strokeWidth="2"
                     points={buildPartialSegment((d) => d.outboundQuantity)}
+                  />
+                  <polyline
+                    fill="none"
+                    stroke="var(--color-warning)"
+                    strokeDasharray="6 4"
+                    strokeWidth="2"
+                    points={buildPartialSegment((d) => d.returnToSupplierQuantity)}
                   />
                   <line
                     x1={partialX.toFixed(1)}

@@ -100,6 +100,7 @@ export function WorkspaceShellClient({
     if (sandboxLaunchPending) {
       return;
     }
+    setErrorKey(null);
     setSandboxLaunchPending(true);
     try {
       const response = await fetch("/api/sandbox", {
@@ -112,7 +113,15 @@ export function WorkspaceShellClient({
         queryClient.clear();
         router.push(data.redirectPath ?? `/${locale}`);
         router.refresh();
+        return;
       }
+      if (response.status === 401) {
+        router.push(`/${locale}/sign-in`);
+        return;
+      }
+      setErrorKey("errors.reasons.sandbox_provision_failed");
+    } catch {
+      setErrorKey("errors.INTERNAL_ERROR");
     } finally {
       setSandboxLaunchPending(false);
     }
