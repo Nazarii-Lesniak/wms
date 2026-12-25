@@ -22,6 +22,7 @@ export interface ConfirmDialogProps {
   readonly cancelLabel: string;
   readonly confirmVariant?: "primary" | "danger";
   readonly pending?: boolean;
+  readonly mobileSheet?: boolean;
   readonly onConfirm?: (typedConfirmation: string) => void;
 }
 
@@ -37,6 +38,7 @@ export function ConfirmDialog({
   cancelLabel,
   confirmVariant = "primary",
   pending = false,
+  mobileSheet = false,
   onConfirm,
 }: ConfirmDialogProps) {
   const [typedValue, setTypedValue] = useState("");
@@ -55,7 +57,13 @@ export function ConfirmDialog({
     <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[1px]" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[90vh] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-6 shadow-xl focus:outline-none">
+        <Dialog.Content
+          className={
+            mobileSheet
+              ? "fixed inset-x-0 bottom-0 z-50 max-h-[90vh] w-full overflow-y-auto rounded-t-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-6 shadow-xl focus:outline-none sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[calc(100vw-2rem)] sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--radius-lg)]"
+              : "fixed top-1/2 left-1/2 z-50 max-h-[90vh] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-6 shadow-xl focus:outline-none"
+          }
+        >
           <div className="mb-4 flex items-start justify-between gap-3">
             <Dialog.Title className="text-lg font-semibold text-[var(--color-ink)]">
               {title}

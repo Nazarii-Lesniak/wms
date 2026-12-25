@@ -9,8 +9,8 @@ files_hint: ["src/shared/ui/metric-card.tsx", "src/shared/ui/zone-fill-bar-chart
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T15 — Build `MetricCard`, SVG/CSS chart primitives, `ConfirmDialog` mobile sheet, and update `design-system.md`

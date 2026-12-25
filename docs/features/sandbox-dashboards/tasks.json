@@ -266,7 +266,7 @@
         "docs/design-system.md"
       ],
       "file": "docs/features/sandbox-dashboards/tasks/build-shared-kpi-and-svg-chart-primitives.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T16",

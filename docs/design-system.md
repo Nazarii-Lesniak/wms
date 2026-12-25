@@ -62,6 +62,10 @@ updated_at: "2026-12-08"
 | `CheckboxField` | `src/shared/ui/checkbox-field.tsx:11` | unchecked / checked / disabled / locked hint | Accessible Radix Checkbox row (`min-h-11`) with label, helper description, and post-use lock support. |
 | `BarcodeScanInput` | `src/shared/ui/barcode-scan-input.tsx:26` | wedge enter / scan button / camera / simulate / matched / not-found | 3-way barcode scanner input (USB keyboard-wedge, camera trigger, and 1-tap Simulate Scan). |
 | `LabelPrintDialog` | `src/shared/labels/label-print-dialog.tsx:164` | default / metadata picker / `shipping_parcel` (`1/N..N/N`, Code128/QR, non-mutating `Packed` re-print) / custom mm / A4 <= 50 / validation error / PDF download | Browser-local vector Code128/QR SVG preview & `pdf-lib` PDF generator shared across `inbound`, `outbound`, and `tasks`. |
+| `MetricCard` | `src/shared/ui/metric-card.tsx:22` | default / tone (`neutral`/`info`/`success`/`warning`/`danger`) / linked (`min-h-11`) | KPI summary card with `tabular-nums`, semantic status dot, and optional navigation link. |
+| `ZoneFillBarChart` | `src/shared/ui/zone-fill-bar-chart.tsx:18` | populated / zero-capacity (`—`) / `Soft Freeze` badge | Accessible CSS progress bars per `Storage` `Zone` with `tabular-nums` capacity counts. |
+| `AbcParetoChart` | `src/shared/ui/abc-pareto-chart.tsx:16` | populated / zero-volume empty guard | Zero-dep responsive SVG `viewBox` Pareto bars + cumulative curve + `80%`/`95%` lines + `sr-only` table. |
+| `DailyFlowChart` | `src/shared/ui/daily-flow-chart.tsx:37` | populated / continuous zero days / partial today / empty | Zero-dep responsive SVG `viewBox` multi-series line chart + `sr-only` table. |
 
 ## Interaction & writing conventions
 
