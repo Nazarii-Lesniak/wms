@@ -39,13 +39,17 @@ export async function isSandboxResetLockedInTx(
   warehouseId: string,
 ): Promise<boolean> {
   const { namespace, warehouseKey } = deriveSandboxAdvisoryLockKey(warehouseId);
+  const unsignedNamespace = namespace >>> 0;
+  const unsignedWarehouseKey = warehouseKey >>> 0;
   const executor = transaction as SqlExecutor;
   const result = await executor.execute(
     sql`SELECT EXISTS (
       SELECT 1 FROM pg_locks
       WHERE locktype = 'advisory'
-        AND classid = ${namespace}
-        AND objid = ${warehouseKey}
+        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+        AND classid = ${unsignedNamespace}::oid
+        AND objid = ${unsignedWarehouseKey}::oid
+        AND objsubid = 2
         AND mode = 'ExclusiveLock'
         AND granted = TRUE
     ) AS acquired`,

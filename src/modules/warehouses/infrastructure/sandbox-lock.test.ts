@@ -12,6 +12,7 @@ import { createAppError } from "@/shared/errors";
 import {
   acquireSandboxMutationSharedLockInTx,
   deriveSandboxAdvisoryLockKey,
+  isSandboxResetLockedInTx,
   lockWarehouseForUpdate,
   tryAcquireSandboxResetExclusiveLockInTx,
 } from "../index";
@@ -153,5 +154,54 @@ describe("T9: warehouses solo-sandbox guards and shared advisory-lock helper", (
     const customLocked = await lockWarehouseForUpdate(customTx as never, warehouseId);
     expect(customLocked).toEqual({ id: warehouseId, isSandbox: false });
     expect(executeCustom).not.toHaveBeenCalled();
+  });
+
+  it("isSandboxResetLockedInTx queries pg_locks with unsigned 32-bit oid keys, objsubid = 2, and current_database() even when warehouseKey is negative", async () => {
+    let negativeWarehouseId: string | null = null;
+    for (let suffix = 1; suffix <= 50; suffix += 1) {
+      const candidate = `01950000-0000-7000-8000-${String(suffix).padStart(12, "0")}`;
+      if (deriveSandboxAdvisoryLockKey(candidate).warehouseKey < 0) {
+        negativeWarehouseId = candidate;
+        break;
+      }
+    }
+    expect(negativeWarehouseId).not.toBeNull();
+    const targetWarehouseId = negativeWarehouseId as string;
+    const lockKey = deriveSandboxAdvisoryLockKey(targetWarehouseId);
+    expect(lockKey.warehouseKey).toBeLessThan(0);
+
+    const executeLocked = vi.fn().mockResolvedValue({ rows: [{ acquired: true }] });
+    expect(
+      await isSandboxResetLockedInTx({ execute: executeLocked } as never, targetWarehouseId),
+    ).toBe(true);
+    expect(executeLocked).toHaveBeenCalledTimes(1);
+
+    const sqlQuery = executeLocked.mock.calls[0]?.[0] as { queryChunks?: unknown[] };
+    const chunks = sqlQuery.queryChunks ?? [];
+    const sqlText = chunks
+      .map((chunk) =>
+        typeof chunk === "object" &&
+        chunk !== null &&
+        "value" in chunk &&
+        Array.isArray(chunk.value)
+          ? chunk.value.join("")
+          : "",
+      )
+      .join("");
+    const boundNumbers = chunks.filter((chunk): chunk is number => typeof chunk === "number");
+
+    expect(sqlText).toContain("::oid");
+    expect(sqlText).toContain("objsubid = 2");
+    expect(sqlText).toContain("current_database()");
+    expect(boundNumbers).toContain(lockKey.namespace >>> 0);
+    expect(boundNumbers).toContain(lockKey.warehouseKey >>> 0);
+    for (const boundValue of boundNumbers) {
+      expect(boundValue).toBeGreaterThanOrEqual(0);
+    }
+
+    const executeUnlocked = vi.fn().mockResolvedValue({ rows: [{ acquired: false }] });
+    expect(
+      await isSandboxResetLockedInTx({ execute: executeUnlocked } as never, targetWarehouseId),
+    ).toBe(false);
   });
 });
