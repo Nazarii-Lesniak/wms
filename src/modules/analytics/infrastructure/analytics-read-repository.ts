@@ -38,7 +38,7 @@ export class AnalyticsReadRepository {
         isSandbox: warehouses.isSandbox,
         timezone: warehouses.timezone,
         sandboxSeededAt: warehouses.sandboxSeededAt,
-        createdAt: warehouseMemberships.createdAt,
+        createdAt: warehouses.createdAt,
       })
       .from(warehouseMemberships)
       .innerJoin(warehouses, eq(warehouses.id, warehouseMemberships.warehouseId))
@@ -55,23 +55,28 @@ export class AnalyticsReadRepository {
 
   async readAvailableBaseUoms(warehouseId: string): Promise<readonly BaseUomSkuCount[]> {
     const db = getDatabase();
-    const uomRes = await db.execute<{ base_uom: string; cnt: string }>(sql`
-      SELECT base_uom, COUNT(*)::text AS cnt
+    const uomRes = await db.execute<{ base_uom: string; sku_count: string }>(sql`
+      SELECT base_uom, COUNT(*)::text AS sku_count
       FROM skus
       WHERE warehouse_id = ${warehouseId} AND is_active = TRUE
       GROUP BY base_uom
       ORDER BY COUNT(*) DESC, base_uom ASC
     `);
 
-    return uomRes.rows.map((r) => ({
-      baseUom: r.base_uom,
-      activeSkuCount: Number(r.cnt),
+    return uomRes.rows.map((row) => ({
+      baseUom: row.base_uom,
+      activeSkuCount: Number(row.sku_count),
     }));
   }
 
-  async readOverviewData(warehouseId: string, userId: string): Promise<OverviewRawData> {
+  async readOverviewData(
+    warehouseId: string,
+    userId: string,
+    timezone: string,
+    now: Date,
+  ): Promise<OverviewRawData> {
     const db = getDatabase();
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 86_400_000);
+    const thirtyDaysAgo = startOfCalendarDayInTimezone(now, timezone, 29);
 
     const [
       stockSummary,
@@ -109,7 +114,7 @@ export class AnalyticsReadRepository {
         SELECT COUNT(*)::text AS cnt
         FROM warehouse_tasks
         WHERE warehouse_id = ${warehouseId}
-          AND status IN ('open', 'in_progress')
+          AND status IN ('open', 'in_progress', 'bound_pending')
           AND needs_target_bin = TRUE
       `),
       db.execute<{ id: string; task_type: string; status: string }>(sql`
@@ -201,7 +206,7 @@ export class AnalyticsReadRepository {
     }));
 
     const asnMap = new Map(asnCountsRes.rows.map((r) => [r.status, Number(r.cnt)]));
-    const outMap = new Map(outboundCountsRes.rows.map((r) => [r.status, Number(r.cnt)]));
+    const outboundMap = new Map(outboundCountsRes.rows.map((r) => [r.status, Number(r.cnt)]));
 
     const frozenBinIds = new Set(freezeRes.rows.map((r) => r.bin_id));
     const manualFreezeCount = freezeRes.rows.filter((r) => r.hold_origin === "manual").length;
@@ -243,14 +248,14 @@ export class AnalyticsReadRepository {
         cancelled: asnMap.get("cancelled") ?? 0,
       },
       outboundProgressCounts: {
-        new: outMap.get("new") ?? 0,
-        allocated: outMap.get("allocated") ?? 0,
-        inPicking: outMap.get("in_picking") ?? 0,
-        picked: outMap.get("picked") ?? 0,
-        checked: outMap.get("checked") ?? 0,
-        packed: outMap.get("packed") ?? 0,
-        shipped: outMap.get("shipped") ?? 0,
-        cancelled: outMap.get("cancelled") ?? 0,
+        new: outboundMap.get("new") ?? 0,
+        allocated: outboundMap.get("allocated") ?? 0,
+        inPicking: outboundMap.get("in_picking") ?? 0,
+        picked: outboundMap.get("picked") ?? 0,
+        checked: outboundMap.get("checked") ?? 0,
+        packed: outboundMap.get("packed") ?? 0,
+        shipped: outboundMap.get("shipped") ?? 0,
+        cancelled: outboundMap.get("cancelled") ?? 0,
         onHoldCount: Number(outboundHoldVipRes.rows[0]?.on_hold_cnt ?? 0),
         vipOpenCount: Number(outboundHoldVipRes.rows[0]?.vip_open_cnt ?? 0),
       },
@@ -273,25 +278,23 @@ export class AnalyticsReadRepository {
       },
       pendingAdjustmentsCount: Number(pendingAdjRes.rows[0]?.cnt ?? 0),
       floorQueues: {
-        draftExpectedDiscrepancyAsns:
-          (asnMap.get("draft") ?? 0) +
-          (asnMap.get("expected") ?? 0) +
-          (asnMap.get("discrepancy") ?? 0),
-        expectedInReceivingAsns: (asnMap.get("expected") ?? 0) + (asnMap.get("in_receiving") ?? 0),
+        draftAsns: asnMap.get("draft") ?? 0,
+        expectedAsns: asnMap.get("expected") ?? 0,
+        inReceivingAsns: asnMap.get("in_receiving") ?? 0,
         discrepancyAsns: asnMap.get("discrepancy") ?? 0,
-        newAllocatedOrders: (outMap.get("new") ?? 0) + (outMap.get("allocated") ?? 0),
-        allocatedOrders: outMap.get("allocated") ?? 0,
+        newOrders: outboundMap.get("new") ?? 0,
+        allocatedOrders: outboundMap.get("allocated") ?? 0,
         unassignedTasks: taskCounts
           .filter((t) => t.status === "open")
           .reduce((sum, t) => sum + t.count, 0),
-        openDockTasks: countTasks("putaway", ["open", "in_progress"]),
-        openPutawayTasks: countTasks("putaway", ["open", "in_progress"]),
-        openPutbackTasks: countTasks("putback", ["open", "in_progress", "bound_pending"]),
-        openPickTasks: countTasks("pick", ["open", "in_progress"]),
+        openDockTasks: countTasks("putaway", ["open"]),
+        openPutawayTasks: countTasks("putaway", ["open"]),
+        openPutbackTasks: countTasks("putback", ["open"]),
+        openPickTasks: countTasks("pick", ["open"]),
         needsTargetBinCount: Number(needsTargetBinRes.rows[0]?.cnt ?? 0),
-        pickedOrdersAwaitingCheck: outMap.get("picked") ?? 0,
-        checkedOrdersAwaitingPack: outMap.get("checked") ?? 0,
-        packedOrdersAwaitingLoad: outMap.get("packed") ?? 0,
+        pickedOrdersAwaitingCheck: outboundMap.get("picked") ?? 0,
+        checkedOrdersAwaitingPack: outboundMap.get("checked") ?? 0,
+        packedOrdersAwaitingLoad: outboundMap.get("packed") ?? 0,
       },
       activeTaskOrCart: {
         hasActiveWork: myActiveTask !== null || cartItemCount > 0,
@@ -339,6 +342,7 @@ export class AnalyticsReadRepository {
       cycleStatsRes,
       adjustmentTotals,
       selfApprovalRes,
+      selfApprovalCountsRes,
     ] = await Promise.all([
       this.readAvailableBaseUoms(input.warehouseId),
       getEarliestLedgerEntryAt(input.warehouseId),
@@ -427,7 +431,7 @@ export class AnalyticsReadRepository {
             WHERE wt.status = 'completed'
               AND wt.completed_at >= ${fromUtc}
               AND wt.completed_at <= ${input.now}
-              AND (da.id IS NULL OR da.status <> 'rejected')
+              AND (da.id IS NULL OR da.status = 'approved')
           )::text AS completed_cnt,
           COUNT(*) FILTER (
             WHERE wt.status = 'completed'
@@ -439,7 +443,7 @@ export class AnalyticsReadRepository {
             WHERE wt.status = 'completed'
               AND wt.completed_at >= ${fromUtc}
               AND wt.completed_at <= ${input.now}
-              AND da.status <> 'rejected'
+              AND da.status = 'approved'
               AND EXISTS (
                 SELECT 1 FROM unmatched_findings uf
                 WHERE uf.warehouse_id = wt.warehouse_id
@@ -494,6 +498,22 @@ export class AnalyticsReadRepository {
         ORDER BY da.resolved_at DESC, da.id DESC
         LIMIT 50
       `),
+      db.execute<{
+        total_count: string;
+        sandbox_count: string;
+        sole_supervisor_count: string;
+      }>(sql`
+        SELECT
+          COUNT(*)::text AS total_count,
+          COUNT(*) FILTER (WHERE self_approval_badge = 'sandbox_self_approved')::text AS sandbox_count,
+          COUNT(*) FILTER (WHERE self_approval_badge = 'sole_supervisor_self_approved')::text AS sole_supervisor_count
+        FROM discrepancy_adjustments
+        WHERE warehouse_id = ${input.warehouseId}
+          AND status = 'approved'
+          AND self_approval_badge IS NOT NULL
+          AND resolved_at >= ${fromUtc}
+          AND resolved_at <= ${input.now}
+      `),
     ]);
 
     const positiveSet = new Set(positiveBinIds);
@@ -521,12 +541,11 @@ export class AnalyticsReadRepository {
       resolvedAt: new Date(row.resolved_at).toISOString(),
       reviewPath: `/audit/adjustments/${row.adjustment_id}`,
     }));
-    const sandboxSelfApprovedCount = selfApprovalRecords.filter(
-      (r) => r.selfApprovalBadge === "sandbox_self_approved",
-    ).length;
-    const soleSupervisorSelfApprovedCount = selfApprovalRecords.filter(
-      (r) => r.selfApprovalBadge === "sole_supervisor_self_approved",
-    ).length;
+    const totalSelfApprovedCount = Number(selfApprovalCountsRes.rows[0]?.total_count ?? 0);
+    const sandboxSelfApprovedCount = Number(selfApprovalCountsRes.rows[0]?.sandbox_count ?? 0);
+    const soleSupervisorSelfApprovedCount = Number(
+      selfApprovalCountsRes.rows[0]?.sole_supervisor_count ?? 0,
+    );
 
     return {
       availableUoms,
@@ -554,7 +573,7 @@ export class AnalyticsReadRepository {
       },
       adjustmentTotals,
       selfApprovals: {
-        totalSelfApprovedCount: selfApprovalRecords.length,
+        totalSelfApprovedCount,
         sandboxSelfApprovedCount,
         soleSupervisorSelfApprovedCount,
         records: selfApprovalRecords,

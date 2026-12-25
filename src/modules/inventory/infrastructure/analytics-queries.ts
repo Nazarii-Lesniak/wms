@@ -53,11 +53,12 @@ export async function getOverviewStockSummary(warehouseId: string): Promise<Over
   }>(sql`
     SELECT
       COUNT(DISTINCT CASE WHEN s.is_active AND sq.quantity_on_hand > 0 THEN sq.sku_id END)::text AS stocked_skus,
-      COUNT(DISTINCT CASE WHEN sq.location_type = 'bin' AND b.is_active AND sq.quantity_on_hand > 0 THEN sq.location_id END)::text AS occupied_bins,
+      COUNT(DISTINCT CASE WHEN sq.location_type = 'bin' AND b.is_active AND z.zone_type = 'storage' AND sq.quantity_on_hand > 0 THEN sq.location_id END)::text AS occupied_bins,
       COUNT(CASE WHEN sq.quality_status = 'quarantine' AND sq.quantity_on_hand > 0 THEN 1 END)::text AS quarantine_lots
     FROM stock_quants sq
     INNER JOIN skus s ON s.warehouse_id = sq.warehouse_id AND s.id = sq.sku_id
     LEFT JOIN bins b ON sq.location_type = 'bin' AND b.warehouse_id = sq.warehouse_id AND b.id = sq.location_id
+    LEFT JOIN zones z ON z.warehouse_id = b.warehouse_id AND z.id = b.zone_id
     WHERE sq.warehouse_id = ${warehouseId}
       AND sq.quantity_on_hand > 0
   `);
@@ -294,7 +295,6 @@ export async function getAdjustmentReasonTotals(
     INNER JOIN skus s ON s.warehouse_id = sle.warehouse_id AND s.id = sle.sku_id
     WHERE sle.warehouse_id = ${warehouseId}
       AND sle.movement_kind = 'adjustment'
-      AND sle.reason_code IS DISTINCT FROM 'opening_balance'
       AND (sle.from_location_type = 'lost_and_found' OR sle.to_location_type = 'lost_and_found')
       AND sle.created_at >= ${options.fromUtc}
       AND sle.created_at <= ${options.toUtc}

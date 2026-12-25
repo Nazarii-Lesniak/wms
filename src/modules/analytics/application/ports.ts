@@ -52,10 +52,11 @@ export interface OverviewRawData {
   };
   readonly pendingAdjustmentsCount: number;
   readonly floorQueues: {
-    readonly draftExpectedDiscrepancyAsns: number;
-    readonly expectedInReceivingAsns: number;
+    readonly draftAsns: number;
+    readonly expectedAsns: number;
+    readonly inReceivingAsns: number;
     readonly discrepancyAsns: number;
-    readonly newAllocatedOrders: number;
+    readonly newOrders: number;
     readonly allocatedOrders: number;
     readonly unassignedTasks: number;
     readonly openDockTasks: number;
@@ -123,7 +124,12 @@ export interface AnalyticsPorts {
     readonly userId: string;
     readonly activeRole: "warehouse_manager" | "system_administrator";
   }): Promise<void>;
-  readOverviewData(warehouseId: string, userId: string): Promise<OverviewRawData>;
+  readOverviewData(
+    warehouseId: string,
+    userId: string,
+    timezone: string,
+    now: Date,
+  ): Promise<OverviewRawData>;
   readAvailableBaseUoms(warehouseId: string): Promise<readonly BaseUomSkuCount[]>;
   consumeManualRefreshCooldown(
     warehouseId: string,

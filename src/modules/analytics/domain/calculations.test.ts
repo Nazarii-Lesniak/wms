@@ -188,6 +188,21 @@ describe("T5: analytics domain rules, strict filters, and role-discriminated DTO
           isBatchHold: false,
           expiryDate: "2026-12-01",
         },
+        {
+          skuId: "s5",
+          skuCode: "SKU-5",
+          skuName: "Dispatched Aged Lot",
+          baseUom: "piece",
+          batchId: "lot5",
+          batchCode: "LOT-5",
+          binId: "b5",
+          canonicalAddress: "STG-01-02-2-A",
+          quantityOnHand: 12,
+          earliestReceiptAt: new Date("2026-09-01T00:00:00.000Z"),
+          isBatchHold: false,
+          expiryDate: "2027-06-01",
+          hadOutboundInWindow: true,
+        },
       ],
       30,
       "Europe/Kyiv",
@@ -206,7 +221,14 @@ describe("T5: analytics domain rules, strict filters, and role-discriminated DTO
       7,
       "Europe/Kyiv",
       now,
-      [{ day: "2026-10-25", inboundQuantity: 10, outboundQuantity: 4, returnToSupplierQuantity: 2 }],
+      [
+        {
+          day: "2026-10-25",
+          inboundQuantity: 10,
+          outboundQuantity: 4,
+          returnToSupplierQuantity: 2,
+        },
+      ],
       "piece",
     );
 

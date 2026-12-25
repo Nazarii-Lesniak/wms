@@ -77,10 +77,10 @@ function buildFloorQueueAndShortcuts(
       return {
         roleQueue: {
           queueRole: "wms_operator",
-          draftAsnCount: raw.draftExpectedDiscrepancyAsns,
-          expectedAsnCount: raw.expectedInReceivingAsns,
+          draftAsnCount: raw.draftAsns,
+          expectedAsnCount: raw.expectedAsns,
           discrepancyAsnCount: raw.discrepancyAsns,
-          newOrderCount: raw.newAllocatedOrders,
+          newOrderCount: raw.newOrders,
           allocatedOrderCount: raw.allocatedOrders,
           unassignedTaskCount: raw.unassignedTasks,
         },
@@ -95,8 +95,8 @@ function buildFloorQueueAndShortcuts(
       return {
         roleQueue: {
           queueRole: "receiver",
-          expectedAsnCount: raw.expectedInReceivingAsns,
-          inReceivingAsnCount: raw.draftExpectedDiscrepancyAsns,
+          expectedAsnCount: raw.expectedAsns,
+          inReceivingAsnCount: raw.inReceivingAsns,
           openDockTaskCount: raw.openDockTasks,
         },
         shortcuts: [
@@ -165,7 +165,7 @@ export function createAnalyticsUseCases(ports: AnalyticsPorts) {
       }
 
       const now = ports.now();
-      const raw = await ports.readOverviewData(warehouseId, userId);
+      const raw = await ports.readOverviewData(warehouseId, userId, membership.timezone, now);
 
       if (membership.activeRole === "inventory_auditor") {
         const response: AuditorOverviewResponse = {

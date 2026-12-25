@@ -131,6 +131,7 @@ export interface DeadStockCandidateInput {
   readonly quantityOnHand: number;
   readonly earliestReceiptAt: Date;
   readonly isBatchHold: boolean;
+  readonly hadOutboundInWindow?: boolean;
 }
 
 export function formatCalendarDayInTimezone(date: Date, timezone: string): string {
@@ -209,6 +210,9 @@ export function splitDeadStockLots(
   const excludedLots: DeadStockLotItem[] = [];
 
   for (const lot of candidates) {
+    if (lot.hadOutboundInWindow) {
+      continue;
+    }
     const receiptDay = formatCalendarDayInTimezone(lot.earliestReceiptAt, timezone);
     const ageDays = Math.max(0, diffCalendarDays(receiptDay, todayDay));
     if (ageDays < thresholdDays) {
