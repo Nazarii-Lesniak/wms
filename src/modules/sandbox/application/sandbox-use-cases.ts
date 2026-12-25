@@ -80,9 +80,43 @@ export interface SandboxResetResultDto {
   readonly cooldown: SandboxCooldownStatusDto;
 }
 
+function formatCalendarDayInTimezone(date: Date, timezone: string): string {
+  try {
+    const formatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    const parts = formatter.formatToParts(date);
+    const year = parts.find((part) => part.type === "year")?.value ?? "1970";
+    const month = parts.find((part) => part.type === "month")?.value ?? "01";
+    const day = parts.find((part) => part.type === "day")?.value ?? "01";
+    return `${year}-${month}-${day}`;
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
 function computeAgeDays(warehouse: SandboxWarehouseRow, now: Date): number {
   const reference = warehouse.sandboxSeededAt ?? warehouse.createdAt;
-  return Math.max(0, Math.floor((now.getTime() - reference.getTime()) / 86_400_000));
+  const startDay = formatCalendarDayInTimezone(reference, warehouse.timezone);
+  const endDay = formatCalendarDayInTimezone(now, warehouse.timezone);
+  const startUtc = Date.parse(`${startDay}T00:00:00.000Z`);
+  const endUtc = Date.parse(`${endDay}T00:00:00.000Z`);
+  if (!Number.isFinite(startUtc) || !Number.isFinite(endUtc)) {
+    return 0;
+  }
+  return Math.max(0, Math.round((endUtc - startUtc) / 86_400_000));
+}
+
+function hasReconciliationViolation(reconciliation: SandboxReconciliationDto): boolean {
+  return (
+    reconciliation.ledgerDiscrepancyCount > 0 ||
+    reconciliation.ownerInProgressTaskCount > 1 ||
+    reconciliation.frozenBinsMissingHoldCount > 0 ||
+    reconciliation.openPutawayTasksMissingCommitmentCount > 0
+  );
 }
 
 function toWarehouseSummaryDto(
@@ -160,7 +194,7 @@ export function createSandboxUseCases(ports: SandboxPorts) {
 
         const baseline = buildDeterministicSandboxBaseline(createdRow.warehouse.id, userId, now);
         const reconciliation = await ports.seedBaselineInTx(tx, baseline);
-        if (reconciliation.ledgerDiscrepancyCount > 0) {
+        if (hasReconciliationViolation(reconciliation)) {
           return err(sandboxProvisionFailedError());
         }
 
@@ -212,9 +246,10 @@ export function createSandboxUseCases(ports: SandboxPorts) {
           return err(sandboxNotSandboxWarehouseError());
         }
 
-        const [activeWorkWarning, cooldown] = await Promise.all([
+        const [activeWorkWarning, isResetInProgress, cooldown] = await Promise.all([
           ports.inspectOwnerActiveWorkInTx(tx, warehouseId, userId),
-          ports.checkResetCooldown(userId, now),
+          ports.isResetLockedInTx(tx, warehouseId),
+          ports.checkResetCooldown(tx, userId, now),
         ]);
 
         return ok({
@@ -225,7 +260,7 @@ export function createSandboxUseCases(ports: SandboxPorts) {
           ageNudgeThresholdDays: SANDBOX_AGE_NUDGE_THRESHOLD_DAYS,
           requiresVerbatimName: false,
           activeWorkWarning,
-          isResetInProgress: false,
+          isResetInProgress,
           cooldown: toPublicCooldownStatus(cooldown),
         });
       });
@@ -262,7 +297,7 @@ export function createSandboxUseCases(ports: SandboxPorts) {
           return err(sandboxResetInProgressError());
         }
 
-        const cooldown = await ports.checkResetCooldown(userId, now);
+        const cooldown = await ports.checkResetCooldown(tx, userId, now);
         if (!cooldown.canResetNow) {
           return err(
             sandboxResetCooldownActiveError(
@@ -275,7 +310,7 @@ export function createSandboxUseCases(ports: SandboxPorts) {
         await ports.wipeOperationalDataInTx(tx, warehouseId);
         const baseline = buildDeterministicSandboxBaseline(warehouseId, userId, now);
         const reconciliation = await ports.seedBaselineInTx(tx, baseline);
-        if (reconciliation.ledgerDiscrepancyCount > 0) {
+        if (hasReconciliationViolation(reconciliation)) {
           return err(sandboxResetFailedError());
         }
 
@@ -296,7 +331,7 @@ export function createSandboxUseCases(ports: SandboxPorts) {
           activeRole: "warehouse_manager",
           clearActiveWorkBanner: true,
           clearClientCache: true,
-          redirectPath: `/${locale}/w/${warehouseId}`,
+          redirectPath: `/${locale}/w/${warehouseId}?notice=sandbox_reset`,
           baselineSummary: baseline.summary,
           reconciliation,
           cooldown: {

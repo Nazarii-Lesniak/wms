@@ -34,6 +34,25 @@ export async function tryAcquireSandboxResetExclusiveLockInTx(
   return Boolean(result.rows[0]?.acquired);
 }
 
+export async function isSandboxResetLockedInTx(
+  transaction: unknown,
+  warehouseId: string,
+): Promise<boolean> {
+  const { namespace, warehouseKey } = deriveSandboxAdvisoryLockKey(warehouseId);
+  const executor = transaction as SqlExecutor;
+  const result = await executor.execute(
+    sql`SELECT EXISTS (
+      SELECT 1 FROM pg_locks
+      WHERE locktype = 'advisory'
+        AND classid = ${namespace}
+        AND objid = ${warehouseKey}
+        AND mode = 'ExclusiveLock'
+        AND granted = TRUE
+    ) AS acquired`,
+  );
+  return Boolean(result.rows[0]?.acquired);
+}
+
 export async function acquireSandboxMutationSharedLockInTx(
   transaction: unknown,
   warehouseId: string,

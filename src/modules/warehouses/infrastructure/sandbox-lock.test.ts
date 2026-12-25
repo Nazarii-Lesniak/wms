@@ -1,4 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
+import {
+  auditBalanceViewLogs,
+  bins,
+  skus,
+  stockLedgerEntries,
+  warehouses,
+  warehouseTasks,
+} from "@/shared/db/schema";
 import { ResultRollbackError } from "@/shared/db/transaction";
 import { createAppError } from "@/shared/errors";
 import {
@@ -82,30 +90,68 @@ describe("T9: warehouses solo-sandbox guards and shared advisory-lock helper", (
   });
 
   it("deletes operational RESTRICT child tables before deleting warehouses row in deleteWarehouseCascade", async () => {
-    const deletedTablesCount = { count: 0 };
+    const deletedTables: unknown[] = [];
     const tx = {
-      delete: vi.fn(() => ({
-        where: vi.fn(() => ({
-          returning: vi.fn().mockResolvedValue([{ id: warehouseId }]),
-        })),
-      })),
+      delete: vi.fn((table: unknown) => {
+        deletedTables.push(table);
+        return {
+          where: vi.fn(() => ({
+            returning: vi.fn().mockResolvedValue([{ id: warehouseId }]),
+          })),
+        };
+      }),
     };
-    const originalDelete = tx.delete;
-    tx.delete = vi.fn(() => {
-      deletedTablesCount.count += 1;
-      return originalDelete();
-    });
 
     const repo = new WarehouseRepository();
     const deleted = await repo.deleteWarehouseCascade(tx as never, warehouseId);
     expect(deleted).toBe(true);
-    expect(deletedTablesCount.count).toBeGreaterThanOrEqual(20);
+    expect(deletedTables.length).toBeGreaterThanOrEqual(20);
+    const warehouseDeleteIndex = deletedTables.indexOf(warehouses);
+    expect(warehouseDeleteIndex).toBe(deletedTables.length - 1);
+    for (const childTable of [
+      auditBalanceViewLogs,
+      stockLedgerEntries,
+      warehouseTasks,
+      bins,
+      skus,
+    ]) {
+      const childIndex = deletedTables.indexOf(childTable);
+      expect(childIndex).toBeGreaterThanOrEqual(0);
+      expect(childIndex).toBeLessThan(warehouseDeleteIndex);
+    }
   });
 
-  it("lockWarehouseForUpdate throws ResultRollbackError(CONFLICT sandbox.reset_in_progress) when shared advisory lock is contended", async () => {
+  it("lockWarehouseForUpdate throws ResultRollbackError when Sandbox shared lock is contended and skips advisory lock on Custom Warehouse", async () => {
     const executeContended = vi.fn().mockResolvedValue({ rows: [{ acquired: false }] });
-    await expect(
-      lockWarehouseForUpdate({ execute: executeContended } as never, warehouseId),
-    ).rejects.toBeInstanceOf(ResultRollbackError);
+    const sandboxTx = {
+      select: vi.fn(() => ({
+        from: vi.fn(() => ({
+          where: vi.fn(() => ({
+            limit: vi.fn().mockResolvedValue([{ id: warehouseId, isSandbox: true }]),
+          })),
+        })),
+      })),
+      execute: executeContended,
+    };
+    await expect(lockWarehouseForUpdate(sandboxTx as never, warehouseId)).rejects.toBeInstanceOf(
+      ResultRollbackError,
+    );
+    expect(executeContended).toHaveBeenCalledTimes(1);
+
+    const executeCustom = vi.fn();
+    const customTx = {
+      select: vi.fn(() => ({
+        from: vi.fn(() => ({
+          where: vi.fn(() => ({
+            limit: vi.fn().mockResolvedValue([{ id: warehouseId, isSandbox: false }]),
+            for: vi.fn().mockResolvedValue([{ id: warehouseId, isSandbox: false }]),
+          })),
+        })),
+      })),
+      execute: executeCustom,
+    };
+    const customLocked = await lockWarehouseForUpdate(customTx as never, warehouseId);
+    expect(customLocked).toEqual({ id: warehouseId, isSandbox: false });
+    expect(executeCustom).not.toHaveBeenCalled();
   });
 });

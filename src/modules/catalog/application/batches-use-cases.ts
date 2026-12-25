@@ -74,6 +74,7 @@ export function createBatchUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const parentSku = await ports.skus.findByIdInTx(transaction, warehouseId, skuId);
         if (!parentSku) {
           return err(createCatalogNotFoundError("SKU"));
@@ -166,6 +167,7 @@ export function createBatchUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const existing = await ports.batches.findByIdInTxForUpdate(
           transaction,
           warehouseId,
@@ -225,6 +227,7 @@ export function createBatchUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const existing = await ports.batches.findByIdInTxForUpdate(
           transaction,
           warehouseId,

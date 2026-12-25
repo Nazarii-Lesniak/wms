@@ -60,6 +60,18 @@ export interface AccessibleWarehouseSummary {
 }
 
 export class WarehouseRepository {
+  async findWarehouseIsSandboxInTx(
+    transaction: DatabaseTransaction,
+    warehouseId: string,
+  ): Promise<{ readonly id: string; readonly isSandbox: boolean } | null> {
+    const rows = await transaction
+      .select({ id: warehouses.id, isSandbox: warehouses.isSandbox })
+      .from(warehouses)
+      .where(eq(warehouses.id, warehouseId))
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
   async lockUserRowForUpdate(transaction: DatabaseTransaction, userId: string): Promise<void> {
     await transaction
       .select({ id: users.id })

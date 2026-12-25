@@ -28,10 +28,11 @@ import {
 import {
   countOtherActiveRoleHoldersInTx,
   getWarehouseShellContext,
+  lockWarehouseForUpdate,
   type OperationalRole,
 } from "@/modules/warehouses";
 import { getDatabase } from "@/shared/db/client";
-import { batches, bins, skuPackaging, skus, warehouses, zones } from "@/shared/db/schema";
+import { batches, bins, skuPackaging, skus, zones } from "@/shared/db/schema";
 import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/transaction";
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
 import { generateUuidV7, isValidUuid } from "@/shared/ids";
@@ -113,13 +114,7 @@ function buildDefaultAuditPorts(): AuditPorts {
         });
       },
       async lockWarehouseInTx(transaction, warehouseId) {
-        const rows = await transaction
-          .select({ id: warehouses.id, isSandbox: warehouses.isSandbox })
-          .from(warehouses)
-          .where(eq(warehouses.id, warehouseId))
-          .for("update")
-          .limit(1);
-        return rows[0] ?? null;
+        return lockWarehouseForUpdate(transaction, warehouseId);
       },
       countOtherActiveRoleHoldersInTx,
     },

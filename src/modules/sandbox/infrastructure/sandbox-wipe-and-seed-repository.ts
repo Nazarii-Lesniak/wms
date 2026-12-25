@@ -464,11 +464,11 @@ export class SandboxWipeAndSeedRepository {
         await transaction.insert(asnLines).values(lineRows);
       }
 
-      const rcvBin =
+      const receivingBin =
         baseline.bins.find((bin) =>
           baseline.zones.some((zone) => zone.id === bin.zoneId && zone.zoneType === "receiving"),
         ) ?? baseline.bins[0];
-      if (rcvBin) {
+      if (receivingBin) {
         const receiptBatchRows = baseline.asns.flatMap((asn) =>
           asn.lines
             .filter((line) => line.quantityReceived > 0)
@@ -485,7 +485,7 @@ export class SandboxWipeAndSeedRepository {
                 idempotencyKey: generateUuidV7(),
                 skuId: line.skuId,
                 qualityStatus: "good" as const,
-                targetBinId: rcvBin.id,
+                targetBinId: receivingBin.id,
                 quantity: line.quantityReceived,
                 receivedByUserId: ownerUserId,
                 createdAt: asn.createdAt,
@@ -608,7 +608,6 @@ export class SandboxWipeAndSeedRepository {
     const generatedRecountTasks = baseline.recountRecords.flatMap((record) => {
       const taskId = generateUuidV7();
       recountTaskByRecordId.set(record.id, taskId);
-      const isCompleted = record.status !== "pending_review";
       const rows = [
         {
           id: taskId,
@@ -625,7 +624,7 @@ export class SandboxWipeAndSeedRepository {
           batchId: null,
           quantity: null,
           claimToken: generateUuidV7(),
-          completedAt: isCompleted ? record.createdAt : record.createdAt,
+          completedAt: record.createdAt,
           createdByUserId: ownerUserId,
           createdAt: record.createdAt,
         },
@@ -785,18 +784,18 @@ export class SandboxWipeAndSeedRepository {
       const firstSku = baseline.skus[0];
       if (firstSku) {
         await transaction.insert(discrepancyAdjustmentLines).values(
-          adjustmentRows.map((adj) => ({
+          adjustmentRows.map((adjustment) => ({
             id: generateUuidV7(),
             warehouseId,
-            discrepancyAdjustmentId: adj.id,
+            discrepancyAdjustmentId: adjustment.id,
             skuId: firstSku.id,
             batchId: null,
             qualityStatus: "good" as const,
             expectedQuantity: 10,
-            countedQuantity: adj.status === "approved" ? 8 : 9,
-            varianceQuantity: adj.status === "approved" ? -2 : -1,
+            countedQuantity: adjustment.status === "approved" ? 8 : 9,
+            varianceQuantity: adjustment.status === "approved" ? -2 : -1,
             outcomeTag: "shorted" as const,
-            createdAt: adj.createdAt,
+            createdAt: adjustment.createdAt,
           })),
         );
       }
@@ -826,7 +825,7 @@ export class SandboxWipeAndSeedRepository {
           campaignId: record.campaignId,
           binId: record.binId,
           linkStatus:
-            record.status === "pending_review" ? ("active" as const) : ("settled" as const),
+            record.status === "pending_review" ? ("active" as const) : ("completed" as const),
           warehouseTaskId: recountTaskByRecordId.get(record.id) ?? null,
           discrepancyAdjustmentId: adjustmentIdsByRecordId.get(record.id) ?? null,
           settledAt: record.status === "pending_review" ? null : record.createdAt,

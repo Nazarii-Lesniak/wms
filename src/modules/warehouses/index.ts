@@ -1,6 +1,7 @@
 export {
   acquireSandboxMutationSharedLockInTx,
   deriveSandboxAdvisoryLockKey,
+  isSandboxResetLockedInTx,
   tryAcquireSandboxResetExclusiveLockInTx,
 } from "./infrastructure/sandbox-lock";
 export { CreateWarehouseDialog } from "./presentation/create-warehouse-dialog";

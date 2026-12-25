@@ -86,6 +86,7 @@ export function createPackagingUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const parentSku = await ports.skus.findByIdInTx(transaction, warehouseId, skuId);
         if (!parentSku) {
           return err(createCatalogNotFoundError("SKU"));
@@ -198,6 +199,7 @@ export function createPackagingUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const existing = await ports.packaging.findByIdInTxForUpdate(
           transaction,
           warehouseId,
@@ -305,6 +307,7 @@ export function createPackagingUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const existing = await ports.packaging.findByIdInTxForUpdate(
           transaction,
           warehouseId,
@@ -335,6 +338,7 @@ export function createPackagingUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const existing = await ports.packaging.findByIdInTxForUpdate(
           transaction,
           warehouseId,
@@ -365,6 +369,7 @@ export function createPackagingUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const existing = await ports.packaging.findByIdInTxForUpdate(
           transaction,
           warehouseId,

@@ -26,6 +26,7 @@ function makeMockPorts(overrides: Partial<SandboxPorts> = {}): SandboxPorts {
     }),
     createSandboxWarehouseRowInTx: vi.fn().mockResolvedValue({ created: true, warehouse }),
     tryAcquireExclusiveLockInTx: vi.fn().mockResolvedValue(true),
+    isResetLockedInTx: vi.fn().mockResolvedValue(false),
     wipeOperationalDataInTx: vi.fn().mockResolvedValue(undefined),
     seedBaselineInTx: vi.fn().mockResolvedValue({
       ledgerDiscrepancyCount: 0,
@@ -284,11 +285,39 @@ describe("T11: sandbox status, provision, preflight, and reset use-cases", () =>
       expect(happyRes.value.activeRole).toBe("warehouse_manager");
       expect(happyRes.value.clearActiveWorkBanner).toBe(true);
       expect(happyRes.value.clearClientCache).toBe(true);
+      expect(happyRes.value.redirectPath).toBe(`/uk/w/${warehouseId}?notice=sandbox_reset`);
       expect(happyRes.value.reconciliation.ledgerDiscrepancyCount).toBe(0);
       expect(happyRes.value.reconciliation.ownerInProgressTaskCount).toBe(1);
       expect(happyRes.value.cooldown.shortCooldownRemainingSeconds).toBe(60);
       expect(happyRes.value.cooldown.dailyResetsUsed).toBe(1);
     }
     expect(happyPorts.recordResetCommitInTx).toHaveBeenCalledTimes(1);
+    expect(happyPorts.checkResetCooldown).toHaveBeenCalledWith(
+      expect.anything(),
+      userId,
+      expect.any(Date),
+    );
+
+    const holdDriftRes = await createSandboxUseCases(
+      makeMockPorts({
+        seedBaselineInTx: vi.fn().mockResolvedValue({
+          ledgerDiscrepancyCount: 0,
+          ownerInProgressTaskCount: 1,
+          frozenBinsMissingHoldCount: 1,
+          openPutawayTasksMissingCommitmentCount: 0,
+        }),
+      }),
+    ).resetSandboxWarehouse(userId, warehouseId, "uk");
+    expect(holdDriftRes.ok).toBe(false);
+
+    const lockedPreflight = await createSandboxUseCases(
+      makeMockPorts({
+        isResetLockedInTx: vi.fn().mockResolvedValue(true),
+      }),
+    ).getSandboxResetPreflight(userId, warehouseId);
+    expect(lockedPreflight.ok).toBe(true);
+    if (lockedPreflight.ok) {
+      expect(lockedPreflight.value.isResetInProgress).toBe(true);
+    }
   });
 });

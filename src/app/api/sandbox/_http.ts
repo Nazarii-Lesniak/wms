@@ -54,8 +54,11 @@ export async function readOptionalLocaleBody(
     return { ok: true, locale: "uk" };
   }
   try {
-    const parsed = JSON.parse(text) as { readonly locale?: unknown };
-    const locale = parsed.locale === "en" ? "en" : "uk";
+    const parsed: unknown = JSON.parse(text);
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { ok: false };
+    }
+    const locale = (parsed as { readonly locale?: unknown }).locale === "en" ? "en" : "uk";
     return { ok: true, locale };
   } catch {
     return { ok: false };

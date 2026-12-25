@@ -48,6 +48,7 @@ export function createCategoryUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const duplicate = await ports.categories.existsByNameCaseInsensitiveInTx(
           transaction,
           warehouseId,
@@ -92,6 +93,7 @@ export function createCategoryUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const existing = await ports.categories.findByIdInTxForUpdate(
           transaction,
           warehouseId,
@@ -137,6 +139,7 @@ export function createCategoryUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const existing = await ports.categories.findByIdInTxForUpdate(
           transaction,
           warehouseId,
@@ -181,6 +184,7 @@ export function createCategoryUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const existing = await ports.categories.findByIdInTxForUpdate(
           transaction,
           warehouseId,
@@ -211,6 +215,7 @@ export function createCategoryUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const existing = await ports.categories.findByIdInTxForUpdate(
           transaction,
           warehouseId,

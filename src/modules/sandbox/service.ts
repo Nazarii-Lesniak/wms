@@ -1,6 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { updateLastVisitedWarehouse } from "@/modules/auth";
-import { tryAcquireSandboxResetExclusiveLockInTx } from "@/modules/warehouses";
+import {
+  isSandboxResetLockedInTx,
+  tryAcquireSandboxResetExclusiveLockInTx,
+} from "@/modules/warehouses";
 import { getDatabase } from "@/shared/db/client";
 import { warehouseMemberships, warehouses } from "@/shared/db/schema/warehouses";
 import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/transaction";
@@ -173,13 +176,15 @@ function buildDefaultSandboxPorts(): SandboxPorts {
     },
     tryAcquireExclusiveLockInTx: (tx, warehouseId) =>
       tryAcquireSandboxResetExclusiveLockInTx(tx, warehouseId),
+    isResetLockedInTx: (tx, warehouseId) => isSandboxResetLockedInTx(tx, warehouseId),
     wipeOperationalDataInTx: (tx, warehouseId) =>
       wipeAndSeedRepo.wipeOperationalDataInTx(tx as DatabaseTransaction, warehouseId),
     seedBaselineInTx: (tx, baseline) =>
       wipeAndSeedRepo.seedBaselineInTx(tx as DatabaseTransaction, baseline),
     inspectOwnerActiveWorkInTx: (tx, warehouseId, ownerUserId) =>
       preflightRepo.inspectOwnerActiveWorkInTx(tx as DatabaseTransaction, warehouseId, ownerUserId),
-    checkResetCooldown: (ownerUserId, now) => cooldownRepo.checkResetCooldown(ownerUserId, now),
+    checkResetCooldown: (tx, ownerUserId, now) =>
+      cooldownRepo.checkResetCooldown(ownerUserId, now, tx as never),
     recordResetCommitInTx: (tx, ownerUserId, now) =>
       cooldownRepo.recordResetCommitInTx(tx as DatabaseTransaction, ownerUserId, now),
     updateLastVisitedWarehouse,

@@ -137,7 +137,11 @@ describe("T10: sandbox infrastructure adapters", () => {
 
     expect(allInserted.some((row) => "asnLineId" in row && "idempotencyKey" in row)).toBe(true);
     expect(allInserted.some((row) => "selectionMode" in row && "totalBinsCount" in row)).toBe(true);
-    expect(allInserted.some((row) => "campaignId" in row && "linkStatus" in row)).toBe(true);
+    const campaignBinRows = allInserted.filter((row) => "campaignId" in row && "linkStatus" in row);
+    expect(campaignBinRows.length).toBeGreaterThanOrEqual(1);
+    for (const campaignBin of campaignBinRows) {
+      expect(["active", "completed", "cancelled", "detached"]).toContain(campaignBin.linkStatus);
+    }
     expect(allInserted.some((row) => "selfApprovalBadge" in row)).toBe(true);
     expect(allInserted.some((row) => "discrepancyKind" in row)).toBe(true);
     expect(allInserted.some((row) => "outboundOrderLineId" in row && "stage" in row)).toBe(true);

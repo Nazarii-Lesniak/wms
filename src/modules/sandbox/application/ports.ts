@@ -64,6 +64,7 @@ export interface SandboxPorts {
     },
   ): Promise<{ readonly created: boolean; readonly warehouse: SandboxWarehouseRow }>;
   tryAcquireExclusiveLockInTx(tx: unknown, warehouseId: string): Promise<boolean>;
+  isResetLockedInTx(tx: unknown, warehouseId: string): Promise<boolean>;
   wipeOperationalDataInTx(tx: unknown, warehouseId: string): Promise<void>;
   seedBaselineInTx(tx: unknown, baseline: SandboxBaselinePlan): Promise<SandboxReconciliationDto>;
   inspectOwnerActiveWorkInTx(
@@ -71,7 +72,7 @@ export interface SandboxPorts {
     warehouseId: string,
     ownerUserId: string,
   ): Promise<SandboxActiveWorkWarningDto>;
-  checkResetCooldown(ownerUserId: string, now: Date): Promise<SandboxCooldownCheckDto>;
+  checkResetCooldown(tx: unknown, ownerUserId: string, now: Date): Promise<SandboxCooldownCheckDto>;
   recordResetCommitInTx(tx: unknown, ownerUserId: string, now: Date): Promise<void>;
   updateLastVisitedWarehouse(userId: string, warehouseId: string): Promise<void>;
 }

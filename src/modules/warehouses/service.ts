@@ -239,14 +239,18 @@ export async function lockWarehouseForUpdate(
   transaction: DatabaseTransaction,
   warehouseId: string,
 ): Promise<{ readonly id: string; readonly isSandbox: boolean } | null> {
-  const lockResult = await acquireSandboxMutationSharedLockInTx(transaction, warehouseId, true);
-  if (!lockResult.ok) {
-    throw new ResultRollbackError(lockResult);
+  const repository = new WarehouseRepository();
+  const existing = await repository.findWarehouseIsSandboxInTx(transaction, warehouseId);
+  if (!existing) {
+    return null;
   }
-  const warehouse = await new WarehouseRepository().lockWarehouseRowForUpdate(
-    transaction,
-    warehouseId,
-  );
+  if (existing.isSandbox) {
+    const lockResult = await acquireSandboxMutationSharedLockInTx(transaction, warehouseId, true);
+    if (!lockResult.ok) {
+      throw new ResultRollbackError(lockResult);
+    }
+  }
+  const warehouse = await repository.lockWarehouseRowForUpdate(transaction, warehouseId);
   if (!warehouse) {
     return null;
   }

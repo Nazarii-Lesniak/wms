@@ -95,7 +95,10 @@ export function SandboxResetDialog({
         const data = (await response.json()) as { readonly redirectPath?: string };
         queryClient.clear();
         onOpenChange(false);
-        router.push(`${data.redirectPath ?? `/${locale}/w/${warehouseId}`}?notice=sandbox_reset`);
+        const targetPath = data.redirectPath ?? `/${locale}/w/${warehouseId}?notice=sandbox_reset`;
+        router.push(
+          targetPath.includes("notice=") ? targetPath : `${targetPath}?notice=sandbox_reset`,
+        );
         router.refresh();
         return;
       }
