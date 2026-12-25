@@ -340,7 +340,7 @@
         "src/modules/audit/presentation/reclaim-freeze-ui.test.ts"
       ],
       "file": "docs/features/cycle-counts-audit/tasks/t18-ui-reclaim-freeze-dialog-and-bin-detail.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T19",

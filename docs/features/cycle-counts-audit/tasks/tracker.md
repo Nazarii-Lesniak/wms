@@ -25,7 +25,7 @@
 | T15 | Build SCR-01 Campaigns Directory and SCR-02 Launch Campaign Dialog | ui | Nazarii Lesniak | M | T12, T14, T18 | todo | — |
 | T16 | Build SCR-03 Recount Queue and SCR-04 Blind Count Execution Terminal | ui | Nazarii Lesniak | M | T12, T14, T18 | todo | — |
 | T17 | Build SCR-05 Adjustments Queue and SCR-06 Review & Settlement UI | ui | Nazarii Lesniak | M | T13, T14 | done | COMMIT |
-| T18 | Build SCR-07 Reclaim & Freeze Hold Dialog and Bin detail hold panel | ui | Nazarii Lesniak | M | T13, T14 | todo | — |
+| T18 | Build SCR-07 Reclaim & Freeze Hold Dialog and Bin detail hold panel | ui | Nazarii Lesniak | M | T13, T14 | done | COMMIT |
 | T19 | Add PostgreSQL 18 concurrency, hold-coexistence, and secrecy tests | tests | Nazarii Lesniak | M | T11, T15, T16, T17, T18 | todo | — |
 | T20 | Add Playwright desktop and mobile E2E tests for cycle-counts-audit | tests | Nazarii Lesniak | M | T11, T15, T16, T17, T18 | todo | — |
 

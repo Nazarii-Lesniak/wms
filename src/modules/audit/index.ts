@@ -22,10 +22,18 @@ export {
 } from "./presentation/adjustments-queue-client";
 export { type ResolvedAuditError, resolveAuditError } from "./presentation/error-mapping";
 export {
+  FreezeHoldDialog,
+  type FreezeHoldDialogProps,
+} from "./presentation/freeze-hold-dialog";
+export {
   mapAuditErrorToHttpStatus,
   parseAuditJsonBody,
   toAuditErrorResponse,
   toOpenApiAuditCursorPage,
   unauthorizedAuditResponse,
 } from "./presentation/http";
+export {
+  ReclaimRecountDialog,
+  type ReclaimRecountDialogProps,
+} from "./presentation/reclaim-recount-dialog";
 export * from "./service";
