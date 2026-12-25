@@ -9,8 +9,8 @@ files_hint: ["src/app/api/sandbox/route.ts", "src/app/api/w/[warehouseId]/sandbo
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "L"   # justified: thin HTTP Route Handler boundary exposing all 6 OpenAPI endpoints covering 17 verbatim ACs
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T13 — Add Route Handlers for `/api/sandbox`, `/api/w/[warehouseId]/sandbox/*`, and `/api/w/[warehouseId]/analytics/*`

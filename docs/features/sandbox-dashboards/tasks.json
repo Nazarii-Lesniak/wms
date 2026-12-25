@@ -229,7 +229,7 @@
         "src/app/api/w/[warehouseId]/analytics/dashboard/route.ts"
       ],
       "file": "docs/features/sandbox-dashboards/tasks/add-sandbox-analytics-route-handlers.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T14",
