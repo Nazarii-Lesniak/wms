@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { registerWorkspaceCrossModuleProviders } from "@/instrumentation";
 import { recordManagementDashboardBalanceView } from "@/modules/audit";
@@ -8,9 +8,21 @@ import {
   createPendingInvitation,
   deleteWarehouseInDangerZone,
   directAddWarehouseMember,
+  lockWarehouseForUpdate,
+  tryAcquireSandboxResetExclusiveLockInTx,
 } from "@/modules/warehouses";
 import { closeDatabase, getDatabase } from "@/shared/db/client";
-import { auditBalanceViewLogs, users } from "@/shared/db/schema";
+import {
+  auditBalanceViewLogs,
+  cycleCountCampaigns,
+  discrepancyAdjustments,
+  outboundDiscrepancies,
+  outboundOrderAllocations,
+  outboundOrders,
+  users,
+} from "@/shared/db/schema";
+import { withResultTransaction } from "@/shared/db/transaction";
+import type { AppError, Result } from "@/shared/errors";
 import { generateUuidV7 } from "@/shared/ids";
 import {
   getCurrentSandboxStatus,
@@ -61,7 +73,7 @@ describe.skipIf(!hasDatabase)(
       await closeDatabase();
     });
 
-    it("provisions solo sandbox idempotently, blocks invites, preserves balance-view logs on reset, and reconciles to zero drift", async () => {
+    it("provisions solo sandbox idempotently, persists all baseline tables, blocks invites, enforces shared lock, preserves balance-view logs on reset, and deletes populated warehouse", async () => {
       const ownerId = userIds[0];
       const otherId = userIds[1];
       if (!ownerId || !otherId) {
@@ -79,6 +91,39 @@ describe.skipIf(!hasDatabase)(
       const sandboxId = first.value.warehouse.id;
       expect(second.value.warehouse.id).toBe(sandboxId);
       createdWarehouseIds.push({ id: sandboxId, name: first.value.warehouse.name });
+
+      const db = getDatabase();
+      const [campaigns, adjustments, discrepancies, allocations, orders] = await Promise.all([
+        db
+          .select({ id: cycleCountCampaigns.id })
+          .from(cycleCountCampaigns)
+          .where(eq(cycleCountCampaigns.warehouseId, sandboxId)),
+        db
+          .select({
+            id: discrepancyAdjustments.id,
+            badge: discrepancyAdjustments.selfApprovalBadge,
+          })
+          .from(discrepancyAdjustments)
+          .where(eq(discrepancyAdjustments.warehouseId, sandboxId)),
+        db
+          .select({ id: outboundDiscrepancies.id })
+          .from(outboundDiscrepancies)
+          .where(eq(outboundDiscrepancies.warehouseId, sandboxId)),
+        db
+          .select({ id: outboundOrderAllocations.id })
+          .from(outboundOrderAllocations)
+          .where(eq(outboundOrderAllocations.warehouseId, sandboxId)),
+        db
+          .select({ id: outboundOrders.id, status: outboundOrders.status })
+          .from(outboundOrders)
+          .where(eq(outboundOrders.warehouseId, sandboxId)),
+      ]);
+
+      expect(campaigns.length).toBeGreaterThanOrEqual(1);
+      expect(adjustments.some((a) => a.badge === "sandbox_self_approved")).toBe(true);
+      expect(discrepancies.length).toBeGreaterThanOrEqual(1);
+      expect(allocations.length).toBeGreaterThanOrEqual(1);
+      expect(orders.some((o) => o.status === "shipped")).toBe(true);
 
       const status = await getCurrentSandboxStatus(ownerId);
       expect(status.ok && status.value.exists).toBe(true);
@@ -126,6 +171,25 @@ describe.skipIf(!hasDatabase)(
         }
       }
 
+      // Concurrent floor mutation blocked immediately with 409 sandbox.reset_in_progress
+      await withResultTransaction(async (exclusiveTx) => {
+        const acquired = await tryAcquireSandboxResetExclusiveLockInTx(exclusiveTx, sandboxId);
+        expect(acquired).toBe(true);
+
+        const floorMutationRes = await withResultTransaction<Result<null, AppError>>(
+          async (floorTx) => {
+            await lockWarehouseForUpdate(floorTx, sandboxId);
+            return { ok: true as const, value: null };
+          },
+        );
+        expect(floorMutationRes.ok).toBe(false);
+        if (!floorMutationRes.ok) {
+          expect(floorMutationRes.error.code).toBe("CONFLICT");
+          expect(floorMutationRes.error.details?.reason).toBe("sandbox.reset_in_progress");
+        }
+        return { ok: true as const, value: null };
+      });
+
       const preflight = await getSandboxResetPreflight(ownerId, sandboxId);
       expect(preflight.ok).toBe(true);
 
@@ -136,7 +200,6 @@ describe.skipIf(!hasDatabase)(
         expect(resetRes.value.baselineSummary.logicalFootprintBytes).toBeLessThanOrEqual(512_000);
       }
 
-      const db = getDatabase();
       const preservedLogs = await db
         .select({ warehouseId: auditBalanceViewLogs.warehouseId })
         .from(auditBalanceViewLogs)
@@ -147,7 +210,15 @@ describe.skipIf(!hasDatabase)(
       expect(cooldownRes.ok).toBe(false);
       if (!cooldownRes.ok) {
         expect(cooldownRes.error.code).toBe("RATE_LIMITED");
+        expect(cooldownRes.error.details?.scope).toBe("sandbox_reset_short");
       }
+
+      const deletedSandbox = await deleteWarehouseInDangerZone(ownerId, sandboxId, {
+        confirmationName: first.value.warehouse.name,
+      });
+      expect(deletedSandbox.ok).toBe(true);
+      const remaining = await db.execute(sql`SELECT id FROM warehouses WHERE id = ${sandboxId}`);
+      expect(remaining.rows.length).toBe(0);
     });
   },
 );

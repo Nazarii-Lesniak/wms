@@ -1,18 +1,39 @@
 import "dotenv/config";
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { registerWorkspaceCrossModuleProviders } from "@/instrumentation";
 import { provisionSandboxWarehouse } from "@/modules/sandbox";
 import { deleteWarehouseInDangerZone, switchActiveRole } from "@/modules/warehouses";
 import { closeDatabase, getDatabase } from "@/shared/db/client";
-import { users } from "@/shared/db/schema";
+import { auditBalanceViewLogs, users } from "@/shared/db/schema";
 import { generateUuidV7 } from "@/shared/ids";
 import { getAnalyticalDashboard, getOperationalOverview } from "./index";
+import { buildAnalyticsBenchmarkShape } from "./infrastructure/analytics-benchmark.fixture";
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 
+function collectPlanNodeTypes(node: unknown): string[] {
+  if (typeof node !== "object" || node === null) {
+    return [];
+  }
+  const record = node as {
+    readonly "Node Type"?: string;
+    readonly Plans?: readonly unknown[];
+  };
+  const types: string[] = [];
+  if (typeof record["Node Type"] === "string") {
+    types.push(record["Node Type"]);
+  }
+  if (Array.isArray(record.Plans)) {
+    for (const child of record.Plans) {
+      types.push(...collectPlanNodeTypes(child));
+    }
+  }
+  return types;
+}
+
 describe.skipIf(!hasDatabase)(
-  "T20: analytics PostgreSQL 18 redaction, EXPLAIN index usage, and latency targets",
+  "T20: analytics PostgreSQL 18 redaction, 10-min dedup, EXPLAIN index usage, and latency targets",
   () => {
     let ownerId = "";
     let warehouseId = "";
@@ -47,12 +68,29 @@ describe.skipIf(!hasDatabase)(
       await closeDatabase();
     });
 
-    it("enforces server-side auditor redaction, non-management 403, and p95 latency targets", async () => {
+    it("enforces server-side auditor redaction, 7 non-management 403s, 10-min balance-view dedup, benchmark shape, and EXPLAIN index scan", async () => {
+      const benchmarkShape = buildAnalyticsBenchmarkShape(warehouseId);
+      expect(benchmarkShape.summary.binsCount).toBe(100);
+      expect(benchmarkShape.summary.skusCount).toBe(200);
+      expect(benchmarkShape.summary.ledgerEntriesCount).toBe(10_000);
+
       const startedOverview = Date.now();
       const mgmtOverview = await getOperationalOverview(warehouseId, ownerId);
       const overviewMs = Date.now() - startedOverview;
       expect(mgmtOverview.ok).toBe(true);
       expect(overviewMs).toBeLessThanOrEqual(250);
+
+      const db = getDatabase();
+      const firstLog = await db
+        .select({ lastViewedAt: auditBalanceViewLogs.lastViewedAt })
+        .from(auditBalanceViewLogs)
+        .where(
+          and(
+            eq(auditBalanceViewLogs.warehouseId, warehouseId),
+            eq(auditBalanceViewLogs.userId, ownerId),
+          ),
+        );
+      expect(firstLog.length).toBe(1);
 
       const startedDash = Date.now();
       const dash = await getAnalyticalDashboard(warehouseId, ownerId, {
@@ -63,24 +101,44 @@ describe.skipIf(!hasDatabase)(
       expect(dash.ok).toBe(true);
       expect(dashMs).toBeLessThanOrEqual(600);
 
-      await switchActiveRole(ownerId, warehouseId, {
-        targetRole: "inventory_auditor",
-      });
+      // 10-minute conditional upsert keeps lastViewedAt unchanged within window
+      const secondLog = await db
+        .select({ lastViewedAt: auditBalanceViewLogs.lastViewedAt })
+        .from(auditBalanceViewLogs)
+        .where(
+          and(
+            eq(auditBalanceViewLogs.warehouseId, warehouseId),
+            eq(auditBalanceViewLogs.userId, ownerId),
+          ),
+        );
+      expect(secondLog[0]?.lastViewedAt.getTime()).toBe(firstLog[0]?.lastViewedAt.getTime());
+
+      for (const nonMgmtRole of [
+        "wms_operator",
+        "receiver",
+        "picker",
+        "checker",
+        "packer",
+        "loader",
+        "inventory_auditor",
+      ] as const) {
+        await switchActiveRole(ownerId, warehouseId, { targetRole: nonMgmtRole });
+        const deniedDash = await getAnalyticalDashboard(warehouseId, ownerId, {});
+        expect(deniedDash.ok).toBe(false);
+        if (!deniedDash.ok) {
+          expect(deniedDash.error.code).toBe("FORBIDDEN");
+          expect(deniedDash.error.details?.reason).toBe("analytics.management_role_required");
+        }
+      }
+
       const auditorOverview = await getOperationalOverview(warehouseId, ownerId);
       expect(auditorOverview.ok).toBe(true);
       if (auditorOverview.ok) {
         expect(auditorOverview.value.viewKind).toBe("auditor");
-        expect("stockedActiveSkusCount" in auditorOverview.value).toBe(false);
+        expect("stockSummary" in auditorOverview.value).toBe(false);
       }
 
-      const auditorDash = await getAnalyticalDashboard(warehouseId, ownerId, {});
-      expect(auditorDash.ok).toBe(false);
-      if (!auditorDash.ok) {
-        expect(auditorDash.error.code).toBe("FORBIDDEN");
-      }
-
-      const db = getDatabase();
-      const explain = await db.execute(sql`
+      const explain = await db.execute<{ "QUERY PLAN": readonly { Plan?: unknown }[] }>(sql`
         EXPLAIN (ANALYZE, FORMAT JSON)
         SELECT sku_id, SUM(quantity)
         FROM stock_ledger_entries
@@ -89,6 +147,9 @@ describe.skipIf(!hasDatabase)(
         GROUP BY sku_id
       `);
       expect(explain.rows.length).toBeGreaterThan(0);
+      const planRoot = explain.rows[0]?.["QUERY PLAN"]?.[0]?.Plan;
+      const nodeTypes = collectPlanNodeTypes(planRoot);
+      expect(nodeTypes.some((type) => type.includes("Index"))).toBe(true);
     });
   },
 );
