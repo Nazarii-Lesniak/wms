@@ -46,7 +46,7 @@
         "src/app/[locale]/layout.tsx"
       ],
       "file": "docs/features/landing-pricing-brand/tasks/rollout-brand-tokens-and-fonts.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T4",

@@ -9,8 +9,8 @@ files_hint: ["src/app/globals.css", "src/app/[locale]/layout.tsx"]
 owner: "Frontend Lead"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T3 — Roll out WCAG-compliant brand tokens, Manrope/Inter fonts, and base layout metadata
