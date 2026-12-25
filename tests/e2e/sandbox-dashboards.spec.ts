@@ -85,12 +85,29 @@ test.describe("T20: sandbox-dashboards desktop & mobile E2E", () => {
 
     // AC-11: Overview 9s polling fires while active
     let overviewPollCalls = 0;
-    await page.route("**/api/w/*/overview**", async (route) => {
+    await page.route("**/api/w/*/analytics/overview**", async (route) => {
       overviewPollCalls += 1;
       await route.continue();
     });
     await page.waitForTimeout(10_500);
     expect(overviewPollCalls).toBeGreaterThanOrEqual(1);
+
+    // SCR-02 Warehouse Switcher: open switcher and navigate via Sandbox item
+    if (isMobile) {
+      const openMenuButton = page.getByRole("button", { name: /open menu/i });
+      if (await openMenuButton.isVisible()) {
+        await openMenuButton.click();
+      }
+    }
+    const warehouseSwitcher = page.getByRole("button", { name: /warehouse switcher/i });
+    await expect(warehouseSwitcher).toBeVisible();
+    await warehouseSwitcher.click();
+    const sandboxMenuItem = page
+      .getByRole("menuitem", { name: /open sandbox warehouse|launch sandbox warehouse/i })
+      .first();
+    await expect(sandboxMenuItem).toBeVisible();
+    await sandboxMenuItem.click();
+    await page.waitForURL(/\/en\/w\/[^/?#]+$/);
 
     // SCR-07 Analytical Dashboard + zero background polling
     let analyticsBackgroundCalls = 0;
@@ -104,23 +121,21 @@ test.describe("T20: sandbox-dashboards desktop & mobile E2E", () => {
     await page.waitForTimeout(10_000);
     expect(analyticsBackgroundCalls).toBe(0);
 
-    // SCR-02 Role Switcher: Warehouse Manager -> Inventory Auditor clears cache & denies SCR-07
-    const roleSwitcher = page.getByRole("button", { name: /warehouse manager/i }).first();
-    if (await roleSwitcher.isVisible()) {
-      await roleSwitcher.click();
-      await page.getByRole("menuitem", { name: /inventory auditor/i }).click();
-      await page.waitForLoadState("networkidle");
-      await page.goto(`${warehouseBasePath}/analytics`);
-      await expect(page.getByText(/Management Role Required/i)).toBeVisible();
+    // SCR-02 Role Switcher: Warehouse Manager -> Inventory Auditor clears cache, renders SCR-04, & denies SCR-07
+    const roleSwitcher = page.locator("#role-switcher-select");
+    await expect(roleSwitcher).toBeVisible();
+    await roleSwitcher.selectOption("inventory_auditor");
+    await expect(roleSwitcher).toHaveValue("inventory_auditor");
+    await page.waitForLoadState("networkidle");
+    await page.goto(`${warehouseBasePath}/analytics`);
+    await expect(page.getByText(/Management Role Required/i)).toBeVisible();
+    await page.goto(`${warehouseBasePath}`);
+    await expect(page.getByText(/Stocked active SKUs/i)).toBeVisible();
 
-      // Switch back to Warehouse Manager for settings/reset
-      const auditorSwitcher = page.getByRole("button", { name: /inventory auditor/i }).first();
-      if (await auditorSwitcher.isVisible()) {
-        await auditorSwitcher.click();
-        await page.getByRole("menuitem", { name: /warehouse manager/i }).click();
-        await page.waitForLoadState("networkidle");
-      }
-    }
+    // Switch back to Warehouse Manager for settings/reset
+    await roleSwitcher.selectOption("warehouse_manager");
+    await expect(roleSwitcher).toHaveValue("warehouse_manager");
+    await page.waitForLoadState("networkidle");
 
     // SCR-05 Solo Sandbox Staff + SCR-03 Sandbox Reset dialog & toast + SCR-06 Danger Zone
     await page.goto(`${warehouseBasePath}/staff`);
@@ -140,8 +155,34 @@ test.describe("T20: sandbox-dashboards desktop & mobile E2E", () => {
       await page.getByRole("button", { name: /cancel/i }).click();
     }
 
+    // SCR-06 Danger Zone modal verification under System Administrator
     await page.goto(`${warehouseBasePath}/settings`);
+    await roleSwitcher.selectOption("system_administrator");
+    await expect(roleSwitcher).toHaveValue("system_administrator");
+    await page.waitForLoadState("networkidle");
+
     await expect(page.getByText(/danger zone/i)).toBeVisible();
+    const deleteWarehouseButton = page.getByRole("button", {
+      name: /delete warehouse permanently/i,
+    });
+    await expect(deleteWarehouseButton).toBeVisible();
+    await deleteWarehouseButton.click();
+
+    const dangerDialog = page.getByRole("dialog");
+    await expect(dangerDialog).toBeVisible();
+    const confirmDeleteButton = dangerDialog.getByRole("button", {
+      name: /delete warehouse permanently/i,
+    });
+    await expect(confirmDeleteButton).toBeDisabled();
+    await dangerDialog
+      .getByLabel(/type the exact warehouse name to confirm/i)
+      .fill("Wrong Warehouse Name");
+    await expect(confirmDeleteButton).toBeDisabled();
+    await dangerDialog.getByRole("button", { name: /cancel/i }).click();
+    await expect(dangerDialog).toBeHidden();
+
+    await roleSwitcher.selectOption("warehouse_manager");
+    await expect(roleSwitcher).toHaveValue("warehouse_manager");
 
     const clsValue = await page.evaluate(
       () => (window as unknown as { __wmsClsValue?: number }).__wmsClsValue ?? 0,
