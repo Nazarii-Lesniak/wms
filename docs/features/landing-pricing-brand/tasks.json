@@ -89,7 +89,7 @@
         "src/shared/ui/command-palette.tsx"
       ],
       "file": "docs/features/landing-pricing-brand/tasks/build-simulated-upgrade-dialog-and-command-palette.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T7",

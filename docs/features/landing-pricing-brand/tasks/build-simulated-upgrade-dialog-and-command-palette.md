@@ -9,8 +9,8 @@ files_hint: ["src/shared/ui/simulated-upgrade-dialog.tsx", "src/shared/ui/comman
 owner: "Frontend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T6 — Build SimulatedUpgradeDialog (SCR-04) and CommandPalette (SCR-08) primitives

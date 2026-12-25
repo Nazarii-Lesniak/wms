@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import {
+  type CommandPaletteEntry,
+  filterCommandPaletteEntries,
+  shouldIgnorePaletteShortcut,
+} from "./command-palette";
+import { reduceSimulatedUpgradeStep } from "./simulated-upgrade-dialog";
+
+describe("shouldIgnorePaletteShortcut (AC-11)", () => {
+  it("matches physical KeyK with Ctrl or Meta across layouts and toggles when palette open", () => {
+    expect(
+      shouldIgnorePaletteShortcut({
+        code: "KeyK",
+        ctrlKey: true,
+        metaKey: false,
+        altKey: false,
+        paletteOpen: false,
+        targetTagName: "DIV",
+        targetIsContentEditable: false,
+        targetRole: null,
+        insideBarcodeInput: false,
+        otherDialogOpen: false,
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldIgnorePaletteShortcut({
+        code: "KeyK",
+        ctrlKey: false,
+        metaKey: true,
+        altKey: false,
+        paletteOpen: true,
+        targetTagName: "INPUT",
+        targetIsContentEditable: false,
+        targetRole: null,
+        insideBarcodeInput: false,
+        otherDialogOpen: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("ignores inputs, barcode scanners, comboboxes, contenteditable, and other open dialogs", () => {
+    for (const override of [
+      { targetTagName: "INPUT" },
+      { targetTagName: "TEXTAREA" },
+      { targetTagName: "SELECT" },
+      { targetIsContentEditable: true },
+      { targetRole: "combobox" },
+      { insideBarcodeInput: true },
+      { otherDialogOpen: true },
+    ]) {
+      expect(
+        shouldIgnorePaletteShortcut({
+          code: "KeyK",
+          ctrlKey: true,
+          metaKey: false,
+          altKey: false,
+          paletteOpen: false,
+          targetTagName: "DIV",
+          targetIsContentEditable: false,
+          targetRole: null,
+          insideBarcodeInput: false,
+          otherDialogOpen: false,
+          ...override,
+        }),
+      ).toBe(true);
+    }
+  });
+});
+
+describe("filterCommandPaletteEntries (AC-08)", () => {
+  const entries: readonly CommandPaletteEntry[] = [
+    {
+      id: "nav:inventoryLedger",
+      group: "navigation",
+      label: "Stock ledger",
+      keywords: "журнал рух залишків транзакції ledger",
+      href: "/en/w/wh_1/inventory/ledger",
+    },
+    {
+      id: "action:dark",
+      group: "quickActions",
+      label: "Switch to Dark theme",
+      keywords: "dark theme темна тема",
+    },
+  ];
+
+  it("matches bilingual aliases in memory in under 50 ms", () => {
+    const start = performance.now();
+    const matched = filterCommandPaletteEntries(entries, "журнал");
+    const elapsedMs = performance.now() - start;
+
+    expect(matched.map((item) => item.id)).toEqual(["nav:inventoryLedger"]);
+    expect(elapsedMs).toBeLessThan(50);
+  });
+});
+
+describe("reduceSimulatedUpgradeStep (AC-04)", () => {
+  it("transitions disclose -> confirmed and resets cleanly on close", () => {
+    expect(reduceSimulatedUpgradeStep("disclose", "confirm")).toBe("confirmed");
+    expect(reduceSimulatedUpgradeStep("confirmed", "reset")).toBe("disclose");
+  });
+});
