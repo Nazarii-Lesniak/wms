@@ -176,7 +176,7 @@ export async function getDeadStockCandidateLots(
       s.name AS sku_name,
       s.base_uom,
       sq.batch_id,
-      bt.batch_code,
+      bt.batch_number AS batch_code,
       b.id AS bin_id,
       b.canonical_address,
       sq.quantity_on_hand::text AS quantity_on_hand,

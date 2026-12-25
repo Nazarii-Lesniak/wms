@@ -149,7 +149,7 @@
       "dod": "Adapter tests prove child-to-parent wipe preserves warehouse identity, owner membership, and audit_balance_view_logs, handles 23505 double-launch cleanly, and separates cooldown checks from commit-only recording.",
       "files_hint": ["src/modules/sandbox/infrastructure"],
       "file": "docs/features/sandbox-dashboards/tasks/build-sandbox-infra-adapters.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T11",

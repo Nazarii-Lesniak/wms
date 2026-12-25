@@ -9,8 +9,8 @@ files_hint: ["src/modules/sandbox/infrastructure"]
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T10 — Build `sandbox` wipe orchestrator, advisory-lock, and `auth_rate_limits` cooldown adapters
