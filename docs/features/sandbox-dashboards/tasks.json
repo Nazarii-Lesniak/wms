@@ -92,7 +92,7 @@
         "src/modules/audit/index.ts"
       ],
       "file": "docs/features/sandbox-dashboards/tasks/extend-audit-balance-view-dedup.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T7",

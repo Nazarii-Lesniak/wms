@@ -9,8 +9,8 @@ files_hint: ["src/modules/audit/infrastructure/balance-view-log-repository.ts", 
 owner: "Nazarii Lesniak"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T6 — Extend `audit` balance-view logger with 10-minute conditional upsert

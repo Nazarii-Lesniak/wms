@@ -699,4 +699,20 @@ export async function recordNonRedactedBalanceViewInTx(input: {
   );
 }
 
+export async function recordManagementDashboardBalanceView(input: {
+  readonly warehouseId: string;
+  readonly userId: string;
+  readonly activeRole: OperationalRole;
+}): Promise<void> {
+  if (input.activeRole !== "warehouse_manager" && input.activeRole !== "system_administrator") {
+    return;
+  }
+  await new BalanceViewLogRepository().upsertLastViewedAt(
+    input.warehouseId,
+    input.userId,
+    new Date(),
+    { minIntervalMinutes: 10 },
+  );
+}
+
 export { getDatabase };
