@@ -324,7 +324,7 @@
         "src/modules/audit/presentation/adjustments-ui.test.ts"
       ],
       "file": "docs/features/cycle-counts-audit/tasks/t17-ui-adjustments-queue-and-settlement.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T18",

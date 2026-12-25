@@ -12,6 +12,14 @@ export {
   relinkUnmatchedFindingAction,
   submitBlindCountAction,
 } from "./presentation/actions";
+export {
+  AdjustmentReviewClient,
+  type AdjustmentReviewClientProps,
+} from "./presentation/adjustment-review-client";
+export {
+  AdjustmentsQueueClient,
+  type AdjustmentsQueueClientProps,
+} from "./presentation/adjustments-queue-client";
 export { type ResolvedAuditError, resolveAuditError } from "./presentation/error-mapping";
 export {
   mapAuditErrorToHttpStatus,
