@@ -136,8 +136,38 @@ export interface SettleAuditDiscrepancyOutcome {
   readonly ledgerEntryIds: readonly string[];
 }
 
-function tupleKey(skuId: string, batchId: string | null, qualityStatus: string): string {
-  return `${skuId}::${batchId ?? "NONE"}::${qualityStatus}`;
+function isExpiredAtLocalDate(
+  batchExpiryDateIso: string | null,
+  warehouseLocalDateIso: string,
+): boolean {
+  return Boolean(
+    batchExpiryDateIso && batchExpiryDateIso.slice(0, 10) <= warehouseLocalDateIso.slice(0, 10),
+  );
+}
+
+function isFindingQuarantineRouted(
+  finding: AuditSettlementFindingInput,
+  warehouseLocalDateIso: string,
+): boolean {
+  return (
+    finding.findingKind === "defect_in_storage" ||
+    finding.findingKind === "quarantine_in_storage" ||
+    finding.isBatchOnHold ||
+    isExpiredAtLocalDate(finding.batchExpiryDateIso, warehouseLocalDateIso)
+  );
+}
+
+function resolveFindingTargetQuality(
+  finding: AuditSettlementFindingInput,
+  warehouseLocalDateIso: string,
+): AuditSettlementQualityStatus {
+  if (finding.findingKind === "defect_in_storage") {
+    return "defect";
+  }
+  if (isFindingQuarantineRouted(finding, warehouseLocalDateIso)) {
+    return "quarantine";
+  }
+  return "good";
 }
 
 export function redactInventoryQuantsForRole<
@@ -212,17 +242,16 @@ export async function settleAuditDiscrepancyInTxUseCase(
   }
 
   const needsQuarantineRouting =
-    input.findings.some(
-      (f) => f.findingKind === "defect_in_storage" || f.findingKind === "quarantine_in_storage",
+    input.findings.some((finding) =>
+      isFindingQuarantineRouted(finding, input.warehouseLocalDateIso),
     ) ||
     input.lines.some((line) => {
       const surplus = line.countedQuantity - line.expectedQuantity;
       if (surplus <= 0) return false;
-      const expired = Boolean(
-        line.batchExpiryDateIso &&
-          line.batchExpiryDateIso.slice(0, 10) <= input.warehouseLocalDateIso.slice(0, 10),
+      return (
+        line.isBatchOnHold ||
+        isExpiredAtLocalDate(line.batchExpiryDateIso, input.warehouseLocalDateIso)
       );
-      return line.isBatchOnHold || expired;
     });
 
   const quarantineBinIds = new Set<string>();
@@ -287,12 +316,7 @@ export async function settleAuditDiscrepancyInTxUseCase(
       qualityStatus: "good",
     });
     const qTarget = finding.targetQuarantineBinId ?? input.defaultQuarantineBinId ?? null;
-    const targetQuality =
-      finding.findingKind === "defect_in_storage"
-        ? "defect"
-        : finding.findingKind === "quarantine_in_storage"
-          ? "quarantine"
-          : "good";
+    const targetQuality = resolveFindingTargetQuality(finding, input.warehouseLocalDateIso);
     if (qTarget && (targetQuality === "defect" || targetQuality === "quarantine")) {
       lockKeysRaw.push({
         locationType: "bin",
@@ -310,27 +334,48 @@ export async function settleAuditDiscrepancyInTxUseCase(
     input.warehouseId,
     lockKeys,
   );
-  const quantByKey = new Map<string, AuditSettlementQuantRef>();
-  for (const q of lockedQuants) {
-    if (q.locationType === "bin") {
-      quantByKey.set(tupleKey(q.skuId, q.batchId, q.qualityStatus), q);
-    }
-  }
+  // Track mutable post-update balances across Steps 2 and 3 so sequential mutations on the same quant never read stale values.
+  const mutableQuantsById = new Map<string, AuditSettlementQuantRef>(
+    lockedQuants.map((quant) => [quant.id, quant]),
+  );
 
   const findBinQuant = (
     binId: string,
     skuId: string,
     batchId: string | null,
     qualityStatus: AuditSettlementQualityStatus,
-  ) =>
-    lockedQuants.find(
-      (q) =>
-        q.locationType === "bin" &&
-        q.locationId === binId &&
-        q.skuId === skuId &&
-        q.batchId === batchId &&
-        q.qualityStatus === qualityStatus,
+  ) => {
+    for (const quant of mutableQuantsById.values()) {
+      if (
+        quant.locationType === "bin" &&
+        quant.locationId === binId &&
+        quant.skuId === skuId &&
+        quant.batchId === batchId &&
+        quant.qualityStatus === qualityStatus
+      ) {
+        return quant;
+      }
+    }
+    return undefined;
+  };
+
+  const applyQuantUpdate = async (
+    quant: AuditSettlementQuantRef,
+    balances: {
+      readonly quantityOnHand: number;
+      readonly quantityAllocated: number;
+      readonly quantityExpected: number;
+      readonly earliestReceiptAt: Date | null;
+    },
+  ) => {
+    const updated = await ports.updateQuantBalancesInTx(
+      transaction,
+      input.warehouseId,
+      quant.id,
+      balances,
     );
+    mutableQuantsById.set(quant.id, updated ?? { ...quant, ...balances });
+  };
 
   // 1. Re-verify live on_hand baseline & allocated protection across all lines
   for (const line of input.lines) {
@@ -371,7 +416,7 @@ export async function settleAuditDiscrepancyInTxUseCase(
     if (variance < 0) {
       const writeOff = Math.abs(variance);
       const nextOnHand = live.quantityOnHand - writeOff;
-      await ports.updateQuantBalancesInTx(transaction, input.warehouseId, live.id, {
+      await applyQuantUpdate(live, {
         quantityOnHand: nextOnHand,
         quantityAllocated: live.quantityAllocated,
         quantityExpected: live.quantityExpected,
@@ -430,7 +475,7 @@ export async function settleAuditDiscrepancyInTxUseCase(
     const int4Check = validateQuantBalanceWithinInt4(nextOnHand, "quantity_on_hand");
     if (!int4Check.ok) return int4Check;
 
-    await ports.updateQuantBalancesInTx(transaction, input.warehouseId, targetQuant.id, {
+    await applyQuantUpdate(targetQuant, {
       quantityOnHand: nextOnHand,
       quantityAllocated: targetQuant.quantityAllocated,
       quantityExpected: targetQuant.quantityExpected,
@@ -465,16 +510,12 @@ export async function settleAuditDiscrepancyInTxUseCase(
   // 3. Apply linked Unmatched Findings
   for (const finding of input.findings) {
     if (!finding.linkedSkuId) continue;
-    const isQuarantineFinding =
+    const isDirectReclassFinding =
       finding.findingKind === "defect_in_storage" ||
       finding.findingKind === "quarantine_in_storage";
-    const targetQuality: AuditSettlementQualityStatus =
-      finding.findingKind === "defect_in_storage"
-        ? "defect"
-        : finding.findingKind === "quarantine_in_storage"
-          ? "quarantine"
-          : "good";
-    const targetBinId = isQuarantineFinding
+    const routeToQuarantine = isFindingQuarantineRouted(finding, input.warehouseLocalDateIso);
+    const targetQuality = resolveFindingTargetQuality(finding, input.warehouseLocalDateIso);
+    const targetBinId = routeToQuarantine
       ? (finding.targetQuarantineBinId ?? input.defaultQuarantineBinId ?? null)
       : input.binId;
 
@@ -482,7 +523,7 @@ export async function settleAuditDiscrepancyInTxUseCase(
       return err(
         createAppError(
           "CONFLICT",
-          "Quarantine Zone Bin is required for damaged or suspect stock.",
+          "Quarantine Zone Bin is required for damaged, suspect, held, or expired stock.",
           {
             rule: "missing_quarantine_bin",
           },
@@ -496,20 +537,20 @@ export async function settleAuditDiscrepancyInTxUseCase(
       finding.linkedBatchId,
       "good",
     );
-    const availableForDirectReclass = isQuarantineFinding
+    const availableForDirectReclass = isDirectReclassFinding
       ? Math.max(
           0,
           (storageGoodQuant?.quantityOnHand ?? 0) - (storageGoodQuant?.quantityAllocated ?? 0),
         )
       : 0;
-    const directReclass = isQuarantineFinding
+    const directReclass = isDirectReclassFinding
       ? Math.min(availableForDirectReclass, finding.quantity)
       : 0;
     const excessFromLostAndFound = finding.quantity - directReclass;
 
     if (directReclass > 0 && storageGoodQuant) {
       const nextSourceOnHand = storageGoodQuant.quantityOnHand - directReclass;
-      await ports.updateQuantBalancesInTx(transaction, input.warehouseId, storageGoodQuant.id, {
+      await applyQuantUpdate(storageGoodQuant, {
         quantityOnHand: nextSourceOnHand,
         quantityAllocated: storageGoodQuant.quantityAllocated,
         quantityExpected: storageGoodQuant.quantityExpected,
@@ -525,7 +566,7 @@ export async function settleAuditDiscrepancyInTxUseCase(
         targetQuality,
       );
       if (targetQuant) {
-        await ports.updateQuantBalancesInTx(transaction, input.warehouseId, targetQuant.id, {
+        await applyQuantUpdate(targetQuant, {
           quantityOnHand: targetQuant.quantityOnHand + directReclass,
           quantityAllocated: targetQuant.quantityAllocated,
           quantityExpected: targetQuant.quantityExpected,
@@ -565,7 +606,7 @@ export async function settleAuditDiscrepancyInTxUseCase(
         targetQuality,
       );
       if (targetQuant) {
-        await ports.updateQuantBalancesInTx(transaction, input.warehouseId, targetQuant.id, {
+        await applyQuantUpdate(targetQuant, {
           quantityOnHand: targetQuant.quantityOnHand + excessFromLostAndFound,
           quantityAllocated: targetQuant.quantityAllocated,
           quantityExpected: targetQuant.quantityExpected,
