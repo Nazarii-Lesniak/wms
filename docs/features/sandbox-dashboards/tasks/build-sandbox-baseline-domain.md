@@ -9,8 +9,8 @@ files_hint: ["src/modules/sandbox/domain"]
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T4 — Implement `sandbox` deterministic ~95-day baseline builder, cooldown constants, and errors

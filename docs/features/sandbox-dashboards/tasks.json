@@ -54,7 +54,7 @@
       "dod": "Pure unit tests assert exact AC-01 baseline counts, 2+ Base UoM families, 0 external images, <= 500 KB footprint estimate, zero-sum ledger, <= 1 owner in-progress task, and sandbox.* error reasons.",
       "files_hint": ["src/modules/sandbox/domain"],
       "file": "docs/features/sandbox-dashboards/tasks/build-sandbox-baseline-domain.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T5",
