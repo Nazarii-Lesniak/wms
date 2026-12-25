@@ -77,7 +77,7 @@
       "dod": "Pure unit tests cover strict 7/30/90 and 30/60/90 filter validation, Fill Rate null empty zones, ABC Pareto 80/95 with tie-break, Dead Stock split, DST-safe daily flows, exact-match accuracy, un-netted shrinkage, and role-discriminated DTO types.",
       "files_hint": ["src/modules/analytics/domain"],
       "file": "docs/features/sandbox-dashboards/tasks/build-analytics-rules-domain.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T6",

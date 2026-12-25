@@ -9,8 +9,8 @@ files_hint: ["src/modules/analytics/domain"]
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T5 — Implement `analytics` domain rules, strict filter validation, and role-discriminated DTOs
