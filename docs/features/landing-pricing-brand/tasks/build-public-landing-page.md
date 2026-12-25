@@ -9,8 +9,8 @@ files_hint: ["src/app/[locale]/page.tsx"]
 owner: "Frontend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T7 — Build SCR-01 Public Landing Page with auth redirect and public SEO metadata

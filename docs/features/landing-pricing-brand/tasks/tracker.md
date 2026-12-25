@@ -14,7 +14,7 @@
 | T4 | Build `RackLoopLogo` (SVG + Motion 15) and commit static `public/og/rackloop-{uk,en}.png` | ui | Frontend Lead | M | T3 | done | COMMIT |
 | T5 | Build `PublicHeader` (with `< 768 px` mobile menu) and `PublicFooter` | ui | Frontend Lead | M | T2, T3, T4 | done | COMMIT |
 | T6 | Build `SimulatedUpgradeDialog` (`SCR-04`) and `CommandPalette` (`SCR-08`) | ui | Frontend Lead | M | T2, T3 | done | COMMIT |
-| T7 | Build `SCR-01` Public Landing Page (`/[locale]/page.tsx`) | ui | Frontend Lead | M | T1, T2, T4, T5 | todo | — |
+| T7 | Build `SCR-01` Public Landing Page (`/[locale]/page.tsx`) | ui | Frontend Lead | M | T1, T2, T4, T5 | done | COMMIT |
 | T8 | Build `SCR-02` Product Overview and `SCR-03` Pricing Matrix (`features` & `pricing`) | ui | Frontend Lead | M | T1, T2, T4, T5, T6 | todo | — |
 | T9 | Roll out brand mark, honest `"View plans"` link, and `PRIVATE_ROBOTS` across `SCR-05`, `SCR-06`, and private routes | ui | Frontend Lead | M | T1, T2, T3, T4 | todo | — |
 | T10 | Upgrade `SCR-07` workspace shell with `RackLoopLogo`, WCAG active-nav tokens, drawer coordination, and `CommandPalette` | ui | Frontend Lead | M | T2, T3, T4, T6 | todo | — |

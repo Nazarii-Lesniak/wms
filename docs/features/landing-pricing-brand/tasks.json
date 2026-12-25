@@ -102,7 +102,7 @@
         "src/app/[locale]/page.tsx"
       ],
       "file": "docs/features/landing-pricing-brand/tasks/build-public-landing-page.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T8",
