@@ -9,8 +9,8 @@ files_hint: ["src/shared/ui/auth-card.tsx", "src/modules/auth/presentation/accou
 owner: "Frontend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T9 — Roll out RackLoop brand mark, honest plans link, and PRIVATE_ROBOTS on private routes

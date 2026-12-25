@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { getSession } from "@/modules/auth";
 import { InviteRedemptionClient, inspectPendingInvitation } from "@/modules/warehouses";
+import { PRIVATE_ROBOTS } from "@/shared/seo/metadata";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { robots: PRIVATE_ROBOTS };
 
 export default async function InvitePage({
   params,

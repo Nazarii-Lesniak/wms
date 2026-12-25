@@ -136,7 +136,7 @@
         "src/app/[locale]/w/[warehouseId]/layout.tsx"
       ],
       "file": "docs/features/landing-pricing-brand/tasks/rollout-brand-and-private-robots.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T10",

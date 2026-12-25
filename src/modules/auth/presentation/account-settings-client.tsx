@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { Button, ErrorAlert, StatusBadge, TextField, Toast } from "@/shared/ui";
+import { RackLoopLogo } from "@/shared/ui/rackloop-logo";
 import {
   type AuthActionState,
   signOutAction,
@@ -83,7 +84,8 @@ export function AccountSettingsClient({
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 px-4 py-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="space-y-1">
+          <RackLoopLogo variant="static" size="sm" showWordmark />
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-ink)]">
             {t("account.title")}
           </h1>
@@ -235,7 +237,7 @@ export function AccountSettingsClient({
         </p>
         <Link
           href={`/${locale}/pricing`}
-          className="inline-flex min-h-9 items-center text-xs font-medium text-[var(--color-accent)] hover:underline"
+          className="inline-flex min-h-9 items-center text-xs font-medium text-[var(--color-accent-text)] hover:underline"
         >
           {t("account.pricingLink")}
         </Link>
