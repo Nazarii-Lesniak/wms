@@ -25,7 +25,7 @@
 | T15 | Build `MetricCard`, SVG/CSS chart primitives, `ConfirmDialog` mobile sheet, and update `design-system.md` | ui | Nazarii Lesniak | M | — | done | COMMIT |
 | T16 | Build `SCR-01` Onboarding, `SCR-02` Switcher cache clear, and `SCR-03` Sandbox Reset dialog UI | ui | Nazarii Lesniak | M | T11, T13, T14, T15 | done | COMMIT |
 | T17 | Build `SCR-05` solo Settings/Staff and `SCR-06` Danger Zone conflict UI | ui | Nazarii Lesniak | M | T9, T14, T16 | done | COMMIT |
-| T18 | Build `SCR-04` Operational Overview UI with 9 s / 90 s idle-gated polling | ui | Nazarii Lesniak | M | T13, T14, T15 | todo | — |
+| T18 | Build `SCR-04` Operational Overview UI with 9 s / 90 s idle-gated polling | ui | Nazarii Lesniak | M | T13, T14, T15 | done | COMMIT |
 | T19 | Build `SCR-07` Analytical Dashboard UI with URL filters and manual refresh | ui | Nazarii Lesniak | M | T13, T14, T15 | todo | — |
 | T20 | Verify cross-module integration, 100/200/10k latency benchmark, and Playwright desktop/mobile E2E | tests | Nazarii Lesniak | M | T3, T13, T14, T16, T17, T18, T19 | todo | — |
 

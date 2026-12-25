@@ -9,8 +9,8 @@ files_hint: ["src/modules/analytics/presentation/overview", "src/modules/analyti
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T18 — Build `SCR-04` Operational Overview UI with 9 s / 90 s idle-gated polling
