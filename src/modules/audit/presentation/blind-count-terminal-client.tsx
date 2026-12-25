@@ -107,6 +107,13 @@ export function validateBlindCountSubmit(input: {
   return { ok: true };
 }
 
+export function removeDraftUnmatchedFinding(
+  findings: readonly BlindCountDraftUnmatchedFinding[],
+  indexToRemove: number,
+): BlindCountDraftUnmatchedFinding[] {
+  return findings.filter((_, index) => index !== indexToRemove);
+}
+
 export interface BlindCountCatalogOption {
   readonly id: string;
   readonly skuCode: string;
@@ -505,6 +512,36 @@ export function BlindCountTerminalClient({
         <Button type="button" variant="secondary" className="min-h-11" onClick={handleAddUnmatched}>
           {t("audit.recounts.addUnmatchedFinding")}
         </Button>
+
+        {unmatchedFindings.length > 0 ? (
+          <ul className="space-y-2 text-sm">
+            {unmatchedFindings.map((finding, index) => (
+              <li
+                key={`${finding.findingKind}-${finding.scannedSkuCode}-${finding.scannedBatchCode ?? "none"}-${finding.quantity}-${finding.note ?? "none"}`}
+                className="flex items-center justify-between gap-3 rounded border border-[var(--color-border)] px-3 py-2"
+              >
+                <span className="min-w-0">
+                  {t(`audit.recounts.findingKinds.${finding.findingKind}`)} ·{" "}
+                  <span className="font-mono font-medium">{finding.scannedSkuCode}</span>
+                  {finding.scannedBatchCode ? ` · ${finding.scannedBatchCode}` : ""} ·{" "}
+                  {t("audit.common.quantity")}: {finding.quantity}
+                </span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="min-h-11 shrink-0"
+                  onClick={() => {
+                    const nextFindings = removeDraftUnmatchedFinding(unmatchedFindings, index);
+                    setUnmatchedFindings(nextFindings);
+                    persistDraft(confirmedEmptyBin, countedLines, nextFindings);
+                  }}
+                >
+                  {t("audit.common.remove")}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
 
       <div className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">

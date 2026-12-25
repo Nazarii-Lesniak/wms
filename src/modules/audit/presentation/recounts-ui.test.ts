@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeBaseUomConversionPreview,
   parseBlindScanCode,
+  removeDraftUnmatchedFinding,
   validateBlindCountLineInput,
   validateBlindCountSubmit,
   verifyAssignedBinScan,
@@ -107,5 +108,25 @@ describe("recounts-ui (T16)", () => {
       resolveCampaignBinFreezeHolds({ "bin-1": [cycleCountHold, manualHold] }, "bin-1"),
     ).toEqual([cycleCountHold, manualHold]);
     expect(resolveCampaignBinFreezeHolds({}, "bin-2")).toEqual([]);
+  });
+
+  it("removes a logged draft unmatched finding by index without mutating remaining entries (F-19)", () => {
+    const first = {
+      findingKind: "inactive_or_unlisted_sku" as const,
+      scannedSkuCode: "UNLISTED-E2E-01",
+      scannedBatchCode: null,
+      quantity: 2,
+      note: "Extra box",
+    };
+    const second = {
+      findingKind: "unknown_batch" as const,
+      scannedSkuCode: "SKU-200",
+      scannedBatchCode: "BATCH-99",
+      quantity: 1,
+      note: null,
+    };
+
+    expect(removeDraftUnmatchedFinding([first, second], 0)).toEqual([second]);
+    expect(removeDraftUnmatchedFinding([first, second], 1)).toEqual([first]);
   });
 });
