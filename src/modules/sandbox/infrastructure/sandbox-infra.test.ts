@@ -41,10 +41,105 @@ describe("T10: sandbox infrastructure adapters", () => {
       if (entry.toLocationType !== "bin" && entry.toLocationType !== "cart_user") {
         expect(entry.toLocationId).toBeNull();
       }
+      if (entry.movementKind === "quality_conversion") {
+        expect(entry.fromLocationType).toBe("bin");
+        expect(entry.toLocationType).toBe("bin");
+        expect(entry.fromLocationId).toBe(entry.toLocationId);
+        expect(entry.sourceQualityStatus).not.toBeNull();
+      } else {
+        expect(entry.sourceQualityStatus).toBeNull();
+        expect(
+          entry.fromLocationType === entry.toLocationType &&
+            entry.fromLocationId === entry.toLocationId,
+        ).toBe(false);
+      }
     }
     for (const quant of mapped.stockQuants) {
       expect(["bin", "cart_user"]).toContain(quant.locationType);
     }
+  });
+
+  it("persists all baseline tables with valid PostgreSQL CHECK values in seedBaselineInTx", async () => {
+    const baseline = buildDeterministicSandboxBaseline(
+      "01950000-0000-7000-8000-000000000001",
+      "01950000-0000-7000-8000-000000000002",
+      new Date("2026-12-25T12:00:00.000Z"),
+    );
+    const insertedValuesByTable = new Map<unknown, unknown[]>();
+    const makeChain = () => ({
+      where: vi.fn().mockResolvedValue([]),
+      returning: vi.fn().mockResolvedValue([]),
+    });
+    const tx = {
+      insert: vi.fn((table: unknown) => ({
+        values: vi.fn((rows: unknown[]) => {
+          const list = insertedValuesByTable.get(table) ?? [];
+          list.push(...(Array.isArray(rows) ? rows : [rows]));
+          insertedValuesByTable.set(table, list);
+          return Promise.resolve([]);
+        }),
+      })),
+      update: vi.fn(() => ({ set: vi.fn(() => makeChain()) })),
+      delete: vi.fn(() => makeChain()),
+      select: vi.fn(() => ({
+        from: vi.fn(() => ({
+          where: vi.fn().mockResolvedValue([]),
+        })),
+      })),
+    };
+
+    const repo = new SandboxWipeAndSeedRepository();
+    await repo.seedBaselineInTx(tx as never, baseline);
+
+    const allInserted = Array.from(insertedValuesByTable.values()).flat() as Record<
+      string,
+      unknown
+    >[];
+    const freezeHoldRows = allInserted.filter((row) => "holdOrigin" in row);
+    expect(freezeHoldRows.length).toBeGreaterThanOrEqual(2);
+    for (const hold of freezeHoldRows) {
+      expect(["manual", "short_pick", "cycle_count"]).toContain(hold.holdOrigin);
+      expect([
+        "damaged_rack_safety_hazard",
+        "quality_contamination_hold",
+        "inventory_discrepancy_cycle_count",
+        "blocked_access_maintenance",
+        "short_pick_discrepancy",
+        "other",
+      ]).toContain(hold.reasonCode);
+    }
+
+    const taskRows = allInserted.filter((row) => "taskType" in row);
+    expect(taskRows.length).toBeGreaterThanOrEqual(3);
+    for (const task of taskRows) {
+      expect(["open", "in_progress", "bound_pending", "completed", "cancelled"]).toContain(
+        task.status,
+      );
+      if (task.taskType === "putaway") {
+        expect(task.sourceOrigin).toBe("inbound_receipt");
+        expect(task.sourceReceiptBatchId).toBeTruthy();
+        if (task.status === "open" && task.targetBinId) {
+          expect(task.expectedCommitmentId).toBeTruthy();
+        }
+      }
+      if (task.taskType === "blind_recount") {
+        expect(["short_pick_freeze", "cycle_count_campaign", "recount_rejection"]).toContain(
+          task.sourceOrigin,
+        );
+        expect(task.skuId).toBeNull();
+        expect(task.quantity).toBeNull();
+        if (task.status === "in_progress") {
+          expect(task.claimToken).toBeTruthy();
+        }
+      }
+    }
+
+    expect(allInserted.some((row) => "asnLineId" in row && "idempotencyKey" in row)).toBe(true);
+    expect(allInserted.some((row) => "selectionMode" in row && "totalBinsCount" in row)).toBe(true);
+    expect(allInserted.some((row) => "campaignId" in row && "linkStatus" in row)).toBe(true);
+    expect(allInserted.some((row) => "selfApprovalBadge" in row)).toBe(true);
+    expect(allInserted.some((row) => "discrepancyKind" in row)).toBe(true);
+    expect(allInserted.some((row) => "outboundOrderLineId" in row && "stage" in row)).toBe(true);
   });
 
   it("checks cooldown read-only and records commit-only cooldown buckets", async () => {

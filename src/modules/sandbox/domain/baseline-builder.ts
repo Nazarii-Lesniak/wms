@@ -120,7 +120,7 @@ export interface SandboxOutboundOrderSeed {
   readonly warehouseId: string;
   readonly orderNumber: string;
   readonly clientId: string;
-  readonly status: "new" | "allocated" | "checked" | "packed";
+  readonly status: "new" | "allocated" | "checked" | "packed" | "shipped";
   readonly isVip: boolean;
   readonly createdAt: Date;
   readonly lines: readonly {
@@ -167,7 +167,7 @@ export interface SandboxBinFreezeHoldSeed {
   readonly id: string;
   readonly warehouseId: string;
   readonly binId: string;
-  readonly holdOrigin: "audit_recount" | "short_pick";
+  readonly holdOrigin: "cycle_count" | "short_pick";
   readonly reason: string;
   readonly placedAt: Date;
   readonly releasedAt: Date | null;
@@ -177,13 +177,14 @@ export interface SandboxTaskSeed {
   readonly id: string;
   readonly warehouseId: string;
   readonly taskType: "putaway" | "pick" | "blind_recount";
-  readonly status: "queued" | "in_progress";
+  readonly status: "open" | "in_progress" | "completed";
   readonly assignedToUserId: string | null;
   readonly sourceBinId: string | null;
   readonly targetBinId: string | null;
-  readonly skuId: string;
+  readonly skuId: string | null;
   readonly batchId: string | null;
-  readonly quantity: number;
+  readonly quantity: number | null;
+  readonly claimToken?: string | null;
   readonly createdAt: Date;
 }
 
@@ -1043,6 +1044,26 @@ export function buildDeterministicSandboxBaseline(
         },
       ],
     },
+    {
+      id: nextId(),
+      warehouseId,
+      orderNumber: "OUT-SBX-005",
+      clientId: mustAt(partners, 4).id,
+      status: "shipped",
+      isVip: false,
+      createdAt: daysAgo(now, 15),
+      lines: [
+        {
+          id: nextId(),
+          skuId: sku0.id,
+          quantityOrdered: 12,
+          quantityAllocated: 12,
+          quantityPicked: 12,
+          quantityChecked: 12,
+          quantityPacked: 12,
+        },
+      ],
+    },
   ];
 
   const checkerDiscrepancies: SandboxCheckerDiscrepancySeed[] = [
@@ -1051,7 +1072,7 @@ export function buildDeterministicSandboxBaseline(
       warehouseId,
       outboundOrderId: mustAt(outboundOrders, 2).id,
       skuId: mustAt(skus, 8).id,
-      reasonCode: "damaged_in_pick",
+      reasonCode: "damaged_during_picking",
       quantityDiscrepancy: 1,
       createdAt: daysAgo(now, 3),
     },
@@ -1113,7 +1134,7 @@ export function buildDeterministicSandboxBaseline(
       id: nextId(),
       warehouseId,
       binId: auditFrozenBin.id,
-      holdOrigin: "audit_recount",
+      holdOrigin: "cycle_count",
       reason: "Blind recount in progress",
       placedAt: daysAgo(now, 2),
       releasedAt: null,
@@ -1134,13 +1155,14 @@ export function buildDeterministicSandboxBaseline(
       id: nextId(),
       warehouseId,
       taskType: "putaway",
-      status: "queued",
+      status: "open",
       assignedToUserId: null,
       sourceBinId: rcvBin.id,
       targetBinId: putawayTargetBin.id,
       skuId: putawaySku.id,
       batchId: null,
       quantity: 15,
+      claimToken: null,
       createdAt: daysAgo(now, 1),
     },
     {
@@ -1151,9 +1173,10 @@ export function buildDeterministicSandboxBaseline(
       assignedToUserId: ownerUserId,
       sourceBinId: auditFrozenBin.id,
       targetBinId: null,
-      skuId: mustAt(skus, 4).id,
+      skuId: null,
       batchId: null,
-      quantity: 0,
+      quantity: null,
+      claimToken: nextId(),
       createdAt: daysAgo(now, 2),
     },
   ];

@@ -63,7 +63,7 @@ function mapMovementKind(
     case "outbound_ship":
       return "dispatch";
     case "quarantine_transfer":
-      return "quality_conversion";
+      return "manual_move";
     case "opening_balance":
     case "quarantine_scrap":
     case "return_to_supplier":
@@ -168,14 +168,20 @@ export function mapBaselineToInventorySeedInput(
     }));
 
   const expectedCommitments: SandboxInventoryExpectedCommitmentInput[] = baseline.tasks
-    .filter((task) => task.taskType === "putaway" && task.targetBinId !== null)
+    .filter(
+      (task) =>
+        task.taskType === "putaway" &&
+        task.targetBinId !== null &&
+        task.skuId !== null &&
+        task.quantity !== null,
+    )
     .map((task) => ({
       id: generateUuidV7(),
       binId: task.targetBinId as string,
-      skuId: task.skuId,
+      skuId: task.skuId as string,
       batchId: task.batchId,
       qualityStatus: "good",
-      quantity: task.quantity,
+      quantity: task.quantity as number,
       putawayRuleId: null,
       sourceReference: `SBX-TASK-${task.id.slice(0, 8)}`,
       createdByUserId: baseline.ownerUserId,
@@ -340,8 +346,11 @@ export class SandboxWipeAndSeedRepository {
           id: hold.id,
           warehouseId,
           binId: hold.binId,
-          holdOrigin: hold.holdOrigin === "short_pick" ? "short_pick" : "cycle_count_campaign",
-          reasonCode: hold.holdOrigin === "short_pick" ? "short_pick_recount" : "cycle_count",
+          holdOrigin: hold.holdOrigin === "short_pick" ? "short_pick" : "cycle_count",
+          reasonCode:
+            hold.holdOrigin === "short_pick"
+              ? "short_pick_discrepancy"
+              : "inventory_discrepancy_cycle_count",
           note: hold.reason,
           placedByUserId: ownerUserId,
           placedAt: hold.placedAt,
@@ -418,7 +427,14 @@ export class SandboxWipeAndSeedRepository {
 
     const inventorySeed = mapBaselineToInventorySeedInput(baseline);
     await seedSandboxInventoryInTx(transaction, inventorySeed);
+    const commitmentIdByReference = new Map(
+      inventorySeed.expectedCommitments.map((commitment) => [
+        commitment.sourceReference,
+        commitment.id,
+      ]),
+    );
 
+    const receiptBatchByAsnId = new Map<string, string>();
     if (baseline.asns.length > 0) {
       await transaction.insert(asns).values(
         baseline.asns.map((asn) => ({
@@ -446,6 +462,39 @@ export class SandboxWipeAndSeedRepository {
       if (lineRows.length > 0) {
         await transaction.insert(asnLines).values(lineRows);
       }
+
+      const rcvBin =
+        baseline.bins.find((bin) =>
+          baseline.zones.some((zone) => zone.id === bin.zoneId && zone.zoneType === "receiving"),
+        ) ?? baseline.bins[0];
+      if (rcvBin) {
+        const receiptBatchRows = baseline.asns.flatMap((asn) =>
+          asn.lines
+            .filter((line) => line.quantityReceived > 0)
+            .map((line) => {
+              const receiptBatchId = generateUuidV7();
+              if (!receiptBatchByAsnId.has(asn.id)) {
+                receiptBatchByAsnId.set(asn.id, receiptBatchId);
+              }
+              return {
+                id: receiptBatchId,
+                warehouseId,
+                asnId: asn.id,
+                asnLineId: line.id,
+                idempotencyKey: generateUuidV7(),
+                skuId: line.skuId,
+                qualityStatus: "good" as const,
+                targetBinId: rcvBin.id,
+                quantity: line.quantityReceived,
+                receivedByUserId: ownerUserId,
+                createdAt: asn.createdAt,
+              };
+            }),
+        );
+        if (receiptBatchRows.length > 0) {
+          await transaction.insert(inboundReceiptBatches).values(receiptBatchRows);
+        }
+      }
     }
 
     if (baseline.outboundOrders.length > 0) {
@@ -458,6 +507,8 @@ export class SandboxWipeAndSeedRepository {
           status: order.status,
           isVip: order.isVip,
           createdByUserId: ownerUserId,
+          shippedByUserId: order.status === "shipped" ? ownerUserId : null,
+          shippedAt: order.status === "shipped" ? order.createdAt : null,
           createdAt: order.createdAt,
         })),
       );
@@ -474,25 +525,311 @@ export class SandboxWipeAndSeedRepository {
       if (orderLineRows.length > 0) {
         await transaction.insert(outboundOrderLines).values(orderLineRows);
       }
+
+      const storageBin =
+        baseline.bins.find((bin) =>
+          baseline.zones.some((zone) => zone.id === bin.zoneId && zone.zoneType === "storage"),
+        ) ?? baseline.bins[0];
+      if (storageBin) {
+        const allocationRows = baseline.outboundOrders.flatMap((order) =>
+          order.lines
+            .filter((line) => line.quantityAllocated > 0)
+            .map((line) => ({
+              id: generateUuidV7(),
+              warehouseId,
+              outboundOrderId: order.id,
+              outboundOrderLineId: line.id,
+              skuId: line.skuId,
+              batchId: null,
+              stage:
+                order.status === "shipped"
+                  ? ("shipped" as const)
+                  : order.status === "packed"
+                    ? ("staged_expedition" as const)
+                    : order.status === "checked"
+                      ? ("staged_packing" as const)
+                      : ("allocated_storage" as const),
+              locationType: "bin" as const,
+              locationId: storageBin.id,
+              quantity: line.quantityAllocated,
+              createdAt: order.createdAt,
+            })),
+        );
+        if (allocationRows.length > 0) {
+          await transaction.insert(outboundOrderAllocations).values(allocationRows);
+        }
+      }
     }
 
-    if (baseline.tasks.length > 0) {
-      await transaction.insert(warehouseTasks).values(
-        baseline.tasks.map((task) => ({
+    if (baseline.checkerDiscrepancies.length > 0) {
+      const packingBin =
+        baseline.bins.find((bin) =>
+          baseline.zones.some((zone) => zone.id === bin.zoneId && zone.zoneType === "packing"),
+        ) ?? baseline.bins[0];
+      const quarantineBin = baseline.bins.find((bin) =>
+        baseline.zones.some((zone) => zone.id === bin.zoneId && zone.zoneType === "quarantine"),
+      );
+      if (packingBin) {
+        const discrepancyRows = baseline.checkerDiscrepancies
+          .map((item) => {
+            const order = baseline.outboundOrders.find((o) => o.id === item.outboundOrderId);
+            const line = order?.lines[0];
+            if (!order || !line) {
+              return null;
+            }
+            return {
+              id: item.id,
+              warehouseId,
+              outboundOrderId: item.outboundOrderId,
+              outboundOrderLineId: line.id,
+              discrepancyKind: "damaged" as const,
+              skuId: item.skuId,
+              batchId: null,
+              quantity: item.quantityDiscrepancy,
+              reasonCode: "damaged_during_picking" as const,
+              sourcePackingBinId: packingBin.id,
+              targetQuarantineBinId: quarantineBin?.id ?? null,
+              resolutionStatus: "open" as const,
+              reportedByUserId: ownerUserId,
+              createdAt: item.createdAt,
+            };
+          })
+          .filter((row): row is NonNullable<typeof row> => row !== null);
+        if (discrepancyRows.length > 0) {
+          await transaction.insert(outboundDiscrepancies).values(discrepancyRows);
+        }
+      }
+    }
+
+    const defaultReceiptBatchId = Array.from(receiptBatchByAsnId.values())[0] ?? null;
+    const recountTaskByRecordId = new Map<string, string>();
+    const rejectionNextTaskIds = new Map<string, string>();
+    const generatedRecountTasks = baseline.recountRecords.flatMap((record) => {
+      const taskId = generateUuidV7();
+      recountTaskByRecordId.set(record.id, taskId);
+      const isCompleted = record.status !== "pending_review";
+      const rows = [
+        {
+          id: taskId,
+          warehouseId,
+          taskType: "blind_recount" as const,
+          sourceOrigin: "cycle_count_campaign" as const,
+          status: "completed" as const,
+          assignedToUserId: ownerUserId,
+          sourceBinId: record.binId,
+          targetBinId: null,
+          expectedCommitmentId: null,
+          sourceReceiptBatchId: null,
+          skuId: null,
+          batchId: null,
+          quantity: null,
+          claimToken: generateUuidV7(),
+          completedAt: isCompleted ? record.createdAt : record.createdAt,
+          createdByUserId: ownerUserId,
+          createdAt: record.createdAt,
+        },
+      ];
+      if (record.status === "rejected_superseded") {
+        const nextTaskId = generateUuidV7();
+        rejectionNextTaskIds.set(record.id, nextTaskId);
+        rows.push({
+          id: nextTaskId,
+          warehouseId,
+          taskType: "blind_recount" as const,
+          sourceOrigin: "cycle_count_campaign" as const,
+          status: "completed" as const,
+          assignedToUserId: ownerUserId,
+          sourceBinId: record.binId,
+          targetBinId: null,
+          expectedCommitmentId: null,
+          sourceReceiptBatchId: null,
+          skuId: null,
+          batchId: null,
+          quantity: null,
+          claimToken: generateUuidV7(),
+          completedAt: record.createdAt,
+          createdByUserId: ownerUserId,
+          createdAt: record.createdAt,
+        });
+      }
+      return rows;
+    });
+
+    const baseTaskRows = baseline.tasks.map((task) => {
+      if (task.taskType === "blind_recount") {
+        return {
           id: task.id,
           warehouseId,
-          taskType: task.taskType,
-          sourceOrigin:
-            task.taskType === "blind_recount" ? "cycle_count_campaign" : "asn_receiving",
+          taskType: "blind_recount" as const,
+          sourceOrigin: "cycle_count_campaign" as const,
           status: task.status,
           assignedToUserId: task.assignedToUserId,
           sourceBinId: task.sourceBinId,
-          targetBinId: task.targetBinId,
-          skuId: task.skuId,
-          batchId: task.batchId,
-          quantity: task.quantity,
+          targetBinId: null,
+          expectedCommitmentId: null,
+          sourceReceiptBatchId: null,
+          skuId: null,
+          batchId: null,
+          quantity: null,
+          claimToken: task.status === "in_progress" ? (task.claimToken ?? generateUuidV7()) : null,
+          completedAt: task.status === "completed" ? task.createdAt : null,
           createdByUserId: ownerUserId,
           createdAt: task.createdAt,
+        };
+      }
+      return {
+        id: task.id,
+        warehouseId,
+        taskType: task.taskType,
+        sourceOrigin: "inbound_receipt" as const,
+        status: task.status,
+        assignedToUserId: task.assignedToUserId,
+        sourceBinId: task.sourceBinId,
+        targetBinId: task.targetBinId,
+        expectedCommitmentId:
+          commitmentIdByReference.get(`SBX-TASK-${task.id.slice(0, 8)}`) ?? null,
+        sourceReceiptBatchId: defaultReceiptBatchId,
+        skuId: task.skuId,
+        batchId: task.batchId,
+        quantity: task.quantity,
+        claimToken: null,
+        completedAt: task.status === "completed" ? task.createdAt : null,
+        createdByUserId: ownerUserId,
+        createdAt: task.createdAt,
+      };
+    });
+
+    const allTasksToInsert = [...baseTaskRows, ...generatedRecountTasks];
+    if (allTasksToInsert.length > 0) {
+      await transaction.insert(warehouseTasks).values(allTasksToInsert);
+    }
+
+    if (baseline.cycleCountCampaigns.length > 0) {
+      await transaction.insert(cycleCountCampaigns).values(
+        baseline.cycleCountCampaigns.map((campaign) => ({
+          id: campaign.id,
+          warehouseId,
+          title: campaign.name,
+          selectionMode: "bins" as const,
+          isSkuScoped: false,
+          status:
+            campaign.status === "completed" ? ("completed" as const) : ("in_progress" as const),
+          totalBinsCount: Math.max(1, baseline.recountRecords.length),
+          completedBinsCount: baseline.recountRecords.filter((r) => r.status !== "pending_review")
+            .length,
+          cancelledBinsCount: 0,
+          createdByUserId: ownerUserId,
+          completedAt: campaign.status === "completed" ? generatedAt : null,
+          createdAt: campaign.createdAt,
+        })),
+      );
+    }
+
+    const adjustmentIdsByRecordId = new Map<string, string>();
+    const adjustmentRows = baseline.recountRecords
+      .filter((record) => record.status !== "accurate")
+      .map((record) => {
+        const adjustmentId = generateUuidV7();
+        adjustmentIdsByRecordId.set(record.id, adjustmentId);
+        const taskId = recountTaskByRecordId.get(record.id) ?? generateUuidV7();
+        if (record.status === "variance") {
+          return {
+            id: adjustmentId,
+            warehouseId,
+            binId: record.binId,
+            warehouseTaskId: taskId,
+            attemptNumber: 1,
+            status: "approved" as const,
+            countedByUserId: ownerUserId,
+            countedAt: record.createdAt,
+            resolvedByUserId: ownerUserId,
+            resolvedAt: record.createdAt,
+            approvalReasonCode: "cycle_count_variance" as const,
+            selfApprovalBadge: record.isSelfApproved ? ("sandbox_self_approved" as const) : null,
+            createdAt: record.createdAt,
+          };
+        }
+        if (record.status === "rejected_superseded") {
+          return {
+            id: adjustmentId,
+            warehouseId,
+            binId: record.binId,
+            warehouseTaskId: taskId,
+            attemptNumber: 1,
+            status: "rejected" as const,
+            countedByUserId: ownerUserId,
+            countedAt: record.createdAt,
+            resolvedByUserId: ownerUserId,
+            resolvedAt: record.createdAt,
+            rejectionReasonCode: "count_suspected_error" as const,
+            nextRecountTaskId: rejectionNextTaskIds.get(record.id) ?? null,
+            createdAt: record.createdAt,
+          };
+        }
+        return {
+          id: adjustmentId,
+          warehouseId,
+          binId: record.binId,
+          warehouseTaskId: taskId,
+          attemptNumber: 1,
+          status: "pending_review" as const,
+          countedByUserId: ownerUserId,
+          countedAt: record.createdAt,
+          createdAt: record.createdAt,
+        };
+      });
+
+    if (adjustmentRows.length > 0) {
+      await transaction.insert(discrepancyAdjustments).values(adjustmentRows);
+      const firstSku = baseline.skus[0];
+      if (firstSku) {
+        await transaction.insert(discrepancyAdjustmentLines).values(
+          adjustmentRows.map((adj) => ({
+            id: generateUuidV7(),
+            warehouseId,
+            discrepancyAdjustmentId: adj.id,
+            skuId: firstSku.id,
+            batchId: null,
+            qualityStatus: "good" as const,
+            expectedQuantity: 10,
+            countedQuantity: adj.status === "approved" ? 8 : 9,
+            varianceQuantity: adj.status === "approved" ? -2 : -1,
+            outcomeTag: "shorted" as const,
+            createdAt: adj.createdAt,
+          })),
+        );
+      }
+
+      const firstRejected = adjustmentRows.find((row) => row.status === "rejected");
+      if (firstRejected && firstSku) {
+        await transaction.insert(unmatchedFindings).values([
+          {
+            id: generateUuidV7(),
+            warehouseId,
+            discrepancyAdjustmentId: firstRejected.id,
+            findingKind: "unknown_batch" as const,
+            scannedSkuCode: firstSku.skuCode,
+            quantity: 1,
+            note: "Sandbox unmatched batch sample",
+            createdAt: firstRejected.createdAt,
+          },
+        ]);
+      }
+    }
+
+    if (baseline.recountRecords.length > 0) {
+      await transaction.insert(cycleCountCampaignBins).values(
+        baseline.recountRecords.map((record) => ({
+          id: generateUuidV7(),
+          warehouseId,
+          campaignId: record.campaignId,
+          binId: record.binId,
+          linkStatus:
+            record.status === "pending_review" ? ("active" as const) : ("settled" as const),
+          warehouseTaskId: recountTaskByRecordId.get(record.id) ?? null,
+          discrepancyAdjustmentId: adjustmentIdsByRecordId.get(record.id) ?? null,
+          settledAt: record.status === "pending_review" ? null : record.createdAt,
+          createdAt: record.createdAt,
         })),
       );
     }

@@ -259,8 +259,8 @@ export async function reconcileSandboxInventoryInTx(
     }
   }
 
-  for (const [key, netQty] of ledgerByBucket.entries()) {
-    if (!seenKeys.has(key) && netQty !== 0) {
+  for (const [key, netQuantity] of ledgerByBucket.entries()) {
+    if (!seenKeys.has(key) && netQuantity !== 0) {
       ledgerDiscrepancyCount += 1;
     }
   }

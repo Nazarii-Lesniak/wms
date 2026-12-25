@@ -93,15 +93,19 @@ describe("T4: sandbox deterministic ~95-day baseline builder, constants, and err
       "checked",
       "new",
       "packed",
+      "shipped",
     ]);
     expect(
       baseline.outboundOrders.some((order) => order.status === "allocated" && order.isVip),
     ).toBe(true);
     expect(baseline.cycleCountCampaigns.length).toBeGreaterThanOrEqual(1);
     expect(baseline.binFreezeHolds.map((hold) => hold.holdOrigin).sort()).toEqual([
-      "audit_recount",
+      "cycle_count",
       "short_pick",
     ]);
+    for (const task of baseline.tasks) {
+      expect(["open", "in_progress", "completed"]).toContain(task.status);
+    }
   });
 
   it("satisfies AC-03 zero-sum ledger, <= 1 owner in-progress task, frozen holds, and expected commitments", () => {
@@ -154,8 +158,9 @@ describe("T4: sandbox deterministic ~95-day baseline builder, constants, and err
     for (const task of baseline.tasks) {
       if (
         task.taskType === "putaway" &&
-        (task.status === "queued" || task.status === "in_progress") &&
-        task.targetBinId !== null
+        (task.status === "open" || task.status === "in_progress") &&
+        task.targetBinId !== null &&
+        task.skuId !== null
       ) {
         const expectedOnTarget = baseline.stockQuants
           .filter(

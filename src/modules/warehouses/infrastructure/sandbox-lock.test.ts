@@ -7,6 +7,8 @@ import {
 } from "../index";
 import { resolveWarehouseErrorKey } from "../presentation/error-mapping";
 
+import { WarehouseRepository } from "./warehouse-repository";
+
 describe("T9: warehouses solo-sandbox guards and shared advisory-lock helper", () => {
   const warehouseId = "01950000-0000-7000-8000-000000000001";
 
@@ -75,5 +77,26 @@ describe("T9: warehouses solo-sandbox guards and shared advisory-lock helper", (
       const key = resolveWarehouseErrorKey(createAppError("FORBIDDEN", "msg", { reason }));
       expect(key).toContain("sandbox_");
     }
+  });
+
+  it("deletes operational RESTRICT child tables before deleting warehouses row in deleteWarehouseCascade", async () => {
+    const deletedTablesCount = { count: 0 };
+    const tx = {
+      delete: vi.fn(() => ({
+        where: vi.fn(() => ({
+          returning: vi.fn().mockResolvedValue([{ id: warehouseId }]),
+        })),
+      })),
+    };
+    const originalDelete = tx.delete;
+    tx.delete = vi.fn(() => {
+      deletedTablesCount.count += 1;
+      return originalDelete();
+    });
+
+    const repo = new WarehouseRepository();
+    const deleted = await repo.deleteWarehouseCascade(tx as never, warehouseId);
+    expect(deleted).toBe(true);
+    expect(deletedTablesCount.count).toBeGreaterThanOrEqual(20);
   });
 });

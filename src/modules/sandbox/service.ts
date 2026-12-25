@@ -6,7 +6,7 @@ import { warehouseMemberships, warehouses } from "@/shared/db/schema/warehouses"
 import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/transaction";
 import type { AppError, Result } from "@/shared/errors";
 import { generateUuidV7 } from "@/shared/ids";
-import type { SandboxPorts, SandboxWarehouseRow } from "./application/ports";
+import type { SandboxPorts } from "./application/ports";
 import { createSandboxUseCases } from "./application/sandbox-use-cases";
 import {
   SandboxCooldownRepository,
@@ -34,15 +34,6 @@ function withSandboxLog<T>(
     );
     return result;
   });
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === "23505"
-  );
 }
 
 function buildDefaultSandboxPorts(): SandboxPorts {
@@ -73,7 +64,7 @@ function buildDefaultSandboxPorts(): SandboxPorts {
     },
     async findWarehouseAndMembershipInTx(tx, warehouseId, userId) {
       const dbTx = tx as DatabaseTransaction;
-      const [whRows, memberRows] = await Promise.all([
+      const [warehouseRows, memberRows] = await Promise.all([
         dbTx
           .select({
             id: warehouses.id,
@@ -101,7 +92,7 @@ function buildDefaultSandboxPorts(): SandboxPorts {
           )
           .limit(1),
       ]);
-      const warehouse = whRows[0];
+      const warehouse = warehouseRows[0];
       const membership = memberRows[0];
       if (!warehouse || !membership) {
         return null;
@@ -110,53 +101,31 @@ function buildDefaultSandboxPorts(): SandboxPorts {
     },
     async createSandboxWarehouseRowInTx(tx, input) {
       const dbTx = tx as DatabaseTransaction;
-      try {
-        const inserted = await dbTx
-          .insert(warehouses)
-          .values({
-            id: input.warehouseId,
-            ownerId: input.ownerId,
-            name: input.name,
-            timezone: input.timezone,
-            isSandbox: true,
-            sandboxSeededAt: input.now,
-            createdAt: input.now,
-            updatedAt: input.now,
-          })
-          .returning({
-            id: warehouses.id,
-            ownerId: warehouses.ownerId,
-            name: warehouses.name,
-            timezone: warehouses.timezone,
-            isSandbox: warehouses.isSandbox,
-            sandboxSeededAt: warehouses.sandboxSeededAt,
-            createdAt: warehouses.createdAt,
-          });
-        const warehouse = inserted[0] as SandboxWarehouseRow;
-        await dbTx.insert(warehouseMemberships).values({
-          id: generateUuidV7(),
-          warehouseId: warehouse.id,
-          userId: input.ownerId,
-          isOwner: true,
-          grantedRoles: [
-            "warehouse_manager",
-            "system_administrator",
-            "wms_operator",
-            "receiver",
-            "picker",
-            "checker",
-            "packer",
-            "loader",
-            "inventory_auditor",
-          ],
-          activeRole: "warehouse_manager",
-          roleClampedNoticePending: false,
+      const inserted = await dbTx
+        .insert(warehouses)
+        .values({
+          id: input.warehouseId,
+          ownerId: input.ownerId,
+          name: input.name,
+          timezone: input.timezone,
+          isSandbox: true,
+          sandboxSeededAt: input.now,
+          createdAt: input.now,
+          updatedAt: input.now,
+        })
+        .onConflictDoNothing()
+        .returning({
+          id: warehouses.id,
+          ownerId: warehouses.ownerId,
+          name: warehouses.name,
+          timezone: warehouses.timezone,
+          isSandbox: warehouses.isSandbox,
+          sandboxSeededAt: warehouses.sandboxSeededAt,
+          createdAt: warehouses.createdAt,
         });
-        return { created: true, warehouse };
-      } catch (error) {
-        if (!isUniqueViolation(error)) {
-          throw error;
-        }
+
+      const insertedWarehouse = inserted[0];
+      if (!insertedWarehouse) {
         const existing = await dbTx
           .select({
             id: warehouses.id,
@@ -172,10 +141,31 @@ function buildDefaultSandboxPorts(): SandboxPorts {
           .limit(1);
         const warehouse = existing[0];
         if (!warehouse) {
-          throw error;
+          throw new Error("Sandbox warehouse conflict occurred without an existing row.");
         }
         return { created: false, warehouse };
       }
+
+      await dbTx.insert(warehouseMemberships).values({
+        id: generateUuidV7(),
+        warehouseId: insertedWarehouse.id,
+        userId: input.ownerId,
+        isOwner: true,
+        grantedRoles: [
+          "warehouse_manager",
+          "system_administrator",
+          "wms_operator",
+          "receiver",
+          "picker",
+          "checker",
+          "packer",
+          "loader",
+          "inventory_auditor",
+        ],
+        activeRole: "warehouse_manager",
+        roleClampedNoticePending: false,
+      });
+      return { created: true, warehouse: insertedWarehouse };
     },
     tryAcquireExclusiveLockInTx: (tx, warehouseId) =>
       tryAcquireSandboxResetExclusiveLockInTx(tx, warehouseId),
