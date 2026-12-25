@@ -51,6 +51,7 @@ export default async function WarehouseStaffPage({
       <StaffManagementClient
         locale={locale}
         warehouseId={warehouseId}
+        isSandbox={context.warehouse.isSandbox}
         seatsUsed={context.seatsUsed}
         seatsLimit={context.seatsLimit}
         members={members.map((member) => ({

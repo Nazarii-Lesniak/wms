@@ -643,6 +643,7 @@ export function createSkuUseCases(ports: CatalogAppPorts) {
 
       let removedThumbnailKey: string | null = null;
       const dbResult = await ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const existing = await ports.skus.findByIdInTxForUpdate(transaction, warehouseId, skuId);
         if (!existing) {
           return err(createCatalogNotFoundError("SKU"));

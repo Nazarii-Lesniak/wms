@@ -322,6 +322,7 @@ export function createCampaignAndRecountUseCases(ports: AuditPorts) {
       }
 
       return ports.withTransaction(async (transaction) => {
+        await ports.warehouses.lockWarehouseInTx(transaction, input.warehouseId);
         const campaignBin = await ports.campaigns.lockCampaignBinInTx(
           transaction,
           input.warehouseId,
@@ -463,6 +464,7 @@ export function createCampaignAndRecountUseCases(ports: AuditPorts) {
       }
 
       return ports.withTransaction(async (transaction) => {
+        await ports.warehouses.lockWarehouseInTx(transaction, input.warehouseId);
         const task = await ports.tasks.lockBlindRecountTaskInTx(
           transaction,
           input.warehouseId,
@@ -572,6 +574,7 @@ export function createCampaignAndRecountUseCases(ports: AuditPorts) {
       }
 
       return ports.withTransaction(async (transaction) => {
+        await ports.warehouses.lockWarehouseInTx(transaction, command.warehouseId);
         const payload = parsed.data;
         const task = await ports.tasks.lockBlindRecountTaskInTx(
           transaction,
@@ -819,6 +822,7 @@ export function createCampaignAndRecountUseCases(ports: AuditPorts) {
       }
 
       return ports.withTransaction(async (transaction) => {
+        await ports.warehouses.lockWarehouseInTx(transaction, command.warehouseId);
         const result = await ports.tasks.reclaimBlindRecountTaskInTx(transaction, {
           warehouseId: command.warehouseId,
           taskId: command.taskId,

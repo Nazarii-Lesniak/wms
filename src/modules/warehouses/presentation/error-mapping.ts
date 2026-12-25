@@ -17,6 +17,11 @@ const REASON_TO_MESSAGE_KEY: Readonly<Record<string, string>> = {
   "warehouses.owner_required": "errors.reasons.warehouses_owner_required",
   "warehouses.ungranted_role": "errors.reasons.warehouses_ungranted_role",
   "auth.rate_limited": "errors.reasons.auth_rate_limited",
+  "sandbox.invite_blocked": "errors.reasons.sandbox_invite_blocked",
+  "sandbox.reset_in_progress": "errors.reasons.sandbox_reset_in_progress",
+  "sandbox.owner_required": "errors.reasons.sandbox_owner_required",
+  "sandbox.not_sandbox_warehouse": "errors.reasons.sandbox_not_sandbox_warehouse",
+  "sandbox.reset_cooldown_active": "errors.reasons.sandbox_reset_cooldown_active",
 };
 
 export function resolveWarehouseErrorKey(error: AppError): string {
@@ -31,6 +36,7 @@ const WORKSPACE_NOTICE_KEYS: Readonly<Record<string, string>> = {
   warehouse_deleted: "notices.warehouseDeleted",
   warehouse_left: "notices.warehouseLeft",
   access_removed: "notices.accessRemoved",
+  sandbox_reset: "sandbox.resetSuccess",
 };
 
 export function resolveWorkspaceNoticeKey(rawNotice: string | null | undefined): string | null {

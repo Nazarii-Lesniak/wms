@@ -60,6 +60,7 @@ export function createBatchHoldUseCases(ports: CatalogAppPorts) {
     }
 
     return ports.runInTransaction(async (transaction) => {
+      await ports.lockWarehouseForUpdate(transaction, warehouseId);
       const existing = await ports.batches.findByIdInTxForUpdate(transaction, warehouseId, batchId);
       if (!existing) {
         return err(createCatalogNotFoundError("Batch"));

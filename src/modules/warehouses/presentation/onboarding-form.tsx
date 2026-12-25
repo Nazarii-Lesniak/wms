@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { type ReactNode, useState, useTransition } from "react";
 import { AuthCard, Button, ErrorAlert, TextField } from "@/shared/ui";
 import { resolveWorkspaceNoticeKey } from "./error-mapping";
 import {
@@ -14,9 +14,10 @@ import {
 export interface OnboardingFormProps {
   readonly locale: string;
   readonly notice?: string | null;
+  readonly sandboxSlot?: ReactNode;
 }
 
-export function OnboardingForm({ locale, notice }: OnboardingFormProps) {
+export function OnboardingForm({ locale, notice, sandboxSlot }: OnboardingFormProps) {
   const t = useTranslations();
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
@@ -84,6 +85,8 @@ export function OnboardingForm({ locale, notice }: OnboardingFormProps) {
           message={t(state.errorKey)}
         />
       ) : null}
+
+      {sandboxSlot}
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <TextField

@@ -3,7 +3,11 @@ import {
   findAccountByEmailOrUsername,
   updateLastVisitedWarehouse,
 } from "@/modules/auth";
-import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
+import {
+  type DatabaseTransaction,
+  ResultRollbackError,
+  withTransaction,
+} from "@/shared/db/transaction";
 import type { AppError, Result } from "@/shared/errors";
 import { isValidUuid } from "@/shared/ids";
 import {
@@ -51,6 +55,7 @@ import {
   InvitationRepository,
 } from "./infrastructure/invitation-repository";
 import { MembershipRepository } from "./infrastructure/membership-repository";
+import { acquireSandboxMutationSharedLockInTx } from "./infrastructure/sandbox-lock";
 import { WarehouseRepository } from "./infrastructure/warehouse-repository";
 
 export type {
@@ -121,6 +126,8 @@ export function buildDefaultWarehousesPorts(): WarehousesPorts {
           tx as Parameters<typeof warehouseRepository.deleteWarehouseCascade>[0],
           warehouseId,
         ),
+      acquireSandboxMutationSharedLockInTx: (tx, warehouseId, isSandbox) =>
+        acquireSandboxMutationSharedLockInTx(tx, warehouseId, isSandbox),
     },
     memberships: {
       findByWarehouseAndUser: (warehouseId, userId) =>
@@ -232,10 +239,18 @@ export async function lockWarehouseForUpdate(
   transaction: DatabaseTransaction,
   warehouseId: string,
 ): Promise<{ readonly id: string; readonly isSandbox: boolean } | null> {
-  const warehouse = await new WarehouseRepository().lockWarehouseRowForUpdate(
-    transaction,
-    warehouseId,
-  );
+  const repository = new WarehouseRepository();
+  const existing = await repository.findWarehouseIsSandboxInTx(transaction, warehouseId);
+  if (!existing) {
+    return null;
+  }
+  if (existing.isSandbox) {
+    const lockResult = await acquireSandboxMutationSharedLockInTx(transaction, warehouseId, true);
+    if (!lockResult.ok) {
+      throw new ResultRollbackError(lockResult);
+    }
+  }
+  const warehouse = await repository.lockWarehouseRowForUpdate(transaction, warehouseId);
   if (!warehouse) {
     return null;
   }

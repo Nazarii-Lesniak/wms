@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/modules/auth";
+import { getCurrentSandboxStatus, SandboxLaunchCard } from "@/modules/sandbox";
 import {
   OnboardingForm,
   resolvePostLoginLanding,
@@ -35,5 +36,20 @@ export default async function OnboardingPage({
     redirect(`/${locale}/w/${landing.nextWarehouseId}${noticeSuffix}`);
   }
 
-  return <OnboardingForm locale={locale} notice={query.notice ?? null} />;
+  const sandboxStatus = await getCurrentSandboxStatus(session.user.id);
+  const existingSandboxWarehouseId =
+    sandboxStatus.ok && sandboxStatus.value.warehouse ? sandboxStatus.value.warehouse.id : null;
+
+  return (
+    <OnboardingForm
+      locale={locale}
+      notice={query.notice ?? null}
+      sandboxSlot={
+        <SandboxLaunchCard
+          locale={locale}
+          existingSandboxWarehouseId={existingSandboxWarehouseId}
+        />
+      }
+    />
+  );
 }

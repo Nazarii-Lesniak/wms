@@ -1,6 +1,6 @@
 import { hasBinCanonicalAddressInTx } from "@/modules/topology";
 import { lockWarehouseForUpdate, requireWarehouseContext } from "@/modules/warehouses";
-import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
+import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/transaction";
 import { type AppError, err, type Result } from "@/shared/errors";
 import { generateUuidV7, isValidUuid } from "@/shared/ids";
 import { createUploadThingStoragePort } from "@/shared/storage";
@@ -84,7 +84,8 @@ function buildDefaultCatalogPorts(): CatalogAppPorts {
 
   return {
     generateId: generateUuidV7,
-    runInTransaction: (work) => withTransaction((transaction) => work(transaction as unknown)),
+    runInTransaction: (work) =>
+      withResultTransaction((transaction) => work(transaction as unknown)),
     requireWarehouseMember: async (userId, warehouseId) => {
       const contextResult = await requireWarehouseContext(userId, warehouseId);
       if (!contextResult.ok) {

@@ -1,4 +1,9 @@
 export {
+  AbcParetoChart,
+  type AbcParetoChartItem,
+  type AbcParetoChartProps,
+} from "./abc-pareto-chart";
+export {
   ActiveCartBanner,
   type ActiveCartBannerItem,
   type ActiveCartBannerProps,
@@ -18,6 +23,11 @@ export {
   type ConfirmDialogProps,
   isConfirmationNameMatched,
 } from "./confirm-dialog";
+export {
+  DailyFlowChart,
+  type DailyFlowChartPoint,
+  type DailyFlowChartProps,
+} from "./daily-flow-chart";
 export { DataTable, type DataTableColumn, type DataTableProps } from "./data-table";
 export { EmptyState, type EmptyStateProps } from "./empty-state";
 export { ErrorAlert, type ErrorAlertProps, type ErrorAlertVariant } from "./error-alert";
@@ -25,6 +35,7 @@ export { FilterBar, type FilterBarProps } from "./filter-bar";
 export { FormDialog, type FormDialogProps } from "./form-dialog";
 export { ImageUploadField, type ImageUploadFieldProps } from "./image-upload-field";
 export { MediaThumbnail, type MediaThumbnailProps } from "./media-thumbnail";
+export { MetricCard, type MetricCardProps, type MetricCardTone } from "./metric-card";
 export { PageSkeleton, type PageSkeletonProps } from "./page-skeleton";
 export {
   RoleCheckboxGroup,
@@ -43,3 +54,8 @@ export {
   WorkspaceShell,
   type WorkspaceShellProps,
 } from "./workspace-shell";
+export {
+  ZoneFillBarChart,
+  type ZoneFillBarChartProps,
+  type ZoneFillBarItem,
+} from "./zone-fill-bar-chart";

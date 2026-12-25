@@ -27,14 +27,13 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 | 6 | Inbound ASN receiving, quarantine & putaway tasks (`Draft -> Expected -> In Receiving -> Received/Discrepancy -> Closed`, 3-way barcode input with USB wedge / camera / 1-tap Simulate Scan, batch/expiry entry, defect/quarantine/surplus/shortage Reason Codes, SKU/bin label printing, `FOR UPDATE SKIP LOCKED` task queue for rule-suggested putaway with soft-frozen bin redirection) — [`inbound-receiving`](features/inbound-receiving/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | shipped |
 | 7 | Outbound orders, FEFO snake-picking, packing & shipping (`New -> Allocated -> In Picking -> Picked -> Checked -> Packed -> Shipped` / `Cancelled`, VIP priority, bound transit reservations across `cart -> pack_station -> expedition`, `pick_sequence` snake-route picking, `short-pick` soft-freeze + alternate re-allocation / Short-Shipped completion, distinct Checker & Packer verification + package labels, Loader/Shipper final write-off, post-pick `Cancelled` mandatory `Putback` task) — [`outbound-fulfillment`](features/outbound-fulfillment/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | L | shipped |
 | 8 | Blind cycle counts, short-pick recounts & supervisor audit adjustments (manual `Cycle Count Campaign` launches + `Short-Pick` `Blind Recount Task` queue, full-`Bin` blind counting with `Unmatched Finding` capture & secrecy redaction, origin-tagged `Freeze Hold` coexistence, whole-`Bin` `Discrepancy Adjustment` review with `lost_and_found` & `Quarantine` routing, `Account Holder` segregation of duties, stalled recount reclaim) — [`cycle-counts-audit`](features/cycle-counts-audit/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | shipped |
-| 9 | Evaluator Sandbox Warehouse seeder & operational/analytical dashboards → see [Not yet specified](#not-yet-specified) | `docs/idea-brief.md` `## 2. Problem`, `## 7. Recommendation` | fog | idea |
+| 9 | Evaluator Sandbox Warehouse seeder & operational/analytical dashboards (1 on-demand solo `Sandbox Warehouse` per `Account Holder`, owner-only 1-click `Sandbox Reset` preserving warehouse identity across ~35 `Bin`s / ~24 `SKU`s / 6 `Partner`s / 3 `ASN`s / 4 `Outbound Order`s / 1 `Cycle Count Campaign` / ~180–250 ~95-day relative-dated `Stock Ledger` rows, role-adapted Operational Overview with 9s idle/visibility-gated refresh & `Inventory Auditor` redaction, manual-refresh Analytical Dashboard with `Fill Rate`, `Base UoM`-isolated `ABC Classification`, age-gated `Dead Stock`, boundary flow trends, separated `Checker` vs. `Short-Pick` `Freeze Hold` counts & cycle-count accuracy) — [`sandbox-dashboards`](features/sandbox-dashboards/spec.md) | `docs/idea-brief.md` `## 2. Problem`, `## 7. Recommendation` | M | shipped |
 | 10 | Public landing page, simulated Pricing tier & visual brand polish → see [Not yet specified](#not-yet-specified) | `docs/idea-brief.md` `## 5. Out of scope`, `## 8. Open questions` | fog | idea |
 
 ## Not yet specified
 
 | Area | What we'd have to learn | Blocks | How it gets sharpened |
 |---|---|:---:|---|
-| Evaluator Sandbox Warehouse seeder & operational/analytical dashboards (`src/modules/sandbox`, `src/modules/analytics`) | Representative pre-seeded dataset shape (SKUs, bins, open ASNs, outbound orders) for a 5-minute solo evaluator walkthrough within Neon 1 GB storage, 1-click reset isolation semantics, and exact KPI query shapes (fill rate, ABC, dead stock, active tasks, document progress) under idle/visibility-gated polling | 9 | Recon + `/sdd:specify` once real Inbound and Outbound domain tables are materialized |
 | Public landing page, simulated Pricing tier & visual brand polish | Chosen service name, color palette, typography, SVG/CSS 3D isometric box-loop logo art direction, final `uk`/`en` marketing copy, simulated `$0` Free vs. `$19.99` Paid Pricing upgrade UX, and global search scope | 10 | `/sdd:design-system` session with owner for brand canon, followed by `/sdd:specify` last after the core WMS works |
 
 ## Out of scope
@@ -51,7 +50,6 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 | # | Question | Type | Owner | Blocks |
 |---|---|:---:|:---:|:---:|
 | D1 | What are the visual brand references, color palette, non-Geist/non-mono font pairing, and chosen service name to lock in `docs/design-system.md` before workspace UI screens and landing branding? | grilling | human | 10 |
-| D3 | What exact pre-seeded Sandbox Warehouse dataset size and reset trigger guarantees a clear 5-minute solo evaluator demo without risking Neon Free 1 GB storage or slow resets? | grilling | human | 9 |
 | D4 | What final Ukrainian (`uk`) and English (`en`) marketing copy and feature comparison matrix belong on the Landing Page and simulated `$0` Free vs. `$19.99` Paid Pricing page? | grilling | human | 10 |
 
 ## Decisions so far
@@ -63,6 +61,7 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 - Greenfield target architecture map and 5-task skeleton plan (`S1`–`S5`) established for `/sdd:scaffold` → [`docs/architecture-map.md`](architecture-map.md) & [`docs/features/_scaffold/tasks.json`](features/_scaffold/tasks.json)
 - Static-bin primary-SKU bindings are stored inside the Inventory putaway rules (Step 5) rather than a direct FK on `locations`, keeping Warehouse topology (Step 3) and SKU catalog (Step 4) conflict-safe in Wave 3 → confirmed during roadmap review
 - Barcode label printing (Open Decision D2) resolved as non-blocking, on-demand client-side vector Code128/QR preview and exact-dimension PDF generation supporting thermal presets (`58x40 mm`, `100x50 mm`), custom user-defined millimeter dimensions within scannable bounds, and A4 sheet layouts — zero server overhead and reusable across Step 6 receiving and Step 7 packing → [`docs/features/inbound-receiving/spec.md`](features/inbound-receiving/spec.md)
+- Sandbox Warehouse dataset shape & reset trigger (Open Decision D3) resolved as 1 on-demand solo `Sandbox Warehouse` per `Account Holder` (~35 active `Bin`s, ~24 `SKU`s, 6 `Partner`s, ~15–20 `Putaway Rule`s, 3 `ASN`s, 1 `Quarantine` lot, 4 `Outbound Order`s, 1 `Cycle Count Campaign` / `Blind Recount Task`, 1 frozen `Bin`, and ~180–250 ~95-day relative-dated `Stock Ledger` entries) with owner-only, cooldown-protected 1-click `Sandbox Reset` preserving warehouse identity → [`docs/features/sandbox-dashboards/spec.md`](features/sandbox-dashboards/spec.md)
 
 ## Dependency graph
 
@@ -78,8 +77,9 @@ flowchart LR
   s6 -->|shared SKIP LOCKED task queue & 3-way barcode input| s7
   s5 -->|lost_and_found compensating ledger entries| s8["8 · Blind cycle counts & audit"]
   s7 -->|short-pick recount triggers & frozen bins| s8
-  s6 -->|inbound ASN & putaway domain tables| s9["9 · Sandbox seeder & dashboards (fog)"]
+  s6 -->|inbound ASN & putaway domain tables| s9["9 · Sandbox seeder & dashboards (spec'd)"]
   s7 -->|outbound order & picking domain tables| s9
+  s8 -->|blind recounts, freeze holds & balance view logs| s9
   s2 -->|auth signup & Free vs. Paid warehouse quotas| s10["10 · Landing, Pricing & brand polish (fog)"]
 ```
 
@@ -106,3 +106,4 @@ flowchart LR
 | 6 · Inbound ASN receiving, quarantine & putaway tasks (`inbound-receiving`) | 2026-12-21 | [changelog](features/inbound-receiving/changelog.md) |
 | 7 · Outbound orders, FEFO snake-picking, packing & shipping (`outbound-fulfillment`) | 2026-12-22 | [changelog](features/outbound-fulfillment/changelog.md) |
 | 8 · Blind cycle counts, short-pick recounts & supervisor audit adjustments (`cycle-counts-audit`) | 2026-12-25 | [changelog](features/cycle-counts-audit/changelog.md) |
+| 9 · Evaluator Sandbox Warehouse seeder & operational/analytical dashboards (`sandbox-dashboards`) | 2026-12-25 | [changelog](features/sandbox-dashboards/changelog.md) |

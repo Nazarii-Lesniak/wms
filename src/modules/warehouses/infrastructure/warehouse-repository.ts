@@ -1,11 +1,44 @@
 import { and, asc, count, eq, gt, sql } from "drizzle-orm";
 import { getDatabase } from "@/shared/db/client";
 import {
+  asnLines,
+  asns,
+  auditBalanceViewLogs,
+  batches,
+  batchHoldEvents,
+  binFreezeEvents,
+  binFreezeHolds,
+  bins,
+  catalogBarcodes,
+  cycleCountCampaignBins,
+  cycleCountCampaigns,
+  discrepancyAdjustmentLines,
+  discrepancyAdjustments,
+  expectedCommitments,
+  inboundReceiptBatches,
+  outboundDiscrepancies,
+  outboundOrderAllocations,
+  outboundOrderLines,
+  outboundOrders,
+  outboundShippingParcelItems,
+  outboundShippingParcels,
+  partners,
+  putawayRules,
+  quarantineDispositions,
+  skuCategories,
+  skuPackaging,
+  skus,
+  stockLedgerEntries,
+  stockQuants,
+  unmatchedFindings,
   users,
   type WarehouseMembershipRecord,
   type WarehouseRecord,
+  warehouseInvitations,
   warehouseMemberships,
   warehouses,
+  warehouseTasks,
+  zones,
 } from "@/shared/db/schema";
 import type { DatabaseTransaction } from "@/shared/db/transaction";
 import { generateUuidV7 } from "@/shared/ids";
@@ -27,6 +60,18 @@ export interface AccessibleWarehouseSummary {
 }
 
 export class WarehouseRepository {
+  async findWarehouseIsSandboxInTx(
+    transaction: DatabaseTransaction,
+    warehouseId: string,
+  ): Promise<{ readonly id: string; readonly isSandbox: boolean } | null> {
+    const rows = await transaction
+      .select({ id: warehouses.id, isSandbox: warehouses.isSandbox })
+      .from(warehouses)
+      .where(eq(warehouses.id, warehouseId))
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
   async lockUserRowForUpdate(transaction: DatabaseTransaction, userId: string): Promise<void> {
     await transaction
       .select({ id: users.id })
@@ -191,6 +236,83 @@ export class WarehouseRepository {
     transaction: DatabaseTransaction,
     warehouseId: string,
   ): Promise<boolean> {
+    await transaction
+      .delete(auditBalanceViewLogs)
+      .where(eq(auditBalanceViewLogs.warehouseId, warehouseId));
+    await transaction
+      .delete(cycleCountCampaignBins)
+      .where(eq(cycleCountCampaignBins.warehouseId, warehouseId));
+    await transaction
+      .delete(unmatchedFindings)
+      .where(eq(unmatchedFindings.warehouseId, warehouseId));
+    await transaction
+      .delete(discrepancyAdjustmentLines)
+      .where(eq(discrepancyAdjustmentLines.warehouseId, warehouseId));
+    await transaction
+      .delete(discrepancyAdjustments)
+      .where(eq(discrepancyAdjustments.warehouseId, warehouseId));
+    await transaction
+      .delete(cycleCountCampaigns)
+      .where(eq(cycleCountCampaigns.warehouseId, warehouseId));
+
+    // Delete warehouseTasks before outbound/inbound/inventory rows that it references via RESTRICT FKs.
+    await transaction.delete(warehouseTasks).where(eq(warehouseTasks.warehouseId, warehouseId));
+
+    await transaction
+      .delete(outboundDiscrepancies)
+      .where(eq(outboundDiscrepancies.warehouseId, warehouseId));
+    await transaction
+      .delete(outboundShippingParcelItems)
+      .where(eq(outboundShippingParcelItems.warehouseId, warehouseId));
+    await transaction
+      .delete(outboundShippingParcels)
+      .where(eq(outboundShippingParcels.warehouseId, warehouseId));
+    await transaction
+      .delete(outboundOrderAllocations)
+      .where(eq(outboundOrderAllocations.warehouseId, warehouseId));
+    await transaction
+      .delete(outboundOrderLines)
+      .where(eq(outboundOrderLines.warehouseId, warehouseId));
+    await transaction.delete(outboundOrders).where(eq(outboundOrders.warehouseId, warehouseId));
+
+    await transaction
+      .delete(quarantineDispositions)
+      .where(eq(quarantineDispositions.warehouseId, warehouseId));
+    await transaction
+      .delete(inboundReceiptBatches)
+      .where(eq(inboundReceiptBatches.warehouseId, warehouseId));
+    await transaction.delete(asnLines).where(eq(asnLines.warehouseId, warehouseId));
+    await transaction.delete(asns).where(eq(asns.warehouseId, warehouseId));
+
+    await transaction
+      .delete(expectedCommitments)
+      .where(eq(expectedCommitments.warehouseId, warehouseId));
+    await transaction
+      .delete(stockLedgerEntries)
+      .where(eq(stockLedgerEntries.warehouseId, warehouseId));
+    await transaction.delete(stockQuants).where(eq(stockQuants.warehouseId, warehouseId));
+    await transaction.delete(putawayRules).where(eq(putawayRules.warehouseId, warehouseId));
+
+    await transaction.delete(batchHoldEvents).where(eq(batchHoldEvents.warehouseId, warehouseId));
+    await transaction.delete(batches).where(eq(batches.warehouseId, warehouseId));
+    await transaction.delete(catalogBarcodes).where(eq(catalogBarcodes.warehouseId, warehouseId));
+    await transaction.delete(skuPackaging).where(eq(skuPackaging.warehouseId, warehouseId));
+    await transaction.delete(skus).where(eq(skus.warehouseId, warehouseId));
+    await transaction.delete(skuCategories).where(eq(skuCategories.warehouseId, warehouseId));
+    await transaction.delete(partners).where(eq(partners.warehouseId, warehouseId));
+
+    await transaction.delete(binFreezeHolds).where(eq(binFreezeHolds.warehouseId, warehouseId));
+    await transaction.delete(binFreezeEvents).where(eq(binFreezeEvents.warehouseId, warehouseId));
+    await transaction.delete(bins).where(eq(bins.warehouseId, warehouseId));
+    await transaction.delete(zones).where(eq(zones.warehouseId, warehouseId));
+
+    await transaction
+      .delete(warehouseInvitations)
+      .where(eq(warehouseInvitations.warehouseId, warehouseId));
+    await transaction
+      .delete(warehouseMemberships)
+      .where(eq(warehouseMemberships.warehouseId, warehouseId));
+
     const deleted = await transaction
       .delete(warehouses)
       .where(eq(warehouses.id, warehouseId))

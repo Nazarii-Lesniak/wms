@@ -1,0 +1,7 @@
+DROP INDEX IF EXISTS idx_outbound_orders_warehouse_shipped_at;
+
+DROP INDEX IF EXISTS idx_bin_freeze_holds_warehouse_origin_placed;
+
+DROP INDEX IF EXISTS idx_warehouse_tasks_warehouse_type_status_completed;
+
+DROP INDEX IF EXISTS idx_stock_ledger_entries_warehouse_movement_created;

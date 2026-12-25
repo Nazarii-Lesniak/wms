@@ -133,6 +133,15 @@ export function createInvitationUseCases(
         if (!lockedWarehouse) {
           return err(createAppError("NOT_FOUND", "Warehouse not found."));
         }
+        if (lockedWarehouse.isSandbox) {
+          return err(
+            createAppError(
+              "FORBIDDEN",
+              "Sandbox Warehouses are strictly solo; invitations are blocked.",
+              { reason: "sandbox.invite_blocked" },
+            ),
+          );
+        }
 
         const txAdminCheck = await requireActiveSystemAdminInTx(
           transaction,
@@ -185,6 +194,15 @@ export function createInvitationUseCases(
         );
         if (!lockedWarehouse) {
           return err(createAppError("NOT_FOUND", "Warehouse not found."));
+        }
+        if (lockedWarehouse.isSandbox) {
+          return err(
+            createAppError(
+              "FORBIDDEN",
+              "Sandbox Warehouses are strictly solo; invitations are blocked.",
+              { reason: "sandbox.invite_blocked" },
+            ),
+          );
         }
 
         const txAdminCheck = await requireActiveSystemAdminInTx(

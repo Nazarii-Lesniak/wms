@@ -1,0 +1,382 @@
+{
+  "slug": "sandbox-dashboards",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Promote migration 01 (warehouses.sandbox_seeded_at + unique sandbox index) and sync Drizzle schema",
+      "layer": "migration",
+      "deps": [],
+      "acs": ["AC-01", "AC-02", "AC-08"],
+      "dod": "Staged migration 01 promoted to migrations/0051_alter_warehouses_sandbox_lifecycle.{up,down}.sql applies and reverts cleanly, src/shared/db/schema/warehouses.ts matches verbatim, and constraint checks pass for 23505 and 23514.",
+      "files_hint": [
+        "docs/features/sandbox-dashboards/migrations/01_alter_warehouses_sandbox_lifecycle.up.sql",
+        "docs/features/sandbox-dashboards/migrations/01_alter_warehouses_sandbox_lifecycle.down.sql",
+        "src/shared/db/schema/warehouses.ts"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/migrate-warehouses-sandbox-lifecycle.md",
+      "status": "done"
+    },
+    {
+      "id": "T2",
+      "title": "Promote migration 02 (auth_rate_limits scopes) and sync Drizzle schema",
+      "layer": "migration",
+      "deps": ["T1"],
+      "acs": ["AC-07", "AC-18"],
+      "dod": "Staged migration 02 promoted to migrations/0052_alter_auth_rate_limits_add_sandbox_analytics_scopes.{up,down}.sql applies and reverts cleanly and src/shared/db/schema/auth.ts CHECK matches all 9 scopes verbatim.",
+      "files_hint": [
+        "docs/features/sandbox-dashboards/migrations/02_alter_auth_rate_limits_add_sandbox_analytics_scopes.up.sql",
+        "docs/features/sandbox-dashboards/migrations/02_alter_auth_rate_limits_add_sandbox_analytics_scopes.down.sql",
+        "src/shared/db/schema/auth.ts"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/migrate-auth-rate-limits-scopes.md",
+      "status": "done"
+    },
+    {
+      "id": "T3",
+      "title": "Promote migration 03 (4 composite analytics indexes)",
+      "layer": "migration",
+      "deps": ["T2"],
+      "acs": ["AC-08", "AC-09", "AC-10", "AC-13", "AC-15", "AC-16", "AC-17"],
+      "dod": "Staged migration 03 promoted to migrations/0053_create_analytics_composite_indexes.{up,down}.sql applies and reverts cleanly with all 4 composite indexes verified in pg_indexes.",
+      "files_hint": [
+        "docs/features/sandbox-dashboards/migrations/03_create_analytics_composite_indexes.up.sql",
+        "docs/features/sandbox-dashboards/migrations/03_create_analytics_composite_indexes.down.sql"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/migrate-analytics-composite-indexes.md",
+      "status": "done"
+    },
+    {
+      "id": "T4",
+      "title": "Implement sandbox deterministic ~95-day baseline builder, cooldown constants, and errors",
+      "layer": "domain",
+      "deps": [],
+      "acs": ["AC-01", "AC-03", "AC-04", "AC-05", "AC-07"],
+      "dod": "Pure unit tests assert exact AC-01 baseline counts, 2+ Base UoM families, 0 external images, <= 500 KB footprint estimate, zero-sum ledger, <= 1 owner in-progress task, and sandbox.* error reasons.",
+      "files_hint": ["src/modules/sandbox/domain"],
+      "file": "docs/features/sandbox-dashboards/tasks/build-sandbox-baseline-domain.md",
+      "status": "done"
+    },
+    {
+      "id": "T5",
+      "title": "Implement analytics domain rules, strict filter validation, and role-discriminated DTOs",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-08",
+        "AC-09",
+        "AC-10",
+        "AC-12",
+        "AC-13",
+        "AC-14",
+        "AC-15",
+        "AC-16",
+        "AC-17",
+        "AC-18",
+        "AC-19"
+      ],
+      "dod": "Pure unit tests cover strict 7/30/90 and 30/60/90 filter validation, Fill Rate null empty zones, ABC Pareto 80/95 with tie-break, Dead Stock split, DST-safe daily flows, exact-match accuracy, un-netted shrinkage, and role-discriminated DTO types.",
+      "files_hint": ["src/modules/analytics/domain"],
+      "file": "docs/features/sandbox-dashboards/tasks/build-analytics-rules-domain.md",
+      "status": "done"
+    },
+    {
+      "id": "T6",
+      "title": "Extend audit balance-view logger with 10-minute conditional upsert",
+      "layer": "infra",
+      "deps": [],
+      "acs": ["AC-20"],
+      "dod": "Tests verify PostgreSQL conditional upsert deduplicates management balance views to at most 1 write per 10 minutes per (warehouse, user) and skips inventory_auditor and floor roles.",
+      "files_hint": [
+        "src/modules/audit/infrastructure/balance-view-log-repository.ts",
+        "src/modules/audit/service.ts",
+        "src/modules/audit/index.ts"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/extend-audit-balance-view-dedup.md",
+      "status": "done"
+    },
+    {
+      "id": "T7",
+      "title": "Add typed sandbox wipe, seed, and reconcile facade to @/modules/inventory",
+      "layer": "infra",
+      "deps": [],
+      "acs": ["AC-01", "AC-03", "AC-04"],
+      "dod": "Inventory facade exports wipeWarehouseInventoryInTx, seedSandboxInventoryInTx, reconcileSandboxInventoryInTx, and inspectSandboxOwnerCartCountInTx with zero Biome boundary violations and passing drift-detection tests.",
+      "files_hint": [
+        "src/modules/inventory/infrastructure/sandbox-seed-repository.ts",
+        "src/modules/inventory/index.ts"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/add-inventory-sandbox-facade.md",
+      "status": "done"
+    },
+    {
+      "id": "T8",
+      "title": "Add indexed read-only analytics projection facade to @/modules/inventory",
+      "layer": "infra",
+      "deps": ["T3"],
+      "acs": ["AC-08", "AC-12", "AC-13", "AC-14", "AC-15", "AC-16", "AC-17"],
+      "dod": "All 7 SQL-aggregated read-only analytics helpers exported from @/modules/inventory exclude opening_balance, internal moves, and same-Bin conversions and pass Biome boundary checks.",
+      "files_hint": [
+        "src/modules/inventory/infrastructure/analytics-queries.ts",
+        "src/modules/inventory/index.ts"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/add-inventory-analytics-facade.md",
+      "status": "done"
+    },
+    {
+      "id": "T9",
+      "title": "Enforce solo-sandbox member guards and centralize shared advisory-lock helper in warehouses",
+      "layer": "infra",
+      "deps": ["T1"],
+      "acs": ["AC-05", "AC-06", "AC-07"],
+      "dod": "Sandbox invitations and direct adds reject with sandbox.invite_blocked, legacy members stay intact, Danger Zone returns 409 sandbox.reset_in_progress on contention without consuming cooldown, and concurrent advisory-lock tests pass.",
+      "files_hint": [
+        "src/modules/warehouses/application/invitations.ts",
+        "src/modules/warehouses/application/staff-management.ts",
+        "src/modules/warehouses/application/warehouse-lifecycle.ts",
+        "src/modules/warehouses/infrastructure/sandbox-lock.ts",
+        "src/modules/warehouses/presentation/error-mapping.ts",
+        "src/modules/warehouses/index.ts"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/enforce-warehouses-solo-and-shared-lock.md",
+      "status": "done"
+    },
+    {
+      "id": "T10",
+      "title": "Build sandbox wipe orchestrator, advisory-lock, and auth_rate_limits cooldown adapters",
+      "layer": "infra",
+      "deps": ["T1", "T2", "T7"],
+      "acs": ["AC-02", "AC-03", "AC-04", "AC-07"],
+      "dod": "Adapter tests prove child-to-parent wipe preserves warehouse identity, owner membership, and audit_balance_view_logs, handles 23505 double-launch cleanly, and separates cooldown checks from commit-only recording.",
+      "files_hint": ["src/modules/sandbox/infrastructure"],
+      "file": "docs/features/sandbox-dashboards/tasks/build-sandbox-infra-adapters.md",
+      "status": "done"
+    },
+    {
+      "id": "T11",
+      "title": "Implement sandbox status, provision, preflight, and reset use-cases and facade",
+      "layer": "app",
+      "deps": ["T1", "T4", "T7", "T9", "T10"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-07"],
+      "dod": "Use-case unit tests pass for AC-01..AC-05 and AC-07 including idempotent provisioning, rollback on seed failure, non-member 404, non-owner/Custom Warehouse 403, lock 409, cooldown 429, and reconciliation check.",
+      "files_hint": [
+        "src/modules/sandbox/application",
+        "src/modules/sandbox/service.ts",
+        "src/modules/sandbox/index.ts"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/build-sandbox-use-cases.md",
+      "status": "done"
+    },
+    {
+      "id": "T12",
+      "title": "Implement analytics read repository, refresh cooldown, and Overview/Dashboard use-cases",
+      "layer": "app",
+      "deps": ["T2", "T3", "T5", "T8"],
+      "acs": [
+        "AC-08",
+        "AC-09",
+        "AC-10",
+        "AC-11",
+        "AC-12",
+        "AC-13",
+        "AC-14",
+        "AC-15",
+        "AC-16",
+        "AC-17",
+        "AC-18",
+        "AC-19",
+        "AC-20"
+      ],
+      "dod": "Use-case unit tests verify exact DTO key sets for management/floor/auditor (zero leaked fields, zero balance-view log on non-management), strict filter rejection, short-history detection, and 5 s manual-refresh cooldown.",
+      "files_hint": [
+        "src/modules/analytics/infrastructure",
+        "src/modules/analytics/application",
+        "src/modules/analytics/service.ts",
+        "src/modules/analytics/index.ts"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/build-analytics-use-cases.md",
+      "status": "done"
+    },
+    {
+      "id": "T13",
+      "title": "Add Route Handlers for /api/sandbox, /api/w/[warehouseId]/sandbox/*, and /api/w/[warehouseId]/analytics/*",
+      "layer": "ports",
+      "deps": ["T11", "T12"],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-04",
+        "AC-05",
+        "AC-07",
+        "AC-08",
+        "AC-09",
+        "AC-10",
+        "AC-12",
+        "AC-13",
+        "AC-14",
+        "AC-15",
+        "AC-16",
+        "AC-17",
+        "AC-18",
+        "AC-19",
+        "AC-20"
+      ],
+      "dod": "All 5 Route Handler files (6 OpenAPI operations) pass route tests verifying numeric status codes, Retry-After headers, Cache-Control: no-store, APP_ERROR_CODES, details.reason, and zero direct DB imports.",
+      "files_hint": [
+        "src/app/api/sandbox/route.ts",
+        "src/app/api/w/[warehouseId]/sandbox/reset-preflight/route.ts",
+        "src/app/api/w/[warehouseId]/sandbox/reset/route.ts",
+        "src/app/api/w/[warehouseId]/analytics/overview/route.ts",
+        "src/app/api/w/[warehouseId]/analytics/dashboard/route.ts"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/add-sandbox-analytics-route-handlers.md",
+      "status": "done"
+    },
+    {
+      "id": "T14",
+      "title": "Wire instrumentation.ts hook, lifted PollingQueryProvider, nav access, and bilingual copy keys",
+      "layer": "wiring",
+      "deps": ["T6", "T12"],
+      "acs": ["AC-08", "AC-16", "AC-19", "AC-20"],
+      "dod": "setAnalyticsBalanceViewLogger is registered in src/instrumentation.ts, PollingQueryProvider wraps WorkspaceShellClient in layout.tsx, analytics leaves UPCOMING_MODULE_SEGMENTS, and messages/{uk,en}.json reach 100% key parity with owner copy approval.",
+      "files_hint": [
+        "src/instrumentation.ts",
+        "src/app/[locale]/w/[warehouseId]/layout.tsx",
+        "src/modules/warehouses/domain/roles.ts",
+        "src/modules/warehouses/presentation/module-access.ts",
+        "messages/uk.json",
+        "messages/en.json"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/wire-hooks-provider-nav-and-i18n.md",
+      "status": "done"
+    },
+    {
+      "id": "T15",
+      "title": "Build MetricCard, SVG/CSS chart primitives, ConfirmDialog mobile sheet, and update design-system.md",
+      "layer": "ui",
+      "deps": [],
+      "acs": ["AC-04", "AC-08", "AC-09", "AC-10", "AC-12", "AC-13", "AC-14", "AC-16"],
+      "dod": "MetricCard, ZoneFillBarChart, AbcParetoChart, and DailyFlowChart pass component tests (tabular-nums, sr-only fallbacks, empty/null guards, zero new deps), ConfirmDialog supports mobileSheet, and all 4 are registered in docs/design-system.md.",
+      "files_hint": [
+        "src/shared/ui/metric-card.tsx",
+        "src/shared/ui/zone-fill-bar-chart.tsx",
+        "src/shared/ui/abc-pareto-chart.tsx",
+        "src/shared/ui/daily-flow-chart.tsx",
+        "src/shared/ui/confirm-dialog.tsx",
+        "src/shared/ui/index.ts",
+        "docs/design-system.md"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/build-shared-kpi-and-svg-chart-primitives.md",
+      "status": "done"
+    },
+    {
+      "id": "T16",
+      "title": "Build SCR-01 Onboarding, SCR-02 Switcher cache clear, and SCR-03 Sandbox Reset dialog UI",
+      "layer": "ui",
+      "deps": ["T11", "T13", "T14", "T15"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-07", "AC-20"],
+      "dod": "SCR-01, SCR-02, and SCR-03 match every state in screens.md, SandboxResetDialog omits requiredText with live 429 countdown, and unit tests verify queryClient.clear() executes immediately on role and warehouse switch.",
+      "files_hint": [
+        "src/modules/sandbox/presentation",
+        "src/modules/sandbox/index.ts",
+        "src/modules/warehouses/presentation/onboarding-form.tsx",
+        "src/modules/warehouses/presentation/workspace-shell-client.tsx",
+        "src/app/[locale]/onboarding/page.tsx"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/build-sandbox-launch-switcher-and-reset-ui.md",
+      "status": "done"
+    },
+    {
+      "id": "T17",
+      "title": "Build SCR-05 solo Settings/Staff and SCR-06 Danger Zone conflict UI",
+      "layer": "ui",
+      "deps": ["T9", "T14", "T16"],
+      "acs": ["AC-04", "AC-05", "AC-06", "AC-07"],
+      "dod": "SCR-05 renders solo StatusBadge, blocks invites/direct-adds, preserves legacy extra members without eviction, restricts Reset/Danger Zone to owners, SCR-06 handles verbatim name and 409 sandbox.reset_in_progress, and staff-and-settings tests pass.",
+      "files_hint": [
+        "src/modules/warehouses/presentation/warehouse-settings-client.tsx",
+        "src/modules/warehouses/presentation/staff-management-client.tsx",
+        "src/app/[locale]/w/[warehouseId]/settings/page.tsx",
+        "src/app/[locale]/w/[warehouseId]/staff/page.tsx"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/build-sandbox-settings-staff-danger-zone-ui.md",
+      "status": "done"
+    },
+    {
+      "id": "T18",
+      "title": "Build SCR-04 Operational Overview UI with 9 s / 90 s idle-gated polling",
+      "layer": "ui",
+      "deps": ["T13", "T14", "T15"],
+      "acs": ["AC-08", "AC-09", "AC-10", "AC-11", "AC-20"],
+      "dod": "SCR-04 renders management/floor/auditor states from screens.md on mobile and desktop with owner-only age nudge (> 14 d) and polling unit tests proving 9 s refresh active and 0 requests hidden or idle > 90 s.",
+      "files_hint": [
+        "src/modules/analytics/presentation/overview",
+        "src/modules/analytics/index.ts",
+        "src/app/[locale]/w/[warehouseId]/page.tsx"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/build-operational-overview-ui.md",
+      "status": "done"
+    },
+    {
+      "id": "T19",
+      "title": "Build SCR-07 Analytical Dashboard UI with URL filters and manual refresh",
+      "layer": "ui",
+      "deps": ["T13", "T14", "T15"],
+      "acs": [
+        "AC-12",
+        "AC-13",
+        "AC-14",
+        "AC-15",
+        "AC-16",
+        "AC-17",
+        "AC-18",
+        "AC-19",
+        "AC-20"
+      ],
+      "dod": "SCR-07 renders all 6 sections and 7 states from screens.md with refetchInterval: false, refetchOnWindowFocus: false, 5 s manual refresh cooldown disable, explicit 400 invalid-filter alert, and 403 non-management denial.",
+      "files_hint": [
+        "src/modules/analytics/presentation/dashboard",
+        "src/modules/analytics/index.ts",
+        "src/app/[locale]/w/[warehouseId]/analytics/page.tsx"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/build-analytical-dashboard-ui.md",
+      "status": "done"
+    },
+    {
+      "id": "T20",
+      "title": "Verify cross-module integration, 100/200/10k latency benchmark, and Playwright desktop/mobile E2E",
+      "layer": "tests",
+      "deps": ["T3", "T13", "T14", "T16", "T17", "T18", "T19"],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "AC-04",
+        "AC-05",
+        "AC-06",
+        "AC-07",
+        "AC-08",
+        "AC-09",
+        "AC-10",
+        "AC-11",
+        "AC-12",
+        "AC-13",
+        "AC-14",
+        "AC-15",
+        "AC-16",
+        "AC-17",
+        "AC-18",
+        "AC-19",
+        "AC-20"
+      ],
+      "dod": "Integration, 100/200/10k EXPLAIN (ANALYZE) benchmark, and Playwright desktop-chromium + mobile-chromium E2E suites pass covering all 20 ACs, p95 <= 250 ms / <= 600 ms / <= 1500 ms, footprint <= 500 KB, CLS <= 0.1, >= 44 px targets, and 0 idle/analytics polling.",
+      "files_hint": [
+        "src/modules/sandbox/sandbox.integration.test.ts",
+        "src/modules/analytics/infrastructure/analytics-benchmark.fixture.ts",
+        "src/modules/analytics/analytics.integration.test.ts",
+        "tests/e2e/sandbox-dashboards.spec.ts"
+      ],
+      "file": "docs/features/sandbox-dashboards/tasks/verify-integration-benchmark-and-e2e.md",
+      "status": "done"
+    }
+  ]
+}

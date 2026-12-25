@@ -221,6 +221,17 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
           );
         }
 
+        if (ports.warehouses.acquireSandboxMutationSharedLockInTx) {
+          const lockCheck = await ports.warehouses.acquireSandboxMutationSharedLockInTx(
+            transaction,
+            warehouseId,
+            locked.isSandbox,
+          );
+          if (!lockCheck.ok) {
+            return lockCheck;
+          }
+        }
+
         await ports.warehouses.deleteWarehouseCascade(transaction, warehouseId);
         return ok(undefined);
       });

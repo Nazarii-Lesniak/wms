@@ -18,25 +18,28 @@ export default async function WarehouseLayout({
   });
 
   return (
-    <WorkspaceShellClient
-      locale={locale}
-      userDisplayName={session.user.displayName}
-      userUsername={session.user.username}
-      warehouseId={context.warehouse.id}
-      warehouseName={context.warehouse.name}
-      isOwner={context.isOwner}
-      activeRole={context.activeRole}
-      switchableRoles={context.switchableRoles}
-      roleClamped={context.roleClamped}
-      activeWorkBanner={context.activeWorkBanner}
-      accessibleWarehouses={context.accessibleWarehouses.map((item) => ({
-        id: item.warehouse.id,
-        name: item.warehouse.name,
-        isOwner: item.membership.isOwner,
-      }))}
-      ownedCustomWarehouseCount={context.ownedCustomWarehouseCount}
-    >
-      <PollingQueryProvider>{children}</PollingQueryProvider>
-    </WorkspaceShellClient>
+    <PollingQueryProvider>
+      <WorkspaceShellClient
+        locale={locale}
+        userDisplayName={session.user.displayName}
+        userUsername={session.user.username}
+        warehouseId={context.warehouse.id}
+        warehouseName={context.warehouse.name}
+        isOwner={context.isOwner}
+        activeRole={context.activeRole}
+        switchableRoles={context.switchableRoles}
+        roleClamped={context.roleClamped}
+        activeWorkBanner={context.activeWorkBanner}
+        accessibleWarehouses={context.accessibleWarehouses.map((item) => ({
+          id: item.warehouse.id,
+          name: item.warehouse.name,
+          isOwner: item.membership.isOwner,
+          isSandbox: item.warehouse.isSandbox,
+        }))}
+        ownedCustomWarehouseCount={context.ownedCustomWarehouseCount}
+      >
+        {children}
+      </WorkspaceShellClient>
+    </PollingQueryProvider>
   );
 }

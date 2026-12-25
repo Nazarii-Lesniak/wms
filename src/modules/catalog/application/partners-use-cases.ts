@@ -98,6 +98,7 @@ export function createPartnerUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const duplicate = await ports.partners.existsByPartnerCodeInTx(
           transaction,
           warehouseId,
@@ -171,6 +172,7 @@ export function createPartnerUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const existing = await ports.partners.findByIdInTxForUpdate(
           transaction,
           warehouseId,
@@ -222,6 +224,7 @@ export function createPartnerUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const existing = await ports.partners.findByIdInTxForUpdate(
           transaction,
           warehouseId,
@@ -252,6 +255,7 @@ export function createPartnerUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const existing = await ports.partners.findByIdInTxForUpdate(
           transaction,
           warehouseId,
@@ -282,6 +286,7 @@ export function createPartnerUseCases(ports: CatalogAppPorts) {
       }
 
       return ports.runInTransaction(async (transaction) => {
+        await ports.lockWarehouseForUpdate(transaction, warehouseId);
         const existing = await ports.partners.findByIdInTxForUpdate(
           transaction,
           warehouseId,

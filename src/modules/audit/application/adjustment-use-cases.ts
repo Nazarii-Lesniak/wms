@@ -68,6 +68,7 @@ export function createAdjustmentAndHoldUseCases(ports: AuditPorts) {
       }
 
       return ports.withTransaction(async (transaction) => {
+        await ports.warehouses.lockWarehouseInTx(transaction, command.warehouseId);
         const adjustment = await ports.adjustments.lockAdjustmentInTx(
           transaction,
           command.warehouseId,
@@ -432,6 +433,7 @@ export function createAdjustmentAndHoldUseCases(ports: AuditPorts) {
       }
 
       return ports.withTransaction(async (transaction) => {
+        await ports.warehouses.lockWarehouseInTx(transaction, command.warehouseId);
         const adjustment = await ports.adjustments.lockAdjustmentInTx(
           transaction,
           command.warehouseId,

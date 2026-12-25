@@ -22,7 +22,7 @@ export async function withTransaction<TResult>(
   return database.transaction((transaction) => callback(transaction));
 }
 
-class ResultRollbackError<TResult> extends Error {
+export class ResultRollbackError<TResult> extends Error {
   readonly result: TResult;
 
   constructor(result: TResult) {
