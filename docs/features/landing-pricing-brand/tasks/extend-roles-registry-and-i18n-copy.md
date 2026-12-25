@@ -9,8 +9,8 @@ files_hint: ["src/modules/warehouses/domain/roles.ts", "messages/uk.json", "mess
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T2 — Extend roles.ts RBAC navigation registry and prepare bilingual messages copy catalog

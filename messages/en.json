@@ -1,8 +1,8 @@
 {
   "app": {
-    "title": "WMS — Warehouse Management System",
-    "subtitle": "Application skeleton is ready for domain feature development.",
-    "status": "System operational"
+    "title": "RackLoop — Operational WMS for Manual-Rack Warehouses",
+    "subtitle": "Zero-discrepancy three-counter stock ledger, inbound receiving, putaway, FEFO picking, packing, shipping, and blind cycle counts.",
+    "status": "Free $0 portfolio tier"
   },
   "common": {
     "loading": "Loading...",
@@ -191,7 +191,7 @@
     "linkGoogleButton": "Link Google account",
     "quotasSection": "Plan & quotas",
     "ownedWarehousesQuota": "Owned warehouses: {used} / {limit}",
-    "pricingLink": "View plans (coming soon)"
+    "pricingLink": "View plans"
   },
   "notices": {
     "warehouseDeleted": "The warehouse was permanently deleted.",
@@ -1847,5 +1847,202 @@
     },
     "accessDeniedTitle": "Management Role Required",
     "accessDeniedDescription": "Switch to Warehouse Manager or System Administrator to view the Analytical Dashboard."
+  },
+  "header": {
+    "overview": "Product overview",
+    "pricing": "Pricing",
+    "signIn": "Sign in",
+    "startFree": "Start free",
+    "returnToWorkspace": "Return to workspace",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "menuTitle": "RackLoop navigation"
+  },
+  "footer": {
+    "tagline": "Operational Warehouse Management System built for manual-rack warehouse teams.",
+    "productHeading": "Product",
+    "linksHeading": "Links",
+    "overview": "Product overview",
+    "pricing": "Pricing",
+    "signIn": "Sign in",
+    "startFree": "Start free",
+    "github": "GitHub repository",
+    "copyright": "RackLoop · $0 Vercel + Neon PostgreSQL 18 portfolio build"
+  },
+  "landing": {
+    "heroBadge": "9 operational roles · Zero-discrepancy stock ledger",
+    "heroTitle": "RackLoop",
+    "heroLead": "End-to-end manual-rack warehouse operations: ASN receiving, rule-guided putaway, FEFO snake-route picking, packing, shipping, and blind cycle counts.",
+    "startFreeCta": "Start free",
+    "trySandboxCta": "Try Sandbox Warehouse",
+    "exploreFeaturesCta": "Explore features",
+    "viewPricingCta": "View pricing",
+    "workflowHeading": "Closed-loop warehouse execution",
+    "workflowSubheading": "Every stock movement across receiving, bins, and shipping posts atomically to an immutable zero-sum three-counter ledger.",
+    "steps": {
+      "receivingTitle": "1. Receiving & quarantine",
+      "receivingBody": "Three-way barcode ASN receiving (USB wedge, camera, or 1-tap Simulate Scan) with batch expiry, defect, and surplus tracking.",
+      "putawayTitle": "2. Rule-guided putaway",
+      "putawayBody": "Five-level bin topology (Zone → Aisle → Rack → Tier → Slot) with capacity guards and soft-freeze redirection.",
+      "pickingTitle": "3. Picking, packing & shipping",
+      "pickingBody": "FEFO allocation, snake-route picking, distinct checker and packer verification, vector label PDFs, and loader dispatch.",
+      "auditTitle": "4. Blind cycle counts & Sandbox",
+      "auditBody": "Secrecy-redacted blind counts, supervisor discrepancy adjustments, and a solo 1-click resettable Sandbox Warehouse."
+    },
+    "sandboxBandTitle": "Evaluate the full workflow in 60 seconds",
+    "sandboxBandBody": "Create a free account and launch an isolated Sandbox Warehouse pre-seeded with ~95 days of operational history and all 9 roles."
+  },
+  "features": {
+    "title": "RackLoop Product Overview",
+    "intro": "Five core operational pillars engineered for inventory accuracy and fast floor execution without enterprise bloat.",
+    "pillars": {
+      "topologyTitle": "Topology & catalog",
+      "topologyBody": "Five-level bin addressing (Zone → Aisle → Rack → Tier → Slot), weight/volume limits, SKU packaging conversions, batches, and partners.",
+      "ledgerTitle": "Zero-sum three-counter stock ledger",
+      "ledgerBody": "Single-owner stock accounting across on-hand, allocated, and expected counters under deterministic PostgreSQL transaction locks.",
+      "loopTitle": "Inbound & outbound operational loop",
+      "loopBody": "ASN receiving and SKIP LOCKED putaway tasks through FEFO snake-picking, checker/packer verification, vector labels, and dispatch.",
+      "auditTitle": "Blind cycle counts & management analytics",
+      "auditBody": "Strict Inventory Auditor secrecy redaction, supervisor adjustments, Fill Rate, unit-isolated ABC Pareto, and age-gated Dead Stock.",
+      "sandboxTitle": "Solo Sandbox Warehouse & 9 fixed roles",
+      "sandboxBody": "Isolated 1-click resettable Sandbox Warehouse with a 9-role switcher and persistent active task/cart warning banner."
+    },
+    "exclusionsTitle": "Intentional MVP exclusions",
+    "exclusionsBadge": "Honest scope",
+    "exclusionsList": {
+      "billing": "No live payment processing or card capture — Paid tier is a preview concept simulation.",
+      "picking": "No wave picking or forklift MHE locks — built specifically for manual-rack teams.",
+      "lpn": "No nested LPN container hierarchies — stock lives directly in bins and transit carts.",
+      "edi": "No external ERP/EDI bridges, conveyors, or automated sorters."
+    },
+    "viewPricingCta": "View pricing",
+    "createAccountCta": "Create free account",
+    "returnWorkspaceCta": "Return to workspace"
+  },
+  "pricing": {
+    "title": "Transparent Pricing",
+    "subtitle": "Verified Free-tier quotas enforced today alongside a portfolio concept simulation of a Paid tier.",
+    "freeName": "Free",
+    "freePrice": "$0 / month",
+    "freeDesc": "Real enforced project quotas. No credit card required.",
+    "freeCurrentBadge": "Current plan",
+    "freeCta": "Start free",
+    "paidName": "Paid",
+    "paidPrice": "$19.99 / month",
+    "paidBadge": "Concept / Coming soon",
+    "paidDesc": "Interactive concept simulation only. Zero real charges and zero quota changes.",
+    "paidCta": "Preview Paid upgrade",
+    "matrixCaption": "Comparison of Free and Paid concept tiers",
+    "colCapability": "Capability",
+    "colFree": "Free ($0)",
+    "colPaid": "Paid ($19.99 · concept)",
+    "footnote": "* Paid expansions are concept simulation targets only; enforced Free-tier quotas remain unchanged.",
+    "rows": {
+      "warehousesLabel": "Owned Custom Warehouses",
+      "warehousesFree": "1 warehouse",
+      "warehousesPaid": "Up to 10 (concept)",
+      "sandboxLabel": "Solo Sandbox Warehouse",
+      "sandboxFree": "1 (1-click reset)",
+      "sandboxPaid": "1 (1-click reset)",
+      "seatsLabel": "Seats",
+      "seatsFree": "Up to 5",
+      "seatsPaid": "Up to 50 (concept)",
+      "binsLabel": "Active Bins",
+      "binsFree": "Up to 100",
+      "binsPaid": "Up to 2,000 (concept)",
+      "skusLabel": "SKUs",
+      "skusFree": "Up to 200",
+      "skusPaid": "Up to 5,000 (concept)",
+      "rolesLabel": "9 fixed operational roles & Role Switcher",
+      "rolesFree": "Included",
+      "rolesPaid": "Included",
+      "i18nThemeLabel": "Bilingual interface (uk/en) & Light/Dark themes",
+      "i18nThemeFree": "Included",
+      "i18nThemePaid": "Included",
+      "scanLabel": "Three-way barcode scan & Simulate Scan",
+      "scanFree": "Included",
+      "scanPaid": "Included",
+      "labelsLabel": "Label printing",
+      "labelsFree": "Standard templates",
+      "labelsPaid": "Branded templates (concept)",
+      "analyticsLabel": "Analytics & support",
+      "analyticsFree": "Core dashboards & self-service",
+      "analyticsPaid": "Report exports & priority support (concept)"
+    }
+  },
+  "simulatedUpgrade": {
+    "badgeDisclose": "Concept simulation",
+    "titleDisclose": "Preview Paid upgrade ($19.99/month)",
+    "noticeDisclose": "Portfolio concept simulation only: zero real charges, no invoicing, and no credit card or billing fields.",
+    "cancel": "Cancel",
+    "confirm": "Confirm demo upgrade",
+    "badgeConfirmed": "Simulation confirmed",
+    "titleConfirmed": "Demo upgrade preview complete",
+    "noticeConfirmed": "Real Free-tier quotas remain enforced (1 Custom Warehouse, 5 Seats, 100 Bins, 200 SKUs) and your account plan badge remains Free.",
+    "createAccount": "Create free account",
+    "returnWorkspace": "Return to workspace",
+    "close": "Close"
+  },
+  "commandPalette": {
+    "triggerLabel": "Quick jump",
+    "triggerShortcut": "Ctrl+K",
+    "dialogTitle": "Workspace navigation",
+    "searchPlaceholder": "Type a page, action, or role...",
+    "activeRoleLabel": "Active role",
+    "groupNavigation": "Navigation",
+    "groupQuickActions": "Quick actions",
+    "groupSwitchRole": "Switch role",
+    "emptyTitle": "No matching commands for this role",
+    "emptyDescription": "Restricted destinations require switching your active role first.",
+    "footerHint": "Esc close · ↑↓ move · Enter open",
+    "actionSwitchLocale": "Switch language (UK)",
+    "actionLightTheme": "Switch to Light theme",
+    "actionDarkTheme": "Switch to Dark theme",
+    "actionFeatures": "Product overview",
+    "actionPricing": "Pricing",
+    "switchToRole": "Switch role to: {role}",
+    "items": {
+      "inventoryLedger": "Stock ledger",
+      "putawayRules": "Putaway rules",
+      "auditRecounts": "Blind recounts",
+      "auditAdjustments": "Discrepancy adjustments"
+    },
+    "aliases": {
+      "overview": "огляд головна дашборд overview home dashboard",
+      "inbound": "приймання asn постачання inbound receiving",
+      "quarantine": "карантин брак дефект quarantine defect",
+      "outbound": "відвантаження замовлення комплектація outbound orders",
+      "tasks": "завдання черга putaway pick putback tasks queue",
+      "topology": "топологія зони комірки стелажі topology bins zones",
+      "catalog": "каталог товари sku пакування catalog",
+      "partners": "партнери постачальники клієнти partners",
+      "inventory": "запаси залишки склад inventory stock",
+      "inventoryLedger": "журнал рух залишків транзакції ledger",
+      "putawayRules": "правила розміщення putaway rules",
+      "audit": "інвентаризація аудит цикл audit cycle",
+      "auditRecounts": "сліпий перерахунок recount blind",
+      "auditAdjustments": "коригування розбіжності списання adjustment",
+      "analytics": "аналітика звіти abc dead stock analytics",
+      "staff": "персонал команда запрошення ролі staff",
+      "settings": "налаштування вийти зі складу видалити settings leave"
+    }
+  },
+  "recovery": {
+    "notFoundBadge": "404",
+    "notFoundTitle": "Page not found",
+    "notFoundDescription": "The requested address does not exist or has moved. Check the URL or return to the home page.",
+    "errorTitle": "Something went wrong",
+    "errorDescription": "We could not load this screen right now. Try again or return to the home page.",
+    "referenceLabel": "Reference:",
+    "retry": "Try again",
+    "returnHome": "Return home"
+  },
+  "seo": {
+    "landingTitle": "RackLoop — Operational WMS for Manual-Rack Warehouses",
+    "landingDescription": "Zero-discrepancy three-counter stock ledger, ASN receiving, putaway, FEFO picking, blind cycle counts, and a 1-click Sandbox Warehouse.",
+    "featuresTitle": "Product Overview — RackLoop",
+    "featuresDescription": "Five core pillars of RackLoop: 5-level bin topology, zero-sum stock ledger, inbound/outbound loop, blind counts, and 9-role Sandbox.",
+    "pricingTitle": "Pricing — RackLoop",
+    "pricingDescription": "Transparent Free tier ($0/month) quotas alongside a Paid ($19.99/month) concept simulation with zero real charges."
   }
 }

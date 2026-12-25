@@ -16,6 +16,8 @@ export interface NavigationItem {
   readonly key: string;
   readonly segment: string;
   readonly messageKey: string;
+  readonly aliasKey?: string;
+  readonly showInSidebar?: boolean;
   readonly availableInStep2: boolean;
   readonly allowedRoles: readonly OperationalRole[];
 }
@@ -37,6 +39,7 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "overview",
         segment: "",
         messageKey: "shell.nav.items.overview",
+        aliasKey: "commandPalette.aliases.overview",
         availableInStep2: true,
         allowedRoles: ALL_ROLES,
       },
@@ -50,6 +53,7 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "inbound",
         segment: "inbound",
         messageKey: "shell.nav.items.inbound",
+        aliasKey: "commandPalette.aliases.inbound",
         availableInStep2: true,
         allowedRoles: ALL_ROLES,
       },
@@ -57,6 +61,7 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "quarantine",
         segment: "inbound/quarantine",
         messageKey: "shell.nav.items.quarantine",
+        aliasKey: "commandPalette.aliases.quarantine",
         availableInStep2: true,
         allowedRoles: ["warehouse_manager"],
       },
@@ -64,6 +69,7 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "outbound",
         segment: "outbound",
         messageKey: "shell.nav.items.outbound",
+        aliasKey: "commandPalette.aliases.outbound",
         availableInStep2: true,
         allowedRoles: [
           "system_administrator",
@@ -81,6 +87,7 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "tasks",
         segment: "tasks",
         messageKey: "shell.nav.items.tasks",
+        aliasKey: "commandPalette.aliases.tasks",
         availableInStep2: true,
         allowedRoles: [
           "system_administrator",
@@ -104,6 +111,7 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "topology",
         segment: "topology",
         messageKey: "shell.nav.items.topology",
+        aliasKey: "commandPalette.aliases.topology",
         availableInStep2: true,
         allowedRoles: ALL_ROLES,
       },
@@ -111,6 +119,7 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "catalog",
         segment: "catalog",
         messageKey: "shell.nav.items.catalog",
+        aliasKey: "commandPalette.aliases.catalog",
         availableInStep2: true,
         allowedRoles: ALL_ROLES,
       },
@@ -118,6 +127,7 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "partners",
         segment: "partners",
         messageKey: "shell.nav.items.partners",
+        aliasKey: "commandPalette.aliases.partners",
         availableInStep2: true,
         allowedRoles: ALL_ROLES,
       },
@@ -125,20 +135,68 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "inventory",
         segment: "inventory",
         messageKey: "shell.nav.items.inventory",
+        aliasKey: "commandPalette.aliases.inventory",
         availableInStep2: true,
         allowedRoles: ALL_ROLES,
+      },
+      {
+        key: "inventoryLedger",
+        segment: "inventory/ledger",
+        messageKey: "commandPalette.items.inventoryLedger",
+        aliasKey: "commandPalette.aliases.inventoryLedger",
+        showInSidebar: false,
+        availableInStep2: true,
+        allowedRoles: [
+          "system_administrator",
+          "warehouse_manager",
+          "wms_operator",
+          "receiver",
+          "picker",
+          "checker",
+          "packer",
+          "loader",
+        ],
+      },
+      {
+        key: "putawayRules",
+        segment: "inventory/putaway-rules",
+        messageKey: "commandPalette.items.putawayRules",
+        aliasKey: "commandPalette.aliases.putawayRules",
+        showInSidebar: false,
+        availableInStep2: true,
+        allowedRoles: ["system_administrator", "warehouse_manager", "wms_operator", "picker"],
       },
       {
         key: "audit",
         segment: "audit",
         messageKey: "shell.nav.items.audit",
+        aliasKey: "commandPalette.aliases.audit",
         availableInStep2: true,
         allowedRoles: ALL_ROLES,
+      },
+      {
+        key: "auditRecounts",
+        segment: "audit/recounts",
+        messageKey: "commandPalette.items.auditRecounts",
+        aliasKey: "commandPalette.aliases.auditRecounts",
+        showInSidebar: false,
+        availableInStep2: true,
+        allowedRoles: ["inventory_auditor", "warehouse_manager"],
+      },
+      {
+        key: "auditAdjustments",
+        segment: "audit/adjustments",
+        messageKey: "commandPalette.items.auditAdjustments",
+        aliasKey: "commandPalette.aliases.auditAdjustments",
+        showInSidebar: false,
+        availableInStep2: true,
+        allowedRoles: ["warehouse_manager"],
       },
       {
         key: "analytics",
         segment: "analytics",
         messageKey: "shell.nav.items.analytics",
+        aliasKey: "commandPalette.aliases.analytics",
         availableInStep2: true,
         allowedRoles: ["system_administrator", "warehouse_manager"],
       },
@@ -152,6 +210,7 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "staff",
         segment: "staff",
         messageKey: "shell.nav.items.staff",
+        aliasKey: "commandPalette.aliases.staff",
         availableInStep2: true,
         allowedRoles: ["system_administrator"],
       },
@@ -159,8 +218,9 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "settings",
         segment: "settings",
         messageKey: "shell.nav.items.settings",
+        aliasKey: "commandPalette.aliases.settings",
         availableInStep2: true,
-        allowedRoles: ["system_administrator"],
+        allowedRoles: ALL_ROLES,
       },
     ],
   },
@@ -224,10 +284,26 @@ export function getVisibleNavigationGroups(
 ): readonly NavigationGroup[] {
   const groups: NavigationGroup[] = [];
   for (const group of WORKSPACE_NAVIGATION_GROUPS) {
-    const visibleItems = group.items.filter((item) => item.allowedRoles.includes(activeRole));
+    const visibleItems = group.items.filter(
+      (item) => item.showInSidebar !== false && item.allowedRoles.includes(activeRole),
+    );
     if (visibleItems.length > 0) {
       groups.push({ ...group, items: visibleItems });
     }
   }
   return groups;
+}
+
+export function getVisibleCommandPaletteItems(
+  activeRole: OperationalRole,
+): readonly NavigationItem[] {
+  const items: NavigationItem[] = [];
+  for (const group of WORKSPACE_NAVIGATION_GROUPS) {
+    for (const item of group.items) {
+      if (item.allowedRoles.includes(activeRole)) {
+        items.push(item);
+      }
+    }
+  }
+  return items;
 }
