@@ -75,6 +75,11 @@ updated_at: "2026-12-25"
 | `ZoneFillBarChart` | `src/shared/ui/zone-fill-bar-chart.tsx:18` | populated / zero-capacity (`—`) / `Soft Freeze` badge | Accessible CSS progress bars per `Storage` `Zone` with `tabular-nums` capacity counts. |
 | `AbcParetoChart` | `src/shared/ui/abc-pareto-chart.tsx:16` | populated / zero-volume empty guard | Zero-dep responsive SVG `viewBox` Pareto bars + cumulative curve + `80%`/`95%` lines + `sr-only` table. |
 | `DailyFlowChart` | `src/shared/ui/daily-flow-chart.tsx:37` | populated / continuous zero days / partial today / empty | Zero-dep responsive SVG `viewBox` multi-series line chart + `sr-only` table. |
+| `RackLoopLogo` | `src/shared/ui/rackloop-logo.tsx:54` | static (`32×32`, `160×160` mobile) / hero animated (`200×200` desktop `>= 1024 px`, `reducedMotion="user"`) | Pure SVG + Motion 15 3-box isometric loop mark with optional `Manrope` wordmark and fixed layout boxes (`CLS = 0`). |
+| `PublicHeader` | `src/shared/ui/public-header.tsx:34` | guest / signed-in / mobile drawer (`< 768 px`) | Sticky bilingual public header with path-preserving locale switch, theme toggle, and touch-safe (`min-h-11`) mobile menu. |
+| `PublicFooter` | `src/shared/ui/public-footer.tsx:10` | default (`uk` / `en`) | Uncluttered bilingual footer linking to product overview, pricing, auth, and GitHub repo. |
+| `SimulatedUpgradeDialog` | `src/shared/ui/simulated-upgrade-dialog.tsx:29` | disclose (step 1) / confirmed (step 2) | Two-step portfolio concept-simulation Radix Dialog with zero payment inputs and repeatable reset on close. |
+| `CommandPalette` | `src/shared/ui/command-palette.tsx:86` | empty query / filtered / empty match / dismissed | In-memory role-filtered Radix Dialog (`event.code === "KeyK"`), bilingual aliases, scanner-safe guard, focus trap & trigger restore. |
 
 ## Interaction & writing conventions
 

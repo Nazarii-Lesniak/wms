@@ -9,8 +9,8 @@ files_hint: ["docs/design-system.md"]
 owner: "Frontend Lead"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T12 — Register 5 new UI primitives in docs/design-system.md
