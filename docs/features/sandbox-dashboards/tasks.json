@@ -283,7 +283,7 @@
         "src/app/[locale]/onboarding/page.tsx"
       ],
       "file": "docs/features/sandbox-dashboards/tasks/build-sandbox-launch-switcher-and-reset-ui.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T17",

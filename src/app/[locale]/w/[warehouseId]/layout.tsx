@@ -34,6 +34,7 @@ export default async function WarehouseLayout({
           id: item.warehouse.id,
           name: item.warehouse.name,
           isOwner: item.membership.isOwner,
+          isSandbox: item.warehouse.isSandbox,
         }))}
         ownedCustomWarehouseCount={context.ownedCustomWarehouseCount}
       >

@@ -1,6 +1,7 @@
 "use client";
 
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Boxes,
   Building2,
@@ -38,6 +39,7 @@ export interface ShellWarehouseOption {
   readonly id: string;
   readonly name: string;
   readonly isOwner: boolean;
+  readonly isSandbox?: boolean;
 }
 
 export interface WorkspaceShellClientProps {
@@ -82,6 +84,7 @@ export function WorkspaceShellClient({
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const { resolvedTheme, setTheme } = useTheme();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(
@@ -146,6 +149,7 @@ export function WorkspaceShellClient({
 
   function handleRoleSwitch(targetRole: OperationalRole) {
     setErrorKey(null);
+    queryClient.clear();
     startTransition(async () => {
       const result = await switchActiveRoleAction({
         locale,
@@ -162,6 +166,7 @@ export function WorkspaceShellClient({
 
   function handleResumeActiveWork(banner: ActiveCartBannerItem) {
     setErrorKey(null);
+    queryClient.clear();
     startTransition(async () => {
       const result = await switchActiveRoleAction({
         locale,
@@ -207,6 +212,7 @@ export function WorkspaceShellClient({
             <DropdownMenu.Item key={item.id} asChild>
               <Link
                 href={`/${locale}/w/${item.id}`}
+                onClick={() => queryClient.clear()}
                 className={`flex min-h-10 items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm outline-none hover:bg-[var(--color-surface-muted)] ${
                   item.id === warehouseId
                     ? "bg-[var(--color-surface-muted)] font-semibold text-[var(--color-accent)]"
@@ -214,11 +220,10 @@ export function WorkspaceShellClient({
                 }`}
               >
                 <span className="truncate">{item.name}</span>
-                {item.isOwner ? (
-                  <span className="shrink-0 text-[10px] text-[var(--color-ink-muted)]">
-                    {t("common.ownerBadge")}
-                  </span>
-                ) : null}
+                <span className="flex shrink-0 items-center gap-1 text-[10px] text-[var(--color-ink-muted)]">
+                  {item.isSandbox ? t("sandbox.soloBadge") : null}
+                  {item.isOwner ? t("common.ownerBadge") : null}
+                </span>
               </Link>
             </DropdownMenu.Item>
           ))}
