@@ -1,0 +1,2488 @@
+openapi: 3.1.0
+
+info:
+  title: Sandbox Warehouse & Dashboards API
+  version: 0.1.0
+  description: |
+    Multi-tenant bilingual (uk default, en) Warehouse Management System contract for Step 9
+    (sandbox-dashboards): on-demand, strictly solo, 1-click resettable Sandbox Warehouse
+    provisioning with a deterministic ~95-day relative-dated baseline balancing to zero Stock
+    Ledger discrepancy (zero external uploaded image assets); solo-sandbox membership guards
+    (blocking new Pending Invitations and direct additions while preserving owner-only Danger
+    Zone deletion); role-adapted Operational Overview with 9-second visibility- and idle-gated
+    polling and strict server-side Inventory Auditor blind-count redaction; and management-only
+    Analytical Dashboard (manual refresh and filter-change loading only — zero background
+    polling) covering Fill Rate by Storage Zone, single-Base-UoM ABC Classification, age-gated
+    Dead Stock, continuous daily external flow trends, separated Checker discrepancy vs distinct
+    Short-Pick Freeze Hold counts, cycle-count accuracy, Reason Code shrinkage/surplus, and
+    self-approval audit badges.
+
+    Transport & convention note (aligned with Steps 6-8 live Route Handlers):
+    - New Route Handlers mount at `/api/sandbox` and `/api/w/{warehouseId}/{sandbox,analytics}/*`
+      (no `/v1` prefix) with camelCase JSON properties, `APP_ERROR_CODES` in `Error.code`, and
+      snake_case `module.error_name` machine reasons in `Error.details.reason`.
+    - Solo-sandbox delta operations (`POST /api/w/{warehouseId}/invitations`,
+      `POST /api/w/{warehouseId}/members/direct-add`, and `DELETE /api/w/{warehouseId}`) document
+      the updated contract for existing Next.js Server Actions in
+      `src/modules/warehouses/presentation/staff-actions.ts`.
+    - All flows are synchronous request-response over ACID PostgreSQL 18 transactions (no
+      message bus, webhooks, or cron jobs; `contracts/events.md` is not required).
+    - Cooldown ceilings locked from `spec.md` §8 #2: Sandbox Reset = 1 per 60s
+      (`sandbox_reset_short`) and 10 per 24h (`sandbox_reset_daily`) per Account Holder (recorded
+      strictly on commit; initial creation and Danger Zone deletion are exempt); Analytical
+      Dashboard manual refresh = 1 per 5s (`analytics_manual_refresh`) per `(warehouse, user)`
+      (checked and recorded strictly when `refresh=true`).
+    - Cross-cutting concurrency note (AC-07): while a Sandbox Reset holds the exclusive
+      transaction-scoped advisory lock (`pg_try_advisory_xact_lock`), existing Sandbox floor
+      mutation endpoints acquire `pg_try_advisory_xact_lock_shared` (skipped on Custom
+      Warehouses) and immediately reject collisions with `409 CONFLICT`
+      (`details.reason: "sandbox.reset_in_progress"`).
+
+servers:
+  - url: https://wms.example.test
+    description: Production (Vercel Free)
+  - url: http://localhost:3000
+    description: Local development
+
+security:
+  - BearerAuth: []
+
+paths:
+  /api/sandbox:
+    get:
+      summary: Check whether the authenticated Account Holder owns a Sandbox Warehouse
+      description: |
+        Read-only lookup used by SCR-01 (Onboarding Warehouse Entry) and SCR-02 (Warehouse & Role
+        Switcher) to show "Launch Sandbox" vs "Open Sandbox" without auto-creating a Sandbox
+        Warehouse on signup (US-01, AC-01, AC-02).
+      operationId: getCurrentSandboxStatus
+      tags: [Sandbox]
+      responses:
+        "200":
+          description: Current Account Holder Sandbox ownership state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SandboxStatusResponse"
+              examples:
+                noneOwned:
+                  summary: No Sandbox Warehouse owned yet
+                  value:
+                    exists: false
+                    warehouse: null
+                existingOwned:
+                  summary: Account Holder already owns one Sandbox Warehouse
+                  value:
+                    exists: true
+                    warehouse:
+                      id: "01940000-0000-7000-8000-000000009001"
+                      name: "Sandbox Warehouse"
+                      timezone: "Europe/Kyiv"
+                      isSandbox: true
+                      sandboxSeededAt: "2026-12-20T10:00:00Z"
+                      ageDays: 5
+                      createdAt: "2026-12-20T10:00:00Z"
+                      updatedAt: "2026-12-20T10:00:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+    post:
+      summary: Launch or open the Account Holder's solo Sandbox Warehouse on demand
+      description: |
+        Idempotent provisioning endpoint enforcing at most one Sandbox Warehouse per Account
+        Holder via partial unique index `uq_warehouses_one_sandbox_per_owner` (US-01, AC-01,
+        AC-02, AC-03). Excluded from the Free-tier Custom Warehouse quota (1). Never consumes
+        `sandbox_reset_short` or `sandbox_reset_daily` cooldown budgets (AC-07). Consumes zero
+        external image-storage quota. Returns `201` when freshly provisioned and seeded, or
+        `200` with the existing Sandbox Warehouse on repeat/concurrent launch.
+      operationId: provisionSandboxWarehouse
+      tags: [Sandbox]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SandboxProvisionRequest"
+            example:
+              locale: "uk"
+      responses:
+        "200":
+          description: Existing Sandbox Warehouse returned (no duplicate created, quota unchanged)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SandboxProvisionResponse"
+              example:
+                created: false
+                warehouse:
+                  id: "01940000-0000-7000-8000-000000009001"
+                  name: "Sandbox Warehouse"
+                  timezone: "Europe/Kyiv"
+                  isSandbox: true
+                  sandboxSeededAt: "2026-12-20T10:00:00Z"
+                  ageDays: 5
+                  createdAt: "2026-12-20T10:00:00Z"
+                  updatedAt: "2026-12-20T10:00:00Z"
+                initialActiveRole: "warehouse_manager"
+                unrestrictedRoleSwitcher: true
+                redirectPath: "/uk/w/01940000-0000-7000-8000-000000009001"
+                baselineSummary: null
+                reconciliation: null
+        "201":
+          description: New solo Sandbox Warehouse provisioned and seeded with balanced ~95-day baseline
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SandboxProvisionResponse"
+              example:
+                created: true
+                warehouse:
+                  id: "01940000-0000-7000-8000-000000009001"
+                  name: "Sandbox Warehouse"
+                  timezone: "Europe/Kyiv"
+                  isSandbox: true
+                  sandboxSeededAt: "2026-12-25T12:00:00Z"
+                  ageDays: 0
+                  createdAt: "2026-12-25T12:00:00Z"
+                  updatedAt: "2026-12-25T12:00:00Z"
+                initialActiveRole: "warehouse_manager"
+                unrestrictedRoleSwitcher: true
+                redirectPath: "/uk/w/01940000-0000-7000-8000-000000009001"
+                baselineSummary:
+                  activeBinsCount: 35
+                  zonesCount: 5
+                  skusCount: 24
+                  baseUomFamiliesCount: 2
+                  partnersCount: 6
+                  putawayRulesCount: 18
+                  frozenBinsCount: 2
+                  ledgerEntriesCount: 214
+                  historySpanDays: 95
+                  externalImageAssetsCount: 0
+                  logicalFootprintBytes: 312000
+                reconciliation:
+                  ledgerDiscrepancyCount: 0
+                  ownerInProgressTaskCount: 1
+                  frozenBinsMissingHoldCount: 0
+                  openPutawayTasksMissingCommitmentCount: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          description: Seeding or reconciliation failed; entire transaction rolled back atomically
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "INTERNAL_ERROR"
+                message: "Could not prepare your Sandbox Warehouse right now. Please try again."
+                details:
+                  reason: "sandbox.provision_failed"
+
+  /api/w/{warehouseId}/sandbox/reset-preflight:
+    get:
+      summary: Inspect Sandbox Reset eligibility, active-work warnings, and cooldown status
+      description: |
+        Called before opening SCR-03 (Sandbox Reset Confirmation Dialog) from SCR-04 or SCR-05
+        (US-02, AC-04, AC-05, AC-07). Hides existence (`404`) from non-members; denies non-owners
+        (including non-owner System Administrators) and Custom Warehouses (`403`).
+      operationId: getSandboxResetPreflight
+      tags: [Sandbox]
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      responses:
+        "200":
+          description: Owner-only Sandbox Reset pre-flight state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SandboxResetPreflightResponse"
+              example:
+                warehouseId: "01940000-0000-7000-8000-000000009001"
+                warehouseName: "Sandbox Warehouse"
+                sandboxSeededAt: "2026-12-10T10:00:00Z"
+                ageDays: 15
+                ageNudgeThresholdDays: 14
+                requiresVerbatimName: false
+                activeWorkWarning:
+                  hasActiveInProgressTask: true
+                  activeTaskId: "01940000-0000-7000-8000-000000009100"
+                  activeTaskType: "putaway"
+                  hasNonEmptyCart: false
+                  cartItemCount: 0
+                isResetInProgress: false
+                cooldown:
+                  canResetNow: true
+                  shortCooldownSeconds: 60
+                  shortCooldownRemainingSeconds: 0
+                  dailyResetsLimit: 10
+                  dailyResetsUsed: 2
+                  dailyResetsRemaining: 8
+                  retryAfterSeconds: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Actor is not the Warehouse Owner or target is a Custom Warehouse
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ownerRequired:
+                  summary: Non-owner (including non-owner System Administrator)
+                  value:
+                    code: "FORBIDDEN"
+                    message: "Only the Warehouse Owner can reset a Sandbox Warehouse."
+                    details:
+                      reason: "sandbox.owner_required"
+                customWarehouseForbidden:
+                  summary: Target is a Custom Warehouse
+                  value:
+                    code: "FORBIDDEN"
+                    message: "Sandbox Reset can never run on a Custom Warehouse."
+                    details:
+                      reason: "sandbox.not_sandbox_warehouse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/w/{warehouseId}/sandbox/reset:
+    post:
+      summary: Atomically wipe and deterministically re-seed a solo Sandbox Warehouse
+      description: |
+        Owner-only 1-click Sandbox Reset (US-02, AC-03, AC-04, AC-05, AC-07, SCR-03). Requires no
+        verbatim warehouse-name confirmation. Acquires exclusive PostgreSQL transaction-scoped
+        advisory lock (`pg_try_advisory_xact_lock`), verifies durable cooldown limits in
+        `auth_rate_limits` (`sandbox_reset_short`: 1/60s, `sandbox_reset_daily`: 10/24h), wipes
+        operational child-to-parent rows (plus any legacy non-owner memberships if present
+        pre-Step-9), preserves warehouse identity/name/timezone/owner membership and
+        `audit_balance_view_logs`, re-seeds the fresh ~95-day baseline (zero external image
+        assets), verifies zero reconciliation drift, resets `activeRole` to `warehouse_manager`,
+        and records cooldown events strictly on commit.
+      operationId: resetSandboxWarehouse
+      tags: [Sandbox]
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SandboxResetRequest"
+            example:
+              locale: "uk"
+      responses:
+        "200":
+          description: Sandbox Warehouse reset and reconciled to zero discrepancy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SandboxResetResponse"
+              example:
+                warehouse:
+                  id: "01940000-0000-7000-8000-000000009001"
+                  name: "Sandbox Warehouse"
+                  timezone: "Europe/Kyiv"
+                  isSandbox: true
+                  sandboxSeededAt: "2026-12-25T13:05:00Z"
+                  ageDays: 0
+                  createdAt: "2026-12-20T10:00:00Z"
+                  updatedAt: "2026-12-25T13:05:00Z"
+                activeRole: "warehouse_manager"
+                clearActiveWorkBanner: true
+                clearClientCache: true
+                redirectPath: "/uk/w/01940000-0000-7000-8000-000000009001?notice=sandbox_reset"
+                baselineSummary:
+                  activeBinsCount: 35
+                  zonesCount: 5
+                  skusCount: 24
+                  baseUomFamiliesCount: 2
+                  partnersCount: 6
+                  putawayRulesCount: 18
+                  frozenBinsCount: 2
+                  ledgerEntriesCount: 214
+                  historySpanDays: 95
+                  externalImageAssetsCount: 0
+                  logicalFootprintBytes: 312000
+                reconciliation:
+                  ledgerDiscrepancyCount: 0
+                  ownerInProgressTaskCount: 1
+                  frozenBinsMissingHoldCount: 0
+                  openPutawayTasksMissingCommitmentCount: 0
+                cooldown:
+                  canResetNow: false
+                  shortCooldownSeconds: 60
+                  shortCooldownRemainingSeconds: 60
+                  dailyResetsLimit: 10
+                  dailyResetsUsed: 3
+                  dailyResetsRemaining: 7
+                  retryAfterSeconds: 60
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Actor is not the Warehouse Owner or target is a Custom Warehouse
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                ownerRequired:
+                  summary: Non-owner (including non-owner System Administrator)
+                  value:
+                    code: "FORBIDDEN"
+                    message: "Only the Warehouse Owner can reset a Sandbox Warehouse."
+                    details:
+                      reason: "sandbox.owner_required"
+                customWarehouseForbidden:
+                  summary: Target is a Custom Warehouse
+                  value:
+                    code: "FORBIDDEN"
+                    message: "Sandbox Reset can never run on a Custom Warehouse."
+                    details:
+                      reason: "sandbox.not_sandbox_warehouse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Reset already in progress or floor mutation holds shared advisory lock (cooldown not consumed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "CONFLICT"
+                message: "A Sandbox Reset or active floor mutation is currently running. Please wait a moment and try again."
+                details:
+                  reason: "sandbox.reset_in_progress"
+        "429":
+          description: Durable Sandbox Reset cooldown active (1/60s or 10/24h; failed attempt does not consume budget)
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                shortCooldown:
+                  summary: Short 60-second cooldown active
+                  value:
+                    code: "RATE_LIMITED"
+                    message: "Please wait before resetting your Sandbox Warehouse again."
+                    details:
+                      reason: "sandbox.reset_cooldown_active"
+                      scope: "sandbox_reset_short"
+                      retryAfterSeconds: 42
+                dailyCooldown:
+                  summary: Daily 10-reset ceiling reached
+                  value:
+                    code: "RATE_LIMITED"
+                    message: "Daily Sandbox Reset limit reached (10 per 24 hours)."
+                    details:
+                      reason: "sandbox.reset_cooldown_active"
+                      scope: "sandbox_reset_daily"
+                      retryAfterSeconds: 14400
+        "500":
+          description: Reset or reconciliation failed; rolled back atomically without consuming cooldown budget
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "INTERNAL_ERROR"
+                message: "Sandbox Reset failed and all changes were rolled back. Please try again."
+                details:
+                  reason: "sandbox.reset_failed"
+
+  /api/w/{warehouseId}/invitations:
+    post:
+      summary: Solo-sandbox delta — block new Pending Invitations on Sandbox Warehouse
+      description: |
+        Contract delta for existing Server Action `createPendingInvitationAction` in
+        `src/modules/warehouses/presentation/staff-actions.ts` (US-02, AC-06, SCR-05). Custom
+        Warehouse behavior stays unchanged (see `auth-warehouses-shell`). On a Sandbox
+        Warehouse (`is_sandbox = true`), new invitations are unconditionally rejected without
+        modifying memberships or silently evicting pre-Step-9 legacy members.
+      operationId: createSandboxBlockedInvitationDelta
+      tags: [Solo Sandbox Guards]
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WarehouseInvitationCreateInput"
+            example:
+              grantedRoles: ["picker"]
+      responses:
+        "201":
+          description: Pending Invitation created (Custom Warehouse only; unchanged from auth-warehouses-shell)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseInvitationCreatedResponse"
+              example:
+                invitationId: "01940000-0000-7000-8000-000000009201"
+                invitePath: "/uk/invite/example-token-placeholder"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Blocked on solo Sandbox Warehouse (or non-admin actor on Custom Warehouse)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "FORBIDDEN"
+                message: "A Sandbox Warehouse is strictly solo and accepts no additional invitations."
+                details:
+                  reason: "sandbox.invite_blocked"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/QuotaOrConflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}/members/direct-add:
+    post:
+      summary: Solo-sandbox delta — block direct member additions on Sandbox Warehouse
+      description: |
+        Contract delta for existing Server Action `directAddWarehouseMemberAction` in
+        `src/modules/warehouses/presentation/staff-actions.ts` (US-02, AC-06, SCR-05). Custom
+        Warehouse behavior stays unchanged (see `auth-warehouses-shell`). On a Sandbox
+        Warehouse (`is_sandbox = true`), direct additions are unconditionally rejected.
+      operationId: directAddSandboxBlockedMemberDelta
+      tags: [Solo Sandbox Guards]
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DirectAddMemberInput"
+            example:
+              identifier: "colleague@example.test"
+              grantedRoles: ["picker"]
+      responses:
+        "201":
+          description: Member added directly (Custom Warehouse only; unchanged from auth-warehouses-shell)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectAddMemberResponse"
+              example:
+                membershipId: "01940000-0000-7000-8000-000000009202"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Blocked on solo Sandbox Warehouse (or non-admin actor on Custom Warehouse)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "FORBIDDEN"
+                message: "A Sandbox Warehouse is strictly solo and accepts no additional members."
+                details:
+                  reason: "sandbox.invite_blocked"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/QuotaOrConflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/w/{warehouseId}:
+    delete:
+      summary: Solo-sandbox delta — permanently delete Sandbox or Custom Warehouse via Danger Zone
+      description: |
+        Contract delta for existing Server Action `deleteWarehouseInDangerZoneAction` in
+        `src/modules/warehouses/presentation/staff-actions.ts` (US-02, AC-06, AC-07, SCR-06).
+        Strictly Warehouse Owner only with verbatim, case-sensitive `confirmationName` matching
+        `warehouses.name`. Atomically deletes the warehouse, memberships, and Pending Invitations
+        without consuming `sandbox_reset_short` / `sandbox_reset_daily` cooldown budgets.
+      operationId: deleteWarehouseInDangerZoneDelta
+      tags: [Solo Sandbox Guards]
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DangerZoneDeleteRequest"
+            example:
+              confirmationName: "Sandbox Warehouse"
+              locale: "uk"
+      responses:
+        "200":
+          description: Warehouse permanently deleted; redirect destination resolved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DangerZoneDeleteResponse"
+              example:
+                deletedWarehouseId: "01940000-0000-7000-8000-000000009001"
+                nextWarehouseId: null
+                redirectPath: "/uk/onboarding?notice=warehouse_deleted"
+        "400":
+          description: Verbatim warehouse name confirmation did not match (zero data deleted)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "VALIDATION_ERROR"
+                message: "Warehouse name confirmation must match verbatim."
+                details:
+                  reason: "warehouses.danger_zone_name_mismatch"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Actor is not the Warehouse Owner
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "FORBIDDEN"
+                message: "Only the Warehouse Owner can permanently delete this warehouse."
+                details:
+                  reason: "warehouses.owner_required"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Sandbox Reset holds the exclusive advisory lock on this Sandbox Warehouse
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "CONFLICT"
+                message: "Cannot delete while a Sandbox Reset is running. Please wait and try again."
+                details:
+                  reason: "sandbox.reset_in_progress"
+
+  /api/w/{warehouseId}/analytics/overview:
+    get:
+      summary: Fetch role-discriminated Operational Overview summary (SCR-04, 9s gated polling)
+      description: |
+        Returns one of three server-discriminated DTOs (`management`, `floor`, or `auditor`)
+        keyed by `viewKind` (US-03, US-06, AC-08..AC-11, AC-20). Management stock metrics are
+        omitted server-side for the 6 floor/operator roles. `inventory_auditor` receives strictly
+        generic personal Blind Recount Task queue counts with zero balances, SKU lists, pending
+        adjustments, Short-Pick freezes/reasons, shortage alerts, or Sandbox age-nudge. Triggers
+        the 10-minute deduplicated `audit_balance_view_logs` conditional upsert exclusively for
+        `warehouse_manager` and `system_administrator`.
+      operationId: getOperationalOverview
+      tags: [Analytics]
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      responses:
+        "200":
+          description: Role-adapted Operational Overview summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalOverviewResponse"
+              examples:
+                management:
+                  summary: Warehouse Manager / Supervisor or System Administrator view
+                  value:
+                    viewKind: "management"
+                    warehouseId: "01940000-0000-7000-8000-000000009001"
+                    activeRole: "warehouse_manager"
+                    isSandbox: true
+                    isOwner: true
+                    generatedAt: "2026-12-25T13:10:00Z"
+                    polling:
+                      enabled: true
+                      intervalMs: 9000
+                      idleTimeoutMs: 90000
+                    taskCounts:
+                      byTypeAndStatus:
+                        - taskType: "putaway"
+                          status: "open"
+                          count: 3
+                        - taskType: "blind_recount"
+                          status: "open"
+                          count: 1
+                      totalOpenCount: 4
+                      totalInProgressCount: 1
+                      totalBoundPendingCount: 0
+                    documentProgress:
+                      asns:
+                        draft: 0
+                        expected: 1
+                        inReceiving: 1
+                        received: 0
+                        discrepancy: 1
+                        closed: 0
+                        cancelled: 0
+                      outboundOrders:
+                        new: 1
+                        allocated: 1
+                        inPicking: 0
+                        picked: 0
+                        checked: 1
+                        packed: 1
+                        shipped: 12
+                        cancelled: 0
+                        onHoldCount: 0
+                        vipOpenCount: 1
+                    stockSummary:
+                      stockedActiveSkuCount: 22
+                      activeStorageBinCount: 25
+                      occupiedStorageBinCount: 18
+                      quarantineLotCount: 1
+                    frozenBins:
+                      totalFrozenCount: 2
+                      byOrigin:
+                        manual: 0
+                        shortPick: 1
+                        cycleCount: 1
+                      shortPickReasons:
+                        - reasonCode: "short_pick_discrepancy"
+                          count: 1
+                    shortageAlerts:
+                      openOutboundShortageCount: 0
+                      openOutboundDamagedCount: 0
+                      shortShippedLast30DaysCount: 0
+                    pendingDiscrepancyAdjustmentCount: 1
+                    sandboxAgeNotice:
+                      sandboxSeededAt: "2026-12-10T10:00:00Z"
+                      ageDays: 15
+                      thresholdDays: 14
+                      canReset: true
+                    quickActions:
+                      - key: "analytics"
+                        href: "/analytics"
+                      - key: "quarantine"
+                        href: "/inbound/quarantine"
+                      - key: "audit_adjustments"
+                        href: "/audit?tab=adjustments"
+                floor:
+                  summary: Floor or dispatcher role view (management metrics omitted server-side)
+                  value:
+                    viewKind: "floor"
+                    warehouseId: "01940000-0000-7000-8000-000000009001"
+                    activeRole: "picker"
+                    isSandbox: true
+                    generatedAt: "2026-12-25T13:10:00Z"
+                    polling:
+                      enabled: true
+                      intervalMs: 9000
+                      idleTimeoutMs: 90000
+                    roleQueue:
+                      queueRole: "picker"
+                      openPutawayTaskCount: 3
+                      openPutbackTaskCount: 0
+                      openPickTaskCount: 1
+                      needsTargetBinCount: 0
+                    activeWork:
+                      hasActiveWork: true
+                      activeTaskId: "01940000-0000-7000-8000-000000009100"
+                      activeTaskType: "putaway"
+                      activeTaskStatus: "in_progress"
+                      cartItemCount: 0
+                    shortcuts:
+                      - key: "resume_active_task"
+                        href: "/tasks"
+                      - key: "open_tasks_queue"
+                        href: "/tasks"
+                auditor:
+                  summary: Strictly redacted Inventory Auditor view (no balances or variance hints)
+                  value:
+                    viewKind: "auditor"
+                    warehouseId: "01940000-0000-7000-8000-000000009001"
+                    activeRole: "inventory_auditor"
+                    isSandbox: true
+                    generatedAt: "2026-12-25T13:10:00Z"
+                    polling:
+                      enabled: true
+                      intervalMs: 9000
+                      idleTimeoutMs: 90000
+                    recountQueue:
+                      openBlindRecountCount: 1
+                      myInProgressRecountTaskId: null
+                      myInProgressRecountBinBarcode: null
+                      hasActiveWork: false
+                    shortcuts:
+                      - key: "open_recount_queue"
+                        href: "/audit?tab=recounts"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/w/{warehouseId}/analytics/dashboard:
+    get:
+      summary: Fetch management-only Analytical Dashboard snapshot (SCR-07, manual refresh only)
+      description: |
+        Single cohesive snapshot preventing incompatible multi-unit sums and avoiding parallel
+        rate-limit/cold-start hits (US-04, US-05, US-06, AC-12..AC-20). Zero automatic 9-second
+        background polling (`polling.enabled: false`). Restricted strictly to active
+        `warehouse_manager` or `system_administrator` memberships (`403` for the other 7 roles,
+        `404` hide-existence for non-members). Validates `periodDays` (`7|30|90`) and
+        `deadStockDays` (`30|60|90`) strictly with zero silent fallback. Checks and records
+        durable `analytics_manual_refresh` cooldown (1 per 5s per `(warehouse, user)`) strictly
+        when `refresh=true`. Writes the 10-minute deduplicated `audit_balance_view_logs` upsert.
+      operationId: getAnalyticalDashboard
+      tags: [Analytics]
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - in: query
+          name: periodDays
+          description: Allowed values are strictly 7, 30, or 90 (unsupported values return 400).
+          schema:
+            type: integer
+            enum: [7, 30, 90]
+            default: 30
+        - in: query
+          name: deadStockDays
+          description: Allowed values are strictly 30, 60, or 90 (unsupported values return 400).
+          schema:
+            type: integer
+            enum: [30, 60, 90]
+            default: 30
+        - in: query
+          name: baseUom
+          description: |
+            Single Base UoM family isolating ABC Classification, daily flow trends, and shrinkage.
+            Defaults to the Base UoM with the highest active SKU count (alphabetical tie-break).
+          schema:
+            $ref: "#/components/schemas/BaseUom"
+        - in: query
+          name: refresh
+          description: |
+            True only when triggered by the SCR-07 manual Refresh button. Initial page loads and
+            filter changes omit this flag or pass false and do not consume the 5-second cooldown.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Management Analytical Dashboard snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticalDashboardResponse"
+              example:
+                warehouseId: "01940000-0000-7000-8000-000000009001"
+                timezone: "Europe/Kyiv"
+                generatedAt: "2026-12-25T13:12:00Z"
+                polling:
+                  enabled: false
+                filters:
+                  periodDays: 30
+                  deadStockDays: 30
+                  selectedBaseUom: "piece"
+                  availableBaseUoms:
+                    - baseUom: "piece"
+                      activeSkuCount: 16
+                    - baseUom: "gram"
+                      activeSkuCount: 8
+                history:
+                  earliestRecordAt: "2026-09-21T08:00:00Z"
+                  recordedCalendarDays: 95
+                  isShortForPeriod: false
+                  isShortForDeadStock: false
+                refreshCooldown:
+                  cooldownSeconds: 5
+                  retryAfterSeconds: 0
+                spaceUtilization:
+                  zones:
+                    - zoneId: "01940000-0000-7000-8000-000000001002"
+                      zoneCode: "STG"
+                      zoneDisplayName: "Main Storage"
+                      activeStorageBinCount: 25
+                      occupiedStorageBinCount: 18
+                      fillRatePercent: 72.0
+                      softFrozenBinCount: 2
+                    - zoneId: "01940000-0000-7000-8000-000000001006"
+                      zoneCode: "STG2"
+                      zoneDisplayName: "Reserve Storage"
+                      activeStorageBinCount: 0
+                      occupiedStorageBinCount: 0
+                      fillRatePercent: null
+                      softFrozenBinCount: 0
+                  totalActiveStorageBinCount: 25
+                  totalOccupiedStorageBinCount: 18
+                  totalFillRatePercent: 72.0
+                  totalSoftFrozenBinCount: 2
+                abcClassification:
+                  baseUom: "piece"
+                  hasShippedVolume: true
+                  totalDispatchedQuantity: 420
+                  zeroVolumeActiveSkuCount: 4
+                  totalActiveSkuCount: 16
+                  classCounts:
+                    a: 3
+                    b: 4
+                    c: 5
+                  items:
+                    - skuId: "01940000-0000-7000-8000-000000002001"
+                      skuCode: "SKU-LED-01"
+                      skuName: "LED Lamp E27"
+                      dispatchedQuantity: 180
+                      sharePercent: 42.86
+                      cumulativeSharePercent: 42.86
+                      classification: "A"
+                deadStock:
+                  thresholdDays: 30
+                  actionableLotCount: 2
+                  excludedHeldOrExpiredLotCount: 2
+                  actionableLots:
+                    - skuId: "01940000-0000-7000-8000-000000002010"
+                      skuCode: "SKU-MUG-10"
+                      skuName: "Ceramic Mug 350ml"
+                      baseUom: "piece"
+                      batchId: null
+                      batchNumber: null
+                      expiryDate: null
+                      binId: "01940000-0000-7000-8000-000000001210"
+                      binCanonicalAddress: "STG-B-2-1-A"
+                      quantityOnHand: 24
+                      earliestReceiptAt: "2026-09-22T09:00:00Z"
+                      ageDays: 94
+                      isBatchOnHold: false
+                      isExpired: false
+                  excludedLots:
+                    - skuId: "01940000-0000-7000-8000-000000002011"
+                      skuCode: "SKU-OIL-11"
+                      skuName: "Olive Oil 500ml"
+                      baseUom: "piece"
+                      batchId: "01940000-0000-7000-8000-000000002511"
+                      batchNumber: "LOT-2026-01"
+                      expiryDate: "2026-11-01"
+                      binId: "01940000-0000-7000-8000-000000001211"
+                      binCanonicalAddress: "STG-B-2-2-A"
+                      quantityOnHand: 12
+                      earliestReceiptAt: "2026-09-22T09:00:00Z"
+                      ageDays: 94
+                      isBatchOnHold: false
+                      isExpired: true
+                flowTrends:
+                  baseUom: "piece"
+                  timezone: "Europe/Kyiv"
+                  totals:
+                    inboundSupplierReceiptQuantity: 510
+                    outboundDispatchQuantity: 420
+                    quarantineReturnToSupplierQuantity: 6
+                  points:
+                    - date: "2026-12-24"
+                      isPartialCurrentDay: false
+                      inboundSupplierReceiptQuantity: 20
+                      outboundDispatchQuantity: 15
+                      quarantineReturnToSupplierQuantity: 0
+                    - date: "2026-12-25"
+                      isPartialCurrentDay: true
+                      inboundSupplierReceiptQuantity: 0
+                      outboundDispatchQuantity: 10
+                      quarantineReturnToSupplierQuantity: 0
+                exceptions:
+                  checkerDiscrepancyLineCount: 2
+                  checkerShortageLineCount: 1
+                  checkerDamagedLineCount: 1
+                  distinctShortPickFreezeHoldCount: 1
+                  activeShortPickFreezeHoldCount: 1
+                  resolvedShortPickFreezeHoldCount: 0
+                  nonDoubleCountCaveat: true
+                cycleCountAccuracy:
+                  completedTaskCount: 3
+                  exactMatchTaskCount: 1
+                  varianceOrUnmatchedTaskCount: 2
+                  unmatchedFindingTaskCount: 1
+                  accuracyPercent: 33.33
+                  pendingReviewCount: 1
+                  excludedCancelledTaskCount: 1
+                  excludedRejectedAttemptCount: 1
+                shrinkageAndSurplus:
+                  baseUom: "piece"
+                  totalWriteOffQuantity: 9
+                  quarantineScrapQuantity: 4
+                  otherWriteOffQuantity: 5
+                  totalSurplusQuantity: 3
+                  excludedOpeningBalanceQuantity: 240
+                  byReasonCode:
+                    - reasonCode: "quarantine_scrap"
+                      direction: "write_off"
+                      quantity: 4
+                    - reasonCode: "cycle_count_variance"
+                      direction: "write_off"
+                      quantity: 5
+                    - reasonCode: "found_stock"
+                      direction: "surplus"
+                      quantity: 3
+                    - reasonCode: "opening_balance"
+                      direction: "excluded_opening_balance"
+                      quantity: 240
+                selfApprovals:
+                  totalSelfApprovedCount: 1
+                  sandboxSelfApprovedCount: 1
+                  soleSupervisorSelfApprovedCount: 0
+                  records:
+                    - adjustmentId: "01940000-0000-7000-8000-000000008001"
+                      binCanonicalAddress: "STG-A-1-1-B"
+                      selfApprovalBadge: "sandbox_self_approved"
+                      selfApprovalReasonCode: null
+                      resolvedAt: "2026-12-22T15:00:00Z"
+                      reviewPath: "/audit/adjustments/01940000-0000-7000-8000-000000008001"
+        "400":
+          description: Unsupported periodDays, deadStockDays, or baseUom value (no silent fallback)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "VALIDATION_ERROR"
+                message: "periodDays must be 7, 30, or 90 and deadStockDays must be 30, 60, or 90."
+                details:
+                  reason: "analytics.unsupported_filter"
+                  allowedPeriodDays: [7, 30, 90]
+                  allowedDeadStockDays: [30, 60, 90]
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Non-management active role denied access with zero leaked metrics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "FORBIDDEN"
+                message: "Analytical Dashboard is restricted to Warehouse Manager / Supervisor and System Administrator."
+                details:
+                  reason: "analytics.management_role_required"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          description: Durable manual-refresh cooldown active (1 per 5s; only when refresh=true)
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: "RATE_LIMITED"
+                message: "Please wait a few seconds before manually refreshing again."
+                details:
+                  reason: "analytics.refresh_cooldown_active"
+                  scope: "analytics_manual_refresh"
+                  retryAfterSeconds: 4
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Authenticated Better Auth session (cookie-backed in Next.js App Router).
+
+  parameters:
+    WarehouseId:
+      in: path
+      name: warehouseId
+      required: true
+      description: Warehouse UUIDv7 identifier. Non-members receive 404 hide-existence.
+      schema:
+        type: string
+        format: uuid
+
+  headers:
+    RetryAfter:
+      description: Whole seconds remaining before the caller may retry the rate-limited operation.
+      schema:
+        type: integer
+        minimum: 1
+
+  responses:
+    ValidationError:
+      description: Validation failed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "VALIDATION_ERROR"
+            message: "Invalid request payload or query parameters."
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "UNAUTHORIZED"
+            message: "Authentication required."
+    NotFound:
+      description: Resource not found or actor lacks active membership in the warehouse (hide-existence)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "NOT_FOUND"
+            message: "Warehouse not found."
+    QuotaOrConflict:
+      description: Free-tier Seat quota exceeded or domain conflict (Custom Warehouse only)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "QUOTA_EXCEEDED"
+            message: "Free plan limit reached: 5/5 Seats are in use."
+            details:
+              reason: "warehouses.seat_limit_reached"
+    RateLimited:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: "RATE_LIMITED"
+            message: "Too many requests. Please wait and try again."
+
+  schemas:
+    AppErrorCode:
+      type: string
+      enum:
+        - INSUFFICIENT_STOCK
+        - LOCATION_FROZEN
+        - TASK_ALREADY_CLAIMED
+        - QUOTA_EXCEEDED
+        - VALIDATION_ERROR
+        - UNAUTHORIZED
+        - FORBIDDEN
+        - NOT_FOUND
+        - CONFLICT
+        - RATE_LIMITED
+        - INTERNAL_ERROR
+
+    Error:
+      type: object
+      required: [code, message]
+      additionalProperties: false
+      properties:
+        code:
+          $ref: "#/components/schemas/AppErrorCode"
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+          description: Optional structured context carrying snake_case `reason` (`module.error_name`).
+
+    Locale:
+      type: string
+      enum: [uk, en]
+      default: uk
+
+    OperationalRole:
+      type: string
+      enum:
+        - system_administrator
+        - warehouse_manager
+        - wms_operator
+        - receiver
+        - picker
+        - checker
+        - packer
+        - loader
+        - inventory_auditor
+
+    ManagementRole:
+      type: string
+      enum:
+        - system_administrator
+        - warehouse_manager
+
+    FloorRole:
+      type: string
+      enum:
+        - wms_operator
+        - receiver
+        - picker
+        - checker
+        - packer
+        - loader
+
+    BaseUom:
+      type: string
+      enum:
+        - piece
+        - gram
+        - kilogram
+        - milliliter
+        - liter
+        - centimeter
+        - meter
+        - pair
+        - set
+
+    TaskType:
+      type: string
+      enum: [putaway, pick, putback, blind_recount]
+
+    TaskStatus:
+      type: string
+      enum: [open, in_progress, bound_pending, completed, cancelled]
+
+    FreezeHoldReasonCode:
+      type: string
+      enum:
+        - damaged_rack_safety_hazard
+        - quality_contamination_hold
+        - inventory_discrepancy_cycle_count
+        - blocked_access_maintenance
+        - short_pick_discrepancy
+        - other
+
+    LedgerReasonCode:
+      type: string
+      enum:
+        - opening_balance
+        - found_stock
+        - damage_write_off
+        - missing_write_off
+        - cycle_count_variance
+        - quarantine_release_to_good
+        - quarantine_scrap
+        - quarantine_return_to_supplier
+        - putaway_reclaim
+        - putaway_override
+        - outbound_shortage_write_off
+        - outbound_damaged_quarantine
+        - outbound_hold_quarantine
+        - outbound_pick_reclaim
+        - outbound_cart_handoff
+        - outbound_putback_override
+        - other
+
+    SelfApprovalBadge:
+      type: string
+      enum:
+        - sole_supervisor_self_approved
+        - sandbox_self_approved
+
+    SelfApprovalReasonCode:
+      type: string
+      enum:
+        - sole_active_supervisor_override
+        - emergency_stock_release
+        - other
+
+    SandboxWarehouseSummary:
+      type: object
+      required: [id, name, timezone, isSandbox, sandboxSeededAt, ageDays, createdAt, updatedAt]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 2
+          maxLength: 80
+        timezone:
+          type: string
+          maxLength: 64
+        isSandbox:
+          type: boolean
+          const: true
+        sandboxSeededAt:
+          type: [string, "null"]
+          format: date-time
+          description: Latest seed/reset timestamp; null only for legacy pre-Step-9 Sandbox rows.
+        ageDays:
+          type: integer
+          minimum: 0
+          description: Calendar days since `COALESCE(sandbox_seeded_at, created_at)` in warehouse timezone.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SandboxStatusResponse:
+      type: object
+      required: [exists, warehouse]
+      additionalProperties: false
+      properties:
+        exists:
+          type: boolean
+        warehouse:
+          oneOf:
+            - $ref: "#/components/schemas/SandboxWarehouseSummary"
+            - type: "null"
+
+    SandboxProvisionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        locale:
+          $ref: "#/components/schemas/Locale"
+
+    SandboxResetRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        locale:
+          $ref: "#/components/schemas/Locale"
+
+    SandboxBaselineSummary:
+      type: object
+      required:
+        - activeBinsCount
+        - zonesCount
+        - skusCount
+        - baseUomFamiliesCount
+        - partnersCount
+        - putawayRulesCount
+        - frozenBinsCount
+        - ledgerEntriesCount
+        - historySpanDays
+        - externalImageAssetsCount
+        - logicalFootprintBytes
+      additionalProperties: false
+      properties:
+        activeBinsCount:
+          type: integer
+          minimum: 1
+        zonesCount:
+          type: integer
+          const: 5
+        skusCount:
+          type: integer
+          minimum: 1
+        baseUomFamiliesCount:
+          type: integer
+          minimum: 2
+        partnersCount:
+          type: integer
+          minimum: 1
+        putawayRulesCount:
+          type: integer
+          minimum: 1
+        frozenBinsCount:
+          type: integer
+          minimum: 2
+        ledgerEntriesCount:
+          type: integer
+          minimum: 1
+        historySpanDays:
+          type: integer
+          minimum: 90
+        externalImageAssetsCount:
+          type: integer
+          const: 0
+        logicalFootprintBytes:
+          type: integer
+          minimum: 0
+          maximum: 512000
+
+    SandboxReconciliationSummary:
+      type: object
+      required:
+        - ledgerDiscrepancyCount
+        - ownerInProgressTaskCount
+        - frozenBinsMissingHoldCount
+        - openPutawayTasksMissingCommitmentCount
+      additionalProperties: false
+      properties:
+        ledgerDiscrepancyCount:
+          type: integer
+          const: 0
+        ownerInProgressTaskCount:
+          type: integer
+          minimum: 0
+          maximum: 1
+        frozenBinsMissingHoldCount:
+          type: integer
+          const: 0
+        openPutawayTasksMissingCommitmentCount:
+          type: integer
+          const: 0
+
+    SandboxCooldownStatus:
+      type: object
+      required:
+        - canResetNow
+        - shortCooldownSeconds
+        - shortCooldownRemainingSeconds
+        - dailyResetsLimit
+        - dailyResetsUsed
+        - dailyResetsRemaining
+        - retryAfterSeconds
+      additionalProperties: false
+      properties:
+        canResetNow:
+          type: boolean
+        shortCooldownSeconds:
+          type: integer
+          const: 60
+        shortCooldownRemainingSeconds:
+          type: integer
+          minimum: 0
+          maximum: 60
+        dailyResetsLimit:
+          type: integer
+          const: 10
+        dailyResetsUsed:
+          type: integer
+          minimum: 0
+          maximum: 10
+        dailyResetsRemaining:
+          type: integer
+          minimum: 0
+          maximum: 10
+        retryAfterSeconds:
+          type: integer
+          minimum: 0
+
+    SandboxActiveWorkWarning:
+      type: object
+      required:
+        - hasActiveInProgressTask
+        - activeTaskId
+        - activeTaskType
+        - hasNonEmptyCart
+        - cartItemCount
+      additionalProperties: false
+      properties:
+        hasActiveInProgressTask:
+          type: boolean
+        activeTaskId:
+          type: [string, "null"]
+          format: uuid
+        activeTaskType:
+          oneOf:
+            - $ref: "#/components/schemas/TaskType"
+            - type: "null"
+        hasNonEmptyCart:
+          type: boolean
+        cartItemCount:
+          type: integer
+          minimum: 0
+
+    SandboxProvisionResponse:
+      type: object
+      required:
+        - created
+        - warehouse
+        - initialActiveRole
+        - unrestrictedRoleSwitcher
+        - redirectPath
+        - baselineSummary
+        - reconciliation
+      additionalProperties: false
+      properties:
+        created:
+          type: boolean
+        warehouse:
+          $ref: "#/components/schemas/SandboxWarehouseSummary"
+        initialActiveRole:
+          type: string
+          const: warehouse_manager
+        unrestrictedRoleSwitcher:
+          type: boolean
+          const: true
+        redirectPath:
+          type: string
+          maxLength: 255
+        baselineSummary:
+          oneOf:
+            - $ref: "#/components/schemas/SandboxBaselineSummary"
+            - type: "null"
+        reconciliation:
+          oneOf:
+            - $ref: "#/components/schemas/SandboxReconciliationSummary"
+            - type: "null"
+
+    SandboxResetPreflightResponse:
+      type: object
+      required:
+        - warehouseId
+        - warehouseName
+        - sandboxSeededAt
+        - ageDays
+        - ageNudgeThresholdDays
+        - requiresVerbatimName
+        - activeWorkWarning
+        - isResetInProgress
+        - cooldown
+      additionalProperties: false
+      properties:
+        warehouseId:
+          type: string
+          format: uuid
+        warehouseName:
+          type: string
+          minLength: 2
+          maxLength: 80
+        sandboxSeededAt:
+          type: [string, "null"]
+          format: date-time
+        ageDays:
+          type: integer
+          minimum: 0
+        ageNudgeThresholdDays:
+          type: integer
+          minimum: 1
+          default: 14
+        requiresVerbatimName:
+          type: boolean
+          const: false
+        activeWorkWarning:
+          $ref: "#/components/schemas/SandboxActiveWorkWarning"
+        isResetInProgress:
+          type: boolean
+        cooldown:
+          $ref: "#/components/schemas/SandboxCooldownStatus"
+
+    SandboxResetResponse:
+      type: object
+      required:
+        - warehouse
+        - activeRole
+        - clearActiveWorkBanner
+        - clearClientCache
+        - redirectPath
+        - baselineSummary
+        - reconciliation
+        - cooldown
+      additionalProperties: false
+      properties:
+        warehouse:
+          $ref: "#/components/schemas/SandboxWarehouseSummary"
+        activeRole:
+          type: string
+          const: warehouse_manager
+        clearActiveWorkBanner:
+          type: boolean
+          const: true
+        clearClientCache:
+          type: boolean
+          const: true
+        redirectPath:
+          type: string
+          maxLength: 255
+        baselineSummary:
+          $ref: "#/components/schemas/SandboxBaselineSummary"
+        reconciliation:
+          $ref: "#/components/schemas/SandboxReconciliationSummary"
+        cooldown:
+          $ref: "#/components/schemas/SandboxCooldownStatus"
+
+    WarehouseInvitationCreateInput:
+      type: object
+      required: [grantedRoles]
+      additionalProperties: false
+      properties:
+        grantedRoles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/OperationalRole"
+
+    WarehouseInvitationCreatedResponse:
+      type: object
+      required: [invitationId, invitePath]
+      additionalProperties: false
+      properties:
+        invitationId:
+          type: string
+          format: uuid
+        invitePath:
+          type: string
+          maxLength: 255
+
+    DirectAddMemberInput:
+      type: object
+      required: [identifier, grantedRoles]
+      additionalProperties: false
+      properties:
+        identifier:
+          type: string
+          minLength: 3
+          maxLength: 255
+        grantedRoles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/OperationalRole"
+
+    DirectAddMemberResponse:
+      type: object
+      required: [membershipId]
+      additionalProperties: false
+      properties:
+        membershipId:
+          type: string
+          format: uuid
+
+    DangerZoneDeleteRequest:
+      type: object
+      required: [confirmationName]
+      additionalProperties: false
+      properties:
+        confirmationName:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Must match `warehouses.name` verbatim (case-sensitive, no trim).
+        locale:
+          $ref: "#/components/schemas/Locale"
+
+    DangerZoneDeleteResponse:
+      type: object
+      required: [deletedWarehouseId, nextWarehouseId, redirectPath]
+      additionalProperties: false
+      properties:
+        deletedWarehouseId:
+          type: string
+          format: uuid
+        nextWarehouseId:
+          type: [string, "null"]
+          format: uuid
+        redirectPath:
+          type: string
+          maxLength: 255
+
+    OverviewPollingConfig:
+      type: object
+      required: [enabled, intervalMs, idleTimeoutMs]
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+          const: true
+        intervalMs:
+          type: integer
+          const: 9000
+        idleTimeoutMs:
+          type: integer
+          const: 90000
+
+    DashboardPollingConfig:
+      type: object
+      required: [enabled]
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+          const: false
+
+    NavigationShortcut:
+      type: object
+      required: [key, href]
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+          maxLength: 64
+        href:
+          type: string
+          maxLength: 255
+
+    TaskTypeStatusCount:
+      type: object
+      required: [taskType, status, count]
+      additionalProperties: false
+      properties:
+        taskType:
+          $ref: "#/components/schemas/TaskType"
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        count:
+          type: integer
+          minimum: 0
+
+    AsnProgressCounts:
+      type: object
+      required: [draft, expected, inReceiving, received, discrepancy, closed, cancelled]
+      additionalProperties: false
+      properties:
+        draft: { type: integer, minimum: 0 }
+        expected: { type: integer, minimum: 0 }
+        inReceiving: { type: integer, minimum: 0 }
+        received: { type: integer, minimum: 0 }
+        discrepancy: { type: integer, minimum: 0 }
+        closed: { type: integer, minimum: 0 }
+        cancelled: { type: integer, minimum: 0 }
+
+    OutboundOrderProgressCounts:
+      type: object
+      required:
+        - new
+        - allocated
+        - inPicking
+        - picked
+        - checked
+        - packed
+        - shipped
+        - cancelled
+        - onHoldCount
+        - vipOpenCount
+      additionalProperties: false
+      properties:
+        new: { type: integer, minimum: 0 }
+        allocated: { type: integer, minimum: 0 }
+        inPicking: { type: integer, minimum: 0 }
+        picked: { type: integer, minimum: 0 }
+        checked: { type: integer, minimum: 0 }
+        packed: { type: integer, minimum: 0 }
+        shipped: { type: integer, minimum: 0 }
+        cancelled: { type: integer, minimum: 0 }
+        onHoldCount: { type: integer, minimum: 0 }
+        vipOpenCount: { type: integer, minimum: 0 }
+
+    ShortPickReasonCount:
+      type: object
+      required: [reasonCode, count]
+      additionalProperties: false
+      properties:
+        reasonCode:
+          $ref: "#/components/schemas/FreezeHoldReasonCode"
+        count:
+          type: integer
+          minimum: 0
+
+    SandboxAgeNotice:
+      type: object
+      required: [sandboxSeededAt, ageDays, thresholdDays, canReset]
+      additionalProperties: false
+      properties:
+        sandboxSeededAt:
+          type: [string, "null"]
+          format: date-time
+        ageDays:
+          type: integer
+          minimum: 0
+        thresholdDays:
+          type: integer
+          minimum: 1
+          default: 14
+        canReset:
+          type: boolean
+          const: true
+
+    ManagementOverviewResponse:
+      type: object
+      required:
+        - viewKind
+        - warehouseId
+        - activeRole
+        - isSandbox
+        - isOwner
+        - generatedAt
+        - polling
+        - taskCounts
+        - documentProgress
+        - stockSummary
+        - frozenBins
+        - shortageAlerts
+        - pendingDiscrepancyAdjustmentCount
+        - sandboxAgeNotice
+        - quickActions
+      additionalProperties: false
+      properties:
+        viewKind:
+          type: string
+          const: management
+        warehouseId:
+          type: string
+          format: uuid
+        activeRole:
+          $ref: "#/components/schemas/ManagementRole"
+        isSandbox:
+          type: boolean
+        isOwner:
+          type: boolean
+        generatedAt:
+          type: string
+          format: date-time
+        polling:
+          $ref: "#/components/schemas/OverviewPollingConfig"
+        taskCounts:
+          type: object
+          required:
+            - byTypeAndStatus
+            - totalOpenCount
+            - totalInProgressCount
+            - totalBoundPendingCount
+          additionalProperties: false
+          properties:
+            byTypeAndStatus:
+              type: array
+              items:
+                $ref: "#/components/schemas/TaskTypeStatusCount"
+            totalOpenCount: { type: integer, minimum: 0 }
+            totalInProgressCount: { type: integer, minimum: 0 }
+            totalBoundPendingCount: { type: integer, minimum: 0 }
+        documentProgress:
+          type: object
+          required: [asns, outboundOrders]
+          additionalProperties: false
+          properties:
+            asns:
+              $ref: "#/components/schemas/AsnProgressCounts"
+            outboundOrders:
+              $ref: "#/components/schemas/OutboundOrderProgressCounts"
+        stockSummary:
+          type: object
+          required:
+            - stockedActiveSkuCount
+            - activeStorageBinCount
+            - occupiedStorageBinCount
+            - quarantineLotCount
+          additionalProperties: false
+          properties:
+            stockedActiveSkuCount: { type: integer, minimum: 0 }
+            activeStorageBinCount: { type: integer, minimum: 0 }
+            occupiedStorageBinCount: { type: integer, minimum: 0 }
+            quarantineLotCount: { type: integer, minimum: 0 }
+        frozenBins:
+          type: object
+          required: [totalFrozenCount, byOrigin, shortPickReasons]
+          additionalProperties: false
+          properties:
+            totalFrozenCount: { type: integer, minimum: 0 }
+            byOrigin:
+              type: object
+              required: [manual, shortPick, cycleCount]
+              additionalProperties: false
+              properties:
+                manual: { type: integer, minimum: 0 }
+                shortPick: { type: integer, minimum: 0 }
+                cycleCount: { type: integer, minimum: 0 }
+            shortPickReasons:
+              type: array
+              items:
+                $ref: "#/components/schemas/ShortPickReasonCount"
+        shortageAlerts:
+          type: object
+          required:
+            - openOutboundShortageCount
+            - openOutboundDamagedCount
+            - shortShippedLast30DaysCount
+          additionalProperties: false
+          properties:
+            openOutboundShortageCount: { type: integer, minimum: 0 }
+            openOutboundDamagedCount: { type: integer, minimum: 0 }
+            shortShippedLast30DaysCount: { type: integer, minimum: 0 }
+        pendingDiscrepancyAdjustmentCount:
+          type: integer
+          minimum: 0
+        sandboxAgeNotice:
+          oneOf:
+            - $ref: "#/components/schemas/SandboxAgeNotice"
+            - type: "null"
+        quickActions:
+          type: array
+          items:
+            $ref: "#/components/schemas/NavigationShortcut"
+
+    FloorRoleQueue:
+      oneOf:
+        - type: object
+          required:
+            - queueRole
+            - draftAsnCount
+            - expectedAsnCount
+            - discrepancyAsnCount
+            - newOrderCount
+            - allocatedOrderCount
+            - unassignedTaskCount
+          additionalProperties: false
+          properties:
+            queueRole: { type: string, const: wms_operator }
+            draftAsnCount: { type: integer, minimum: 0 }
+            expectedAsnCount: { type: integer, minimum: 0 }
+            discrepancyAsnCount: { type: integer, minimum: 0 }
+            newOrderCount: { type: integer, minimum: 0 }
+            allocatedOrderCount: { type: integer, minimum: 0 }
+            unassignedTaskCount: { type: integer, minimum: 0 }
+        - type: object
+          required:
+            - queueRole
+            - expectedAsnCount
+            - inReceivingAsnCount
+            - openDockTaskCount
+          additionalProperties: false
+          properties:
+            queueRole: { type: string, const: receiver }
+            expectedAsnCount: { type: integer, minimum: 0 }
+            inReceivingAsnCount: { type: integer, minimum: 0 }
+            openDockTaskCount: { type: integer, minimum: 0 }
+        - type: object
+          required:
+            - queueRole
+            - openPutawayTaskCount
+            - openPutbackTaskCount
+            - openPickTaskCount
+            - needsTargetBinCount
+          additionalProperties: false
+          properties:
+            queueRole: { type: string, const: picker }
+            openPutawayTaskCount: { type: integer, minimum: 0 }
+            openPutbackTaskCount: { type: integer, minimum: 0 }
+            openPickTaskCount: { type: integer, minimum: 0 }
+            needsTargetBinCount: { type: integer, minimum: 0 }
+        - type: object
+          required: [queueRole, pickedOrderCount]
+          additionalProperties: false
+          properties:
+            queueRole: { type: string, const: checker }
+            pickedOrderCount: { type: integer, minimum: 0 }
+        - type: object
+          required: [queueRole, checkedOrderCount]
+          additionalProperties: false
+          properties:
+            queueRole: { type: string, const: packer }
+            checkedOrderCount: { type: integer, minimum: 0 }
+        - type: object
+          required: [queueRole, packedOrderCount]
+          additionalProperties: false
+          properties:
+            queueRole: { type: string, const: loader }
+            packedOrderCount: { type: integer, minimum: 0 }
+
+    FloorActiveWorkStatus:
+      type: object
+      required: [hasActiveWork, activeTaskId, activeTaskType, activeTaskStatus, cartItemCount]
+      additionalProperties: false
+      properties:
+        hasActiveWork:
+          type: boolean
+        activeTaskId:
+          type: [string, "null"]
+          format: uuid
+        activeTaskType:
+          oneOf:
+            - $ref: "#/components/schemas/TaskType"
+            - type: "null"
+        activeTaskStatus:
+          oneOf:
+            - $ref: "#/components/schemas/TaskStatus"
+            - type: "null"
+        cartItemCount:
+          type: integer
+          minimum: 0
+
+    FloorOverviewResponse:
+      type: object
+      required:
+        - viewKind
+        - warehouseId
+        - activeRole
+        - isSandbox
+        - generatedAt
+        - polling
+        - roleQueue
+        - activeWork
+        - shortcuts
+      additionalProperties: false
+      properties:
+        viewKind:
+          type: string
+          const: floor
+        warehouseId:
+          type: string
+          format: uuid
+        activeRole:
+          $ref: "#/components/schemas/FloorRole"
+        isSandbox:
+          type: boolean
+        generatedAt:
+          type: string
+          format: date-time
+        polling:
+          $ref: "#/components/schemas/OverviewPollingConfig"
+        roleQueue:
+          $ref: "#/components/schemas/FloorRoleQueue"
+        activeWork:
+          $ref: "#/components/schemas/FloorActiveWorkStatus"
+        shortcuts:
+          type: array
+          items:
+            $ref: "#/components/schemas/NavigationShortcut"
+
+    AuditorOverviewResponse:
+      type: object
+      required:
+        - viewKind
+        - warehouseId
+        - activeRole
+        - isSandbox
+        - generatedAt
+        - polling
+        - recountQueue
+        - shortcuts
+      additionalProperties: false
+      description: Strictly redacted server-side projection containing zero balances, SKUs, pending adjustments, Short-Pick freezes, shortage alerts, or Sandbox age-nudge.
+      properties:
+        viewKind:
+          type: string
+          const: auditor
+        warehouseId:
+          type: string
+          format: uuid
+        activeRole:
+          type: string
+          const: inventory_auditor
+        isSandbox:
+          type: boolean
+        generatedAt:
+          type: string
+          format: date-time
+        polling:
+          $ref: "#/components/schemas/OverviewPollingConfig"
+        recountQueue:
+          type: object
+          required:
+            - openBlindRecountCount
+            - myInProgressRecountTaskId
+            - myInProgressRecountBinBarcode
+            - hasActiveWork
+          additionalProperties: false
+          properties:
+            openBlindRecountCount: { type: integer, minimum: 0 }
+            myInProgressRecountTaskId:
+              type: [string, "null"]
+              format: uuid
+            myInProgressRecountBinBarcode:
+              type: [string, "null"]
+              maxLength: 32
+              pattern: "^[A-Z0-9]{2,8}-[A-Z0-9]{1,4}-[A-Z0-9]{1,4}-[1-9][0-9]?-[A-Z0-9]{1,4}$"
+            hasActiveWork: { type: boolean }
+        shortcuts:
+          type: array
+          items:
+            $ref: "#/components/schemas/NavigationShortcut"
+
+    OperationalOverviewResponse:
+      oneOf:
+        - $ref: "#/components/schemas/ManagementOverviewResponse"
+        - $ref: "#/components/schemas/FloorOverviewResponse"
+        - $ref: "#/components/schemas/AuditorOverviewResponse"
+      discriminator:
+        propertyName: viewKind
+        mapping:
+          management: "#/components/schemas/ManagementOverviewResponse"
+          floor: "#/components/schemas/FloorOverviewResponse"
+          auditor: "#/components/schemas/AuditorOverviewResponse"
+
+    AvailableBaseUomOption:
+      type: object
+      required: [baseUom, activeSkuCount]
+      additionalProperties: false
+      properties:
+        baseUom:
+          $ref: "#/components/schemas/BaseUom"
+        activeSkuCount:
+          type: integer
+          minimum: 0
+
+    AnalyticsFiltersState:
+      type: object
+      required: [periodDays, deadStockDays, selectedBaseUom, availableBaseUoms]
+      additionalProperties: false
+      properties:
+        periodDays:
+          type: integer
+          enum: [7, 30, 90]
+        deadStockDays:
+          type: integer
+          enum: [30, 60, 90]
+        selectedBaseUom:
+          oneOf:
+            - $ref: "#/components/schemas/BaseUom"
+            - type: "null"
+        availableBaseUoms:
+          type: array
+          items:
+            $ref: "#/components/schemas/AvailableBaseUomOption"
+
+    AnalyticsHistorySpan:
+      type: object
+      required: [earliestRecordAt, recordedCalendarDays, isShortForPeriod, isShortForDeadStock]
+      additionalProperties: false
+      properties:
+        earliestRecordAt:
+          type: string
+          format: date-time
+          description: Earliest Stock Ledger timestamp, or `warehouses.created_at` when zero ledger entries exist.
+        recordedCalendarDays:
+          type: integer
+          minimum: 0
+        isShortForPeriod:
+          type: boolean
+        isShortForDeadStock:
+          type: boolean
+
+    AnalyticsRefreshCooldown:
+      type: object
+      required: [cooldownSeconds, retryAfterSeconds]
+      additionalProperties: false
+      properties:
+        cooldownSeconds:
+          type: integer
+          const: 5
+        retryAfterSeconds:
+          type: integer
+          minimum: 0
+          maximum: 5
+
+    ZoneFillRateItem:
+      type: object
+      required:
+        - zoneId
+        - zoneCode
+        - zoneDisplayName
+        - activeStorageBinCount
+        - occupiedStorageBinCount
+        - fillRatePercent
+        - softFrozenBinCount
+      additionalProperties: false
+      properties:
+        zoneId:
+          type: string
+          format: uuid
+        zoneCode:
+          type: string
+          maxLength: 8
+          pattern: "^[A-Z0-9]{2,8}$"
+        zoneDisplayName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        activeStorageBinCount:
+          type: integer
+          minimum: 0
+        occupiedStorageBinCount:
+          type: integer
+          minimum: 0
+        fillRatePercent:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 100
+          description: Null when `activeStorageBinCount === 0` (displayed as no-capacity dash).
+        softFrozenBinCount:
+          type: integer
+          minimum: 0
+
+    AbcClassificationItem:
+      type: object
+      required:
+        - skuId
+        - skuCode
+        - skuName
+        - dispatchedQuantity
+        - sharePercent
+        - cumulativeSharePercent
+        - classification
+      additionalProperties: false
+      properties:
+        skuId:
+          type: string
+          format: uuid
+        skuCode:
+          type: string
+          maxLength: 40
+          pattern: "^[A-Z0-9_-]{1,40}$"
+        skuName:
+          type: string
+          minLength: 1
+          maxLength: 120
+        dispatchedQuantity:
+          type: integer
+          minimum: 1
+        sharePercent:
+          type: number
+          minimum: 0
+          maximum: 100
+        cumulativeSharePercent:
+          type: number
+          minimum: 0
+          maximum: 100
+        classification:
+          type: string
+          enum: [A, B, C]
+
+    DeadStockLotItem:
+      type: object
+      required:
+        - skuId
+        - skuCode
+        - skuName
+        - baseUom
+        - batchId
+        - batchNumber
+        - expiryDate
+        - binId
+        - binCanonicalAddress
+        - quantityOnHand
+        - earliestReceiptAt
+        - ageDays
+        - isBatchOnHold
+        - isExpired
+      additionalProperties: false
+      properties:
+        skuId:
+          type: string
+          format: uuid
+        skuCode:
+          type: string
+          maxLength: 40
+          pattern: "^[A-Z0-9_-]{1,40}$"
+        skuName:
+          type: string
+          minLength: 1
+          maxLength: 120
+        baseUom:
+          $ref: "#/components/schemas/BaseUom"
+        batchId:
+          type: [string, "null"]
+          format: uuid
+        batchNumber:
+          type: [string, "null"]
+          maxLength: 64
+          pattern: "^[A-Z0-9._/-]{1,64}$"
+        expiryDate:
+          type: [string, "null"]
+          format: date
+        binId:
+          type: string
+          format: uuid
+        binCanonicalAddress:
+          type: string
+          maxLength: 32
+          pattern: "^[A-Z0-9]{2,8}-[A-Z0-9]{1,4}-[A-Z0-9]{1,4}-[1-9][0-9]?-[A-Z0-9]{1,4}$"
+        quantityOnHand:
+          type: integer
+          minimum: 1
+        earliestReceiptAt:
+          type: string
+          format: date-time
+        ageDays:
+          type: integer
+          minimum: 0
+        isBatchOnHold:
+          type: boolean
+        isExpired:
+          type: boolean
+
+    DailyFlowPoint:
+      type: object
+      required:
+        - date
+        - isPartialCurrentDay
+        - inboundSupplierReceiptQuantity
+        - outboundDispatchQuantity
+        - quarantineReturnToSupplierQuantity
+      additionalProperties: false
+      properties:
+        date:
+          type: string
+          format: date
+        isPartialCurrentDay:
+          type: boolean
+        inboundSupplierReceiptQuantity:
+          type: integer
+          minimum: 0
+        outboundDispatchQuantity:
+          type: integer
+          minimum: 0
+        quarantineReturnToSupplierQuantity:
+          type: integer
+          minimum: 0
+
+    ShrinkageReasonBreakdown:
+      type: object
+      required: [reasonCode, direction, quantity]
+      additionalProperties: false
+      properties:
+        reasonCode:
+          $ref: "#/components/schemas/LedgerReasonCode"
+        direction:
+          type: string
+          enum: [write_off, surplus, excluded_opening_balance]
+        quantity:
+          type: integer
+          minimum: 0
+
+    SelfApprovedRecordSummary:
+      type: object
+      required:
+        - adjustmentId
+        - binCanonicalAddress
+        - selfApprovalBadge
+        - selfApprovalReasonCode
+        - resolvedAt
+        - reviewPath
+      additionalProperties: false
+      properties:
+        adjustmentId:
+          type: string
+          format: uuid
+        binCanonicalAddress:
+          type: string
+          maxLength: 32
+          pattern: "^[A-Z0-9]{2,8}-[A-Z0-9]{1,4}-[A-Z0-9]{1,4}-[1-9][0-9]?-[A-Z0-9]{1,4}$"
+        selfApprovalBadge:
+          $ref: "#/components/schemas/SelfApprovalBadge"
+        selfApprovalReasonCode:
+          oneOf:
+            - $ref: "#/components/schemas/SelfApprovalReasonCode"
+            - type: "null"
+        resolvedAt:
+          type: string
+          format: date-time
+        reviewPath:
+          type: string
+          maxLength: 255
+
+    AnalyticalDashboardResponse:
+      type: object
+      required:
+        - warehouseId
+        - timezone
+        - generatedAt
+        - polling
+        - filters
+        - history
+        - refreshCooldown
+        - spaceUtilization
+        - abcClassification
+        - deadStock
+        - flowTrends
+        - exceptions
+        - cycleCountAccuracy
+        - shrinkageAndSurplus
+        - selfApprovals
+      additionalProperties: false
+      properties:
+        warehouseId:
+          type: string
+          format: uuid
+        timezone:
+          type: string
+          maxLength: 64
+        generatedAt:
+          type: string
+          format: date-time
+        polling:
+          $ref: "#/components/schemas/DashboardPollingConfig"
+        filters:
+          $ref: "#/components/schemas/AnalyticsFiltersState"
+        history:
+          $ref: "#/components/schemas/AnalyticsHistorySpan"
+        refreshCooldown:
+          $ref: "#/components/schemas/AnalyticsRefreshCooldown"
+        spaceUtilization:
+          type: object
+          required:
+            - zones
+            - totalActiveStorageBinCount
+            - totalOccupiedStorageBinCount
+            - totalFillRatePercent
+            - totalSoftFrozenBinCount
+          additionalProperties: false
+          properties:
+            zones:
+              type: array
+              items:
+                $ref: "#/components/schemas/ZoneFillRateItem"
+            totalActiveStorageBinCount: { type: integer, minimum: 0 }
+            totalOccupiedStorageBinCount: { type: integer, minimum: 0 }
+            totalFillRatePercent:
+              type: [number, "null"]
+              minimum: 0
+              maximum: 100
+            totalSoftFrozenBinCount: { type: integer, minimum: 0 }
+        abcClassification:
+          type: object
+          required:
+            - baseUom
+            - hasShippedVolume
+            - totalDispatchedQuantity
+            - zeroVolumeActiveSkuCount
+            - totalActiveSkuCount
+            - classCounts
+            - items
+          additionalProperties: false
+          properties:
+            baseUom:
+              oneOf:
+                - $ref: "#/components/schemas/BaseUom"
+                - type: "null"
+            hasShippedVolume: { type: boolean }
+            totalDispatchedQuantity: { type: integer, minimum: 0 }
+            zeroVolumeActiveSkuCount: { type: integer, minimum: 0 }
+            totalActiveSkuCount: { type: integer, minimum: 0 }
+            classCounts:
+              type: object
+              required: [a, b, c]
+              additionalProperties: false
+              properties:
+                a: { type: integer, minimum: 0 }
+                b: { type: integer, minimum: 0 }
+                c: { type: integer, minimum: 0 }
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/AbcClassificationItem"
+        deadStock:
+          type: object
+          required:
+            - thresholdDays
+            - actionableLotCount
+            - excludedHeldOrExpiredLotCount
+            - actionableLots
+            - excludedLots
+          additionalProperties: false
+          properties:
+            thresholdDays:
+              type: integer
+              enum: [30, 60, 90]
+            actionableLotCount: { type: integer, minimum: 0 }
+            excludedHeldOrExpiredLotCount: { type: integer, minimum: 0 }
+            actionableLots:
+              type: array
+              items:
+                $ref: "#/components/schemas/DeadStockLotItem"
+            excludedLots:
+              type: array
+              items:
+                $ref: "#/components/schemas/DeadStockLotItem"
+        flowTrends:
+          type: object
+          required: [baseUom, timezone, totals, points]
+          additionalProperties: false
+          properties:
+            baseUom:
+              oneOf:
+                - $ref: "#/components/schemas/BaseUom"
+                - type: "null"
+            timezone:
+              type: string
+              maxLength: 64
+            totals:
+              type: object
+              required:
+                - inboundSupplierReceiptQuantity
+                - outboundDispatchQuantity
+                - quarantineReturnToSupplierQuantity
+              additionalProperties: false
+              properties:
+                inboundSupplierReceiptQuantity: { type: integer, minimum: 0 }
+                outboundDispatchQuantity: { type: integer, minimum: 0 }
+                quarantineReturnToSupplierQuantity: { type: integer, minimum: 0 }
+            points:
+              type: array
+              items:
+                $ref: "#/components/schemas/DailyFlowPoint"
+        exceptions:
+          type: object
+          required:
+            - checkerDiscrepancyLineCount
+            - checkerShortageLineCount
+            - checkerDamagedLineCount
+            - distinctShortPickFreezeHoldCount
+            - activeShortPickFreezeHoldCount
+            - resolvedShortPickFreezeHoldCount
+            - nonDoubleCountCaveat
+          additionalProperties: false
+          properties:
+            checkerDiscrepancyLineCount: { type: integer, minimum: 0 }
+            checkerShortageLineCount: { type: integer, minimum: 0 }
+            checkerDamagedLineCount: { type: integer, minimum: 0 }
+            distinctShortPickFreezeHoldCount: { type: integer, minimum: 0 }
+            activeShortPickFreezeHoldCount: { type: integer, minimum: 0 }
+            resolvedShortPickFreezeHoldCount: { type: integer, minimum: 0 }
+            nonDoubleCountCaveat:
+              type: boolean
+              const: true
+        cycleCountAccuracy:
+          type: object
+          required:
+            - completedTaskCount
+            - exactMatchTaskCount
+            - varianceOrUnmatchedTaskCount
+            - unmatchedFindingTaskCount
+            - accuracyPercent
+            - pendingReviewCount
+            - excludedCancelledTaskCount
+            - excludedRejectedAttemptCount
+          additionalProperties: false
+          properties:
+            completedTaskCount: { type: integer, minimum: 0 }
+            exactMatchTaskCount: { type: integer, minimum: 0 }
+            varianceOrUnmatchedTaskCount: { type: integer, minimum: 0 }
+            unmatchedFindingTaskCount: { type: integer, minimum: 0 }
+            accuracyPercent:
+              type: [number, "null"]
+              minimum: 0
+              maximum: 100
+            pendingReviewCount: { type: integer, minimum: 0 }
+            excludedCancelledTaskCount: { type: integer, minimum: 0 }
+            excludedRejectedAttemptCount: { type: integer, minimum: 0 }
+        shrinkageAndSurplus:
+          type: object
+          required:
+            - baseUom
+            - totalWriteOffQuantity
+            - quarantineScrapQuantity
+            - otherWriteOffQuantity
+            - totalSurplusQuantity
+            - excludedOpeningBalanceQuantity
+            - byReasonCode
+          additionalProperties: false
+          properties:
+            baseUom:
+              oneOf:
+                - $ref: "#/components/schemas/BaseUom"
+                - type: "null"
+            totalWriteOffQuantity: { type: integer, minimum: 0 }
+            quarantineScrapQuantity: { type: integer, minimum: 0 }
+            otherWriteOffQuantity: { type: integer, minimum: 0 }
+            totalSurplusQuantity: { type: integer, minimum: 0 }
+            excludedOpeningBalanceQuantity: { type: integer, minimum: 0 }
+            byReasonCode:
+              type: array
+              items:
+                $ref: "#/components/schemas/ShrinkageReasonBreakdown"
+        selfApprovals:
+          type: object
+          required:
+            - totalSelfApprovedCount
+            - sandboxSelfApprovedCount
+            - soleSupervisorSelfApprovedCount
+            - records
+          additionalProperties: false
+          properties:
+            totalSelfApprovedCount: { type: integer, minimum: 0 }
+            sandboxSelfApprovedCount: { type: integer, minimum: 0 }
+            soleSupervisorSelfApprovedCount: { type: integer, minimum: 0 }
+            records:
+              type: array
+              items:
+                $ref: "#/components/schemas/SelfApprovedRecordSummary"
