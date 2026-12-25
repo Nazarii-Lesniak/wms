@@ -9,8 +9,8 @@ files_hint: ["src/modules/sandbox/application", "src/modules/sandbox/service.ts"
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T11 — Implement `sandbox` status, provision, preflight, and reset use-cases and facade

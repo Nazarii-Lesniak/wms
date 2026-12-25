@@ -18,7 +18,7 @@
 | T8 | Add indexed read-only `analytics` projection facade to `@/modules/inventory` | infra | Nazarii Lesniak | M | T3 | done | COMMIT |
 | T9 | Enforce solo-sandbox member guards and centralize shared advisory-lock helper in `warehouses` | infra | Nazarii Lesniak | M | T1 | done | COMMIT |
 | T10 | Build `sandbox` wipe orchestrator, advisory-lock, and `auth_rate_limits` cooldown adapters | infra | Nazarii Lesniak | M | T1, T2, T7 | done | COMMIT |
-| T11 | Implement `sandbox` status, provision, preflight, and reset use-cases and facade | app | Nazarii Lesniak | M | T1, T4, T7, T9, T10 | todo | — |
+| T11 | Implement `sandbox` status, provision, preflight, and reset use-cases and facade | app | Nazarii Lesniak | M | T1, T4, T7, T9, T10 | done | COMMIT |
 | T12 | Implement `analytics` read repository, refresh cooldown, and Overview/Dashboard use-cases | app | Nazarii Lesniak | M | T2, T3, T5, T8 | todo | — |
 | T13 | Add Route Handlers for `/api/sandbox`, `/api/w/[warehouseId]/sandbox/*`, and `/api/w/[warehouseId]/analytics/*` | ports | Nazarii Lesniak | M | T11, T12 | todo | — |
 | T14 | Wire `instrumentation.ts` hook, lifted `PollingQueryProvider`, nav access, and bilingual copy keys | wiring | Nazarii Lesniak | M | T6, T12 | todo | — |
