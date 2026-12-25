@@ -163,6 +163,12 @@ describe.skipIf(!hasDatabase)(
       const status = await getCurrentSandboxStatus(ownerId);
       expect(status.ok && status.value.exists).toBe(true);
 
+      // Provision opens as warehouse_manager; switch to system_administrator before admin-gated invite/add guards
+      const switchedForInvites = await switchActiveRole(ownerId, sandboxId, {
+        targetRole: "system_administrator",
+      });
+      expect(switchedForInvites.ok).toBe(true);
+
       const inviteBlocked = await createPendingInvitation(ownerId, sandboxId, {
         grantedRoles: ["picker"],
       });

@@ -229,6 +229,9 @@ export class SandboxWipeAndSeedRepository {
   ): Promise<void> {
     // 1. Audit (preserving audit_balance_view_logs per AC-04)
     await transaction
+      .delete(cycleCountCampaignBins)
+      .where(eq(cycleCountCampaignBins.warehouseId, warehouseId));
+    await transaction
       .delete(unmatchedFindings)
       .where(eq(unmatchedFindings.warehouseId, warehouseId));
     await transaction
@@ -238,13 +241,13 @@ export class SandboxWipeAndSeedRepository {
       .delete(discrepancyAdjustments)
       .where(eq(discrepancyAdjustments.warehouseId, warehouseId));
     await transaction
-      .delete(cycleCountCampaignBins)
-      .where(eq(cycleCountCampaignBins.warehouseId, warehouseId));
-    await transaction
       .delete(cycleCountCampaigns)
       .where(eq(cycleCountCampaigns.warehouseId, warehouseId));
 
-    // 2. Outbound
+    // 2. Tasks (before outbound/inbound/inventory rows referenced via RESTRICT FKs)
+    await transaction.delete(warehouseTasks).where(eq(warehouseTasks.warehouseId, warehouseId));
+
+    // 3. Outbound
     await transaction
       .delete(outboundDiscrepancies)
       .where(eq(outboundDiscrepancies.warehouseId, warehouseId));
@@ -261,9 +264,6 @@ export class SandboxWipeAndSeedRepository {
       .delete(outboundOrderLines)
       .where(eq(outboundOrderLines.warehouseId, warehouseId));
     await transaction.delete(outboundOrders).where(eq(outboundOrders.warehouseId, warehouseId));
-
-    // 3. Tasks
-    await transaction.delete(warehouseTasks).where(eq(warehouseTasks.warehouseId, warehouseId));
 
     // 4. Inbound
     await transaction

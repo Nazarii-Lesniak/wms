@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   auditBalanceViewLogs,
   bins,
+  cycleCountCampaignBins,
+  discrepancyAdjustments,
+  outboundOrders,
   skus,
   stockLedgerEntries,
   warehouses,
@@ -120,6 +123,12 @@ describe("T9: warehouses solo-sandbox guards and shared advisory-lock helper", (
       expect(childIndex).toBeGreaterThanOrEqual(0);
       expect(childIndex).toBeLessThan(warehouseDeleteIndex);
     }
+    expect(deletedTables.indexOf(cycleCountCampaignBins)).toBeLessThan(
+      deletedTables.indexOf(discrepancyAdjustments),
+    );
+    expect(deletedTables.indexOf(warehouseTasks)).toBeLessThan(
+      deletedTables.indexOf(outboundOrders),
+    );
   });
 
   it("lockWarehouseForUpdate throws ResultRollbackError when Sandbox shared lock is contended and skips advisory lock on Custom Warehouse", async () => {

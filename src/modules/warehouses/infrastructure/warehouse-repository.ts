@@ -240,6 +240,9 @@ export class WarehouseRepository {
       .delete(auditBalanceViewLogs)
       .where(eq(auditBalanceViewLogs.warehouseId, warehouseId));
     await transaction
+      .delete(cycleCountCampaignBins)
+      .where(eq(cycleCountCampaignBins.warehouseId, warehouseId));
+    await transaction
       .delete(unmatchedFindings)
       .where(eq(unmatchedFindings.warehouseId, warehouseId));
     await transaction
@@ -249,11 +252,11 @@ export class WarehouseRepository {
       .delete(discrepancyAdjustments)
       .where(eq(discrepancyAdjustments.warehouseId, warehouseId));
     await transaction
-      .delete(cycleCountCampaignBins)
-      .where(eq(cycleCountCampaignBins.warehouseId, warehouseId));
-    await transaction
       .delete(cycleCountCampaigns)
       .where(eq(cycleCountCampaigns.warehouseId, warehouseId));
+
+    // Delete warehouseTasks before outbound/inbound/inventory rows that it references via RESTRICT FKs.
+    await transaction.delete(warehouseTasks).where(eq(warehouseTasks.warehouseId, warehouseId));
 
     await transaction
       .delete(outboundDiscrepancies)
@@ -271,8 +274,6 @@ export class WarehouseRepository {
       .delete(outboundOrderLines)
       .where(eq(outboundOrderLines.warehouseId, warehouseId));
     await transaction.delete(outboundOrders).where(eq(outboundOrders.warehouseId, warehouseId));
-
-    await transaction.delete(warehouseTasks).where(eq(warehouseTasks.warehouseId, warehouseId));
 
     await transaction
       .delete(quarantineDispositions)

@@ -320,16 +320,16 @@ describe.skipIf(!hasDatabase)(
         WHERE schemaname = 'public'
           AND indexname IN (
             'idx_stock_ledger_entries_warehouse_movement_created',
-            'idx_warehouse_tasks_warehouse_status_type',
-            'idx_bin_freeze_holds_warehouse_active_origin',
-            'idx_outbound_orders_warehouse_status_flags'
+            'idx_warehouse_tasks_warehouse_type_status_completed',
+            'idx_bin_freeze_holds_warehouse_origin_placed',
+            'idx_outbound_orders_warehouse_shipped_at'
           )
       `);
       expect(pgIndexes.rows.map((row) => row.indexname).sort()).toEqual([
-        "idx_bin_freeze_holds_warehouse_active_origin",
-        "idx_outbound_orders_warehouse_status_flags",
+        "idx_bin_freeze_holds_warehouse_origin_placed",
+        "idx_outbound_orders_warehouse_shipped_at",
         "idx_stock_ledger_entries_warehouse_movement_created",
-        "idx_warehouse_tasks_warehouse_status_type",
+        "idx_warehouse_tasks_warehouse_type_status_completed",
       ]);
     });
   },
