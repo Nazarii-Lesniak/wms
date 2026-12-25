@@ -170,6 +170,46 @@ C4Container
 
 Primary critical flows seeded here; the `/sdd:sequences sandbox-dashboards` stage expands full coverage across all 20 acceptance criteria.
 
+### US-01: Provision a balanced personal Sandbox Warehouse
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as User
+    participant UI as UI
+    participant S as Service
+    participant D as Data Store
+
+    Note over User,UI: Precondition: Authenticated Account Holder on SCR-01 or SCR-02 chooses Launch Sandbox (never auto-created on signup)
+    User->>UI: Choose Launch Sandbox Warehouse
+    UI->>S: Request solo Sandbox Warehouse provisioning
+    S->>D: Check existing owned Sandbox Warehouse (enforces max one per Account Holder)
+    D-->>S: Lookup result
+    alt Account Holder already owns a Sandbox Warehouse or concurrent double-trigger hits uniqueness
+        S-->>UI: Return existing Sandbox Warehouse (no duplicate, Free Custom Warehouse quota unchanged)
+        UI-->>User: Open existing Sandbox Warehouse on SCR-04
+    else No Sandbox Warehouse owned yet
+        S->>D: Begin atomic unit and create solo Sandbox Warehouse (excluded from Custom Warehouse cap)
+        Note over S,D: persists Sandbox Warehouse with unique single-owner constraint, owner membership, and initial seed timestamp
+        S->>D: Seed deterministic ~95-day relative-dated baseline using zero external image assets
+        Note over S,D: persists ~35 Bins across 5 Zones, ~24 SKUs in at least 2 Base UoM families, SKU Packaging, Batches, 1 Batch Hold, 6 Partners, and ~15-20 Putaway Rules
+        Note over S,D: persists full-stage ASNs, Outbound Orders, Cycle Count Campaign, 2 frozen Bins with Freeze Holds, and ~180-250 Stock Ledger entries spanning ~95 days
+        S->>D: Verify reconciliation across balances, tasks, Freeze Holds, and Putaway Task commitments
+        D-->>S: Reconciliation and constraint result
+        alt Seeding or reconciliation fails
+            S->>D: Roll back entire unit atomically
+            S-->>UI: Provisioning failed with retry guidance
+            UI-->>User: Remain on SCR-01 or SCR-02 with plain-language retry message
+        else Zero ledger discrepancy and all constraints valid
+            S->>D: Commit atomic unit
+            D-->>S: Committed
+            S-->>UI: Provisioned Sandbox Warehouse ready
+            UI-->>User: Open SCR-04 as Warehouse Manager / Supervisor with all 9 roles enabled in SCR-02
+        end
+    end
+    Note over User,D: Postcondition: Account Holder owns at most one Sandbox Warehouse with zero ledger discrepancy, at most one owner in-progress task, and Free Custom Warehouse quota untouched
+```
+
 **Critical flow 1: Atomic Sandbox Reset with advisory-lock contention and cooldown guard**
 
 ```mermaid
@@ -212,6 +252,170 @@ sequenceDiagram
     end
 ```
 
+### US-02a: Solo Sandbox settings, blocked invitations, and Danger Zone deletion
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as User
+    participant UI as UI
+    participant S as Service
+    participant D as Data Store
+
+    Note over User,UI: Precondition: Actor opens SCR-05 Sandbox Settings and Solo Membership for a Sandbox Warehouse
+    User->>UI: Open Sandbox Settings and Membership
+    UI->>S: Request settings and membership state
+    S->>D: Read warehouse type, ownership, and existing memberships
+    D-->>S: Sandbox state and member list
+    S-->>UI: Solo sandbox indicator payload (no shared Seat quota counter and no silent eviction of legacy members)
+    UI-->>User: Render solo sandbox indicator (legacy extra members remain listed if present)
+
+    alt User attempts to create a Pending Invitation or directly add another Account Holder
+        User->>UI: Submit new invitation or direct member add
+        UI->>S: Request membership addition
+        S->>D: Verify target warehouse type is Sandbox Warehouse
+        D-->>S: Target is solo Sandbox Warehouse
+        S-->>UI: Reject addition (no invitation or membership created)
+        Note over S,D: persists nothing (blocks new invitations and direct adds on Sandbox Warehouse)
+        UI-->>User: Explain that a Sandbox Warehouse accepts no additional members
+    else User chooses permanent deletion in Danger Zone
+        User->>UI: Open Danger Zone delete action
+        UI->>S: Request delete authorization check
+        S->>D: Verify membership and Warehouse Owner authority
+        D-->>S: Authorization result
+        alt Actor is non-member or not Warehouse Owner
+            S-->>UI: Hide existence for non-member or deny non-owner
+            UI-->>User: Show access restriction notice
+        else Actor is Warehouse Owner
+            S-->>UI: Authorized to open SCR-06 Danger Zone confirmation
+            UI-->>User: Show SCR-06 requiring verbatim warehouse-name input
+            User->>UI: Submit confirmation input
+            alt Entered name does not match warehouse name verbatim
+                UI-->>User: Keep SCR-06 open with mismatch guidance (zero data deleted)
+            else Verbatim warehouse name matches
+                UI->>S: Confirm permanent Sandbox Warehouse deletion
+                S->>D: Atomically delete Sandbox Warehouse, memberships, and invitations (reset cooldown budget untouched)
+                Note over S,D: persists deletion of Sandbox Warehouse and scoped records (never consumes Sandbox Reset cooldown)
+                D-->>S: Deletion committed
+                S->>D: Check remaining warehouse memberships for Account Holder
+                D-->>S: Remaining count
+                alt Zero warehouses remain
+                    S-->>UI: Deleted with zero remaining warehouses
+                    UI-->>User: Redirect to SCR-01 Onboarding Warehouse Entry
+                else At least one warehouse remains
+                    S-->>UI: Deleted with remaining warehouse target
+                    UI-->>User: Redirect to SCR-04 of another warehouse
+                end
+            end
+        end
+    end
+    Note over User,D: Postcondition: No new member or Pending Invitation can enter a Sandbox Warehouse, legacy extra members are not silently evicted, and Danger Zone deletion remains strictly Warehouse Owner only
+```
+
+### US-02b: Sandbox Reset confirmation pre-flight and concurrent floor mutation guard
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as User
+    participant UI as UI
+    participant S as Service
+    participant D as Data Store
+
+    Note over User,UI: Precondition: Actor invokes Sandbox Reset from SCR-04 age notice or SCR-05, or submits a concurrent floor mutation on a Sandbox Warehouse
+    alt Actor initiates Sandbox Reset dialog pre-flight
+        User->>UI: Click Reset Sandbox
+        UI->>S: Request reset eligibility and owner active-work summary
+        S->>D: Verify membership, Warehouse Owner role, and Sandbox Warehouse flag
+        D-->>S: Access and warehouse-type result
+        alt Non-member, non-owner (incl. non-owner System Administrator), or Custom Warehouse
+            S-->>UI: Hide existence for non-member or explain owner-only Sandbox restriction
+            UI-->>User: Block reset with restriction notice (zero changes)
+        else Authorized Sandbox Owner
+            S->>D: Check owner active in-progress task and non-empty virtual cart
+            D-->>S: Active-work status
+            S-->>UI: Open SCR-03 (warning flag only if active task or cart stock exists)
+            UI-->>User: Render simple confirmation dialog (no verbatim warehouse name required)
+            alt User cancels confirmation
+                UI-->>User: Return to SCR-04 or SCR-05 without modifying data
+            else User confirms Sandbox Reset
+                UI->>S: Trigger Sandbox Reset (executes Critical flow 1)
+                S->>D: Run atomic wipe and ~95-day re-seed under exclusive lock, preserving id, name, timezone, owner, and balance-view logs
+                Note over S,D: persists fresh ~95-day baseline, updated seed timestamp, and reset cooldown event strictly on commit (informs data-model cooldown indexes)
+                D-->>S: Committed with zero ledger drift, matching holds, Putaway Task commitments, and at most one owner in-progress task
+                S-->>UI: Reset complete (active role Warehouse Manager / Supervisor)
+                UI-->>User: Clear stale Active Task/Cart Banner and cached state, redirect to SCR-04 with success notice
+            end
+        end
+    else Another tab submits a floor mutation on the Sandbox Warehouse during active reset
+        User->>UI: Submit floor mutation
+        UI->>S: Request floor mutation
+        S->>D: Begin atomic unit and try shared transaction-scoped lock (skipped on Custom Warehouse)
+        alt Active Sandbox Reset holds exclusive lock
+            D-->>S: Shared lock unavailable
+            S->>D: Roll back immediately without queuing onto re-seeded records
+            Note over S,D: persists nothing (prevents partial or cross-seed mutation)
+            S-->>UI: Immediate conflict rejection
+            UI-->>User: Show conflict wait notice
+        else Shared lock acquired
+            S->>D: Apply floor mutation normally
+            Note over S,D: persists floor mutation safely (auto-releases shared lock on commit)
+            D-->>S: Committed
+            S-->>UI: Mutation succeeded
+            UI-->>User: Confirm floor update
+        end
+    end
+    Note over User,D: Postcondition: Reset warns only when owner holds active work, verifies cross-context reconciliation, preserves balance-view logs, and rejects concurrent floor mutations immediately with zero partial state
+```
+
+### US-03a: Role-adapted Operational Overview and visibility/idle-gated polling
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as User
+    participant UI as UI
+    participant S as Service
+    participant D as Data Store
+
+    Note over User,UI: Precondition: Authenticated warehouse member opens SCR-04 Operational Overview on mobile or desktop
+    User->>UI: Open Operational Overview
+    UI->>S: Request Overview summary for active role
+    S->>D: Verify active membership and current active role
+    D-->>S: Membership, active role, and Sandbox metadata
+    alt Active role is Warehouse Manager / Supervisor or System Administrator
+        S->>D: Read task counts, document progress, stocked SKU/Bin counts, frozen Bins (Short-Pick reasons), shortages, and pending adjustments
+        D-->>S: Management summary data
+        S->>D: Conditional upsert non-redacted balance view (at most once per 10 minutes per actor and warehouse)
+        Note over S,D: persists non-redacted balance-view timestamp only for management roles (deduplicated 10 min)
+        S-->>UI: Management DTO with role-limited quick actions (no supervisor approvals for Admin, no staff settings for Manager) and Sandbox age-nudge flag strictly if owner and past 14-day default
+        UI-->>User: Render management pulse, quick actions, and optional owner Reset shortcut to SCR-03
+    else Active role is WMS Operator / Dispatcher, Receiver, Picker / Storekeeper, Checker, Packer, or Loader / Shipper
+        S->>D: Read role-specific actionable queue counts and actor active task or virtual cart status
+        D-->>S: Floor queue and active-work data (management stock metrics omitted server-side)
+        S-->>UI: Floor DTO matching Active Task/Cart Banner with direct resume shortcuts (no balance-view log written)
+        UI-->>User: Render role-scoped queues and resume shortcuts
+    else Active role is Inventory Auditor
+        S->>D: Read generic personal Blind Recount Task queue counts and active recount status only
+        D-->>S: Redacted recount queue counts
+        S-->>UI: Redacted Auditor DTO (no balances, SKU lists, pending adjustments, Short-Pick freezes, or shortage alerts, and no balance-view log)
+        UI-->>User: Render Blind Recount queue only
+    end
+
+    loop While SCR-04 remains open
+        alt Tab is visible and user interacted within last 90 seconds
+            UI->>S: Refresh Overview summary every 9 seconds
+            S-->>UI: Role-scoped Overview DTO (balance-view log still deduplicated 10 min for management)
+        else Tab is hidden or idle past 90 seconds
+            UI-->>UI: Pause automatic background requests (zero idle polling)
+            User->>UI: Return to tab or interact
+            UI->>S: Resume 9-second refresh cleanly
+            S-->>UI: Fresh role-scoped Overview DTO
+        end
+    end
+    Note over User,D: Postcondition: Each role sees only permitted server-filtered data, Auditor secrecy holds, and zero background requests fire while hidden or idle past 90 seconds
+```
+
 **Critical flow 2: Management Overview polling and role switch to Inventory Auditor**
 
 ```mermaid
@@ -242,6 +446,192 @@ sequenceDiagram
     Analytics-->>Web: Strictly redacted Auditor DTO (no balance-view log written)
     Web-->>Actor: Render Blind Recount queue only (prior 24h view timestamp intact)
 ```
+
+### US-04: Analytical Dashboard — Fill Rate, ABC Classification, and Dead Stock
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as User
+    participant UI as UI
+    participant S as Service
+    participant D as Data Store
+
+    Note over User,UI: Precondition: Authorized Warehouse Manager / Supervisor or System Administrator opens SCR-07 (defaults 30d period, 30d Dead Stock, top active Base UoM alpha tie-break) with zero automatic polling
+    User->>UI: Open SCR-07 or change period (7, 30, 90), Base UoM, or Dead Stock threshold (30, 60, 90)
+    UI->>S: Request space, ABC, and Dead Stock snapshot (manual load only)
+    S->>D: Verify management role and read warehouse timezone plus earliest Stock Ledger date
+    D-->>S: Access result, timezone, and earliest history date (or creation date if empty)
+    Note over S,D: read hints inform data-model composite indexes on Stock Ledger entries and Freeze Holds
+
+    S->>D: Read active Storage Bins, summed positive on-hand balances (any Quality Status), and active Soft Freeze counts by Storage Zone
+    D-->>S: Storage Zone fill counts (empty Zones marked with no-capacity dash)
+
+    S->>D: Read net dispatched outbound volume in selected single Base UoM (excluding cancelled-before-dispatch and supplier returns) and active SKU count
+    D-->>S: Dispatched volume per active SKU and zero-volume active SKU count (deactivated excluded)
+    alt Selected period or Dead Stock threshold exceeds recorded history span
+        S->>S: Attach short-history notice with recorded calendar days in warehouse timezone
+    end
+    alt Zero dispatched volume for selected period and Base UoM
+        S->>S: Build explicit zero-volume empty state (no invalid percentages or broken chart)
+    else Positive dispatched volume exists
+        S->>S: Rank A up to 80%, B up to 95%, C remainder with SKU code tie-break (never mixes Base UoM units)
+    end
+
+    S->>D: Read good Storage balances per (SKU, Batch, Storage Bin), earliest receipt-to-warehouse date, Batch Hold and expiry flags, and outbound dispatch presence in window
+    D-->>S: Candidate lot records
+    S->>S: Split actionable Dead Stock from badged Batch Hold and expired lots (excluded from headline count)
+
+    S->>D: Record non-redacted balance view (conditional 10-minute dedup upsert for management roles)
+    Note over S,D: persists non-redacted balance-view timestamp for Warehouse Manager / Supervisor or System Administrator
+    S-->>UI: Space, ABC, Dead Stock, and optional history/empty-state DTO
+    UI-->>User: Render SCR-07 utilization, ABC, and Dead Stock sections (zero background 9-second polling)
+    Note over User,D: Postcondition: Single-unit analytics prevent incompatible sums, newly received stock is never flagged as Dead Stock, and zero automatic polling runs on SCR-07
+```
+
+### US-05: Analytical Dashboard — Flow trends, exceptions, accuracy, and manual-refresh guard
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as User
+    participant UI as UI
+    participant S as Service
+    participant D as Data Store
+
+    Note over User,UI: Precondition: Authorized management actor interacts with SCR-07 (zero automatic 9-second background polling)
+    User->>UI: Load SCR-07, update filters, or press manual Refresh
+    UI->>S: Request trends, exceptions, accuracy, and shrinkage snapshot
+    S->>S: Validate period (7, 30, 90) and Dead Stock threshold (30, 60, 90) strictly
+    alt Period or Dead Stock threshold is unsupported
+        S-->>UI: Reject explicitly with allowed-values message (never substitute defaults)
+        UI-->>User: Show validation error on SCR-07
+    else Parameters valid
+        alt Manual Refresh pressed while durable cooldown (default 5 seconds) is active
+            S->>D: Check durable manual-refresh cooldown
+            D-->>S: Cooldown active
+            S-->>UI: Reject refresh with brief wait guidance
+            UI-->>User: Keep Refresh button disabled and show wait notice
+        else Initial load, filter change, or manual Refresh with clear cooldown
+            opt Request came from manual Refresh button
+                S->>D: Record manual-refresh cooldown event (default 5 seconds across instances)
+                Note over S,D: persists analytics manual-refresh cooldown event (informs data-model rate-limit scopes)
+            end
+            S->>D: Read daily external supplier receipts, customer dispatches, and Quarantine Return to Supplier in selected Base UoM and warehouse timezone
+            D-->>S: Flow entries (opening_balance seeds, internal moves, and same-Bin quality conversions excluded)
+            S->>S: Fill continuous calendar-day axis including zero-activity days and partial current day (Return to Supplier separate)
+            S->>D: Read Checker discrepancy lines, distinct Short-Pick Freeze Hold events (active and resolved), Blind Recount Task outcomes, Unmatched Findings, pending reviews, and Reason Code adjustments
+            Note over S,D: read hints inform data-model composite indexes on Stock Ledger entries, Freeze Holds, Outbound Orders, and Warehouse Tasks
+            D-->>S: Exception, recount, and adjustment records
+            S->>S: Compute exact-match cycle-count accuracy (Unmatched inaccurate, cancelled/superseded excluded, pending separate), separate Quarantine Write-off / Scrap from opening_balance and un-netted surplus, and attach self-approval badges
+            S->>D: Record non-redacted balance view (conditional 10-minute dedup upsert for management roles)
+            S-->>UI: Trends, exceptions, accuracy, shrinkage, and self-approval badge DTO
+            UI-->>User: Render SCR-07 sections with non-double-count caveat (temporarily disable Refresh button)
+            opt Manager inspects a badged adjustment or recount
+                User->>UI: Click self-approved record or discrepancy link
+                UI-->>User: Navigate to existing audit or discrepancy review view
+            end
+        end
+    end
+    Note over User,D: Postcondition: Unsupported filters fail loudly, manual refresh enforces durable cooldowns, internal/opening_balance moves never distort metrics, and zero background polling executes
+```
+
+### US-06: Direct Analytical Dashboard authorization and 24-hour blind-count lookback
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as User
+    participant UI as UI
+    participant S as Service
+    participant D as Data Store
+
+    Note over User,UI: Precondition: Actor navigates directly to SCR-07 or requests its underlying metrics
+    User->>UI: Open SCR-07 or request analytics data
+    UI->>S: Request Analytical Dashboard access
+    S->>D: Check warehouse membership and current active role
+    D-->>S: Membership and role result
+    alt Account Holder is not an active member of the warehouse
+        S-->>UI: Hide warehouse existence (zero counts, SKUs, or metadata leaked)
+        UI-->>User: Show not-found view without confirming existence
+    else Active role is Inventory Auditor, WMS Operator / Dispatcher, Receiver, Picker / Storekeeper, Checker, Packer, or Loader / Shipper
+        S-->>UI: Deny access due to role restriction (zero metrics leaked)
+        UI-->>User: Show explicit role-restriction notice
+    else Active role is Warehouse Manager / Supervisor or System Administrator
+        S->>D: Record non-redacted balance view (conditional 10-minute dedup upsert)
+        Note over S,D: persists non-redacted balance-view timestamp exclusively for management roles (preserved across role switch and Sandbox Reset)
+        S-->>UI: Authorized SCR-07 analytics payload
+        UI-->>User: Render SCR-07
+
+        opt Actor switches active role to Inventory Auditor via SCR-02 (extends Critical flow 2)
+            User->>UI: Select Inventory Auditor in SCR-02 Role Switcher
+            UI->>S: Persist active role change
+            S->>D: Update membership active role
+            UI->>UI: Clear all cached previous-role dashboard data immediately (zero manager-metric flash)
+            alt Actor remained on SCR-07
+                UI->>S: Re-verify SCR-07 access for Inventory Auditor
+                S-->>UI: Deny access due to role restriction
+                UI-->>User: Flip immediately to role-restriction notice
+            else Actor opens SCR-04
+                UI->>S: Request SCR-04 Overview as Inventory Auditor
+                S-->>UI: Redacted Blind Recount queue only (zero new balance-view log written)
+                UI-->>User: Render Blind Recount queue (prior balance-view timestamp intact)
+            end
+            opt Actor submits a Blind Recount Task within 24 hours
+                User->>UI: Submit Blind Recount Task
+                UI->>S: Submit recount findings
+                S->>D: Read prior non-redacted balance-view timestamp inside 24-hour lookback window
+                D-->>S: Prior view timestamp found
+                S->>D: Persist recount submission flagged with expected-stock-viewed notice
+                Note over S,D: persists blind recount submission carrying prior-view notice for supervisor review
+                S-->>UI: Submission confirmed
+                UI-->>User: Show recount submitted (supervisor sees prior-view notice)
+            end
+        end
+    end
+    Note over User,D: Postcondition: Non-members see no existence leak, non-management roles cannot read SCR-07, cache clears immediately on role switch, and 24-hour prior-view audit flag survives intact
+```
+
+**Runtime coverage check (use-case pass — `spec.md` §4):**
+
+| User story | Realizing flow(s) |
+|---|---|
+| `US-01` | `US-01` |
+| `US-02` | `Critical flow 1`, `US-02a`, `US-02b` |
+| `US-03` | `US-03a`, `Critical flow 2` |
+| `US-04` | `US-04` |
+| `US-05` | `US-05` |
+| `US-06` | `Critical flow 2`, `US-06` |
+
+**Runtime coverage check (AC pass — `spec.md` §5):**
+
+| AC | Shown by | Branch / step |
+|---|---|---|
+| `AC-01` | `US-01` | `No Sandbox Warehouse owned yet` -> baseline seed -> `Open SCR-04` |
+| `AC-02` | `US-01` | `Account Holder already owns a Sandbox Warehouse or concurrent double-trigger hits uniqueness` |
+| `AC-03` | `US-01`, `US-02b` | Reconciliation check in `US-01`; post-reset reconciliation confirmation in `US-02b` |
+| `AC-04` | `Critical flow 1`, `US-02b` | `SCR-03` active-work warning check -> atomic wipe & re-seed preserving id/name/timezone/owner/balance logs -> clear banner & redirect to `SCR-04` |
+| `AC-05` | `Critical flow 1`, `US-02b` | `Non-member, non-owner (incl. non-owner System Administrator), or Custom Warehouse` denial branch |
+| `AC-06` | `US-02a` | Solo indicator (no `Seat` quota, no silent legacy eviction), blocked invite/direct-add, `SCR-06` verbatim `Danger Zone` deletion |
+| `AC-07` | `Critical flow 1`, `US-02a`, `US-02b` | Active reset / cooldown rejection (`Critical flow 1`), create/delete exempt from cooldown (`US-02a`), concurrent floor mutation shared-lock rejection (`US-02b`) |
+| `AC-08` | `US-03a`, `Critical flow 2` | Management branch with role-limited quick actions and owner-only Sandbox age-nudge shortcut to `SCR-03` |
+| `AC-09` | `US-03a` | 6 operator/floor roles branch (server-side omission of management metrics, active task/cart status, resume shortcuts) |
+| `AC-10` | `US-03a`, `Critical flow 2` | `Inventory Auditor` server-side redaction branch (generic `Blind Recount Task` queue only) |
+| `AC-11` | `US-03a` | Polling `loop` (9 s visible/active, paused hidden or idle past 90 s, clean resume) |
+| `AC-12` | `US-04` | `Fill Rate` per `Storage` `Zone` (any `Quality Status > 0`, empty dash) + `Soft Freeze` count |
+| `AC-13` | `US-04` | Single `Base UoM` `ABC Classification` (`A` 80% / `B` 95% / `C`, `SKU` tie-break, separate zero-volume count) |
+| `AC-14` | `US-04` | Short-history notice branch + zero-volume empty-state branch |
+| `AC-15` | `US-04` | `Dead Stock` per `(SKU, Batch, Storage Bin)` from earliest receipt, separating `Batch Hold` and expired lots |
+| `AC-16` | `US-05` | Continuous daily external flow trends in selected `Base UoM` / warehouse timezone (`Return to Supplier` separate, `opening_balance` / internal excluded, zero polling) |
+| `AC-17` | `US-05` | `Checker` vs distinct `Short-Pick` `Freeze Hold`s, exact-match cycle-count accuracy (`Unmatched` inaccurate, pending separate), `Reason Code` shrinkage / un-netted surplus, self-approval badges |
+| `AC-18` | `US-05` | Unsupported filter rejection branch + durable manual-refresh cooldown rejection branch |
+| `AC-19` | `US-06` | Direct `SCR-07` non-member existence hiding + 7 non-management roles explicit denial |
+| `AC-20` | `Critical flow 2`, `US-06` | Immediate cache clear on role switch, management-only 10-min deduped balance-view log, preserved 24-hour prior-view flag on submitted `Blind Recount Task` |
+
+**Flagged items (notes only — no ADR auto-created):**
+- **Participants & sync mode:** Zero new participants beyond §5; all flows are synchronous request-response (plus client-side 9 s visibility-/idle-gated polling on `SCR-04`). No webhooks, queues, cron jobs, or external storage calls exist, so no `<message-bus>` or `<external-system>` async retry/dead-letter flows apply.
+- **Seeded block naming note:** Pre-existing `Critical flow 1` and `Critical flow 2` (from `design`) remain untouched verbatim and keep their concrete §5 container display names; all 7 newly added flows (`US-01`, `US-02a`, `US-02b`, `US-03a`, `US-04`, `US-05`, `US-06`) strictly use generic participants (`User`, `UI`, `Service`, `Data Store`).
+- **Cooldown & `data-model` signals:** Record `sandbox_reset_short` / `sandbox_reset_daily` events strictly on reset commit (lock conflicts and `Danger Zone` deletion do not consume the reset cooldown budget); check/record `analytics_manual_refresh` strictly on manual Refresh button clicks (never on initial load or filter changes). Persist/read notes align with ADR-0003: partial unique single-`Sandbox Warehouse` index, `warehouses.sandbox_seeded_at`, extended `auth_rate_limits` scopes, conditional 10-min upsert on `audit_balance_view_logs`, and 4 composite analytics indexes (`stock_ledger_entries`, `warehouse_tasks`, `bin_freeze_holds`, `outbound_orders`).
 
 ## 7. Deployment view
 
