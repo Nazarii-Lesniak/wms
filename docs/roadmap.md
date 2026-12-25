@@ -28,7 +28,7 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 | 7 | Outbound orders, FEFO snake-picking, packing & shipping (`New -> Allocated -> In Picking -> Picked -> Checked -> Packed -> Shipped` / `Cancelled`, VIP priority, bound transit reservations across `cart -> pack_station -> expedition`, `pick_sequence` snake-route picking, `short-pick` soft-freeze + alternate re-allocation / Short-Shipped completion, distinct Checker & Packer verification + package labels, Loader/Shipper final write-off, post-pick `Cancelled` mandatory `Putback` task) — [`outbound-fulfillment`](features/outbound-fulfillment/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | L | shipped |
 | 8 | Blind cycle counts, short-pick recounts & supervisor audit adjustments (manual `Cycle Count Campaign` launches + `Short-Pick` `Blind Recount Task` queue, full-`Bin` blind counting with `Unmatched Finding` capture & secrecy redaction, origin-tagged `Freeze Hold` coexistence, whole-`Bin` `Discrepancy Adjustment` review with `lost_and_found` & `Quarantine` routing, `Account Holder` segregation of duties, stalled recount reclaim) — [`cycle-counts-audit`](features/cycle-counts-audit/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | shipped |
 | 9 | Evaluator Sandbox Warehouse seeder & operational/analytical dashboards (1 on-demand solo `Sandbox Warehouse` per `Account Holder`, owner-only 1-click `Sandbox Reset` preserving warehouse identity across ~35 `Bin`s / ~24 `SKU`s / 6 `Partner`s / 3 `ASN`s / 4 `Outbound Order`s / 1 `Cycle Count Campaign` / ~180–250 ~95-day relative-dated `Stock Ledger` rows, role-adapted Operational Overview with 9s idle/visibility-gated refresh & `Inventory Auditor` redaction, manual-refresh Analytical Dashboard with `Fill Rate`, `Base UoM`-isolated `ABC Classification`, age-gated `Dead Stock`, boundary flow trends, separated `Checker` vs. `Short-Pick` `Freeze Hold` counts & cycle-count accuracy) — [`sandbox-dashboards`](features/sandbox-dashboards/spec.md) | `docs/idea-brief.md` `## 2. Problem`, `## 7. Recommendation` | M | shipped |
-| 10 | Public landing page, simulated Pricing tier & visual brand polish → see [Not yet specified](#not-yet-specified) | `docs/idea-brief.md` `## 5. Out of scope`, `## 8. Open questions` | fog | idea |
+| 10 | Public landing page, simulated Pricing tier, `RackLoop` brand rollout, navigation command palette & SEO/recovery pages — [`landing-pricing-brand`](features/landing-pricing-brand/spec.md) | `docs/idea-brief.md` `## 5. Out of scope`, `## 8. Open questions` | M | spec'd |
 
 ## Not yet specified
 
@@ -61,7 +61,7 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 - Static-bin primary-SKU bindings are stored inside the Inventory putaway rules (Step 5) rather than a direct FK on `locations`, keeping Warehouse topology (Step 3) and SKU catalog (Step 4) conflict-safe in Wave 3 → confirmed during roadmap review
 - Barcode label printing (Open Decision D2) resolved as non-blocking, on-demand client-side vector Code128/QR preview and exact-dimension PDF generation supporting thermal presets (`58x40 mm`, `100x50 mm`), custom user-defined millimeter dimensions within scannable bounds, and A4 sheet layouts — zero server overhead and reusable across Step 6 receiving and Step 7 packing → [`docs/features/inbound-receiving/spec.md`](features/inbound-receiving/spec.md)
 - Sandbox Warehouse dataset shape & reset trigger (Open Decision D3) resolved as 1 on-demand solo `Sandbox Warehouse` per `Account Holder` (~35 active `Bin`s, ~24 `SKU`s, 6 `Partner`s, ~15–20 `Putaway Rule`s, 3 `ASN`s, 1 `Quarantine` lot, 4 `Outbound Order`s, 1 `Cycle Count Campaign` / `Blind Recount Task`, 1 frozen `Bin`, and ~180–250 ~95-day relative-dated `Stock Ledger` entries) with owner-only, cooldown-protected 1-click `Sandbox Reset` preserving warehouse identity → [`docs/features/sandbox-dashboards/spec.md`](features/sandbox-dashboards/spec.md)
-- Visual brand canon, color palette, typography, and service name (Open Decision D1) locked as **RackLoop**, **Industrial Slate + Cobalt** (Light + Dark), **Plus Jakarta Sans** (display) + **Inter** (UI/tables, full Cyrillic + `tabular-nums`), and pure SVG/CSS + Motion 12 **3D isometric box-loop** animated logo → [`docs/design-system.md`](design-system.md)
+- Visual brand canon, color palette, typography, and service name (Open Decision D1) locked as **RackLoop**, **Industrial Slate + Cobalt** (Light + Dark, WCAG 2.1 AA contrast-verified), **Manrope** (display) + **Inter** (UI/tables, verified full `cyrillic` + `latin` + `tabular-nums`; updated from `Plus Jakarta Sans` after verifying missing base `cyrillic` subset), and pure SVG/CSS + Motion 12 **3D isometric box-loop** animated logo → [`docs/design-system.md`](design-system.md)
 
 ## Dependency graph
 
@@ -80,7 +80,7 @@ flowchart LR
   s6 -->|inbound ASN & putaway domain tables| s9["9 · Sandbox seeder & dashboards (spec'd)"]
   s7 -->|outbound order & picking domain tables| s9
   s8 -->|blind recounts, freeze holds & balance view logs| s9
-  s2 -->|auth signup & Free vs. Paid warehouse quotas| s10["10 · Landing, Pricing & brand polish (fog)"]
+  s2 -->|auth signup & Free vs. Paid warehouse quotas| s10["10 · Landing, Pricing & brand polish (spec'd)"]
 ```
 
 ## Execution path
