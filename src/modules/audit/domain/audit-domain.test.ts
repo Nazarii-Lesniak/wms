@@ -233,5 +233,33 @@ describe("T3: audit domain rules, reason codes, and Zod schemas", () => {
         targetSkuIds: [],
       }).success,
     ).toBe(false);
+
+    const oversizedLines = Array.from({ length: 501 }, () => ({
+      skuId: SKU_1,
+      qualityStatus: "good" as const,
+      quantity: 1,
+    }));
+    expect(
+      blindCountSubmitSchema.safeParse({
+        claimToken: TOKEN_1,
+        confirmedEmptyBin: false,
+        countedLines: oversizedLines,
+        unmatchedFindings: [],
+      }).success,
+    ).toBe(false);
+
+    const oversizedFindings = Array.from({ length: 201 }, () => ({
+      findingKind: "defect_in_storage" as const,
+      scannedSkuCode: "SKU-001",
+      quantity: 1,
+    }));
+    expect(
+      blindCountSubmitSchema.safeParse({
+        claimToken: TOKEN_1,
+        confirmedEmptyBin: false,
+        countedLines: [],
+        unmatchedFindings: oversizedFindings,
+      }).success,
+    ).toBe(false);
   });
 });

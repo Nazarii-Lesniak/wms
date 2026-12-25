@@ -20,7 +20,7 @@ export async function POST(
     warehouseId,
     callerUserId: session.user.id,
     campaignId,
-    binId: campaignBinId,
+    campaignBinId,
   });
 
   if (!result.ok) {

@@ -350,7 +350,7 @@ function buildDefaultAuditPorts(): AuditPorts {
         return { ok: true, newClaimToken: updated.claimToken ?? "" };
       },
       async listBlindRecountQueue(input) {
-        const res = await listWarehouseTasks(input.warehouseId, input.warehouseId, {
+        const res = await listWarehouseTasks(input.callerUserId, input.warehouseId, {
           taskType: "blind_recount",
           status: input.status ?? undefined,
           after: input.after ?? undefined,
@@ -491,7 +491,7 @@ export async function cancelCampaignBinCount(input: {
   readonly warehouseId: string;
   readonly callerUserId: string;
   readonly campaignId: string;
-  readonly binId: string;
+  readonly campaignBinId: string;
 }) {
   return withAuditLog("cancelCampaignBinCount", input.warehouseId, input.callerUserId, () =>
     createCampaignAndRecountUseCases(buildDefaultAuditPorts()).cancelCampaignBinCount(input),
@@ -553,7 +553,10 @@ export async function listBlindRecountTasks(input: {
 export async function listBlindCountSimulateScanCatalog(input: {
   readonly warehouseId: string;
   readonly callerUserId: string;
+  readonly taskId: string;
   readonly search?: string | null;
+  readonly after?: string | null;
+  readonly limit?: number;
 }) {
   return createAuditQueries(buildDefaultAuditPorts()).listBlindCountSimulateScanCatalog(input);
 }

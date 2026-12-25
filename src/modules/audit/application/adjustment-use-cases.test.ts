@@ -168,7 +168,16 @@ function buildAdjustmentFakePorts(overrides: Partial<AuditPorts> = {}): AuditPor
       listActiveQuarantineBinOptions: vi
         .fn()
         .mockResolvedValue([{ id: "q-bin-1", canonicalAddress: "QR-01-01-1-A", zoneId: "zone-q" }]),
-      listSimulateScanCatalog: vi.fn().mockResolvedValue([]),
+      getBlindRecountAssignedBin: vi.fn().mockResolvedValue({
+        binId: "bin-1",
+        canonicalAddress: "ST-A1-01-1-A",
+      }),
+      listSimulateScanCatalog: vi.fn().mockResolvedValue({
+        items: [],
+        hasNext: false,
+        hasPrev: false,
+        nextCursor: null,
+      }),
     },
     ...overrides,
   };

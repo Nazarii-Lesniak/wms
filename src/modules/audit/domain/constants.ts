@@ -1,4 +1,6 @@
 export const MAX_CAMPAIGN_BINS = 100 as const;
+export const MAX_BLIND_COUNT_LINES = 500 as const;
+export const MAX_UNMATCHED_FINDINGS = 200 as const;
 export const PRIOR_VIEW_LOOKBACK_HOURS = 24 as const;
 export const MAX_SCAN_CODE_LENGTH = 120 as const;
 export const MAX_AUDIT_NOTE_LENGTH = 500 as const;

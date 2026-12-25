@@ -5,8 +5,10 @@ import {
   CYCLE_COUNT_SELECTION_MODES,
   MANUAL_FREEZE_REASON_CODES,
   MAX_AUDIT_NOTE_LENGTH,
+  MAX_BLIND_COUNT_LINES,
   MAX_CAMPAIGN_BINS,
   MAX_SCAN_CODE_LENGTH,
+  MAX_UNMATCHED_FINDINGS,
   REJECTION_REASON_CODES,
   SELF_APPROVAL_REASON_CODES,
   UNMATCHED_FINDING_KINDS,
@@ -83,8 +85,8 @@ export const blindCountSubmitSchema = z
   .object({
     claimToken: z.string().uuid(),
     confirmedEmptyBin: z.boolean(),
-    countedLines: z.array(blindCountLineInputSchema),
-    unmatchedFindings: z.array(unmatchedFindingInputSchema),
+    countedLines: z.array(blindCountLineInputSchema).max(MAX_BLIND_COUNT_LINES),
+    unmatchedFindings: z.array(unmatchedFindingInputSchema).max(MAX_UNMATCHED_FINDINGS),
   })
   .superRefine((value, ctx) => {
     if (

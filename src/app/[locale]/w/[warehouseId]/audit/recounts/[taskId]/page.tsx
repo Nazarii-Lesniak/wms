@@ -27,7 +27,7 @@ export default async function AuditRecountTerminalPage({
 
   const [tasksResult, catalogResult, binsResult] = await Promise.all([
     listBlindRecountTasks({ warehouseId, callerUserId: session.user.id, limit: 100 }),
-    listBlindCountSimulateScanCatalog({ warehouseId, callerUserId: session.user.id }),
+    listBlindCountSimulateScanCatalog({ warehouseId, callerUserId: session.user.id, taskId }),
     listBins(session.user.id, warehouseId, { limit: 100 }),
   ]);
 
@@ -65,9 +65,13 @@ export default async function AuditRecountTerminalPage({
         locale={locale}
         taskId={taskId}
         claimToken={query.claimToken ?? String(task.claimToken ?? "")}
-        binCanonicalAddress={matchedBin?.canonicalAddress ?? binId.slice(0, 8)}
+        binCanonicalAddress={
+          catalogResult.value.assignedBinBarcode ||
+          matchedBin?.canonicalAddress ||
+          binId.slice(0, 8)
+        }
         sameAuditorRecountBadge={Boolean(task.priorAuditorUserId === session.user.id)}
-        catalogItems={catalogResult.value}
+        catalogItems={catalogResult.value.items}
       />
     </>
   );

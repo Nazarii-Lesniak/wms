@@ -31,7 +31,7 @@ export async function launchCycleCountCampaignAction(warehouseId: string, input:
 export async function cancelCampaignBinCountAction(
   warehouseId: string,
   campaignId: string,
-  binId: string,
+  campaignBinId: string,
 ) {
   const session = await getSession();
   if (!session) {
@@ -41,7 +41,7 @@ export async function cancelCampaignBinCountAction(
     warehouseId,
     callerUserId: session.user.id,
     campaignId,
-    binId,
+    campaignBinId,
   });
   if (result.ok) {
     revalidatePath(`/w/${warehouseId}/audit`);

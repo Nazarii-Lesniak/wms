@@ -56,10 +56,10 @@ export function CampaignDetailClient({
   const canManage = activeRole === "warehouse_manager" || activeRole === "wms_operator";
   const isAuditor = activeRole === "inventory_auditor";
 
-  const handleCancelBin = (binId: string) => {
+  const handleCancelBin = (campaignBinId: string) => {
     setErrorMsg(null);
     startTransition(async () => {
-      const res = await cancelCampaignBinCountAction(warehouseId, campaign.id, binId);
+      const res = await cancelCampaignBinCountAction(warehouseId, campaign.id, campaignBinId);
       if (!res.ok) {
         setErrorMsg(resolveAuditError(res.error).message);
         return;
@@ -128,7 +128,7 @@ export function CampaignDetailClient({
                 variant="secondary"
                 className="min-h-11"
                 disabled={isPending}
-                onClick={() => handleCancelBin(bin.binId)}
+                onClick={() => handleCancelBin(bin.id)}
               >
                 {bin.isSharedLink
                   ? t("audit.campaigns.detachShared")

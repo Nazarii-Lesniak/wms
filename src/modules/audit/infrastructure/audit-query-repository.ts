@@ -1,5 +1,5 @@
-import { and, desc, eq, ilike, lt, or, sql } from "drizzle-orm";
-import type { OperationalRole } from "@/modules/warehouses/domain";
+import { and, asc, desc, eq, gt, ilike, lt, or, sql } from "drizzle-orm";
+import type { OperationalRole } from "@/modules/warehouses";
 import { getDatabase } from "@/shared/db/client";
 import {
   bins,
@@ -14,6 +14,7 @@ import {
   skus,
   type UnmatchedFindingRecord,
   unmatchedFindings,
+  warehouseTasks,
   zones,
 } from "@/shared/db/schema";
 
@@ -652,11 +653,62 @@ export class AuditQueryRepository {
       );
   }
 
-  async listSimulateScanCatalog(warehouseId: string, search?: string | null) {
+  async getBlindRecountAssignedBin(
+    warehouseId: string,
+    taskId: string,
+  ): Promise<{ readonly binId: string; readonly canonicalAddress: string } | null> {
     const database = getDatabase();
+    const rows = await database
+      .select({
+        binId: warehouseTasks.sourceBinId,
+        canonicalAddress: bins.canonicalAddress,
+      })
+      .from(warehouseTasks)
+      .innerJoin(
+        bins,
+        and(
+          eq(bins.warehouseId, warehouseTasks.warehouseId),
+          eq(bins.id, warehouseTasks.sourceBinId),
+        ),
+      )
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, warehouseId),
+          eq(warehouseTasks.id, taskId),
+          eq(warehouseTasks.taskType, "blind_recount"),
+        ),
+      )
+      .limit(1);
+    const row = rows[0];
+    if (!row?.binId) {
+      return null;
+    }
+    return { binId: row.binId, canonicalAddress: row.canonicalAddress };
+  }
+
+  async listSimulateScanCatalog(
+    warehouseId: string,
+    options?: {
+      readonly search?: string | null;
+      readonly after?: string | null;
+      readonly limit?: number;
+    },
+  ): Promise<
+    AuditCursorPage<{
+      readonly id: string;
+      readonly skuCode: string;
+      readonly name: string;
+      readonly baseUom: string;
+      readonly barcode: string | null;
+      readonly trackBatches: boolean;
+      readonly requiresExpiry: boolean;
+    }>
+  > {
+    const database = getDatabase();
+    const limit = Math.max(1, Math.min(options?.limit ?? 50, 100));
     const conditions = [eq(skus.warehouseId, warehouseId), eq(skus.isActive, true)];
-    if (search?.trim()) {
-      const pattern = `%${search.trim()}%`;
+    if (options?.search?.trim()) {
+      const pattern = `%${options.search.trim()}%`;
       const searchCond = or(
         ilike(skus.skuCode, pattern),
         ilike(skus.name, pattern),
@@ -666,7 +718,10 @@ export class AuditQueryRepository {
         conditions.push(searchCond);
       }
     }
-    return database
+    if (options?.after) {
+      conditions.push(gt(skus.id, options.after));
+    }
+    const rows = await database
       .select({
         id: skus.id,
         skuCode: skus.skuCode,
@@ -678,6 +733,18 @@ export class AuditQueryRepository {
       })
       .from(skus)
       .where(and(...conditions))
-      .limit(50);
+      .orderBy(asc(skus.id))
+      .limit(limit + 1);
+
+    const hasNext = rows.length > limit;
+    const sliced = hasNext ? rows.slice(0, limit) : rows;
+    const last = sliced[sliced.length - 1];
+
+    return {
+      items: sliced,
+      hasNext,
+      hasPrev: Boolean(options?.after),
+      nextCursor: hasNext && last ? last.id : null,
+    };
   }
 }

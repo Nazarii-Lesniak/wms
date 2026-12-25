@@ -64,7 +64,7 @@ export class CampaignRepository {
     transaction: DatabaseTransaction,
     warehouseId: string,
     campaignId: string,
-    binId: string,
+    campaignBinId: string,
   ): Promise<CycleCountCampaignBinRecord | null> {
     const rows = await transaction
       .select()
@@ -73,7 +73,7 @@ export class CampaignRepository {
         and(
           eq(cycleCountCampaignBins.warehouseId, warehouseId),
           eq(cycleCountCampaignBins.campaignId, campaignId),
-          eq(cycleCountCampaignBins.binId, binId),
+          eq(cycleCountCampaignBins.id, campaignBinId),
         ),
       )
       .for("update")

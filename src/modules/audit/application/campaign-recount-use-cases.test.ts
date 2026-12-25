@@ -168,7 +168,16 @@ function buildFakeAuditPorts(overrides: Partial<AuditPorts> = {}): AuditPorts {
       }),
       getAdjustmentDetail: vi.fn().mockResolvedValue(null),
       listActiveQuarantineBinOptions: vi.fn().mockResolvedValue([]),
-      listSimulateScanCatalog: vi.fn().mockResolvedValue([]),
+      getBlindRecountAssignedBin: vi.fn().mockResolvedValue({
+        binId: "bin-1",
+        canonicalAddress: "ST-A1-01-1-A",
+      }),
+      listSimulateScanCatalog: vi.fn().mockResolvedValue({
+        items: [],
+        hasNext: false,
+        hasPrev: false,
+        nextCursor: null,
+      }),
     },
     ...overrides,
   };
@@ -260,7 +269,7 @@ describe("campaign-recount-use-cases (T9)", () => {
       warehouseId: "wh-1",
       callerUserId: "usr-manager",
       campaignId: sharedBin.campaignId,
-      binId: sharedBin.binId,
+      campaignBinId: sharedBin.id,
     });
 
     expect(result.ok).toBe(true);
@@ -486,5 +495,126 @@ describe("campaign-recount-use-cases (T9)", () => {
       campaignId: "camp-1",
     });
     expect(auditorPorts.balanceViewLogs.upsertLastViewedAt).not.toHaveBeenCalled();
+  });
+
+  it("forwards callerUserId to listBlindRecountQueue (F-01)", async () => {
+    const ports = buildFakeAuditPorts();
+    const queries = createAuditQueries(ports);
+    await queries.listBlindRecountTasks({
+      warehouseId: "wh-1",
+      callerUserId: "usr-auditor-42",
+      status: "open",
+    });
+    expect(ports.tasks.listBlindRecountQueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        warehouseId: "wh-1",
+        callerUserId: "usr-auditor-42",
+        status: "open",
+      }),
+    );
+  });
+
+  it("cancels standalone campaign bin by campaignBinId and releases hold on campaignBin.binId (F-04)", async () => {
+    const campaignBin = buildCycleCountCampaignBin({
+      id: "cb-row-99",
+      binId: "bin-actual-7",
+      isSharedLink: false,
+      warehouseTaskId: "task-open-1",
+    });
+    const ports = buildFakeAuditPorts({
+      campaigns: {
+        ...buildFakeAuditPorts().campaigns,
+        lockCampaignBinInTx: vi.fn().mockResolvedValue(campaignBin),
+      },
+    });
+    const useCases = createCampaignAndRecountUseCases(ports);
+    const result = await useCases.cancelCampaignBinCount({
+      warehouseId: "wh-1",
+      callerUserId: "usr-manager",
+      campaignId: campaignBin.campaignId,
+      campaignBinId: "cb-row-99",
+    } as never);
+
+    expect(result.ok).toBe(true);
+    expect(ports.campaigns.lockCampaignBinInTx).toHaveBeenCalledWith(
+      expect.anything(),
+      "wh-1",
+      campaignBin.campaignId,
+      "cb-row-99",
+    );
+    expect(ports.topology.releaseFreezeHoldsByOriginInTx).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ binId: "bin-actual-7", origins: ["cycle_count"] }),
+    );
+  });
+
+  it("enforces inventory_auditor role and returns assignedBin + paginated catalog on simulate-scan-catalog (F-05)", async () => {
+    const managerPorts = buildFakeAuditPorts();
+    const managerQueries = createAuditQueries(managerPorts);
+    const forbidden = await managerQueries.listBlindCountSimulateScanCatalog({
+      warehouseId: "wh-1",
+      callerUserId: "usr-manager",
+      taskId: "task-1",
+    } as never);
+    expect(forbidden.ok).toBe(false);
+    if (!forbidden.ok) {
+      expect(forbidden.error.code).toBe("FORBIDDEN");
+    }
+
+    const auditorPorts = buildFakeAuditPorts({
+      warehouses: {
+        ...buildFakeAuditPorts().warehouses,
+        requireActiveMembership: vi.fn().mockResolvedValue(
+          ok({
+            warehouseId: "wh-1",
+            userId: "usr-auditor",
+            activeRole: "inventory_auditor",
+            isSandbox: false,
+            timezone: "Europe/Kyiv",
+            isOwner: false,
+            grantedRoles: ["inventory_auditor"],
+          }),
+        ),
+      },
+      queries: {
+        ...buildFakeAuditPorts().queries,
+        getBlindRecountAssignedBin: vi.fn().mockResolvedValue({
+          binId: "bin-1",
+          canonicalAddress: "STG-A-01-1-A",
+        }),
+        listSimulateScanCatalog: vi.fn().mockResolvedValue({
+          items: [
+            {
+              id: "sku-1",
+              skuCode: "SKU-001",
+              name: "Widget",
+              baseUom: "pcs",
+              barcode: "4820000000012",
+              trackBatches: false,
+              requiresExpiry: false,
+            },
+          ],
+          hasNext: false,
+          hasPrev: false,
+          nextCursor: null,
+        }),
+      } as never,
+    });
+    const auditorQueries = createAuditQueries(auditorPorts);
+    const allowed = await auditorQueries.listBlindCountSimulateScanCatalog({
+      warehouseId: "wh-1",
+      callerUserId: "usr-auditor",
+      taskId: "task-1",
+    } as never);
+    expect(allowed.ok).toBe(true);
+    if (allowed.ok) {
+      expect(allowed.value).toMatchObject({
+        assignedBinId: "bin-1",
+        assignedBinBarcode: "STG-A-01-1-A",
+        hasNext: false,
+        hasPrev: false,
+        nextCursor: null,
+      });
+    }
   });
 });

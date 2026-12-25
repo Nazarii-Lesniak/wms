@@ -285,7 +285,7 @@ export function createCampaignAndRecountUseCases(ports: AuditPorts) {
       readonly warehouseId: string;
       readonly callerUserId: string;
       readonly campaignId: string;
-      readonly binId: string;
+      readonly campaignBinId: string;
     }): Promise<
       Result<
         { readonly campaignStatus: string; readonly linkStatus: "cancelled" | "detached" },
@@ -326,7 +326,7 @@ export function createCampaignAndRecountUseCases(ports: AuditPorts) {
           transaction,
           input.warehouseId,
           input.campaignId,
-          input.binId,
+          input.campaignBinId,
         );
         if (!campaignBin) {
           return err(createAppError("NOT_FOUND", "Campaign bin link not found."));
@@ -397,7 +397,7 @@ export function createCampaignAndRecountUseCases(ports: AuditPorts) {
 
           await ports.topology.releaseFreezeHoldsByOriginInTx(transaction, {
             warehouseId: input.warehouseId,
-            binId: input.binId,
+            binId: campaignBin.binId,
             origins: ["cycle_count"],
             releasedByUserId: input.callerUserId,
             releaseReasonCode: "cycle_count_cancelled",

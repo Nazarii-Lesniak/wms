@@ -8,6 +8,8 @@ const mockGetSession = vi.fn();
 const mockListCycleCountCampaigns = vi.fn();
 const mockLaunchCycleCountCampaign = vi.fn();
 const mockSubmitBlindCount = vi.fn();
+const mockCancelCampaignBinCount = vi.fn();
+const mockListBlindCountSimulateScanCatalog = vi.fn();
 
 vi.mock("@/modules/auth", () => ({
   getSession: () => mockGetSession(),
@@ -20,6 +22,9 @@ vi.mock("@/modules/audit", async (importOriginal) => {
     listCycleCountCampaigns: (...args: unknown[]) => mockListCycleCountCampaigns(...args),
     launchCycleCountCampaign: (...args: unknown[]) => mockLaunchCycleCountCampaign(...args),
     submitBlindCount: (...args: unknown[]) => mockSubmitBlindCount(...args),
+    cancelCampaignBinCount: (...args: unknown[]) => mockCancelCampaignBinCount(...args),
+    listBlindCountSimulateScanCatalog: (...args: unknown[]) =>
+      mockListBlindCountSimulateScanCatalog(...args),
   };
 });
 
@@ -128,5 +133,76 @@ describe("campaign-recount-ports (T12)", () => {
       { params: Promise.resolve({ warehouseId: "wh-1", taskId: "task-1" }) },
     );
     expect(submitRes.status).toBe(409);
+  });
+
+  it("POST /campaigns/[campaignId]/bins/[campaignBinId]/cancel forwards campaignBinId (F-04)", async () => {
+    const { POST: cancelPost } = await import(
+      "@/app/api/w/[warehouseId]/audit/campaigns/[campaignId]/bins/[campaignBinId]/cancel/route"
+    );
+    mockGetSession.mockResolvedValueOnce({ user: { id: "usr-1" } });
+    mockCancelCampaignBinCount.mockResolvedValueOnce(
+      ok({ campaignStatus: "in_progress", linkStatus: "cancelled" }),
+    );
+    const res = await cancelPost(
+      new NextRequest("http://localhost/api/w/wh-1/audit/campaigns/camp-1/bins/cb-99/cancel", {
+        method: "POST",
+      }),
+      {
+        params: Promise.resolve({
+          warehouseId: "wh-1",
+          campaignId: "camp-1",
+          campaignBinId: "cb-99",
+        }),
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(mockCancelCampaignBinCount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        warehouseId: "wh-1",
+        callerUserId: "usr-1",
+        campaignId: "camp-1",
+        campaignBinId: "cb-99",
+      }),
+    );
+  });
+
+  it("GET /recounts/[taskId]/simulate-scan-catalog passes taskId and returns OpenAPI contract shape (F-05)", async () => {
+    const { GET: catalogGet } = await import(
+      "@/app/api/w/[warehouseId]/audit/recounts/[taskId]/simulate-scan-catalog/route"
+    );
+    mockGetSession.mockResolvedValueOnce({ user: { id: "usr-auditor" } });
+    mockListBlindCountSimulateScanCatalog.mockResolvedValueOnce(
+      ok({
+        assignedBinId: "bin-1",
+        assignedBinBarcode: "STG-A-01-1-A",
+        items: [{ id: "sku-1", skuCode: "SKU-001" }],
+        hasNext: false,
+        hasPrev: false,
+        nextCursor: null,
+      }),
+    );
+    const res = await catalogGet(
+      new NextRequest(
+        "http://localhost/api/w/wh-1/audit/recounts/task-7/simulate-scan-catalog?search=SKU",
+      ),
+      { params: Promise.resolve({ warehouseId: "wh-1", taskId: "task-7" }) },
+    );
+    expect(res.status).toBe(200);
+    expect(mockListBlindCountSimulateScanCatalog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        warehouseId: "wh-1",
+        callerUserId: "usr-auditor",
+        taskId: "task-7",
+        search: "SKU",
+      }),
+    );
+    const body = await res.json();
+    expect(body).toMatchObject({
+      assignedBinId: "bin-1",
+      assignedBinBarcode: "STG-A-01-1-A",
+      has_next: false,
+      has_prev: false,
+      next_cursor: null,
+    });
   });
 });

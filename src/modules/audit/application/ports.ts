@@ -233,6 +233,7 @@ export interface AuditPorts {
     >;
     listBlindRecountQueue(input: {
       readonly warehouseId: string;
+      readonly callerUserId: string;
       readonly status?: string | null;
       readonly after?: string | null;
       readonly limit?: number;
@@ -324,7 +325,7 @@ export interface AuditPorts {
       transaction: DatabaseTransaction,
       warehouseId: string,
       campaignId: string,
-      binId: string,
+      campaignBinId: string,
     ): Promise<CycleCountCampaignBinRecord | null>;
     listActiveCampaignLinksForBinsInTx(
       transaction: DatabaseTransaction,
@@ -507,11 +508,19 @@ export interface AuditPorts {
         readonly zoneId: string;
       }[]
     >;
+    getBlindRecountAssignedBin(
+      warehouseId: string,
+      taskId: string,
+    ): Promise<{ readonly binId: string; readonly canonicalAddress: string } | null>;
     listSimulateScanCatalog(
       warehouseId: string,
-      search?: string | null,
+      options?: {
+        readonly search?: string | null;
+        readonly after?: string | null;
+        readonly limit?: number;
+      },
     ): Promise<
-      readonly {
+      AuditCursorPage<{
         readonly id: string;
         readonly skuCode: string;
         readonly name: string;
@@ -519,7 +528,7 @@ export interface AuditPorts {
         readonly barcode: string | null;
         readonly trackBatches: boolean;
         readonly requiresExpiry: boolean;
-      }[]
+      }>
     >;
   };
 }

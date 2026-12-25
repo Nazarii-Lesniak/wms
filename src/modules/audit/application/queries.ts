@@ -87,6 +87,7 @@ export function createAuditQueries(ports: AuditPorts) {
 
       const page = await ports.tasks.listBlindRecountQueue({
         warehouseId: input.warehouseId,
+        callerUserId: input.callerUserId,
         status: input.status,
         after: input.after,
         limit: input.limit,
@@ -98,9 +99,18 @@ export function createAuditQueries(ports: AuditPorts) {
     async listBlindCountSimulateScanCatalog(input: {
       readonly warehouseId: string;
       readonly callerUserId: string;
+      readonly taskId: string;
       readonly search?: string | null;
+      readonly after?: string | null;
+      readonly limit?: number;
     }): Promise<
-      Result<Awaited<ReturnType<AuditPorts["queries"]["listSimulateScanCatalog"]>>, AppError>
+      Result<
+        {
+          readonly assignedBinId: string;
+          readonly assignedBinBarcode: string;
+        } & Awaited<ReturnType<AuditPorts["queries"]["listSimulateScanCatalog"]>>,
+        AppError
+      >
     > {
       const membershipResult = await ports.warehouses.requireActiveMembership(
         input.warehouseId,
@@ -109,9 +119,31 @@ export function createAuditQueries(ports: AuditPorts) {
       if (!membershipResult.ok) {
         return membershipResult;
       }
+      if (membershipResult.value.activeRole !== "inventory_auditor") {
+        return err({
+          code: "FORBIDDEN",
+          message: "Only Inventory Auditor may access the blind count scan catalog.",
+        });
+      }
 
-      const items = await ports.queries.listSimulateScanCatalog(input.warehouseId, input.search);
-      return ok(items);
+      const assignedBin = await ports.queries.getBlindRecountAssignedBin(
+        input.warehouseId,
+        input.taskId,
+      );
+      if (!assignedBin) {
+        return err({ code: "NOT_FOUND", message: "Blind Recount Task not found." });
+      }
+
+      const page = await ports.queries.listSimulateScanCatalog(input.warehouseId, {
+        search: input.search,
+        after: input.after,
+        limit: input.limit,
+      });
+      return ok({
+        assignedBinId: assignedBin.binId,
+        assignedBinBarcode: assignedBin.canonicalAddress,
+        ...page,
+      });
     },
 
     async listDiscrepancyAdjustments(input: {
