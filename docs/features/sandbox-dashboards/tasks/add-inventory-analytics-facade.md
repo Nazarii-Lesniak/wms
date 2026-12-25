@@ -9,8 +9,8 @@ files_hint: ["src/modules/inventory/infrastructure/analytics-queries.ts", "src/m
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T8 — Add indexed read-only `analytics` projection facade to `@/modules/inventory`

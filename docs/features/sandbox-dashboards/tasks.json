@@ -120,7 +120,7 @@
         "src/modules/inventory/index.ts"
       ],
       "file": "docs/features/sandbox-dashboards/tasks/add-inventory-analytics-facade.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T9",
