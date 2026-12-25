@@ -1,6 +1,6 @@
 ---
 status: living
-updated_at: "2026-12-23"
+updated_at: "2026-12-25"
 ---
 
 # Roadmap — wms
@@ -26,7 +26,7 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 | 5 | ACID three-counter inventory ledger & movement engine (`Stock_Quant` on-hand/allocated/expected, immutable zero-sum `Stock_Ledger`, virtual transit/system locations `cart_user_<id>` / `external_supplier` / `shipped` / `lost_and_found`, deterministic `FOR UPDATE` locking, static-bin & rule-based putaway suggestion, FEFO/FIFO allocation, manual bin-to-bin moves & stock view) — [`inventory-ledger`](features/inventory-ledger/spec.md) | `docs/idea-brief.md` `## 2. Problem`, `## 5. Out of scope` | L | shipped |
 | 6 | Inbound ASN receiving, quarantine & putaway tasks (`Draft -> Expected -> In Receiving -> Received/Discrepancy -> Closed`, 3-way barcode input with USB wedge / camera / 1-tap Simulate Scan, batch/expiry entry, defect/quarantine/surplus/shortage Reason Codes, SKU/bin label printing, `FOR UPDATE SKIP LOCKED` task queue for rule-suggested putaway with soft-frozen bin redirection) — [`inbound-receiving`](features/inbound-receiving/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | shipped |
 | 7 | Outbound orders, FEFO snake-picking, packing & shipping (`New -> Allocated -> In Picking -> Picked -> Checked -> Packed -> Shipped` / `Cancelled`, VIP priority, bound transit reservations across `cart -> pack_station -> expedition`, `pick_sequence` snake-route picking, `short-pick` soft-freeze + alternate re-allocation / Short-Shipped completion, distinct Checker & Packer verification + package labels, Loader/Shipper final write-off, post-pick `Cancelled` mandatory `Putback` task) — [`outbound-fulfillment`](features/outbound-fulfillment/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | L | shipped |
-| 8 | Blind cycle counts, short-pick recounts & supervisor audit adjustments (manual `Cycle Count Campaign` launches + `Short-Pick` `Blind Recount Task` queue, full-`Bin` blind counting with `Unmatched Finding` capture & secrecy redaction, origin-tagged `Freeze Hold` coexistence, whole-`Bin` `Discrepancy Adjustment` review with `lost_and_found` & `Quarantine` routing, `Account Holder` segregation of duties, stalled recount reclaim) — [`cycle-counts-audit`](features/cycle-counts-audit/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | building |
+| 8 | Blind cycle counts, short-pick recounts & supervisor audit adjustments (manual `Cycle Count Campaign` launches + `Short-Pick` `Blind Recount Task` queue, full-`Bin` blind counting with `Unmatched Finding` capture & secrecy redaction, origin-tagged `Freeze Hold` coexistence, whole-`Bin` `Discrepancy Adjustment` review with `lost_and_found` & `Quarantine` routing, `Account Holder` segregation of duties, stalled recount reclaim) — [`cycle-counts-audit`](features/cycle-counts-audit/spec.md) | `docs/idea-brief.md` `## 3. Users`, `## 5. Out of scope` | M | shipped |
 | 9 | Evaluator Sandbox Warehouse seeder & operational/analytical dashboards → see [Not yet specified](#not-yet-specified) | `docs/idea-brief.md` `## 2. Problem`, `## 7. Recommendation` | fog | idea |
 | 10 | Public landing page, simulated Pricing tier & visual brand polish → see [Not yet specified](#not-yet-specified) | `docs/idea-brief.md` `## 5. Out of scope`, `## 8. Open questions` | fog | idea |
 
@@ -105,3 +105,4 @@ flowchart LR
 | 5 · ACID three-counter inventory ledger & movement engine (`inventory-ledger`) | 2026-12-15 | [changelog](features/inventory-ledger/changelog.md) |
 | 6 · Inbound ASN receiving, quarantine & putaway tasks (`inbound-receiving`) | 2026-12-21 | [changelog](features/inbound-receiving/changelog.md) |
 | 7 · Outbound orders, FEFO snake-picking, packing & shipping (`outbound-fulfillment`) | 2026-12-22 | [changelog](features/outbound-fulfillment/changelog.md) |
+| 8 · Blind cycle counts, short-pick recounts & supervisor audit adjustments (`cycle-counts-audit`) | 2026-12-25 | [changelog](features/cycle-counts-audit/changelog.md) |
