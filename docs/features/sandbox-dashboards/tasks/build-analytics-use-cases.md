@@ -9,8 +9,8 @@ files_hint: ["src/modules/analytics/infrastructure", "src/modules/analytics/appl
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T12 — Implement `analytics` read repository, refresh cooldown, and Overview/Dashboard use-cases
