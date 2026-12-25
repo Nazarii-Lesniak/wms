@@ -161,18 +161,23 @@ test.describe("T20 / R4: cycle-counts-audit desktop & mobile E2E", () => {
     await holdDialog.getByRole("button", { name: "Layer Manual Hold" }).click();
     await expect(holdDialog).toBeHidden({ timeout: 10_000 });
 
-    // 4. Switch to Inventory Auditor: verify SCR-03 queue secrecy + SCR-04 blind count submit
+    // 4. Switch to Inventory Auditor: verify SCR-03 queue secrecy + SCR-04 blind count submit with unmatched finding
     await switchRole("inventory_auditor");
     const auditorApiResponses: string[] = [];
-    page.on("response", async (response) => {
-      if (response.url().includes(`/api/w/${warehouseId}/audit`)) {
-        const text = await response.text().catch(() => "");
-        auditorApiResponses.push(text);
-      }
-    });
+    for (const endpoint of [
+      `/api/w/${warehouseId}/audit/campaigns`,
+      `/api/w/${warehouseId}/audit/recounts`,
+      `/api/w/${warehouseId}/audit/adjustments`,
+    ]) {
+      const apiRes = await page.request.get(endpoint);
+      expect(apiRes.status()).toBe(200);
+      auditorApiResponses.push(await apiRes.text());
+    }
+    expect(auditorApiResponses.length).toBe(3);
 
     await page.goto(`${warehouseBaseEn}/audit`);
     await expect(page.getByRole("button", { name: "Launch Campaign" })).toHaveCount(0);
+    expect(await page.content()).not.toContain("expectedQuantity");
 
     await page.goto(`${warehouseBaseEn}/audit/recounts`);
     await expect(page.locator("h1")).toContainText(/Blind Recount Queue/i);
@@ -183,25 +188,40 @@ test.describe("T20 / R4: cycle-counts-audit desktop & mobile E2E", () => {
     await claimBtn.click();
     await page.waitForURL("**/en/w/*/audit/recounts/*", { timeout: 15_000 });
 
-    // Verify SCR-04 empty-Bin confirmation & blind submission
+    // Verify SCR-04 assigned-Bin prompt, log an Unmatched Finding so a Pending Review adjustment is created, and submit
     await expect(page.getByText(/Confirm Bin Address/i)).toBeVisible();
-    await page
-      .getByLabel(/I physically inspected the shelf and confirm this Bin is empty/i)
-      .check();
+    await page.getByLabel(/Scanned SKU Code/i).fill("UNLISTED-E2E-01");
+    await page.getByRole("button", { name: "Log Unmatched Finding" }).click();
+    await expect(page.getByText("UNLISTED-E2E-01")).toBeVisible();
     await page.getByRole("button", { name: "Submit Blind Count" }).click();
     await page.waitForURL("**/en/w/*/audit/recounts", { timeout: 15_000 });
 
     for (const payload of auditorApiResponses) {
       expect(payload).not.toContain("expectedQuantity");
+      expect(payload).not.toContain("varianceQuantity");
     }
 
-    // 5. Verify SCR-05 Adjustments Queue as Warehouse Manager & hidden-tab polling pause
+    // 5. Verify SCR-05 Adjustments Queue & SCR-06 AdjustmentReviewClient as Warehouse Manager, plus hidden-tab polling pause
     await switchRole("warehouse_manager");
     await page.goto(`${warehouseBaseEn}/audit/adjustments`);
     await expect(page.locator("h1")).toContainText(/Discrepancy Adjustments/i);
     await assertLayoutAndTouchTargets();
 
+    // Open the Pending Review adjustment (SCR-06) and exercise supervisor Reject & Recount flow
+    const adjustmentLink = page.locator(`a[href*="/audit/adjustments/"]`).first();
+    await expect(adjustmentLink).toBeVisible({ timeout: 10_000 });
+    await adjustmentLink.click();
+    await page.waitForURL("**/en/w/*/audit/adjustments/*", { timeout: 15_000 });
+    await assertLayoutAndTouchTargets();
+    await expect(page.getByText(/UNLISTED-E2E-01/)).toBeVisible();
+
+    await page.getByRole("button", { name: "Reject & Recount" }).click();
+    const rejectDialog = page.getByRole("dialog", { name: /Reject & Recount/i });
+    await rejectDialog.getByRole("button", { name: "Reject & Recount" }).click();
+    await expect(page.getByText(/Adjustment rejected/i)).toBeVisible({ timeout: 10_000 });
+
     // Simulate hidden tab and verify 0 audit polling requests fire while hidden
+    await page.goto(`${warehouseBaseEn}/audit/adjustments`);
     let hiddenPollCount = 0;
     page.on("request", (req) => {
       if (req.url().includes(`/w/${warehouseId}/audit`)) {
