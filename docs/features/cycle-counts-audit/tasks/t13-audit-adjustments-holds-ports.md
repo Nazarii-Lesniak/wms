@@ -1,0 +1,148 @@
+---
+id: T13
+title: "Expose adjustment and freeze-hold API routes and Server Actions"
+layer: "ports"
+deps: ["T10", "T12"]
+blocks: ["T17", "T18"]
+acs: ["AC-06", "AC-07", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12"]
+files_hint:
+  - "src/modules/audit/presentation/adjustment-hold-actions.ts"
+  - "src/modules/audit/presentation/actions.ts"
+  - "src/modules/audit/presentation/adjustment-hold-ports.test.ts"
+  - "src/app/api/w/[warehouseId]/audit/adjustments/route.ts"
+  - "src/app/api/w/[warehouseId]/audit/adjustments/[adjustmentId]/route.ts"
+  - "src/app/api/w/[warehouseId]/audit/adjustments/[adjustmentId]/unmatched-findings/[findingId]/relink/route.ts"
+  - "src/app/api/w/[warehouseId]/audit/adjustments/[adjustmentId]/approve/route.ts"
+  - "src/app/api/w/[warehouseId]/audit/adjustments/[adjustmentId]/reject/route.ts"
+  - "src/app/api/w/[warehouseId]/audit/bins/[binId]/freeze-holds/route.ts"
+  - "src/app/api/w/[warehouseId]/audit/bins/[binId]/freeze-holds/[holdId]/release/route.ts"
+owner: "Nazarii Lesniak"
+estimate: "M"
+context_budget: "M"
+status: "done"
+step: "COMMIT"
+---
+
+# T13 — Expose adjustment and freeze-hold API routes and Server Actions
+
+## Place in the sequence
+
+- **Blocked by:** T10 — audit service & adjustment UCs, T12 — campaign + recount ports (reuses `http.ts` and `error-mapping.ts`) · **Blocks:** T17 — SCR-05 + SCR-06 UI, T18 — SCR-07 + bin detail UI · **Wave:** 7 (after T12; feeds T17 and T18).
+- **Lane:** own lane (adjustment/freeze-hold routes + `actions.ts` re-export barrel).
+
+## Why (user story)
+
+> **As a** Warehouse Manager / Supervisor
+> **I want** to review each whole-`Bin` `Discrepancy Adjustment` (showing matched, shorted, omitted expected tuples counted as `0`, surplus, swapped-`Batch` pairs, `Batch Hold` / expiry badges, `Unmatched Finding` items, and any *"expected stock may have been viewed"* audit notice), re-link newly registered or activated catalog `SKU` / `Batch` items onto `Unmatched Finding` rows before approval, enforce `Account Holder`-level segregation of duties (with a visible badge in `Sandbox Warehouse` and a mandatory `Reason Code` exception for a sole active supervisor in `Custom Warehouse`), and either Approve atomically (re-verifying live `Stock Quant` `on_hand` balances, posting compensating `lost_and_found` entries in `Stock Ledger` stamped with `cycle_count_variance`, routing `defect` / `quarantine` findings and surplus expired or `Batch Hold` lots into `Quarantine`, and releasing only audit/`short_pick` `Freeze Hold`s) or Reject with a mandatory `Reason Code` (keeping the `Bin` frozen and spawning a mandatory `attempt + 1` recount that requires a different `Inventory Auditor` in `Custom Warehouse` whenever another active accepted `Inventory Auditor` exists)
+> **So that** every variance—even ±1 `Base UoM`—is reconciled under independent, race-free supervisor oversight.
+>
+> — `spec.md §4, US-03, verbatim` · full text: [spec.md](../spec.md)
+
+Wires the remaining 7 Route Handlers (8 operations) and matching Server Actions for `Discrepancy Adjustment` review/settlement and origin-tagged `Freeze Hold` management, plus the unified `actions.ts` re-export barrel.
+
+## Inlined context
+
+> `DiscrepancyAdjustmentApproveInput` enforces strict schema (`additionalProperties: false` / `z.strictObject`) blocking partial-line approval inside one `Bin` count. `ManualFreezeReasonCode` uses the stricter 5-code subset.
+>
+> — `contracts/api-sync-report.md §Section A & §Section B, abridged` · full text: [api-sync-report.md](../contracts/api-sync-report.md)
+
+> **Hard rule:** Thin `src/app/api/` Route Handlers only — never import `drizzle-orm`, `@/shared/db/*`, or module internals.
+>
+> — `AGENTS.md §Directory Map, verbatim` · full text: [AGENTS.md](../../../../AGENTS.md)
+
+**Fallback:** insufficient or contradicted by the code → read the named file in full ([openapi.yaml](../contracts/openapi.yaml) · [sad.md](../sad.md)) and follow it. Do not guess.
+
+## Data delta
+
+No DB changes.
+
+## API contract
+
+- `GET /api/w/{warehouseId}/audit/adjustments` (`listDiscrepancyAdjustments`) → `200 DiscrepancyAdjustmentPage` · `400/401/404`
+- `GET /api/w/{warehouseId}/audit/adjustments/{adjustmentId}` (`getDiscrepancyAdjustment`) → `200 oneOf[Detail, RedactedDetail]` · `401/404`
+- `POST /api/w/{warehouseId}/audit/adjustments/{adjustmentId}/unmatched-findings/{findingId}/relink` (`relinkUnmatchedFinding`) → `200 UnmatchedFinding` · `400/401/403/404/409/429`
+- `POST /api/w/{warehouseId}/audit/adjustments/{adjustmentId}/approve` (`approveDiscrepancyAdjustment`) → `200 DiscrepancyAdjustmentApproveResult` · `400/401/403/404/409/429`
+- `POST /api/w/{warehouseId}/audit/adjustments/{adjustmentId}/reject` (`rejectDiscrepancyAdjustment`) → `200 DiscrepancyAdjustmentRejectResult` · `400/401/403/404/409/429`
+- `GET /api/w/{warehouseId}/audit/bins/{binId}/freeze-holds` (`listBinFreezeHolds`) → `200 BinFreezeHoldsResponse` · `401/404`
+- `POST /api/w/{warehouseId}/audit/bins/{binId}/freeze-holds` (`layerManualFreezeHold`) → `201 BinFreezeHoldMutationResult` · `400/401/403/404/409/429`
+- `POST /api/w/{warehouseId}/audit/bins/{binId}/freeze-holds/{holdId}/release` (`releaseManualFreezeHold`) → `200 BinFreezeHoldMutationResult` · `400/401/403/404/409/429`
+
+— `contracts/openapi.yaml §paths, adjustments & freeze-holds (8 operations), abridged` · full text: [openapi.yaml](../contracts/openapi.yaml)
+
+## Acceptance criteria
+
+### AC-06 — happy
+
+> **Given** an authorized Warehouse Manager / Supervisor opens a whole-`Bin` `Discrepancy Adjustment` in `Pending Review` (displaying matched, shorted, omitted-as-`0`, surplus, swapped-`Batch` pairs, `Batch Hold` and warehouse-local expiry badges, `Unmatched Finding` items, `static`-bin and weight-limit advisory warnings, and any *"expected stock may have been viewed"* audit badge)
+> **When** the Warehouse Manager / Supervisor either chooses **Approve** (automatically stamping the `cycle_count_variance` `Reason Code`, using one auto-preselected default active unfrozen `Quarantine` Zone `Bin` at the adjustment level with optional per-row override when multiple exist for any `defect` or `quarantine` `Unmatched Finding` or surplus expired / `Batch Hold` lot, and re-linking any `SKU` / `Batch` newly registered or activated by a `WMS Operator / Dispatcher` onto its `Unmatched Finding` row before settling — whereas typoed or false findings with no real catalog item must be handled via **Reject** for a clean recount, never silently deleted) or chooses **Reject** with a mandatory `Reason Code` (plus free-text explanation when `other`)
+> **Then** on **Approve**, the system re-verifies the live `Stock Quant` `on_hand` balance per `(SKU, Batch, Quality Status)` tuple against the count submission baseline (ignoring unrelated `allocated` or `expected` counter changes while still enforcing live `on_hand >= allocated`), evaluates `Batch` expiry for surplus routing against the warehouse-local calendar date **at Approval time**, atomically posts balanced zero-sum compensating `Bin <-> lost_and_found` `Stock Ledger` entries referencing the `Discrepancy Adjustment` and `cycle_count_variance` `Reason Code` (assigning `quarantine` `Quality Status` to surplus expired / `Batch Hold` lots, `defect` to physically damaged findings, and `quarantine` to suspect findings; when expected `good` units are physically found as `defect` / `quarantine`, reclassifying up to the minimum of expected `good` and found units directly via `Storage -> Quarantine Zone Bin` and posting any excess via `lost_and_found -> Quarantine Zone Bin`; and routing newly discovered `defect` / `quarantine` or surplus expired / `Batch Hold` units via `lost_and_found -> Quarantine Zone Bin`), advances and closes linked `Cycle Count Campaign` records when all their `Bin` counts settle, and releases only `cycle_count` and `short_pick` `Freeze Hold` records (leaving any manual supervisor `Freeze Hold` active); on **Reject**, the system closes `attempt N` as rejected, keeps the `Bin` frozen, and spawns a fresh `open` `Blind Recount Task` (`attempt + 1`) that in a `Custom Warehouse` blocks the prior `Account Holder` from claiming it—evaluated dynamically **at Claim time**—whenever at least one other active accepted member (excluding `Pending Invitation` seats and deactivated memberships) holds `Inventory Auditor` or `Warehouse Owner` authority (otherwise allowing same-auditor recount with an audit badge; in a `Sandbox Warehouse`, allowing same-auditor claim with a warning badge).
+>
+> — `spec.md §5, AC-06, verbatim` · full text: [spec.md](../spec.md)
+
+### AC-07 — domain invariant
+
+> **Given** a `Warehouse Manager / Supervisor` is reviewing one or more whole-`Bin` `Discrepancy Adjustment` records in an active warehouse
+> **When** any actor attempts partial-line approval inside one `Bin` count, attempts to approve a negative variance or `Storage -> Quarantine` reclassification that would reduce physical `good` `on_hand` below `allocated`, attempts to approve an adjustment whose live `Stock Quant` `on_hand` balance per `(SKU, Batch, Quality Status)` drifted since count submission, submits concurrent duplicate Approve or Reject decisions, attempts to approve an unrecognized `Batch`, inactive `SKU`, or unlisted `SKU` `Unmatched Finding` before it is registered or activated by a `WMS Operator / Dispatcher` and re-linked to the finding row, or attempts to route a `defect`, `quarantine`, or surplus expired / `Batch Hold` finding when zero active unfrozen `Quarantine` Zone `Bin` locations exist
+> **Then** the system blocks the settlement atomically and names the violated whole-`Bin` decision, `allocated` protection (directing the supervisor to cancel or re-allocate the blocking `Outbound Order` first or reject for a fresh recount), stale-snapshot, single-winner, catalog-registration, or `Quarantine` availability invariant in plain language, while never blocking a valid physically confirmed surplus solely due to rack weight limits or `static`-bin primary-`SKU` preferences (displaying an advisory warning instead).
+>
+> — `spec.md §5, AC-07, verbatim` · full text: [spec.md](../spec.md)
+
+### AC-08 — authorization
+
+> **Given** a `Discrepancy Adjustment` in `Pending Review` was submitted by a specific `Account Holder`
+> **When** the same `Account Holder` switches active role to `Warehouse Manager / Supervisor` via `Role Switcher` and attempts to approve their own count
+> **Then** in a `Custom Warehouse`, the system denies self-approval based on `Account Holder` identity whenever at least one other active accepted member (excluding `Pending Invitation` seats and deactivated memberships) holds `Warehouse Manager / Supervisor` or `Warehouse Owner` authority, and permits self-approval for a sole active supervisor only with a mandatory `Reason Code`, non-empty explanation, and a permanent `sole-supervisor self-approved` audit badge; in a `Sandbox Warehouse`, the system permits self-approval with a visible `sandbox self-approved` audit badge.
+>
+> — `spec.md §5, AC-08, verbatim` · full text: [spec.md](../spec.md)
+
+### AC-09 — happy
+
+> **Given** an authorized Warehouse Manager / Supervisor manages an active warehouse with an `in_progress` `Blind Recount Task` or an audit-frozen `Bin` carrying a `short_pick` or `cycle_count` `Freeze Hold`
+> **When** the Warehouse Manager / Supervisor reclaims the stalled `in_progress` `Blind Recount Task` with a mandatory `Reason Code`, or layers a manual supervisor `Freeze Hold` (such as damaged rack or contamination hold) with a mandatory `Reason Code` onto that audit-frozen `Bin`
+> **Then** reclaiming atomically returns the `Blind Recount Task` to `open`, invalidates the active claim token so any client-held unsubmitted draft scans (stored strictly on the client per claim token with zero server writes per scan) are discarded and rejected on sync/submit, and preserves the `Bin`'s active `Freeze Hold`; layering adds the independent manual `Freeze Hold` alongside the active audit hold without forcing a temporary unfreeze window (while attempting to place a second manual `Freeze Hold` on a `Bin` that already carries an active manual `Freeze Hold` remains rejected).
+>
+> — `spec.md §5, AC-09, verbatim` · full text: [spec.md](../spec.md)
+
+### AC-10 — domain invariant
+
+> **Given** a `Bin` in an active warehouse holds an active (`open` or `in_progress`) `Blind Recount Task`, a `Pending Review` `Discrepancy Adjustment`, or a manual supervisor `Freeze Hold` coexisting with an audit `Freeze Hold`
+> **When** a `Warehouse Manager / Supervisor` attempts to manually unblock the `Bin` while the count or pending adjustment is unresolved, or when an audit `Freeze Hold` releases automatically upon count closure or approval while a manual supervisor `Freeze Hold` remains active
+> **Then** the system blocks the premature manual unblock of the `Bin` and explains that the active recount or pending adjustment must be resolved first (while still permitting a `Warehouse Manager / Supervisor` to release specifically a coexisting `manual` `Freeze Hold` record once its physical cause is resolved, keeping the active audit/`short_pick` `Freeze Hold` and `Soft Freeze` intact until the count settles), and preserves `Soft Freeze` on the `Bin` whenever any manual supervisor `Freeze Hold` or other active audit `Freeze Hold` remains.
+>
+> — `spec.md §5, AC-10, verbatim` · full text: [spec.md](../spec.md)
+
+### AC-11 — happy
+
+> **Given** an authenticated warehouse member holding any of the 9 operational roles accesses `Cycle Count Campaign`, `Blind Recount Task`, `Discrepancy Adjustment`, or inventory stock and ledger screens on mobile or desktop
+> **When** the member browses, searches, or filters records by status, `Zone`, `Bin`, `SKU`, or assignee
+> **Then** the system shows only active-warehouse records in `uk` (default) or `en` with full desktop and mobile parity, pauses periodic queue refresh when the browser tab is hidden or the user is idle for more than 90 seconds, and whenever the active role is `Inventory Auditor`, hides and redacts campaign titles/labels when `SKU`-scoped, campaign target-`SKU` filters/criteria, expected `SKU` lists, `Stock Quant` balances, `Stock Ledger` quantities, `Discrepancy Adjustment` detail rows and outcome tags (`matched`, `shorted`, `missing-in-full`, `surplus`), and all variance amounts (both pending and settled)—showing only campaign status/progress counts, `Bin` addresses, adjustment status (`Pending Review` / `Approved` / `Rejected`), timestamps, and the auditor's own submitted raw count lines, while ensuring search and filter queries never match redacted fields.
+>
+> — `spec.md §5, AC-11, verbatim` · full text: [spec.md](../spec.md)
+
+### AC-12 — authorization
+
+> **Given** an authenticated Account Holder lacks active membership in a target warehouse, or a warehouse member switches via `Role Switcher` to an operational role without mutation authority for the requested audit action
+> **When** the caller reads campaigns, recounts, or adjustments for a non-member warehouse, attempts to launch or cancel a `Cycle Count Campaign` as a role other than `Warehouse Manager / Supervisor` or `WMS Operator / Dispatcher`, attempts to claim or submit a `Blind Recount Task` as a role other than `Inventory Auditor`, or attempts to re-link an `Unmatched Finding` row, approve or reject a `Discrepancy Adjustment`, reclaim a stalled `Blind Recount Task`, or manage manual `Freeze Hold` records as a role other than `Warehouse Manager / Supervisor`
+> **Then** the system hides non-member warehouse existence completely and denies unauthorized or stale-tab role mutations with a clear authorization explanation without altering any campaign, task, `Freeze Hold`, or stock balance.
+>
+> — `spec.md §5, AC-12, verbatim` · full text: [spec.md](../spec.md)
+
+## Checklist
+
+- [ ] Add `src/modules/audit/presentation/adjustment-hold-actions.ts` and `src/modules/audit/presentation/actions.ts` re-exporting all campaign, recount, adjustment, and freeze-hold Server Actions.
+- [ ] Add the 7 Route Handler files under `src/app/api/w/[warehouseId]/audit/adjustments/` and `bins/[binId]/freeze-holds/` reusing `http.ts` and `error-mapping.ts` from T12.
+- [ ] Write contract/handler tests in `src/modules/audit/presentation/adjustment-hold-ports.test.ts` covering `400` on extra keys in `approve`, `403` SoD denial, `409 INSUFFICIENT_STOCK` (`allocated_stock_protected`), `409 LOCATION_FROZEN` (`duplicate_manual_freeze_hold`), `409 CONFLICT` (`audit_blocker_active`), and redacted `inventory_auditor` adjustment responses.
+
+## Edge cases
+
+| Case | Behaviour |
+|---|---|
+| `approve` payload includes unexpected `lineIds` field | Returns `400 VALIDATION_ERROR` (partial-line approval rejected) |
+| Non-supervisor calls `relink`, `approve`, `reject`, `layer`, or `release` | Returns `403 FORBIDDEN` |
+| `layerManualFreezeHold` returns created hold | Status is `201` (matching `openapi.yaml`) |
+
+## Definition of Done
+
+- [ ] `src/modules/audit/presentation/adjustment-hold-ports.test.ts` passes under `pnpm test:unit`.
+- [ ] Together with T12, all 15 paths / 17 operations in `contracts/openapi.yaml` are live (T12 = 9 ops, T13 = 8 ops → 17 total).
+- [ ] `pnpm typecheck` and `pnpm lint` clean.

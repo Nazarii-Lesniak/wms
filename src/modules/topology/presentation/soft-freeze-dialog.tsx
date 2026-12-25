@@ -18,7 +18,7 @@ export function getAvailableFreezeReasonCodes(): readonly ManualFreezeReasonCode
 }
 
 export function getAvailableUnblockReasonCodes(): readonly UnblockReasonCode[] {
-  return UNBLOCK_REASON_CODES;
+  return UNBLOCK_REASON_CODES.filter((code) => code !== "cycle_count_cancelled");
 }
 
 export function validateSoftFreezeClientInput(reasonCode: string, note: string): string | null {

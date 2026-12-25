@@ -1,4 +1,11 @@
-import type { BinOccupancySnapshot, FreezeAction, StorageMode, ZoneType } from "../domain";
+import type {
+  BinFreezeHoldDto,
+  BinOccupancySnapshot,
+  FreezeAction,
+  HoldOrigin,
+  StorageMode,
+  ZoneType,
+} from "../domain";
 import type { BinDto, BinFreezeEventDto, TopologyCorePorts } from "./queries";
 
 export interface BinUpdateConstraintSnapshot {
@@ -28,6 +35,14 @@ export interface BinOccupancyPort {
     zoneType: ZoneType,
     remainingActiveUnfrozenCount: number,
   ): Promise<{ readonly blocked: boolean; readonly message?: string }>;
+  inspectActiveAuditBlockersInTx?(
+    transaction: unknown,
+    warehouseId: string,
+    binId: string,
+  ): Promise<{
+    readonly activeRecountTaskId: string | null;
+    readonly pendingAdjustmentId: string | null;
+  }>;
 }
 
 export interface InventoryFreezeRedirectPort {
@@ -139,5 +154,53 @@ export interface TopologyExtendedPorts extends TopologyCorePorts {
         readonly note: string | null;
       },
     ): Promise<BinFreezeEventDto>;
+  };
+  readonly freezeHolds?: {
+    listByBin(warehouseId: string, binId: string): Promise<readonly BinFreezeHoldDto[]>;
+    findActiveByBinInTx(
+      transaction: unknown,
+      warehouseId: string,
+      binId: string,
+    ): Promise<readonly BinFreezeHoldDto[]>;
+    findByIdInTx(
+      transaction: unknown,
+      warehouseId: string,
+      binId: string,
+      holdId: string,
+    ): Promise<BinFreezeHoldDto | null>;
+    insertHoldInTx(
+      transaction: unknown,
+      input: {
+        readonly id: string;
+        readonly warehouseId: string;
+        readonly binId: string;
+        readonly holdOrigin: HoldOrigin;
+        readonly reasonCode: string;
+        readonly note: string | null;
+        readonly placedByUserId: string;
+      },
+    ): Promise<BinFreezeHoldDto>;
+    releaseHoldInTx(
+      transaction: unknown,
+      input: {
+        readonly warehouseId: string;
+        readonly binId: string;
+        readonly holdId: string;
+        readonly releasedByUserId: string;
+        readonly releaseReasonCode: string;
+        readonly releaseNote: string | null;
+      },
+    ): Promise<BinFreezeHoldDto | null>;
+    releaseByOriginsInTx(
+      transaction: unknown,
+      input: {
+        readonly warehouseId: string;
+        readonly binId: string;
+        readonly origins: readonly HoldOrigin[];
+        readonly releasedByUserId: string;
+        readonly releaseReasonCode: string;
+        readonly releaseNote: string | null;
+      },
+    ): Promise<readonly BinFreezeHoldDto[]>;
   };
 }

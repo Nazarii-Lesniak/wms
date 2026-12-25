@@ -1,4 +1,7 @@
 export {
+  assertBlindRecountCanCancel,
+  assertBlindRecountCanComplete,
+  assertBlindRecountCanReclaim,
   assertTaskCanAbort,
   assertTaskCanClaim,
   assertTaskCanComplete,
@@ -6,6 +9,8 @@ export {
   assertTaskCanPickup,
   assertTaskCanReclaim,
   isSingleActiveTaskViolation,
+  TASK_RECLAIM_REASON_CODES,
+  type TaskReclaimReasonCode,
   WAREHOUSE_TASK_ORIGINS,
   WAREHOUSE_TASK_STATUSES,
   WAREHOUSE_TASK_TYPES,

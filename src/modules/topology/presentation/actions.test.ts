@@ -45,11 +45,13 @@ vi.mock("../infrastructure", () => {
   class ZoneRepository {}
   class BinRepository {}
   class BinFreezeEventRepository {}
+  class BinFreezeHoldRepository {}
   return {
     BulkRateLimitRepository,
     ZoneRepository,
     BinRepository,
     BinFreezeEventRepository,
+    BinFreezeHoldRepository,
   };
 });
 

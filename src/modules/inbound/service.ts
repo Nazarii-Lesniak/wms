@@ -336,6 +336,18 @@ export async function createQuarantineDisposition(input: {
   );
 }
 
+export type InboundBalanceViewLogger = (input: {
+  readonly warehouseId: string;
+  readonly userId: string;
+  readonly activeRole: string;
+}) => Promise<void>;
+
+let balanceViewLogger: InboundBalanceViewLogger | null = null;
+
+export function setBalanceViewLogger(logger: InboundBalanceViewLogger | null): void {
+  balanceViewLogger = logger;
+}
+
 export async function listAsns(
   userId: string,
   warehouseId: string,
@@ -354,6 +366,13 @@ export async function listAsns(
   }
   return withInboundAuditLog("listAsns", warehouseId, userId, async () => {
     const page = await new InboundQueryRepository().listAsns(warehouseId, filters);
+    if (warehouseContext.value.activeRole !== "inventory_auditor") {
+      await balanceViewLogger?.({
+        warehouseId,
+        userId,
+        activeRole: warehouseContext.value.activeRole,
+      });
+    }
     return ok(page);
   });
 }
@@ -370,6 +389,13 @@ export async function getAsnDetail(userId: string, warehouseId: string, asnId: s
     const detail = await new InboundQueryRepository().getAsnDetail(warehouseId, asnId);
     if (!detail) {
       return err(createAppError("NOT_FOUND", "ASN not found."));
+    }
+    if (warehouseContext.value.activeRole !== "inventory_auditor") {
+      await balanceViewLogger?.({
+        warehouseId,
+        userId,
+        activeRole: warehouseContext.value.activeRole,
+      });
     }
     return ok(detail);
   });
@@ -394,6 +420,13 @@ export async function listQuarantineDispositions(
       warehouseId,
       filters,
     );
+    if (warehouseContext.value.activeRole !== "inventory_auditor") {
+      await balanceViewLogger?.({
+        warehouseId,
+        userId,
+        activeRole: warehouseContext.value.activeRole,
+      });
+    }
     return ok(page);
   });
 }

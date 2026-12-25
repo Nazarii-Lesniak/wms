@@ -57,6 +57,11 @@ export const warehouseTasks = pgTable(
     lastReclaimedAt: timestamp("last_reclaimed_at", { withTimezone: true }),
     lastReclaimReasonCode: varchar("last_reclaim_reason_code", { length: 32 }),
     lastReclaimReasonExplanation: text("last_reclaim_reason_explanation"),
+    claimToken: uuid("claim_token"),
+    attemptNumber: integer("attempt_number").notNull().default(1),
+    priorAuditorUserId: uuid("prior_auditor_user_id").references(() => users.id, {
+      onDelete: "restrict",
+    }),
     createdByUserId: uuid("created_by_user_id")
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
@@ -142,6 +147,9 @@ export const warehouseTasks = pgTable(
       .on(table.lastReclaimedByUserId)
       .where(sql`${table.lastReclaimedByUserId} IS NOT NULL`),
     index("idx_warehouse_tasks_created_by").on(table.createdByUserId),
+    index("idx_warehouse_tasks_prior_auditor_user")
+      .on(table.priorAuditorUserId)
+      .where(sql`${table.priorAuditorUserId} IS NOT NULL`),
     uniqueIndex("uq_warehouse_tasks_open_blind_recount_per_bin")
       .on(table.warehouseId, table.sourceBinId)
       .where(
@@ -175,7 +183,7 @@ export const warehouseTasks = pgTable(
     ),
     check(
       "chk_warehouse_tasks_source_origin_ref",
-      sql`(${table.taskType} = 'putaway' AND ${table.sourceOrigin} = 'inbound_receipt' AND ${table.sourceReceiptBatchId} IS NOT NULL AND ${table.sourceDispositionId} IS NULL AND ${table.outboundOrderId} IS NULL) OR (${table.taskType} = 'putaway' AND ${table.sourceOrigin} = 'quarantine_release' AND ${table.sourceDispositionId} IS NOT NULL AND ${table.sourceReceiptBatchId} IS NULL AND ${table.outboundOrderId} IS NULL) OR (${table.taskType} = 'pick' AND ${table.sourceOrigin} = 'outbound_order' AND ${table.outboundOrderId} IS NOT NULL AND ${table.sourceReceiptBatchId} IS NULL AND ${table.sourceDispositionId} IS NULL) OR (${table.taskType} = 'putback' AND ${table.sourceOrigin} IN ('outbound_cancel_cart', 'outbound_cancel_staging') AND ${table.outboundOrderId} IS NOT NULL AND ${table.sourceReceiptBatchId} IS NULL AND ${table.sourceDispositionId} IS NULL) OR (${table.taskType} = 'blind_recount' AND ${table.sourceOrigin} = 'short_pick_freeze' AND ${table.sourceBinId} IS NOT NULL AND ${table.sourceReceiptBatchId} IS NULL AND ${table.sourceDispositionId} IS NULL)`,
+      sql`(${table.taskType} = 'putaway' AND ${table.sourceOrigin} = 'inbound_receipt' AND ${table.sourceReceiptBatchId} IS NOT NULL AND ${table.sourceDispositionId} IS NULL AND ${table.outboundOrderId} IS NULL) OR (${table.taskType} = 'putaway' AND ${table.sourceOrigin} = 'quarantine_release' AND ${table.sourceDispositionId} IS NOT NULL AND ${table.sourceReceiptBatchId} IS NULL AND ${table.outboundOrderId} IS NULL) OR (${table.taskType} = 'pick' AND ${table.sourceOrigin} = 'outbound_order' AND ${table.outboundOrderId} IS NOT NULL AND ${table.sourceReceiptBatchId} IS NULL AND ${table.sourceDispositionId} IS NULL) OR (${table.taskType} = 'putback' AND ${table.sourceOrigin} IN ('outbound_cancel_cart', 'outbound_cancel_staging') AND ${table.outboundOrderId} IS NOT NULL AND ${table.sourceReceiptBatchId} IS NULL AND ${table.sourceDispositionId} IS NULL) OR (${table.taskType} = 'blind_recount' AND ${table.sourceOrigin} IN ('short_pick_freeze', 'cycle_count_campaign', 'recount_rejection') AND ${table.sourceBinId} IS NOT NULL AND ${table.sourceReceiptBatchId} IS NULL AND ${table.sourceDispositionId} IS NULL)`,
     ),
     check(
       "chk_warehouse_tasks_type_columns",
@@ -212,7 +220,16 @@ export const warehouseTasks = pgTable(
     ),
     check(
       "chk_warehouse_tasks_reclaim_reason_code",
-      sql`${table.lastReclaimReasonCode} IS NULL OR ${table.lastReclaimReasonCode} IN ('worker_off_shift', 'lost_device', 'role_changed', 'stalled_cart', 'other')`,
+      sql`${table.lastReclaimReasonCode} IS NULL OR ${table.lastReclaimReasonCode} IN ('worker_off_shift', 'lost_device', 'role_changed', 'stalled_cart', 'stalled_recount', 'other')`,
+    ),
+    check("chk_warehouse_tasks_attempt_number_positive", sql`${table.attemptNumber} >= 1`),
+    check(
+      "chk_warehouse_tasks_recount_rejection_attempt",
+      sql`${table.sourceOrigin} <> 'recount_rejection' OR (${table.attemptNumber} >= 2 AND ${table.priorAuditorUserId} IS NOT NULL)`,
+    ),
+    check(
+      "chk_warehouse_tasks_in_progress_blind_recount_token",
+      sql`${table.taskType} <> 'blind_recount' OR ${table.status} <> 'in_progress' OR ${table.claimToken} IS NOT NULL`,
     ),
     check(
       "chk_warehouse_tasks_reclaim_other_explanation",

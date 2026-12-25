@@ -53,11 +53,20 @@ export function buildDeletedBinRedirectHref(
   return `${basePath}?${params.toString()}`;
 }
 
+export interface BinActiveHoldBadgeItem {
+  readonly id: string;
+  readonly holdOrigin: string;
+  readonly reasonCode: string;
+  readonly isActive: boolean;
+}
+
 export interface BinDetailClientProps {
   readonly locale: string;
   readonly warehouseId: string;
   readonly bin: BinSummaryDto;
   readonly freezeHistory: readonly BinFreezeEventDto[];
+  readonly activeHolds?: readonly BinActiveHoldBadgeItem[];
+  readonly extraActions?: React.ReactNode;
   readonly capabilities: TopologyCapabilities;
   readonly backQueryString: string;
 }
@@ -67,6 +76,8 @@ export function BinDetailClient({
   warehouseId,
   bin,
   freezeHistory,
+  activeHolds = [],
+  extraActions,
   capabilities,
   backQueryString,
 }: BinDetailClientProps) {
@@ -170,6 +181,16 @@ export function BinDetailClient({
                   : t("topology.badges.frozen")}
               </StatusBadge>
             ) : null}
+            {activeHolds
+              .filter((hold) => hold.isActive)
+              .map((hold) => (
+                <StatusBadge
+                  key={hold.id}
+                  variant={hold.holdOrigin === "manual" ? "danger" : "info"}
+                >
+                  {t(`audit.freezeHolds.origins.${hold.holdOrigin}`)}
+                </StatusBadge>
+              ))}
           </div>
           <p className="text-sm text-[var(--color-ink-muted)]">
             {bin.zoneCode} — {bin.zoneDisplayName} ({t(`topology.zoneTypes.${bin.zoneType}`)})
@@ -271,6 +292,7 @@ export function BinDetailClient({
               </Button>
             )
           ) : null}
+          {extraActions}
         </div>
       </div>
 

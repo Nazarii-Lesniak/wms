@@ -58,6 +58,9 @@ export interface WarehouseTaskEntity {
   readonly lastReclaimedAt: Date | null;
   readonly lastReclaimReasonCode: PutawayReclaimReasonCode | null;
   readonly lastReclaimReasonExplanation: string | null;
+  readonly claimToken?: string | null;
+  readonly attemptNumber?: number;
+  readonly priorAuditorUserId?: string | null;
   readonly createdByUserId: string;
   readonly createdAt: Date;
   readonly updatedAt: Date;

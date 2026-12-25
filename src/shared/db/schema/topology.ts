@@ -11,6 +11,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -154,7 +155,7 @@ export const binFreezeEvents = pgTable(
     check("chk_bin_freeze_events_action", sql`${table.action} IN ('freeze', 'unblock')`),
     check(
       "chk_bin_freeze_events_action_reason",
-      sql`(${table.action} = 'freeze' AND ${table.reasonCode} IN ('damaged_rack_safety_hazard', 'quality_contamination_hold', 'inventory_discrepancy_cycle_count', 'blocked_access_maintenance', 'short_pick_discrepancy', 'other')) OR (${table.action} = 'unblock' AND ${table.reasonCode} IN ('issue_resolved_repaired', 'count_audit_verified', 'freeze_placed_in_error', 'other'))`,
+      sql`(${table.action} = 'freeze' AND ${table.reasonCode} IN ('damaged_rack_safety_hazard', 'quality_contamination_hold', 'inventory_discrepancy_cycle_count', 'blocked_access_maintenance', 'short_pick_discrepancy', 'other')) OR (${table.action} = 'unblock' AND ${table.reasonCode} IN ('issue_resolved_repaired', 'count_audit_verified', 'freeze_placed_in_error', 'cycle_count_cancelled', 'other'))`,
     ),
     check(
       "chk_bin_freeze_events_note_length",
@@ -163,6 +164,86 @@ export const binFreezeEvents = pgTable(
     check(
       "chk_bin_freeze_events_other_note_required",
       sql`${table.reasonCode} <> 'other' OR (${table.note} IS NOT NULL AND char_length(btrim(${table.note})) BETWEEN 1 AND 500)`,
+    ),
+  ],
+);
+
+export const binFreezeHolds = pgTable(
+  "bin_freeze_holds",
+  {
+    id: uuid("id").primaryKey(),
+    warehouseId: uuid("warehouse_id")
+      .notNull()
+      .references(() => warehouses.id, { onDelete: "cascade" }),
+    binId: uuid("bin_id").notNull(),
+    holdOrigin: varchar("hold_origin", { length: 16 }).notNull(),
+    reasonCode: varchar("reason_code", { length: 48 }).notNull(),
+    note: text("note"),
+    isActive: boolean("is_active").notNull().default(true),
+    placedByUserId: uuid("placed_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    placedAt: timestamp("placed_at", { withTimezone: true }).notNull().defaultNow(),
+    releasedByUserId: uuid("released_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    releasedAt: timestamp("released_at", { withTimezone: true }),
+    releaseReasonCode: varchar("release_reason_code", { length: 48 }),
+    releaseNote: text("release_note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("uq_bin_freeze_holds_warehouse_id_id").on(table.warehouseId, table.id),
+    foreignKey({
+      name: "fk_bin_freeze_holds_warehouse_bin",
+      columns: [table.warehouseId, table.binId],
+      foreignColumns: [bins.warehouseId, bins.id],
+    }).onDelete("cascade"),
+    uniqueIndex("uq_bin_freeze_holds_active_manual_per_bin")
+      .on(table.warehouseId, table.binId)
+      .where(sql`${table.holdOrigin} = 'manual' AND ${table.isActive} = TRUE`),
+    index("idx_bin_freeze_holds_warehouse_bin_active").on(
+      table.warehouseId,
+      table.binId,
+      table.isActive,
+      table.holdOrigin,
+    ),
+    index("idx_bin_freeze_holds_placed_by")
+      .on(table.placedByUserId)
+      .where(sql`${table.placedByUserId} IS NOT NULL`),
+    index("idx_bin_freeze_holds_released_by")
+      .on(table.releasedByUserId)
+      .where(sql`${table.releasedByUserId} IS NOT NULL`),
+    check(
+      "chk_bin_freeze_holds_origin",
+      sql`${table.holdOrigin} IN ('manual', 'short_pick', 'cycle_count')`,
+    ),
+    check(
+      "chk_bin_freeze_holds_reason_code",
+      sql`${table.reasonCode} IN ('damaged_rack_safety_hazard', 'quality_contamination_hold', 'inventory_discrepancy_cycle_count', 'blocked_access_maintenance', 'short_pick_discrepancy', 'other')`,
+    ),
+    check(
+      "chk_bin_freeze_holds_note_length",
+      sql`${table.note} IS NULL OR char_length(btrim(${table.note})) <= 500`,
+    ),
+    check(
+      "chk_bin_freeze_holds_other_note_required",
+      sql`${table.reasonCode} <> 'other' OR (${table.note} IS NOT NULL AND char_length(btrim(${table.note})) BETWEEN 1 AND 500)`,
+    ),
+    check(
+      "chk_bin_freeze_holds_release_reason_code",
+      sql`${table.releaseReasonCode} IS NULL OR ${table.releaseReasonCode} IN ('issue_resolved_repaired', 'count_audit_verified', 'freeze_placed_in_error', 'cycle_count_cancelled', 'other')`,
+    ),
+    check(
+      "chk_bin_freeze_holds_release_note_length",
+      sql`${table.releaseNote} IS NULL OR char_length(btrim(${table.releaseNote})) <= 500`,
+    ),
+    check(
+      "chk_bin_freeze_holds_release_other_note_required",
+      sql`${table.releaseReasonCode} IS NULL OR ${table.releaseReasonCode} <> 'other' OR (${table.releaseNote} IS NOT NULL AND char_length(btrim(${table.releaseNote})) BETWEEN 1 AND 500)`,
+    ),
+    check(
+      "chk_bin_freeze_holds_active_state",
+      sql`(${table.isActive} = TRUE AND ${table.releasedByUserId} IS NULL AND ${table.releasedAt} IS NULL AND ${table.releaseReasonCode} IS NULL AND ${table.releaseNote} IS NULL) OR (${table.isActive} = FALSE AND ${table.releasedAt} IS NOT NULL AND ${table.releaseReasonCode} IS NOT NULL)`,
     ),
   ],
 );
@@ -190,5 +271,7 @@ export type BinRecord = typeof bins.$inferSelect;
 export type NewBinRecord = typeof bins.$inferInsert;
 export type BinFreezeEventRecord = typeof binFreezeEvents.$inferSelect;
 export type NewBinFreezeEventRecord = typeof binFreezeEvents.$inferInsert;
+export type BinFreezeHoldRecord = typeof binFreezeHolds.$inferSelect;
+export type NewBinFreezeHoldRecord = typeof binFreezeHolds.$inferInsert;
 export type TopologyBulkRateLimitEventRecord = typeof topologyBulkRateLimitEvents.$inferSelect;
 export type NewTopologyBulkRateLimitEventRecord = typeof topologyBulkRateLimitEvents.$inferInsert;

@@ -5,6 +5,7 @@ import {
 } from "@/modules/auth";
 import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
 import type { AppError, Result } from "@/shared/errors";
+import { isValidUuid } from "@/shared/ids";
 import {
   type CreatedInvitationResult,
   createInvitationUseCases,
@@ -469,6 +470,23 @@ export async function redeemPendingInvitation(
     buildDefaultWarehousesPorts(),
     defaultTokenHelpers,
   ).redeemPendingInvitation(callerUserId, rawToken);
+}
+
+export async function countOtherActiveRoleHoldersInTx(
+  transaction: DatabaseTransaction,
+  warehouseId: string,
+  excludedUserId: string,
+  targetRole: OperationalRole,
+): Promise<number> {
+  if (!isValidUuid(warehouseId) || !isValidUuid(excludedUserId)) {
+    return 0;
+  }
+  return new MembershipRepository().countOtherActiveRoleHoldersInTx(
+    transaction,
+    warehouseId,
+    excludedUserId,
+    targetRole,
+  );
 }
 
 export type {

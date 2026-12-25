@@ -241,6 +241,7 @@ describe("T2: topology domain invariants, snake-route generator, and freeze unio
       "issue_resolved_repaired",
       "count_audit_verified",
       "freeze_placed_in_error",
+      "cycle_count_cancelled",
       "other",
     ]);
 

@@ -480,4 +480,46 @@ describe("T10: staff management and invitations use cases", () => {
       expect(invalidWarehouse.error.code).toBe("NOT_FOUND");
     }
   });
+
+  it("blocks revoking inventory_auditor role while member holds active blind recount work (AC-13d)", async () => {
+    const basePorts = buildPorts();
+    const ports = {
+      ...basePorts,
+      activeWorkProvider: {
+        ...basePorts.activeWorkProvider,
+        hasActiveWorkInTx: vi.fn(async () => true),
+      },
+    };
+    const staff = createStaffManagementUseCases(ports);
+
+    vi.mocked(ports.memberships.findByIdInTx).mockResolvedValue({
+      id: M_STAFF_ID,
+      warehouseId: W1_ID,
+      userId: JOINER_ID,
+      isOwner: false,
+      grantedRoles: ["inventory_auditor"],
+      activeRole: "inventory_auditor",
+      roleClampedNoticePending: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    vi.mocked(ports.memberships.findByWarehouseAndUserInTx).mockImplementation(
+      async (_tx, _warehouseId, userId) => ({
+        id: userId === OWNER_ID ? "mem-owner" : M_STAFF_ID,
+        warehouseId: W1_ID,
+        userId,
+        isOwner: userId === OWNER_ID,
+        grantedRoles: userId === OWNER_ID ? ["system_administrator"] : ["inventory_auditor"],
+        activeRole: userId === OWNER_ID ? "system_administrator" : "inventory_auditor",
+        roleClampedNoticePending: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }),
+    );
+
+    const result = await staff.updateMemberRoles(OWNER_ID, W1_ID, M_STAFF_ID, {
+      grantedRoles: ["checker"],
+    });
+    expect(result).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+  });
 });

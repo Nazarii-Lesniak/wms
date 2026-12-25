@@ -1,9 +1,11 @@
+import { inspectActiveAuditBlockersInTx, recordNonRedactedBalanceViewInTx } from "@/modules/audit";
 import { setCatalogUsageProvider } from "@/modules/catalog";
 import {
   hasInboundReferencesForBatchInTx,
   hasInboundReferencesForPackagingInTx,
   hasInboundReferencesForPartnerInTx,
   hasInboundReferencesForSkuInTx,
+  setBalanceViewLogger as setInboundBalanceViewLogger,
   setInboundTaskCreationProvider,
 } from "@/modules/inbound";
 import {
@@ -12,6 +14,7 @@ import {
   liveCatalogUsageProvider,
   redirectExpectedOnSoftFreezeInTx,
   registerInventoryCrossModuleProviders,
+  setBalanceViewLogger as setInventoryBalanceViewLogger,
   setReservationRelocationProvider,
   setStagedPutawayGuardProvider,
 } from "@/modules/inventory";
@@ -24,6 +27,7 @@ import {
   inspectOutboundZoneTypeLastBinGuardInTx,
   outboundTaskLifecycleProvider,
   relocateOutboundAllocatedStockInTx,
+  setBalanceViewLogger as setOutboundBalanceViewLogger,
 } from "@/modules/outbound";
 import {
   createPutawayTaskInTx,
@@ -49,17 +53,24 @@ export function registerWorkspaceCrossModuleProviders(): void {
 
   setBinOccupancyProvider({
     async inspectBinOccupancy(transaction, warehouseId, binId) {
-      const [base, hasOpenTasks, hasOutboundRefs] = await Promise.all([
+      const [base, hasOpenTasks, hasOutboundRefs, auditBlockers] = await Promise.all([
         liveBinOccupancyProvider.inspectBinOccupancy(transaction, warehouseId, binId),
         hasOpenTasksForBinInTx(transaction, warehouseId, binId),
         inspectOutboundBinOccupancyInTx(transaction, warehouseId, binId),
+        inspectActiveAuditBlockersInTx(transaction as DatabaseTransaction, warehouseId, binId),
       ]);
+      const hasAuditBlockers = Boolean(
+        auditBlockers.activeRecountTaskId || auditBlockers.pendingAdjustmentId,
+      );
       return {
         hasCurrentStock: base.hasCurrentStock,
-        hasOpenTasks: base.hasOpenTasks || hasOpenTasks || hasOutboundRefs,
+        hasOpenTasks: base.hasOpenTasks || hasOpenTasks || hasOutboundRefs || hasAuditBlockers,
         hasHistoricalMovementsOrTasks:
-          base.hasHistoricalMovementsOrTasks || hasOpenTasks || hasOutboundRefs,
+          base.hasHistoricalMovementsOrTasks || hasOpenTasks || hasOutboundRefs || hasAuditBlockers,
       };
+    },
+    async inspectActiveAuditBlockersInTx(transaction, warehouseId, binId) {
+      return inspectActiveAuditBlockersInTx(transaction as DatabaseTransaction, warehouseId, binId);
     },
     async inspectBinUpdateConstraintsInTx(transaction, warehouseId, binId) {
       return liveBinOccupancyProvider.inspectBinUpdateConstraintsInTx(
@@ -205,6 +216,14 @@ export function registerWorkspaceCrossModuleProviders(): void {
               resumePath: `/w/${warehouseId}/tasks/${activeTask.id}/putback`,
             };
           }
+          if (activeTask.taskType === "blind_recount") {
+            return {
+              kind: "task",
+              owningRole: "inventory_auditor",
+              summary: `Blind recount task ${activeTask.id.slice(0, 8)}`,
+              resumePath: `/w/${warehouseId}/audit/recounts/${activeTask.id}`,
+            };
+          }
           return {
             kind: "task",
             owningRole: "picker",
@@ -232,6 +251,10 @@ export function registerWorkspaceCrossModuleProviders(): void {
       return hasNonEmptyVirtualCartInTx(transaction as DatabaseTransaction, warehouseId, userId);
     },
   });
+
+  setInventoryBalanceViewLogger((input) => recordNonRedactedBalanceViewInTx(input as never));
+  setInboundBalanceViewLogger((input) => recordNonRedactedBalanceViewInTx(input as never));
+  setOutboundBalanceViewLogger((input) => recordNonRedactedBalanceViewInTx(input as never));
 
   workspaceProvidersRegistered = true;
 }

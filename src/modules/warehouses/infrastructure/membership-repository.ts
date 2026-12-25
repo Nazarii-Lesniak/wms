@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gt, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, ne, or, sql } from "drizzle-orm";
 import { getDatabase } from "@/shared/db/client";
 import { users, type WarehouseMembershipRecord, warehouseMemberships } from "@/shared/db/schema";
 import type { DatabaseTransaction } from "@/shared/db/transaction";
@@ -105,6 +105,25 @@ export class MembershipRepository {
         and(
           eq(warehouseMemberships.warehouseId, warehouseId),
           sql`(${warehouseMemberships.isOwner} = TRUE OR 'system_administrator' = ANY(${warehouseMemberships.grantedRoles}))`,
+        ),
+      );
+    return Number(rows[0]?.total ?? 0);
+  }
+
+  async countOtherActiveRoleHoldersInTx(
+    transaction: DatabaseTransaction,
+    warehouseId: string,
+    excludedUserId: string,
+    targetRole: OperationalRole,
+  ): Promise<number> {
+    const rows = await transaction
+      .select({ total: count() })
+      .from(warehouseMemberships)
+      .where(
+        and(
+          eq(warehouseMemberships.warehouseId, warehouseId),
+          ne(warehouseMemberships.userId, excludedUserId),
+          sql`(${warehouseMemberships.isOwner} = TRUE OR ${targetRole} = ANY(${warehouseMemberships.grantedRoles}))`,
         ),
       );
     return Number(rows[0]?.total ?? 0);

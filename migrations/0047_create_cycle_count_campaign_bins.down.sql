@@ -1,0 +1,7 @@
+DROP INDEX IF EXISTS idx_cycle_count_campaign_bins_cancelled_by;
+DROP INDEX IF EXISTS idx_cycle_count_campaign_bins_warehouse_adjustment;
+DROP INDEX IF EXISTS idx_cycle_count_campaign_bins_warehouse_task;
+DROP INDEX IF EXISTS idx_cycle_count_campaign_bins_warehouse_bin;
+DROP INDEX IF EXISTS idx_cycle_count_campaign_bins_warehouse_campaign_status;
+
+DROP TABLE IF EXISTS cycle_count_campaign_bins;

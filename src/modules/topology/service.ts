@@ -44,6 +44,7 @@ import { createZonesUseCases } from "./application/zones-use-cases";
 import { type StorageMode, validationFieldError, type ZoneType } from "./domain";
 import {
   BinFreezeEventRepository,
+  BinFreezeHoldRepository,
   BinRepository,
   BulkRateLimitRepository,
   ZoneRepository,
@@ -67,6 +68,7 @@ export function buildDefaultTopologyPorts(): TopologyExtendedPorts {
   const zoneRepository = new ZoneRepository();
   const binRepository = new BinRepository();
   const freezeEventRepository = new BinFreezeEventRepository();
+  const freezeHoldRepository = new BinFreezeHoldRepository();
   const bulkRateLimitRepository = new BulkRateLimitRepository();
 
   return {
@@ -182,6 +184,28 @@ export function buildDefaultTopologyPorts(): TopologyExtendedPorts {
         ),
       insertEvent: (transaction, input) =>
         freezeEventRepository.insertEvent(transaction as DatabaseTransaction, input),
+    },
+    freezeHolds: {
+      listByBin: (warehouseId, binId) => freezeHoldRepository.listByBin(warehouseId, binId),
+      findActiveByBinInTx: (transaction, warehouseId, binId) =>
+        freezeHoldRepository.findActiveByBinInTx(
+          transaction as DatabaseTransaction,
+          warehouseId,
+          binId,
+        ),
+      findByIdInTx: (transaction, warehouseId, binId, holdId) =>
+        freezeHoldRepository.findByIdInTx(
+          transaction as DatabaseTransaction,
+          warehouseId,
+          binId,
+          holdId,
+        ),
+      insertHoldInTx: (transaction, input) =>
+        freezeHoldRepository.insertHoldInTx(transaction as DatabaseTransaction, input),
+      releaseHoldInTx: (transaction, input) =>
+        freezeHoldRepository.releaseHoldInTx(transaction as DatabaseTransaction, input),
+      releaseByOriginsInTx: (transaction, input) =>
+        freezeHoldRepository.releaseByOriginsInTx(transaction as DatabaseTransaction, input),
     },
   };
 }
@@ -542,6 +566,127 @@ export async function hasBinCanonicalAddressInTx(
   }
   const binRepository = new BinRepository();
   return binRepository.existsByCanonicalAddressInTx(transaction, warehouseId, normalizedBarcode);
+}
+
+export async function listBinFreezeHolds(userId: string, warehouseId: string, binId: string) {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId) || !isValidUuid(binId)) {
+    return err(createResourceNotFoundError());
+  }
+  return withTopologyAuditLog("listBinFreezeHolds", warehouseId, userId, () =>
+    createSoftFreezeUseCases(buildDefaultTopologyPorts()).listBinFreezeHolds(
+      userId,
+      warehouseId,
+      binId,
+    ),
+  );
+}
+
+export async function layerManualFreezeHold(
+  userId: string,
+  warehouseId: string,
+  binId: string,
+  input: { readonly reasonCode: string; readonly note?: string | null },
+) {
+  if (!isValidUuid(userId) || !isValidUuid(warehouseId) || !isValidUuid(binId)) {
+    return err(createResourceNotFoundError());
+  }
+  return withTopologyAuditLog("layerManualFreezeHold", warehouseId, userId, () =>
+    createSoftFreezeUseCases(buildDefaultTopologyPorts()).layerManualFreezeHold(
+      userId,
+      warehouseId,
+      binId,
+      input,
+    ),
+  );
+}
+
+export async function releaseManualFreezeHold(
+  userId: string,
+  warehouseId: string,
+  binId: string,
+  holdId: string,
+  input: {
+    readonly mode: "manual_only" | "full_unblock";
+    readonly releaseReasonCode: string;
+    readonly releaseNote?: string | null;
+  },
+) {
+  if (
+    !isValidUuid(userId) ||
+    !isValidUuid(warehouseId) ||
+    !isValidUuid(binId) ||
+    !isValidUuid(holdId)
+  ) {
+    return err(createResourceNotFoundError());
+  }
+  return withTopologyAuditLog("releaseManualFreezeHold", warehouseId, userId, () =>
+    createSoftFreezeUseCases(buildDefaultTopologyPorts()).releaseManualFreezeHold(
+      userId,
+      warehouseId,
+      binId,
+      holdId,
+      input,
+    ),
+  );
+}
+
+export async function acquireFreezeHoldInTx(
+  transaction: DatabaseTransaction,
+  input: {
+    readonly warehouseId: string;
+    readonly binId: string;
+    readonly actorUserId: string;
+    readonly holdOrigin: "manual" | "short_pick" | "cycle_count";
+    readonly reasonCode: string;
+    readonly note?: string | null;
+  },
+) {
+  if (
+    !isValidUuid(input.warehouseId) ||
+    !isValidUuid(input.binId) ||
+    !isValidUuid(input.actorUserId)
+  ) {
+    return err(createResourceNotFoundError());
+  }
+  return createSoftFreezeUseCases(buildDefaultTopologyPorts()).acquireFreezeHoldInTx(
+    transaction,
+    input,
+  );
+}
+
+export async function releaseFreezeHoldsByOriginInTx(
+  transaction: DatabaseTransaction,
+  input: {
+    readonly warehouseId: string;
+    readonly binId: string;
+    readonly actorUserId: string;
+    readonly origins: readonly ("manual" | "short_pick" | "cycle_count")[];
+    readonly releaseReasonCode: string;
+    readonly releaseNote?: string | null;
+  },
+) {
+  if (
+    !isValidUuid(input.warehouseId) ||
+    !isValidUuid(input.binId) ||
+    !isValidUuid(input.actorUserId)
+  ) {
+    return err(createResourceNotFoundError());
+  }
+  return createSoftFreezeUseCases(buildDefaultTopologyPorts()).releaseFreezeHoldsByOriginInTx(
+    transaction,
+    input,
+  );
+}
+
+export async function listActiveFreezeHoldsForBinInTx(
+  transaction: DatabaseTransaction,
+  warehouseId: string,
+  binId: string,
+) {
+  if (!isValidUuid(warehouseId) || !isValidUuid(binId)) {
+    return [];
+  }
+  return new BinFreezeHoldRepository().findActiveByBinInTx(transaction, warehouseId, binId);
 }
 
 export type {

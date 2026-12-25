@@ -39,6 +39,9 @@ function mapTaskRecord(record: typeof warehouseTasks.$inferSelect): WarehouseTas
     lastReclaimReasonCode:
       (record.lastReclaimReasonCode as PutawayReclaimReasonCode | null) ?? null,
     lastReclaimReasonExplanation: record.lastReclaimReasonExplanation,
+    claimToken: record.claimToken,
+    attemptNumber: record.attemptNumber,
+    priorAuditorUserId: record.priorAuditorUserId,
     createdByUserId: record.createdByUserId,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
@@ -539,5 +542,225 @@ export class WarehouseTaskRepository {
       .returning();
 
     return updated[0] ? mapTaskRecord(updated[0]) : null;
+  }
+
+  async createBlindRecountTaskInTx(
+    transaction: unknown,
+    input: {
+      readonly id: string;
+      readonly warehouseId: string;
+      readonly sourceOrigin: "cycle_count_campaign" | "recount_rejection";
+      readonly sourceBinId: string;
+      readonly attemptNumber: number;
+      readonly priorAuditorUserId?: string | null;
+      readonly createdByUserId: string;
+    },
+  ): Promise<WarehouseTaskEntity> {
+    const tx = toDrizzleTransaction(transaction);
+    const [inserted] = await tx
+      .insert(warehouseTasks)
+      .values({
+        id: input.id,
+        warehouseId: input.warehouseId,
+        taskType: "blind_recount",
+        status: "open",
+        needsTargetBin: false,
+        sourceOrigin: input.sourceOrigin,
+        sourceBinId: input.sourceBinId,
+        qualityStatus: "good",
+        attemptNumber: input.attemptNumber,
+        priorAuditorUserId: input.priorAuditorUserId ?? null,
+        createdByUserId: input.createdByUserId,
+      })
+      .returning();
+    if (!inserted) {
+      throw new Error("Failed to insert blind_recount task");
+    }
+    return mapTaskRecord(inserted);
+  }
+
+  async findActiveBlindRecountForBinInTx(
+    transaction: unknown,
+    warehouseId: string,
+    binId: string,
+  ): Promise<WarehouseTaskEntity | null> {
+    const tx = toDrizzleTransaction(transaction);
+    const rows = await tx
+      .select()
+      .from(warehouseTasks)
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, warehouseId),
+          eq(warehouseTasks.sourceBinId, binId),
+          eq(warehouseTasks.taskType, "blind_recount"),
+          inArray(warehouseTasks.status, ["open", "in_progress"]),
+        ),
+      )
+      .limit(1)
+      .for("update");
+    return rows[0] ? mapTaskRecord(rows[0]) : null;
+  }
+
+  async lockBlindRecountTaskInTx(
+    transaction: unknown,
+    warehouseId: string,
+    taskId: string,
+  ): Promise<WarehouseTaskEntity | null> {
+    const tx = toDrizzleTransaction(transaction);
+    const rows = await tx
+      .select()
+      .from(warehouseTasks)
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, warehouseId),
+          eq(warehouseTasks.id, taskId),
+          eq(warehouseTasks.taskType, "blind_recount"),
+        ),
+      )
+      .limit(1)
+      .for("update");
+    return rows[0] ? mapTaskRecord(rows[0]) : null;
+  }
+
+  async claimBlindRecountTaskInTx(
+    transaction: unknown,
+    input: {
+      readonly warehouseId: string;
+      readonly taskId: string;
+      readonly actorUserId: string;
+      readonly claimToken: string;
+    },
+  ): Promise<WarehouseTaskEntity | null> {
+    const tx = toDrizzleTransaction(transaction);
+    const locked = await tx
+      .select()
+      .from(warehouseTasks)
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, input.warehouseId),
+          eq(warehouseTasks.id, input.taskId),
+          eq(warehouseTasks.taskType, "blind_recount"),
+          eq(warehouseTasks.status, "open"),
+        ),
+      )
+      .limit(1)
+      .for("update", { skipLocked: true });
+
+    if (!locked[0]) {
+      return null;
+    }
+
+    const now = new Date();
+    const [updated] = await tx
+      .update(warehouseTasks)
+      .set({
+        status: "in_progress",
+        assignedToUserId: input.actorUserId,
+        claimedAt: now,
+        claimToken: input.claimToken,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, input.warehouseId),
+          eq(warehouseTasks.id, input.taskId),
+          eq(warehouseTasks.status, "open"),
+        ),
+      )
+      .returning();
+
+    return updated ? mapTaskRecord(updated) : null;
+  }
+
+  async completeBlindRecountTaskInTx(
+    transaction: unknown,
+    warehouseId: string,
+    taskId: string,
+  ): Promise<WarehouseTaskEntity | null> {
+    const tx = toDrizzleTransaction(transaction);
+    const now = new Date();
+    const [updated] = await tx
+      .update(warehouseTasks)
+      .set({
+        status: "completed",
+        completedAt: now,
+        claimToken: null,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, warehouseId),
+          eq(warehouseTasks.id, taskId),
+          eq(warehouseTasks.taskType, "blind_recount"),
+          eq(warehouseTasks.status, "in_progress"),
+        ),
+      )
+      .returning();
+    return updated ? mapTaskRecord(updated) : null;
+  }
+
+  async cancelOpenCampaignBlindRecountTaskInTx(
+    transaction: unknown,
+    warehouseId: string,
+    taskId: string,
+  ): Promise<WarehouseTaskEntity | null> {
+    const tx = toDrizzleTransaction(transaction);
+    const now = new Date();
+    const [updated] = await tx
+      .update(warehouseTasks)
+      .set({
+        status: "cancelled",
+        claimToken: null,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, warehouseId),
+          eq(warehouseTasks.id, taskId),
+          eq(warehouseTasks.taskType, "blind_recount"),
+          eq(warehouseTasks.status, "open"),
+          eq(warehouseTasks.sourceOrigin, "cycle_count_campaign"),
+        ),
+      )
+      .returning();
+    return updated ? mapTaskRecord(updated) : null;
+  }
+
+  async reclaimBlindRecountTaskInTx(
+    transaction: unknown,
+    input: {
+      readonly warehouseId: string;
+      readonly taskId: string;
+      readonly supervisorUserId: string;
+      readonly reasonCode: string;
+      readonly reasonExplanation: string | null;
+    },
+  ): Promise<WarehouseTaskEntity | null> {
+    const tx = toDrizzleTransaction(transaction);
+    const now = new Date();
+    const [updated] = await tx
+      .update(warehouseTasks)
+      .set({
+        status: "open",
+        assignedToUserId: null,
+        claimedAt: null,
+        pickedUpAt: null,
+        claimToken: null,
+        lastReclaimedByUserId: input.supervisorUserId,
+        lastReclaimedAt: now,
+        lastReclaimReasonCode: input.reasonCode,
+        lastReclaimReasonExplanation: input.reasonExplanation,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(warehouseTasks.warehouseId, input.warehouseId),
+          eq(warehouseTasks.id, input.taskId),
+          eq(warehouseTasks.taskType, "blind_recount"),
+          eq(warehouseTasks.status, "in_progress"),
+        ),
+      )
+      .returning();
+    return updated ? mapTaskRecord(updated) : null;
   }
 }

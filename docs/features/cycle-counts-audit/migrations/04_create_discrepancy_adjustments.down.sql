@@ -1,0 +1,9 @@
+DROP INDEX IF EXISTS idx_discrepancy_adjustments_next_recount_task;
+DROP INDEX IF EXISTS idx_discrepancy_adjustments_default_quarantine_bin;
+DROP INDEX IF EXISTS idx_discrepancy_adjustments_resolved_by;
+DROP INDEX IF EXISTS idx_discrepancy_adjustments_counted_by;
+DROP INDEX IF EXISTS idx_discrepancy_adjustments_warehouse_bin;
+DROP INDEX IF EXISTS idx_discrepancy_adjustments_warehouse_status_created;
+DROP INDEX IF EXISTS uq_discrepancy_adjustments_pending_per_bin;
+
+DROP TABLE IF EXISTS discrepancy_adjustments;

@@ -1,4 +1,5 @@
 export { BinFreezeEventRepository } from "./bin-freeze-event-repository";
+export { BinFreezeHoldRepository } from "./bin-freeze-hold-repository";
 export {
   BinRepository,
   escapeLikePattern,
