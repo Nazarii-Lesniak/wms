@@ -1,4 +1,5 @@
 import type { AuthUserRecord, RateLimitScope } from "@/modules/auth";
+import type { AppError, Result } from "@/shared/errors";
 import type { ActiveWorkProviderPort, OperationalRole } from "../domain";
 
 export interface WarehouseEntity {
@@ -8,6 +9,7 @@ export interface WarehouseEntity {
   readonly address: string | null;
   readonly timezone: string;
   readonly isSandbox: boolean;
+  readonly sandboxSeededAt?: Date | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
@@ -109,6 +111,11 @@ export interface WarehousesPorts {
       input: { readonly name: string; readonly address: string | null; readonly timezone: string },
     ): Promise<WarehouseEntity | null>;
     deleteWarehouseCascade(transaction: unknown, warehouseId: string): Promise<boolean>;
+    acquireSandboxMutationSharedLockInTx?(
+      transaction: unknown,
+      warehouseId: string,
+      isSandbox: boolean,
+    ): Promise<Result<void, AppError>>;
   };
   readonly memberships: {
     findByWarehouseAndUser(warehouseId: string, userId: string): Promise<MembershipEntity | null>;

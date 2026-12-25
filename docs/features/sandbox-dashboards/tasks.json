@@ -138,7 +138,7 @@
         "src/modules/warehouses/index.ts"
       ],
       "file": "docs/features/sandbox-dashboards/tasks/enforce-warehouses-solo-and-shared-lock.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T10",

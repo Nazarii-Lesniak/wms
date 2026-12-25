@@ -9,8 +9,8 @@ files_hint: ["src/modules/warehouses/application/invitations.ts", "src/modules/w
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T9 — Enforce solo-sandbox member guards and centralize shared advisory-lock helper in `warehouses`

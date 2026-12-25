@@ -1,0 +1,79 @@
+import { describe, expect, it, vi } from "vitest";
+import { createAppError } from "@/shared/errors";
+import {
+  acquireSandboxMutationSharedLockInTx,
+  deriveSandboxAdvisoryLockKey,
+  tryAcquireSandboxResetExclusiveLockInTx,
+} from "../index";
+import { resolveWarehouseErrorKey } from "../presentation/error-mapping";
+
+describe("T9: warehouses solo-sandbox guards and shared advisory-lock helper", () => {
+  const warehouseId = "01950000-0000-7000-8000-000000000001";
+
+  it("derives deterministic 32-bit advisory lock key from warehouseId", () => {
+    const first = deriveSandboxAdvisoryLockKey(warehouseId);
+    const second = deriveSandboxAdvisoryLockKey(warehouseId);
+    expect(first).toEqual(second);
+    expect(Number.isInteger(first.namespace)).toBe(true);
+    expect(Number.isInteger(first.warehouseKey)).toBe(true);
+  });
+
+  it("skips advisory lock SQL on Custom Warehouse (isSandbox=false)", async () => {
+    const execute = vi.fn();
+    const result = await acquireSandboxMutationSharedLockInTx(
+      { execute } as never,
+      warehouseId,
+      false,
+    );
+    expect(result.ok).toBe(true);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("returns CONFLICT sandbox.reset_in_progress when shared lock is contended on Sandbox Warehouse", async () => {
+    const executeGranted = vi.fn().mockResolvedValue({ rows: [{ acquired: true }] });
+    const granted = await acquireSandboxMutationSharedLockInTx(
+      { execute: executeGranted } as never,
+      warehouseId,
+      true,
+    );
+    expect(granted.ok).toBe(true);
+    expect(executeGranted).toHaveBeenCalledTimes(1);
+
+    const executeContended = vi.fn().mockResolvedValue({ rows: [{ acquired: false }] });
+    const contended = await acquireSandboxMutationSharedLockInTx(
+      { execute: executeContended } as never,
+      warehouseId,
+      true,
+    );
+    expect(contended.ok).toBe(false);
+    if (!contended.ok) {
+      expect(contended.error.code).toBe("CONFLICT");
+      expect(contended.error.details?.reason).toBe("sandbox.reset_in_progress");
+    }
+  });
+
+  it("acquires or reports contention for exclusive Sandbox Reset advisory lock", async () => {
+    const executeOk = vi.fn().mockResolvedValue({ rows: [{ acquired: true }] });
+    expect(
+      await tryAcquireSandboxResetExclusiveLockInTx({ execute: executeOk } as never, warehouseId),
+    ).toBe(true);
+
+    const executeBusy = vi.fn().mockResolvedValue({ rows: [{ acquired: false }] });
+    expect(
+      await tryAcquireSandboxResetExclusiveLockInTx({ execute: executeBusy } as never, warehouseId),
+    ).toBe(false);
+  });
+
+  it("maps all sandbox.* error reasons in resolveWarehouseErrorKey", () => {
+    for (const reason of [
+      "sandbox.invite_blocked",
+      "sandbox.reset_in_progress",
+      "sandbox.owner_required",
+      "sandbox.not_sandbox_warehouse",
+      "sandbox.reset_cooldown_active",
+    ]) {
+      const key = resolveWarehouseErrorKey(createAppError("FORBIDDEN", "msg", { reason }));
+      expect(key).toContain("sandbox_");
+    }
+  });
+});

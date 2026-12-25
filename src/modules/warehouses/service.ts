@@ -51,6 +51,7 @@ import {
   InvitationRepository,
 } from "./infrastructure/invitation-repository";
 import { MembershipRepository } from "./infrastructure/membership-repository";
+import { acquireSandboxMutationSharedLockInTx } from "./infrastructure/sandbox-lock";
 import { WarehouseRepository } from "./infrastructure/warehouse-repository";
 
 export type {
@@ -121,6 +122,8 @@ export function buildDefaultWarehousesPorts(): WarehousesPorts {
           tx as Parameters<typeof warehouseRepository.deleteWarehouseCascade>[0],
           warehouseId,
         ),
+      acquireSandboxMutationSharedLockInTx: (tx, warehouseId, isSandbox) =>
+        acquireSandboxMutationSharedLockInTx(tx, warehouseId, isSandbox),
     },
     memberships: {
       findByWarehouseAndUser: (warehouseId, userId) =>
