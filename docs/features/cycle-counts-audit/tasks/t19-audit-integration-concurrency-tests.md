@@ -10,8 +10,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT (NON-red: Docker/PG18 daemon unavailable)"
 ---
 
 # T19 — Add PostgreSQL 18 concurrency, hold-coexistence, and secrecy tests
