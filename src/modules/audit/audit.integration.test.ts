@@ -37,10 +37,12 @@ const hasDatabase = Boolean(process.env.DATABASE_URL);
 describe.skipIf(!hasDatabase)(
   "T19: cycle-counts-audit PostgreSQL 18 concurrency, hold-coexistence & secrecy invariants",
   () => {
-    const createdWarehouseIds: string[] = [];
+    const createdWarehouseIds: { id: string; name: string }[] = [];
     let managerId = "";
     let auditor1Id = "";
     let auditor2Id = "";
+    let auditor1MembershipId = "";
+    let auditor2MembershipId = "";
     let warehouseId = "";
     let storageBinId = "";
     let quarantineBinId = "";
@@ -79,28 +81,35 @@ describe.skipIf(!hasDatabase)(
         },
       ]);
 
+      const warehouseName = `Audit Warehouse ${suffix.slice(-4)}`;
       const whRes = await createCustomWarehouse(managerId, {
-        name: `Audit Warehouse ${suffix.slice(-4)}`,
+        name: warehouseName,
         timezone: "Europe/Kyiv",
       });
       if (!whRes.ok) {
         throw new Error(whRes.error.message);
       }
       warehouseId = whRes.value.id;
-      createdWarehouseIds.push(warehouseId);
+      createdWarehouseIds.push({ id: warehouseId, name: warehouseName });
 
-      await directAddWarehouseMember(managerId, warehouseId, {
+      const aud1Member = await directAddWarehouseMember(managerId, warehouseId, {
         identifier: `audit-aud1-${suffix}@example.test`,
         grantedRoles: ["inventory_auditor"],
       });
-      await directAddWarehouseMember(managerId, warehouseId, {
+      const aud2Member = await directAddWarehouseMember(managerId, warehouseId, {
         identifier: `audit-aud2-${suffix}@example.test`,
         grantedRoles: ["inventory_auditor"],
       });
-      await switchActiveRole(managerId, warehouseId, { targetRole: "warehouse_manager" });
+      if (!aud1Member.ok || !aud2Member.ok) {
+        throw new Error("Failed to add test auditors.");
+      }
+      auditor1MembershipId = aud1Member.value.id;
+      auditor2MembershipId = aud2Member.value.id;
+
       await switchActiveRole(auditor1Id, warehouseId, { targetRole: "inventory_auditor" });
       await switchActiveRole(auditor2Id, warehouseId, { targetRole: "inventory_auditor" });
 
+      // Owner stays in system_administrator for topology setup, then switches for catalog and inventory seeding.
       const stZone = await createZone(managerId, warehouseId, {
         code: "ST01",
         displayName: "Storage Zone",
@@ -112,7 +121,9 @@ describe.skipIf(!hasDatabase)(
         zoneType: "quarantine",
       });
       if (!stZone.ok || !qrZone.ok) {
-        throw new Error("Failed to create test zones.");
+        throw new Error(
+          `Failed to create test zones: ${stZone.ok ? "" : stZone.error.message} ${qrZone.ok ? "" : qrZone.error.message}`,
+        );
       }
 
       const stBin = await createBin(managerId, warehouseId, {
@@ -142,11 +153,14 @@ describe.skipIf(!hasDatabase)(
         maxHeightCm: null,
       });
       if (!stBin.ok || !qrBin.ok) {
-        throw new Error("Failed to create test bins.");
+        throw new Error(
+          `Failed to create test bins: ${stBin.ok ? "" : stBin.error.message} ${qrBin.ok ? "" : qrBin.error.message}`,
+        );
       }
       storageBinId = stBin.value.id;
       quarantineBinId = qrBin.value.id;
 
+      await switchActiveRole(managerId, warehouseId, { targetRole: "wms_operator" });
       const skuRes = await createSku(managerId, warehouseId, {
         skuCode: `AUD-${suffix.slice(-6)}`,
         name: "Audit Test SKU",
@@ -159,7 +173,8 @@ describe.skipIf(!hasDatabase)(
       }
       skuId = skuRes.value.id;
 
-      await createLostAndFoundAdjustment(managerId, warehouseId, {
+      await switchActiveRole(managerId, warehouseId, { targetRole: "warehouse_manager" });
+      const seedStockRes = await createLostAndFoundAdjustment(managerId, warehouseId, {
         skuId,
         batchId: null,
         binId: storageBinId,
@@ -168,13 +183,16 @@ describe.skipIf(!hasDatabase)(
         reasonCode: "opening_balance",
         reasonExplanation: null,
       });
+      if (!seedStockRes.ok) {
+        throw new Error(seedStockRes.error.message);
+      }
     });
 
     afterAll(async () => {
-      for (const id of createdWarehouseIds) {
-        await deleteWarehouseInDangerZone(managerId, id, { confirmationName: "" }).catch(
-          () => undefined,
-        );
+      for (const warehouse of createdWarehouseIds) {
+        await deleteWarehouseInDangerZone(managerId, warehouse.id, {
+          confirmationName: warehouse.name,
+        }).catch(() => undefined);
       }
       await closeDatabase();
     });
@@ -237,15 +255,18 @@ describe.skipIf(!hasDatabase)(
       expect(winners).toHaveLength(1);
 
       const winnerUserId = claim1.ok ? auditor1Id : auditor2Id;
+      const winnerMembershipId = claim1.ok ? auditor1MembershipId : auditor2MembershipId;
       const winnerClaim = claim1.ok
         ? claim1.value
         : (claim2 as { ok: true; value: { claimToken: string } }).value;
 
       // Role revocation blocked while holding in_progress recount (AC-13)
-      const revokeRes = await updateMemberRoles(managerId, warehouseId, winnerUserId, {
+      await switchActiveRole(managerId, warehouseId, { targetRole: "system_administrator" });
+      const revokeRes = await updateMemberRoles(managerId, warehouseId, winnerMembershipId, {
         grantedRoles: ["picker"],
       });
       expect(revokeRes.ok).toBe(false);
+      await switchActiveRole(managerId, warehouseId, { targetRole: "warehouse_manager" });
 
       // Submit shorted count (7 instead of 10)
       const submitRes = await submitBlindCount({
