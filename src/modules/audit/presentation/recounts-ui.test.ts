@@ -6,6 +6,7 @@ import {
   validateBlindCountSubmit,
   verifyAssignedBinScan,
 } from "./blind-count-terminal-client";
+import { resolveCampaignBinFreezeHolds } from "./campaign-detail-client";
 import { canClaimRecountForRole, canReclaimRecountForRole } from "./recount-queue-client";
 
 describe("recounts-ui (T16)", () => {
@@ -87,5 +88,24 @@ describe("recounts-ui (T16)", () => {
     expect(computeBaseUomConversionPreview(3, 12)).toBe(36);
     expect(computeBaseUomConversionPreview(0, 12)).toBeNull();
     expect(computeBaseUomConversionPreview(1.5, 12)).toBeNull();
+  });
+
+  it("returns real active bin freeze holds (including manual holds) without synthesizing fake holds (F-13)", () => {
+    const manualHold = {
+      id: "hold-manual-1",
+      holdOrigin: "manual",
+      reasonCode: "physical_damage_spill",
+      isActive: true,
+    };
+    const cycleCountHold = {
+      id: "hold-cc-1",
+      holdOrigin: "cycle_count",
+      reasonCode: "inventory_discrepancy_cycle_count",
+      isActive: true,
+    };
+    expect(
+      resolveCampaignBinFreezeHolds({ "bin-1": [cycleCountHold, manualHold] }, "bin-1"),
+    ).toEqual([cycleCountHold, manualHold]);
+    expect(resolveCampaignBinFreezeHolds({}, "bin-2")).toEqual([]);
   });
 });

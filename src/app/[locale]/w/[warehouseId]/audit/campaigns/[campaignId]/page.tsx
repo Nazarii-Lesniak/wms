@@ -1,5 +1,10 @@
 import { getTranslations } from "next-intl/server";
-import { CampaignDetailClient, getCycleCountCampaign } from "@/modules/audit";
+import {
+  type BinFreezeHoldItem,
+  CampaignDetailClient,
+  getCycleCountCampaign,
+  listBinFreezeHolds,
+} from "@/modules/audit";
 import { RoleClampedSync } from "@/modules/warehouses";
 import { ErrorAlert } from "@/shared/ui";
 import { requireWorkspacePageContext } from "../../../workspace-guard";
@@ -32,6 +37,36 @@ export default async function AuditCampaignDetailPage({
     );
   }
 
+  const holdsByBinId: Record<string, readonly BinFreezeHoldItem[]> = {};
+  if (context.activeRole === "warehouse_manager") {
+    const uniqueBinIds = Array.from(
+      new Set(
+        (detailResult.value.bins as readonly { readonly binId: string }[]).map((bin) => bin.binId),
+      ),
+    );
+    const holdEntries = await Promise.all(
+      uniqueBinIds.map(async (binId) => {
+        const holdsResult = await listBinFreezeHolds({
+          warehouseId,
+          callerUserId: session.user.id,
+          binId,
+        });
+        const items: readonly BinFreezeHoldItem[] = holdsResult.ok
+          ? (holdsResult.value as readonly Record<string, unknown>[]).map((hold) => ({
+              id: String(hold.id ?? ""),
+              holdOrigin: String(hold.holdOrigin ?? ""),
+              reasonCode: String(hold.reasonCode ?? ""),
+              isActive: Boolean(hold.isActive),
+            }))
+          : [];
+        return [binId, items] as const;
+      }),
+    );
+    for (const [binId, items] of holdEntries) {
+      holdsByBinId[binId] = items;
+    }
+  }
+
   return (
     <>
       <RoleClampedSync pending={context.roleClamped} />
@@ -41,6 +76,7 @@ export default async function AuditCampaignDetailPage({
         activeRole={context.activeRole}
         campaign={detailResult.value.campaign as never}
         bins={detailResult.value.bins as never}
+        holdsByBinId={holdsByBinId}
       />
     </>
   );

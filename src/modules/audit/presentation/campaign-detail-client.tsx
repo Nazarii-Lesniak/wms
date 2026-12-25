@@ -8,7 +8,14 @@ import { Button, ErrorAlert, StatusBadge, Toast } from "@/shared/ui";
 import { cancelCampaignBinCountAction } from "./actions";
 import { getCampaignStatusBadgeVariant } from "./audit-badges";
 import { resolveAuditError } from "./error-mapping";
-import { FreezeHoldDialog } from "./freeze-hold-dialog";
+import { type BinFreezeHoldItem, FreezeHoldDialog } from "./freeze-hold-dialog";
+
+export function resolveCampaignBinFreezeHolds(
+  holdsByBinId: Readonly<Record<string, readonly BinFreezeHoldItem[]>> | undefined,
+  binId: string,
+): readonly BinFreezeHoldItem[] {
+  return holdsByBinId?.[binId] ?? [];
+}
 
 export function canCancelCampaignBinRow(row: {
   readonly linkStatus: string;
@@ -39,6 +46,7 @@ export interface CampaignDetailClientProps {
     readonly hadAllocatedWarning?: boolean;
     readonly hadExpectedWarning?: boolean;
   }[];
+  readonly holdsByBinId?: Readonly<Record<string, readonly BinFreezeHoldItem[]>>;
 }
 
 export function CampaignDetailClient({
@@ -47,6 +55,7 @@ export function CampaignDetailClient({
   activeRole,
   campaign,
   bins,
+  holdsByBinId,
 }: CampaignDetailClientProps) {
   const t = useTranslations();
   const router = useRouter();
@@ -170,18 +179,7 @@ export function CampaignDetailClient({
           warehouseId={warehouseId}
           binId={freezeDialogBin.binId}
           binCanonicalAddress={freezeDialogBin.binId.slice(0, 8)}
-          holds={
-            freezeDialogBin.linkStatus === "active"
-              ? [
-                  {
-                    id: `cycle-count-${freezeDialogBin.binId}`,
-                    holdOrigin: "cycle_count",
-                    reasonCode: "inventory_discrepancy_cycle_count",
-                    isActive: true,
-                  },
-                ]
-              : []
-          }
+          holds={resolveCampaignBinFreezeHolds(holdsByBinId, freezeDialogBin.binId)}
         />
       ) : null}
     </div>
