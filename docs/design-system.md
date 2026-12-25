@@ -3,10 +3,10 @@ status: Living
 tool: code
 figma_file: ""
 pen_file: ""
-updated_at: "2026-12-08"
+updated_at: "2026-12-25"
 ---
 
-# Design system — wms
+# Design system — RackLoop (wms)
 
 > The project's **design canon**, produced once per repo by `design-system` and read by
 > `ux-flows` / `screens` / `implement` / `review`. Committed — the tool choice and the inventory
@@ -25,15 +25,24 @@ updated_at: "2026-12-08"
 - **Tool:** code — inline markdown wireframes inside each feature's `docs/features/<slug>/screens.md` for MVP speed with zero external MCP dependency.
 - **Library location:** the in-repo components under `src/shared/ui/` (customized shadcn/ui Radix primitives styled with Tailwind v4 `@theme` tokens) are the library.
 
+## Brand identity
+
+- **Service name:** `RackLoop` — concise, bilingual-friendly (`uk`/`en`) name referencing manual-rack warehouse operations and the closed-loop box cycle.
+- **Visual direction:** **Industrial Slate + Cobalt** — high-contrast neutral slate surfaces, crisp cobalt accent, subtle rounding (`--radius-sm`/`md`/`lg`), full Light + Dark theme parity, and dense operational clarity without decorative clutter.
+- **Animated logo concept (3D isometric box-loop):** Pure SVG/CSS + Motion `12.x` (no WebGL/Three.js) depicting three isometric 3D boxes in a continuous circular hoist → move → open/pack loop paired with the `RackLoop` wordmark, styled with Cobalt + Slate facet tokens; respects `prefers-reduced-motion` (renders a static isometric stack) and keeps continuous motion desktop-focused with zero layout shift.
+
 ## Token source
 
-- **Colors:** Tailwind CSS v4 `@theme` semantic tokens — `src/app/globals.css:8-12` (`--color-surface`, `--color-surface-muted`, `--color-ink`, `--color-ink-muted`, `--color-accent`; Light + Dark theme `.dark` overrides and semantic status/danger/warning/success tokens extend this same file when first needed).
-- **Spacing / sizing:** Tailwind CSS v4 spacing scale + subtle rounding radii — `src/app/globals.css:5-7` (`--radius-sm: 0.25rem`, `--radius-md: 0.375rem`, `--radius-lg: 0.5rem`).
-- **Typography:** Non-Geist, non-monospace system/readable UI sans stack — `src/app/globals.css:4` (`--font-sans`); tabular numerals (`tabular-nums`) required for stock counters, quantities, weights, and table metrics.
+- **Colors (Industrial Slate + Cobalt, Light + Dark):** Tailwind CSS v4 `@theme` semantic tokens in `src/app/globals.css:9-26` (Light) and `.dark` overrides in `src/app/globals.css:28-45` (Dark).
+  - *Light theme:* surfaces `#ffffff` (`--color-surface`, `--color-surface-elevated`) / `#f8fafc` (`--color-surface-muted`), ink `#0f172a` / `#475569`, border `#e2e8f0`, Cobalt accent `#2563eb` (hover `#1d4ed8`, ink `#ffffff` — canonical brand target upgrading the initial `#1d4ed8`/`#1e40af` placeholder in Step 10).
+  - *Dark theme:* surfaces `#0b1120` (`--color-surface`) / `#111827` (`--color-surface-muted`) / `#1e293b` (`--color-surface-elevated`), ink `#f8fafc` / `#94a3b8`, border `#334155`, Cobalt accent `#3b82f6` (hover `#60a5fa`, ink `#0b1120`).
+  - *Semantic statuses:* paired ink + surface tokens for `info`, `success`, `warning`, and `danger` (`src/app/globals.css:19-26`, `src/app/globals.css:38-45`) — visually distinct from the Cobalt primary accent.
+- **Spacing / sizing:** Tailwind CSS v4 spacing scale + subtle rounding radii — `src/app/globals.css:5-7` (`--radius-sm: 0.25rem`, `--radius-md: 0.375rem`, `--radius-lg: 0.5rem`), touch targets `>= 44px` (`min-h-11`).
+- **Typography (Plus Jakarta Sans + Inter):** Non-Geist, non-monospace bilingual font pairing loaded via `next/font/google` (`cyrillic` + `latin` subsets) — **Plus Jakarta Sans** (`--font-display`, headings, hero, brand wordmark) and **Inter** (`--font-sans`, UI body, forms, tables — canonical brand target upgrading the initial `system-ui` fallback at `src/app/globals.css:4` in Step 10); tabular numerals (`tabular-nums`) required for stock counters, quantities, weights, and table metrics.
 
 ## Component inventory
 
-> Greenfield baseline: `src/shared/ui/` has not been populated yet. Only materialized code anchors are listed below; as features ship, `screens.md` declares needed shared primitives as `NEW: <name>` (e.g. `DataTable`, `FilterBar`, `BarcodeScanInput`, `StatusBadge`, `ErrorAlert`, `WorkspaceShell`, `ActiveCartBanner`, `PageSkeleton`) and `/sdd:implement` registers each created `src/shared/ui/<file>:<line>` row here.
+> Shared UI primitives materialized under `src/shared/ui/` and `src/shared/labels/` across Steps 1–9. New features reuse these primitives first; any new shared primitive declared as `NEW: <name>` in `screens.md` is registered here by `/sdd:implement` with its `file:line` anchor.
 
 | Component | Source (`file:line` / node / URL) | States it supports | Notes |
 |---|---|---|---|
