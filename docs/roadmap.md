@@ -34,7 +34,7 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 
 | Area | What we'd have to learn | Blocks | How it gets sharpened |
 |---|---|:---:|---|
-| Public landing page, simulated Pricing tier & visual brand polish | Chosen service name, color palette, typography, SVG/CSS 3D isometric box-loop logo art direction, final `uk`/`en` marketing copy, simulated `$0` Free vs. `$19.99` Paid Pricing upgrade UX, and global search scope | 10 | `/sdd:design-system` session with owner for brand canon, followed by `/sdd:specify` last after the core WMS works |
+| Public landing page, simulated Pricing tier & visual brand polish | Final `uk`/`en` marketing copy (D4), simulated `$0` Free vs. `$19.99` Paid Pricing upgrade UX, global search scope, and applying locked `RackLoop` brand tokens/fonts/3D isometric box-loop logo from `docs/design-system.md` | 10 | `/sdd:specify` for Step 10 using the locked brand canon in `docs/design-system.md` |
 
 ## Out of scope
 
@@ -49,7 +49,6 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 
 | # | Question | Type | Owner | Blocks |
 |---|---|:---:|:---:|:---:|
-| D1 | What are the visual brand references, color palette, non-Geist/non-mono font pairing, and chosen service name to lock in `docs/design-system.md` before workspace UI screens and landing branding? | grilling | human | 10 |
 | D4 | What final Ukrainian (`uk`) and English (`en`) marketing copy and feature comparison matrix belong on the Landing Page and simulated `$0` Free vs. `$19.99` Paid Pricing page? | grilling | human | 10 |
 
 ## Decisions so far
@@ -62,6 +61,7 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 - Static-bin primary-SKU bindings are stored inside the Inventory putaway rules (Step 5) rather than a direct FK on `locations`, keeping Warehouse topology (Step 3) and SKU catalog (Step 4) conflict-safe in Wave 3 → confirmed during roadmap review
 - Barcode label printing (Open Decision D2) resolved as non-blocking, on-demand client-side vector Code128/QR preview and exact-dimension PDF generation supporting thermal presets (`58x40 mm`, `100x50 mm`), custom user-defined millimeter dimensions within scannable bounds, and A4 sheet layouts — zero server overhead and reusable across Step 6 receiving and Step 7 packing → [`docs/features/inbound-receiving/spec.md`](features/inbound-receiving/spec.md)
 - Sandbox Warehouse dataset shape & reset trigger (Open Decision D3) resolved as 1 on-demand solo `Sandbox Warehouse` per `Account Holder` (~35 active `Bin`s, ~24 `SKU`s, 6 `Partner`s, ~15–20 `Putaway Rule`s, 3 `ASN`s, 1 `Quarantine` lot, 4 `Outbound Order`s, 1 `Cycle Count Campaign` / `Blind Recount Task`, 1 frozen `Bin`, and ~180–250 ~95-day relative-dated `Stock Ledger` entries) with owner-only, cooldown-protected 1-click `Sandbox Reset` preserving warehouse identity → [`docs/features/sandbox-dashboards/spec.md`](features/sandbox-dashboards/spec.md)
+- Visual brand canon, color palette, typography, and service name (Open Decision D1) locked as **RackLoop**, **Industrial Slate + Cobalt** (Light + Dark), **Plus Jakarta Sans** (display) + **Inter** (UI/tables, full Cyrillic + `tabular-nums`), and pure SVG/CSS + Motion 12 **3D isometric box-loop** animated logo → [`docs/design-system.md`](design-system.md)
 
 ## Dependency graph
 
