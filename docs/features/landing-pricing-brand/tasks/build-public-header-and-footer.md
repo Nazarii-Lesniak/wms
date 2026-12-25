@@ -9,8 +9,8 @@ files_hint: ["src/shared/ui/public-header.tsx", "src/shared/ui/public-footer.tsx
 owner: "Frontend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T5 — Build PublicHeader (with mobile menu drawer) and PublicFooter shared primitives

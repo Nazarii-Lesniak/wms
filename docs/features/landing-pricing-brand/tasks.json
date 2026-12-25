@@ -75,7 +75,7 @@
         "src/shared/ui/public-footer.tsx"
       ],
       "file": "docs/features/landing-pricing-brand/tasks/build-public-header-and-footer.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T6",
