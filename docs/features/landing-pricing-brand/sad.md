@@ -168,7 +168,95 @@ C4Container
 
 ## 6. Runtime view
 
-*(Primary architecture flows seeded below; full per-AC flow coverage is completed by `/sdd:sequences`.)*
+*(Two seeded architecture flows below are preserved unchanged; additive generic-participant flows cover every §4 user story and §5 acceptance criterion — see the coverage matrix at the end of §6.)*
+
+### US-01: Public landing, motion variant, product overview & Sandbox CTA (`AC-01`, `AC-02`, `AC-03b`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Visitor as Public Visitor
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over Visitor,UI: Precondition: Unauthenticated visitor opens root landing (SCR-01) in uk default locale
+    Visitor->>UI: Open public landing page (SCR-01)
+    UI->>S: Request landing shell and session check
+    S->>D: Check session validity if cookie present
+    D-->>S: No active session
+    S-->>UI: Return public landing content and guest navigation context
+    Note over S,D: persists nothing (read-only lookup)
+    alt Desktop viewport 1024 px or wider and reduced motion disabled
+        UI-->>Visitor: Render SCR-01 header, animated 3D box-loop mark in reserved square, workflow sections, and footer
+    else Mobile or tablet below 1024 px or reduced motion enabled
+        UI-->>Visitor: Render SCR-01 static isometric mark in reserved breakpoint square (zero layout shift)
+    end
+    opt Mobile viewport below 768 px
+        Visitor->>UI: Toggle mobile menu control
+        UI-->>Visitor: Open touch-safe drawer with nav links, theme switch, sign-in, and start-free actions
+    end
+    alt Switch locale (uk or en) or theme (Light or Dark)
+        Visitor->>UI: Select locale or theme control
+        UI-->>Visitor: Re-render current screen with matched language copy, font, and color tokens
+    else Open product overview (SCR-02)
+        Visitor->>UI: Select product overview link
+        UI->>S: Request product overview page (SCR-02)
+        S-->>UI: Return 5 core pillars, honest MVP exclusions, and dual CTAs
+        UI-->>Visitor: Render SCR-02 with shared header, footer, and links to pricing (SCR-03) and sign-up (SCR-05)
+    else Follow Sandbox or Start Free CTA
+        Visitor->>UI: Select Try Sandbox or Start Free action
+        UI-->>Visitor: Navigate to registration and onboarding entry (SCR-05) for existing one-click Sandbox launch to workspace (SCR-07)
+    end
+    Note over Visitor,UI: Postcondition: Visitor inspects RackLoop value clearly with zero layout shift and zero writes
+```
+
+### US-02: Pricing comparison & simulated Paid upgrade dialog (`AC-03`, `AC-04`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Actor as Public Visitor or Account Holder
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over Actor,UI: Precondition: Actor enters pricing (SCR-03) from SCR-01, SCR-02, or Account Settings View plans link (SCR-06)
+    Actor->>UI: Open public pricing page (SCR-03)
+    UI->>S: Request pricing matrix and optional session context
+    S->>D: Check session validity if cookie present
+    D-->>S: Guest or active session status
+    S-->>UI: Return verified Free-tier quotas, Paid concept targets, and session context
+    Note over S,D: persists nothing (read-only quota definitions and session check)
+    UI-->>Actor: Render 10-row Free vs Paid concept comparison matrix (no coming soon link on SCR-06)
+    opt Actor switches locale (uk or en)
+        Actor->>UI: Toggle locale control
+        UI-->>Actor: Re-render 10-row matrix with matched language labels and unchanged quota numbers
+    end
+    opt Actor selects Paid simulation CTA
+        Actor->>UI: Trigger simulated upgrade action
+        UI-->>Actor: Open SCR-04 dialog step 1 disclosing concept simulation, zero charges, and zero card fields
+        alt Cancel or dismiss dialog
+            Actor->>UI: Close or press Escape
+            UI-->>Actor: Return cleanly to SCR-03 with zero state change
+        else Confirm simulation
+            Actor->>UI: Confirm demo upgrade
+            UI-->>Actor: Transition SCR-04 in place to step 2 confirming Free-tier quotas remain enforced
+            Note over UI,S: persists nothing (ephemeral client dialog, zero billing call, zero plan mutation)
+            alt Close for repeat walkthrough
+                Actor->>UI: Close confirmation step
+                UI-->>Actor: Return to SCR-03 ready for another demo run
+            else Guest chooses free account
+                Actor->>UI: Select Create free account
+                UI-->>Actor: Navigate to registration and onboarding entry (SCR-05)
+            else Signed-in actor chooses workspace
+                Actor->>UI: Select Return to workspace
+                UI-->>Actor: Navigate to active workspace (SCR-07)
+            end
+        end
+    end
+    Note over Actor,UI: Postcondition: Free-tier badge on SCR-06 and enforced quotas stay unchanged even after refresh
+```
 
 **Critical flow 1: Authenticated vs. guest public-page resolution (`US-01`, `US-03`, `AC-05`, `AC-06`)**
 
@@ -197,6 +285,36 @@ sequenceDiagram
         Auth-->>Page: Unauthenticated
         Page-->>Visitor: Render guest public page cleanly (zero loop, zero error)
     end
+```
+
+### US-04: Cross-surface brand, locale, theme & font rendering (`AC-07`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Actor as Public Visitor or Account Holder
+    participant UI as <ui>
+    participant S as <service>
+
+    Note over Actor,UI: Precondition: Actor opens SCR-01..SCR-03, SCR-05, SCR-06, or SCR-07 (any of 9 roles)
+    Actor->>UI: Navigate to product surface
+    UI->>S: Request localized copy catalog, brand assets, and theme tokens
+    S-->>UI: Return matched uk or en messages, Cyrillic font set, and Light/Dark semantic tokens
+    Note over UI,S: persists nothing (static brand and localization assets only)
+    alt Public surface (SCR-01, SCR-02, or SCR-03)
+        UI-->>Actor: Render RackLoop wordmark, header/footer mark, Cyrillic fonts, and tabular figures
+    else Operational or account chrome (SCR-05, SCR-06, or SCR-07)
+        UI-->>Actor: Render RackLoop wordmark, static lightweight mark in header/sidebar, WCAG active-nav tokens, and tabular counters
+    end
+    opt Actor toggles locale (uk or en) or theme (Light or Dark)
+        Actor->>UI: Select language or theme switch
+        alt Preference update applies cleanly
+            UI-->>Actor: Apply updated language copy and contrast-compliant tokens across active surface
+        else Stored preference absent or font asset still loading
+            UI-->>Actor: Fall back to uk default or reserved font metrics with readable contrast and zero layout shift
+        end
+    end
+    Note over Actor,UI: Postcondition: Consistent RackLoop identity, readable contrast, and aligned tabular numbers across all surfaces
 ```
 
 **Critical flow 2: Role-aware Command Palette navigation & role switch (`US-05`, `AC-08`–`AC-11`)**
@@ -232,6 +350,155 @@ sequenceDiagram
         end
     end
 ```
+
+### US-05: Direct restricted-route probe & role-switch guard (`AC-09`, `AC-10`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Member as Account Holder
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over Member,UI: Precondition: Single-role member or multi-role holder operates under a restricted active role inside SCR-07
+    alt Member types restricted destination URL directly (bypassing SCR-08)
+        Member->>UI: Request restricted warehouse route directly
+        UI->>S: Request route with current session and active role
+        S->>D: Verify warehouse membership and active role grant
+        D-->>S: Return active role and allowed scope
+        Note over S,D: persists nothing (authoritative read-only access check)
+        alt Hard page-level restricted route (quarantine, analytics, or staff)
+            S-->>UI: Deny access regardless of client navigation state
+            UI-->>Member: Render access-denied view while preserving Active Task/Cart Banner
+        else Shipped redacted read route while Inventory Auditor active
+            S-->>UI: Return redacted view without expected stock, SKU lists, or mutation rights
+            UI-->>Member: Preserve blind-count secrecy and block unauthorized mutations
+        end
+    else Member requests switch to an ungranted role
+        Member->>UI: Trigger role switch from SCR-08 or header control
+        UI->>S: Request role switch for active warehouse
+        S->>D: Check granted roles for actor and warehouse
+        D-->>S: Requested role not granted
+        Note over S,D: persists nothing (switch rejected before write)
+        S-->>UI: Return role-not-permitted error
+        UI-->>Member: Retain prior active role, banner, and secrecy with plain error notice
+    else Store failure during valid role switch
+        Member->>UI: Trigger switch to an allowed role
+        UI->>S: Request role switch for active warehouse
+        S->>D: Attempt existing active-role update (no new table or column)
+        D-->>S: Return store failure
+        S-->>UI: Return temporary failure outcome
+        UI-->>Member: Retain prior active role, Active Task/Cart Banner, and Auditor redaction with retry notice
+    end
+    Note over Member,UI: Postcondition: Server-side role isolation and blind-count secrecy remain intact across every failure path
+```
+
+### US-06: Localized missing-page & unexpected-error recovery (`AC-12`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Actor as Public Visitor or Account Holder
+    participant UI as <ui>
+    participant S as <service>
+
+    Note over Actor,UI: Precondition: Actor requests an unknown address, invalid locale, or encounters a runtime failure
+    alt Unknown route inside valid locale (uk or en)
+        Actor->>UI: Open missing path under valid locale
+        UI->>S: Request route resolution
+        S-->>UI: Resolve directly to localized not-found recovery (no redirect)
+        UI-->>Actor: Render SCR-09 in matching uk or en copy with zero internal details
+    else Invalid locale prefix
+        Actor->>UI: Open path with unsupported locale prefix
+        UI->>S: Request route resolution
+        S-->>UI: Bypass locale redirect and resolve directly to standalone Ukrainian not-found
+        UI-->>Actor: Render standalone Ukrainian SCR-09 with zero redirect chain and zero internals
+    else Unexpected runtime failure inside locale layout
+        Actor->>UI: Trigger screen load or action
+        UI->>S: Request screen data or rendering
+        S-->>UI: Fail unexpectedly (record opaque reference code internally if available)
+        UI-->>Actor: Render localized SCR-10 (uk or en) with optional opaque code, Retry, and Return home
+    else Root-shell failure outside locale layout
+        Actor->>UI: Load application shell
+        S-->>UI: Fail before locale context loads
+        UI-->>Actor: Render standalone Ukrainian SCR-10 with optional opaque code, Retry, and Return home
+    end
+    Note over UI,S: persists nothing (zero extra session lookups or writes on recovery screens)
+    alt Actor selects Retry (on SCR-10)
+        Actor->>UI: Trigger Retry action
+        UI->>S: Re-request active route
+        S-->>UI: Return recovered screen or re-enter recovery
+    else Actor selects Return home (on SCR-09 or SCR-10)
+        Actor->>UI: Trigger Return home link to site root
+        UI->>S: Request site root
+        S-->>UI: Route guest to SCR-01 or valid signed-in member to SCR-07 via existing root redirect
+    end
+    Note over Actor,UI: Postcondition: Safe localized recovery with zero raw errors, stack traces, or internal IDs leaked
+```
+
+### US-07: Search crawler directives, sitemap & non-indexing (`AC-13`, non-UI)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as <client>
+    participant S as <service>
+
+    Note over C,S: Precondition: External search crawler or link-preview bot inspects public or private routes (no UI surface)
+    alt Request crawler rules
+        C->>S: Request crawler rules and sitemap location
+        S-->>C: Return rules blocking machine interfaces only so private routes stay readable for exclusion directives
+    else Request public sitemap
+        C->>S: Request public sitemap
+        S-->>C: Return canonical uk and en public pages (landing, overview, pricing) with uk as default alternate and zero private paths
+    else Request public page or social preview asset
+        C->>S: Request public page metadata
+        S-->>C: Return localized title, description, reciprocal language alternates, and static localized preview card
+    else Request private, invitation, account, onboarding, or auth route
+        C->>S: Request protected or token-bearing path
+        S-->>C: Attach explicit non-indexing and no-follow directive headers and matching page metadata
+        Note over C,S: Crawler observes exclusion directive and skips indexing workspace IDs or invitation tokens
+    end
+    Note over C,S: persists nothing (zero database queries or writes for crawler directives, sitemap, or static preview assets)
+    Note over C,S: Postcondition: Public pages stay discoverable in uk and en while private and invite routes remain unindexed
+```
+
+**Runtime coverage check (§4 user stories & §5 acceptance criteria):**
+
+| US | Mapped flow(s) | Status |
+|---|---|---|
+| US-01 | `US-01` (new), `Critical flow 1` (seeded) | Covered |
+| US-02 | `US-02` (new) | Covered |
+| US-03 | `Critical flow 1` (seeded) | Covered |
+| US-04 | `US-04` (new) | Covered |
+| US-05 | `Critical flow 2` (seeded), `US-05` guard (new) | Covered |
+| US-06 | `US-06` (new) | Covered |
+| US-07 | `US-07` (new, non-UI) | Covered |
+
+| AC | Shown by | Branch / type |
+|---|---|---|
+| AC-01 | `US-01` (new) | Happy path (`SCR-01` header, mobile menu `opt`, workflow sections, footer, Sandbox handoff) |
+| AC-02 | `US-01` (new) | `alt` (desktop `1024 px+` motion allowed vs. mobile/tablet/reduced motion static box) |
+| AC-03 | `US-02` (new) | Happy path (10-row matrix, `SCR-06` `"View plans"` link without `"coming soon"`) |
+| AC-03b | `US-01` (new) | `else` (`SCR-02` 5 core pillars, honest MVP exclusions, dual CTAs) |
+| AC-04 | `US-02` (new) | `opt` + nested `alt`/`else` (`SCR-04` disclose → cancel vs. confirm, repeatable, zero plan mutation) |
+| AC-05 | `Critical flow 1` (seeded) | `alt`/`else` (valid session redirect vs. open `SCR-02`/`SCR-03` with logo → `SCR-02`) |
+| AC-06 | `Critical flow 1` (seeded) | `else` (expired/invalid cookie degrades cleanly to guest mode) |
+| AC-07 | `US-04` (new) | `alt`/`else` + `opt` (wordmark, static chrome mark, Cyrillic fonts, WCAG tokens, tabular counters) |
+| AC-08 | `Critical flow 2` (seeded) | Happy path (grouped in-memory filter `<= 50 ms`, quick actions, empty state, focus trap) |
+| AC-09 | `Critical flow 2` (seeded) + `US-05` guard (new) | Active-role filtering + direct-URL server denial / ungranted-role rejection |
+| AC-10 | `Critical flow 2` (seeded) + `US-05` guard (new) | Role switch cache clear, `Active Task/Cart Banner`, `Inventory Auditor` redaction, store-failure guard |
+| AC-11 | `Critical flow 2` (seeded) | `alt`/`else` (`KeyK` ignore in scanner/input/dialog, drawer close, focus restore) |
+| AC-12 | `US-06` (new) | 4-branch `alt`/`else` + recovery `alt` (`SCR-09` direct 404 incl. invalid locale, `SCR-10` locale/root errors) |
+| AC-13 | `US-07` (new, non-UI) | 4-branch `alt`/`else` (crawler rules, public sitemap, static OG preview, `noindex, nofollow` private/invite) |
+| AC-14 | N/A — non-runtime | Build/release-time `uk`/`en` translation parity, exact quota check, and D4 owner copy approval gate |
+
+**Flags (no ADR auto-written):**
+- **Async flows:** None — all 8 runtime flows are synchronous request/response or in-memory UI interactions (no webhooks, queues, retries, or dead-letter paths).
+- **Schema / `data-model` impact:** Zero new entities, tables, columns, or indexes across all 8 flows (`persists nothing` on every new flow; `US-05` reuses the existing active-role update).
+- **Participants note:** All 6 new blocks use strictly generic participants (`<client>`, `<ui>`, `<service>`, `<data-store>`). The 2 pre-existing seeded blocks (`Critical flow 1` and `Critical flow 2`) remain untouched per additive-only rules even though they retain concrete display labels (`PostgreSQL 18`, etc.) from `design`.
+- **New ADR candidates:** None (`adr/0001`–`0005` already cover every runtime trade-off).
 
 ## 7. Deployment view
 
