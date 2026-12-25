@@ -10,6 +10,7 @@ import {
   LogOut,
   Moon,
   Plus,
+  Search,
   Settings,
   Shield,
   Sun,
@@ -20,17 +21,34 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
-import { type ReactNode, useEffect, useState, useTransition } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import {
   ActiveCartBanner,
   type ActiveCartBannerItem,
+  CommandPalette,
+  type CommandPaletteEntry,
   ErrorAlert,
+  RackLoopLogo,
   type ShellNavGroup,
   StatusBadge,
+  shouldIgnorePaletteShortcut,
   Toast,
   WorkspaceShell,
 } from "@/shared/ui";
-import { FREE_TIER_QUOTAS, getVisibleNavigationGroups, type OperationalRole } from "../domain";
+import {
+  FREE_TIER_QUOTAS,
+  getVisibleCommandPaletteItems,
+  getVisibleNavigationGroups,
+  type OperationalRole,
+} from "../domain";
 import { CreateWarehouseDialog } from "./create-warehouse-dialog";
 import { resolveWorkspaceNoticeKey } from "./error-mapping";
 import { signOutFromShellAction, switchActiveRoleAction } from "./shell-actions";
@@ -88,6 +106,11 @@ export function WorkspaceShellClient({
   const { resolvedTheme, setTheme } = useTheme();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [sandboxLaunchPending, setSandboxLaunchPending] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [openedFromDrawer, setOpenedFromDrawer] = useState(false);
+  const paletteTriggerRef = useRef<HTMLButtonElement>(null);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(
     roleClamped ? t("shell.roleClampedNotice") : null,
   );
@@ -142,7 +165,11 @@ export function WorkspaceShellClient({
   }, [noticeParam, t]);
 
   const otherLocale = locale === "uk" ? "en" : "uk";
-  const otherLocalePath = pathname.replace(new RegExp(`^/${locale}(?=/|$)`), `/${otherLocale}`);
+  const querySuffix = searchParams.toString();
+  const baseOtherLocalePath = pathname.replace(new RegExp(`^/${locale}(?=/|$)`), `/${otherLocale}`);
+  const otherLocalePath = querySuffix
+    ? `${baseOtherLocalePath}?${querySuffix}`
+    : baseOtherLocalePath;
 
   const visibleGroups = getVisibleNavigationGroups(activeRole);
   const navGroups: ShellNavGroup[] = visibleGroups.map((group) => ({
@@ -163,40 +190,133 @@ export function WorkspaceShellClient({
     }),
   }));
 
-  // Non-admins can still reach Warehouse Settings directly to Leave Warehouse (AC-14).
-  if (activeRole !== "system_administrator") {
-    const settingsHref = `/${locale}/w/${warehouseId}/settings`;
-    navGroups.push({
-      key: "settings-access",
-      label: t("shell.nav.groups.administration"),
-      icon: <Settings className="h-4 w-4" />,
-      items: [
-        {
-          key: "settings",
-          label: t("shell.nav.items.settings"),
-          href: settingsHref,
-          active: pathname === settingsHref,
-        },
-      ],
-    });
-  }
-
-  function handleRoleSwitch(targetRole: OperationalRole) {
-    setErrorKey(null);
-    queryClient.clear();
-    startTransition(async () => {
-      const result = await switchActiveRoleAction({
-        locale,
-        warehouseId,
-        targetRole,
+  useEffect(() => {
+    function handleWindowKeyDown(event: KeyboardEvent) {
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const insideBarcodeInput = Boolean(target?.closest("[data-barcode-input]"));
+      const otherDialogOpen = !paletteOpen && Boolean(document.querySelector('[role="dialog"]'));
+      const ignored = shouldIgnorePaletteShortcut({
+        code: event.code,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        paletteOpen,
+        targetTagName: target?.tagName ?? "",
+        targetIsContentEditable: target?.isContentEditable ?? false,
+        targetRole: target?.getAttribute("role") ?? null,
+        insideBarcodeInput,
+        otherDialogOpen,
       });
-      if (!result.ok && result.errorKey) {
-        setErrorKey(result.errorKey);
+      if (ignored) {
         return;
       }
-      router.refresh();
-    });
-  }
+      event.preventDefault();
+      setOpenedFromDrawer(false);
+      setPaletteOpen((previous) => !previous);
+    }
+
+    window.addEventListener("keydown", handleWindowKeyDown);
+    return () => window.removeEventListener("keydown", handleWindowKeyDown);
+  }, [paletteOpen]);
+
+  const handleRoleSwitch = useCallback(
+    (targetRole: OperationalRole) => {
+      setErrorKey(null);
+      queryClient.clear();
+      startTransition(async () => {
+        const result = await switchActiveRoleAction({
+          locale,
+          warehouseId,
+          targetRole,
+        });
+        if (!result.ok && result.errorKey) {
+          setErrorKey(result.errorKey);
+          return;
+        }
+        router.refresh();
+      });
+    },
+    [locale, queryClient, router, warehouseId],
+  );
+
+  const paletteEntries: readonly CommandPaletteEntry[] = useMemo(() => {
+    const navItems: CommandPaletteEntry[] = getVisibleCommandPaletteItems(activeRole).map(
+      (item) => {
+        const href = item.segment
+          ? `/${locale}/w/${warehouseId}/${item.segment}`
+          : `/${locale}/w/${warehouseId}`;
+        return {
+          id: `nav:${item.key}`,
+          group: "navigation",
+          label: t(item.messageKey),
+          keywords: item.aliasKey ? t(item.aliasKey) : undefined,
+          href,
+        };
+      },
+    );
+
+    const quickActions: CommandPaletteEntry[] = [
+      {
+        id: "action:locale",
+        group: "quickActions",
+        label: t("commandPalette.actionSwitchLocale"),
+        keywords: "language locale мова uk en",
+        href: otherLocalePath,
+      },
+      {
+        id: "action:light",
+        group: "quickActions",
+        label: t("commandPalette.actionLightTheme"),
+        keywords: "light theme світла тема",
+        onSelect: () => setTheme("light"),
+      },
+      {
+        id: "action:dark",
+        group: "quickActions",
+        label: t("commandPalette.actionDarkTheme"),
+        keywords: "dark theme темна тема",
+        onSelect: () => setTheme("dark"),
+      },
+      {
+        id: "action:features",
+        group: "quickActions",
+        label: t("commandPalette.actionFeatures"),
+        keywords: "features overview огляд продукту",
+        href: `/${locale}/features`,
+      },
+      {
+        id: "action:pricing",
+        group: "quickActions",
+        label: t("commandPalette.actionPricing"),
+        keywords: "pricing plans тарифи",
+        href: `/${locale}/pricing`,
+      },
+    ];
+
+    const roleSwitches: CommandPaletteEntry[] = switchableRoles
+      .filter((role) => role !== activeRole)
+      .map((role) => {
+        const roleName = t(`roles.${role}`);
+        return {
+          id: `role:${role}`,
+          group: "switchRole",
+          label: t("commandPalette.switchToRole", { role: roleName }),
+          keywords: `${roleName} ${role}`,
+          onSelect: () => handleRoleSwitch(role),
+        };
+      });
+
+    return [...navItems, ...quickActions, ...roleSwitches];
+  }, [
+    activeRole,
+    handleRoleSwitch,
+    locale,
+    otherLocalePath,
+    setTheme,
+    switchableRoles,
+    t,
+    warehouseId,
+  ]);
 
   function handleResumeActiveWork(banner: ActiveCartBannerItem) {
     setErrorKey(null);
@@ -222,79 +342,86 @@ export function WorkspaceShellClient({
   }
 
   const sidebarHeader = (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild>
-        <button
-          type="button"
-          aria-label={t("shell.warehouseSwitcher")}
-          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-2 text-left text-sm font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            <Building2 className="h-4 w-4 shrink-0 text-[var(--color-accent)]" />
-            <span className="truncate">{warehouseName}</span>
-          </span>
-          <ChevronDown className="h-4 w-4 shrink-0 text-[var(--color-ink-muted)]" />
-        </button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          align="start"
-          sideOffset={6}
-          className="z-50 w-64 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-1.5 shadow-lg"
-        >
-          {accessibleWarehouses.map((item) => (
-            <DropdownMenu.Item key={item.id} asChild>
-              <Link
-                href={`/${locale}/w/${item.id}`}
-                onClick={() => queryClient.clear()}
-                className={`flex min-h-10 items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm outline-none hover:bg-[var(--color-surface-muted)] ${
-                  item.id === warehouseId
-                    ? "bg-[var(--color-surface-muted)] font-semibold text-[var(--color-accent)]"
-                    : "text-[var(--color-ink)]"
-                }`}
+    <div className="space-y-2">
+      <div className="px-0.5">
+        <RackLoopLogo variant="static" size="sm" showWordmark />
+      </div>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger asChild>
+          <button
+            type="button"
+            aria-label={t("shell.warehouseSwitcher")}
+            className="flex min-h-11 w-full items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-2 text-left text-sm font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <Building2 className="h-4 w-4 shrink-0 text-[var(--color-accent)]" />
+              <span className="truncate">{warehouseName}</span>
+            </span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-[var(--color-ink-muted)]" />
+          </button>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content
+            align="start"
+            sideOffset={6}
+            className="z-50 w-64 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-1.5 shadow-lg"
+          >
+            {accessibleWarehouses.map((item) => (
+              <DropdownMenu.Item key={item.id} asChild>
+                <Link
+                  href={`/${locale}/w/${item.id}`}
+                  onClick={() => queryClient.clear()}
+                  className={`flex min-h-10 items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm outline-none hover:bg-[var(--color-surface-muted)] ${
+                    item.id === warehouseId
+                      ? "bg-[var(--color-surface-muted)] font-semibold text-[var(--color-accent)]"
+                      : "text-[var(--color-ink)]"
+                  }`}
+                >
+                  <span className="truncate">{item.name}</span>
+                  <span className="flex shrink-0 items-center gap-1 text-[10px] text-[var(--color-ink-muted)]">
+                    {item.isSandbox ? t("sandbox.soloBadge") : null}
+                    {item.isOwner ? t("common.ownerBadge") : null}
+                  </span>
+                </Link>
+              </DropdownMenu.Item>
+            ))}
+            <DropdownMenu.Separator className="my-1 h-px bg-[var(--color-border)]" />
+            {existingSandbox ? (
+              <DropdownMenu.Item asChild>
+                <Link
+                  href={`/${locale}/w/${existingSandbox.id}`}
+                  onClick={() => queryClient.clear()}
+                  className="flex min-h-10 items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-ink)] outline-none hover:bg-[var(--color-surface-muted)]"
+                >
+                  <Building2 className="h-4 w-4 shrink-0 text-[var(--color-accent)]" />
+                  <span>{t("sandbox.openExisting")}</span>
+                </Link>
+              </DropdownMenu.Item>
+            ) : (
+              <DropdownMenu.Item
+                disabled={sandboxLaunchPending}
+                onSelect={() => {
+                  void handleLaunchSandboxFromSwitcher();
+                }}
+                className="flex min-h-10 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-accent)] outline-none hover:bg-[var(--color-surface-muted)] disabled:opacity-50"
               >
-                <span className="truncate">{item.name}</span>
-                <span className="flex shrink-0 items-center gap-1 text-[10px] text-[var(--color-ink-muted)]">
-                  {item.isSandbox ? t("sandbox.soloBadge") : null}
-                  {item.isOwner ? t("common.ownerBadge") : null}
+                <Plus className="h-4 w-4 shrink-0" />
+                <span>
+                  {sandboxLaunchPending ? t("sandbox.launching") : t("sandbox.launchCta")}
                 </span>
-              </Link>
-            </DropdownMenu.Item>
-          ))}
-          <DropdownMenu.Separator className="my-1 h-px bg-[var(--color-border)]" />
-          {existingSandbox ? (
-            <DropdownMenu.Item asChild>
-              <Link
-                href={`/${locale}/w/${existingSandbox.id}`}
-                onClick={() => queryClient.clear()}
-                className="flex min-h-10 items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-ink)] outline-none hover:bg-[var(--color-surface-muted)]"
-              >
-                <Building2 className="h-4 w-4 shrink-0 text-[var(--color-accent)]" />
-                <span>{t("sandbox.openExisting")}</span>
-              </Link>
-            </DropdownMenu.Item>
-          ) : (
+              </DropdownMenu.Item>
+            )}
             <DropdownMenu.Item
-              disabled={sandboxLaunchPending}
-              onSelect={() => {
-                void handleLaunchSandboxFromSwitcher();
-              }}
-              className="flex min-h-10 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-accent)] outline-none hover:bg-[var(--color-surface-muted)] disabled:opacity-50"
+              onSelect={() => setCreateDialogOpen(true)}
+              className="flex min-h-10 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-accent)] outline-none hover:bg-[var(--color-surface-muted)]"
             >
               <Plus className="h-4 w-4 shrink-0" />
-              <span>{sandboxLaunchPending ? t("sandbox.launching") : t("sandbox.launchCta")}</span>
+              <span>{t("shell.createWarehouseAction")}</span>
             </DropdownMenu.Item>
-          )}
-          <DropdownMenu.Item
-            onSelect={() => setCreateDialogOpen(true)}
-            className="flex min-h-10 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-accent)] outline-none hover:bg-[var(--color-surface-muted)]"
-          >
-            <Plus className="h-4 w-4 shrink-0" />
-            <span>{t("shell.createWarehouseAction")}</span>
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    </div>
   );
 
   const sidebarFooter = (
@@ -363,6 +490,22 @@ export function WorkspaceShellClient({
 
       <div className="flex items-center gap-1.5">
         <button
+          ref={paletteTriggerRef}
+          type="button"
+          onClick={() => {
+            setOpenedFromDrawer(false);
+            setPaletteOpen(true);
+          }}
+          aria-label={t("commandPalette.triggerLabel")}
+          className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+        >
+          <Search className="h-4 w-4 shrink-0 text-[var(--color-ink-muted)]" />
+          <span className="hidden md:inline">{t("commandPalette.triggerLabel")}</span>
+          <kbd className="hidden rounded bg-[var(--color-surface-muted)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-ink-muted)] lg:inline">
+            {t("commandPalette.triggerShortcut")}
+          </kbd>
+        </button>
+        <button
           type="button"
           aria-label={t("common.theme")}
           onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
@@ -409,13 +552,31 @@ export function WorkspaceShellClient({
         navAriaLabel={t("shell.navAriaLabel")}
         railAriaLabel={t("shell.railAriaLabel")}
         resizeAriaLabel={t("shell.resizeAriaLabel")}
+        mobileHeaderBrand={<RackLoopLogo variant="static" size="sm" />}
+        mobileOpen={mobileDrawerOpen}
+        onMobileOpenChange={setMobileDrawerOpen}
+        mobileMenuButtonRef={mobileMenuButtonRef}
+        drawerActionSlot={
+          <button
+            type="button"
+            onClick={() => {
+              setMobileDrawerOpen(false);
+              setOpenedFromDrawer(true);
+              setPaletteOpen(true);
+            }}
+            className="flex min-h-11 w-full items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+          >
+            <Search className="h-4 w-4 shrink-0 text-[var(--color-ink-muted)]" />
+            <span>{t("commandPalette.triggerLabel")}</span>
+          </button>
+        }
         renderLink={(item, onNavigate) => (
           <Link
             href={item.href}
             onClick={onNavigate}
             className={`flex min-h-10 items-center justify-between gap-2 rounded-[var(--radius-md)] px-2.5 py-2 text-sm transition-colors ${
               item.active
-                ? "bg-[var(--color-info-surface)] font-semibold text-[var(--color-accent)]"
+                ? "bg-[var(--color-nav-active-surface)] font-semibold text-[var(--color-nav-active-ink)]"
                 : "text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
             }`}
           >
@@ -430,6 +591,27 @@ export function WorkspaceShellClient({
       >
         {children}
       </WorkspaceShell>
+
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        entries={paletteEntries}
+        activeRoleLabel={t(`roles.${activeRole}`)}
+        title={t("commandPalette.dialogTitle")}
+        searchPlaceholder={t("commandPalette.searchPlaceholder")}
+        activeRolePrefix={t("commandPalette.activeRoleLabel")}
+        groupLabels={{
+          navigation: t("commandPalette.groupNavigation"),
+          quickActions: t("commandPalette.groupQuickActions"),
+          switchRole: t("commandPalette.groupSwitchRole"),
+        }}
+        emptyTitle={t("commandPalette.emptyTitle")}
+        emptyDescription={t("commandPalette.emptyDescription")}
+        footerHint={t("commandPalette.footerHint")}
+        closeLabel={t("common.close")}
+        returnFocusRef={openedFromDrawer ? mobileMenuButtonRef : paletteTriggerRef}
+        onNavigate={(href) => router.push(href)}
+      />
 
       <CreateWarehouseDialog
         open={createDialogOpen}

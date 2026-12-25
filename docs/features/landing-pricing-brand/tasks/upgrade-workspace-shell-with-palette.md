@@ -9,8 +9,8 @@ files_hint: ["src/shared/ui/workspace-shell.tsx", "src/modules/warehouses/presen
 owner: "Frontend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T10 — Upgrade SCR-07 workspace shell with RackLoopLogo, WCAG tokens, and CommandPalette
