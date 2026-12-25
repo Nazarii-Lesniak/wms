@@ -9,8 +9,8 @@ files_hint: ["src/modules/sandbox/sandbox.integration.test.ts", "src/modules/ana
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "L"   # justified: final epic verification suite spanning all 20 verbatim acceptance criteria, latency benchmark, and desktop/mobile E2E
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T20 — Verify cross-module integration, 100/200/10k latency benchmark, and Playwright desktop/mobile E2E

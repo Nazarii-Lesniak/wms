@@ -376,7 +376,7 @@
         "tests/e2e/sandbox-dashboards.spec.ts"
       ],
       "file": "docs/features/sandbox-dashboards/tasks/verify-integration-benchmark-and-e2e.md",
-      "status": "todo"
+      "status": "done"
     }
   ]
 }
