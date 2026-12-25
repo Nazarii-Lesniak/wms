@@ -9,8 +9,8 @@ files_hint: ["src/modules/analytics/presentation/dashboard", "src/modules/analyt
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T19 — Build `SCR-07` Analytical Dashboard UI with URL filters and manual refresh

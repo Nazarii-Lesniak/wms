@@ -339,7 +339,7 @@
         "src/app/[locale]/w/[warehouseId]/analytics/page.tsx"
       ],
       "file": "docs/features/sandbox-dashboards/tasks/build-analytical-dashboard-ui.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T20",
