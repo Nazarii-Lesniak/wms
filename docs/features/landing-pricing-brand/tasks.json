@@ -168,7 +168,7 @@
         "src/app/[locale]/[...rest]/page.tsx"
       ],
       "file": "docs/features/landing-pricing-brand/tasks/build-localized-recovery-screens.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T12",

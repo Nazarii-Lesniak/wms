@@ -9,8 +9,8 @@ files_hint: ["src/app/not-found.tsx", "src/app/global-error.tsx", "src/app/[loca
 owner: "Frontend Lead"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T11 — Build SCR-09 and SCR-10 localized and standalone Ukrainian recovery screens

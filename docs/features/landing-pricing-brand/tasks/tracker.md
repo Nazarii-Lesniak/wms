@@ -18,7 +18,7 @@
 | T8 | Build `SCR-02` Product Overview and `SCR-03` Pricing Matrix (`features` & `pricing`) | ui | Frontend Lead | M | T1, T2, T4, T5, T6 | done | COMMIT |
 | T9 | Roll out brand mark, honest `"View plans"` link, and `PRIVATE_ROBOTS` across `SCR-05`, `SCR-06`, and private routes | ui | Frontend Lead | M | T1, T2, T3, T4 | done | COMMIT |
 | T10 | Upgrade `SCR-07` workspace shell with `RackLoopLogo`, WCAG active-nav tokens, drawer coordination, and `CommandPalette` | ui | Frontend Lead | M | T2, T3, T4, T6 | done | COMMIT |
-| T11 | Build `SCR-09` and `SCR-10` localized and standalone Ukrainian recovery screens | ui | Frontend Lead | S | T1, T2, T3, T4 | todo | — |
+| T11 | Build `SCR-09` and `SCR-10` localized and standalone Ukrainian recovery screens | ui | Frontend Lead | S | T1, T2, T3, T4 | done | COMMIT |
 | T12 | Register 5 new UI primitives in `docs/design-system.md` | docs | Frontend Lead | S | T4, T5, T6, T10 | todo | — |
 | T13 | Update smoke/auth E2E specs and verify contrast, CLS, KeyK scanner safety, SEO, and recovery | tests | Tech Lead | M | T7, T8, T9, T10, T11, T12 | todo | — |
 
