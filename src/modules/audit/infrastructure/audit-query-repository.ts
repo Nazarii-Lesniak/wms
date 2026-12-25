@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, ilike, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, lt, or, sql } from "drizzle-orm";
 import type { OperationalRole } from "@/modules/warehouses";
 import { getDatabase } from "@/shared/db/client";
 import {
@@ -11,6 +11,7 @@ import {
   type DiscrepancyAdjustmentRecord,
   discrepancyAdjustmentLines,
   discrepancyAdjustments,
+  skuPackaging,
   skus,
   type UnmatchedFindingRecord,
   unmatchedFindings,
@@ -297,6 +298,8 @@ export interface AdjustmentDetailFull {
   readonly rejectionReasonCode: string | null;
   readonly rejectionReasonExplanation: string | null;
   readonly nextRecountTaskId: string | null;
+  readonly staticBinWarning?: boolean;
+  readonly weightLimitWarning?: boolean;
   readonly lines: readonly DiscrepancyAdjustmentLineRecord[];
   readonly unmatchedFindings: readonly UnmatchedFindingRecord[];
 }
@@ -702,6 +705,11 @@ export class AuditQueryRepository {
       readonly barcode: string | null;
       readonly trackBatches: boolean;
       readonly requiresExpiry: boolean;
+      readonly packagings: readonly {
+        readonly id: string;
+        readonly name: string;
+        readonly baseUomMultiplier: number;
+      }[];
     }>
   > {
     const database = getDatabase();
@@ -740,11 +748,80 @@ export class AuditQueryRepository {
     const sliced = hasNext ? rows.slice(0, limit) : rows;
     const last = sliced[sliced.length - 1];
 
+    const skuIds = sliced.map((row) => row.id);
+    const packagingRows =
+      skuIds.length > 0
+        ? await database
+            .select({
+              id: skuPackaging.id,
+              skuId: skuPackaging.skuId,
+              name: skuPackaging.tierName,
+              baseUomMultiplier: skuPackaging.baseUomMultiplier,
+            })
+            .from(skuPackaging)
+            .where(
+              and(
+                eq(skuPackaging.warehouseId, warehouseId),
+                inArray(skuPackaging.skuId, skuIds),
+                eq(skuPackaging.isActive, true),
+              ),
+            )
+            .orderBy(asc(skuPackaging.baseUomMultiplier), asc(skuPackaging.id))
+        : [];
+
     return {
-      items: sliced,
+      items: attachPackagingsToSimulateScanCatalog(sliced, packagingRows),
       hasNext,
       hasPrev: Boolean(options?.after),
       nextCursor: hasNext && last ? last.id : null,
     };
   }
+}
+
+export function attachPackagingsToSimulateScanCatalog<
+  TSku extends {
+    readonly id: string;
+    readonly skuCode: string;
+    readonly name: string;
+    readonly baseUom: string;
+    readonly barcode: string | null;
+    readonly trackBatches: boolean;
+    readonly requiresExpiry: boolean;
+  },
+>(
+  skuRows: readonly TSku[],
+  packagingRows: readonly {
+    readonly id: string;
+    readonly skuId: string;
+    readonly name: string;
+    readonly baseUomMultiplier: number;
+  }[],
+): readonly (TSku & {
+  readonly packagings: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly baseUomMultiplier: number;
+  }[];
+})[] {
+  const bySkuId = new Map<
+    string,
+    { readonly id: string; readonly name: string; readonly baseUomMultiplier: number }[]
+  >();
+  for (const packaging of packagingRows) {
+    const existing = bySkuId.get(packaging.skuId);
+    const entry = {
+      id: packaging.id,
+      name: packaging.name,
+      baseUomMultiplier: packaging.baseUomMultiplier,
+    };
+    if (existing) {
+      existing.push(entry);
+    } else {
+      bySkuId.set(packaging.skuId, [entry]);
+    }
+  }
+  return skuRows.map((sku) => ({
+    ...sku,
+    packagings: bySkuId.get(sku.id) ?? [],
+  }));
 }

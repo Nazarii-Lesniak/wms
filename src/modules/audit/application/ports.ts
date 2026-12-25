@@ -528,6 +528,11 @@ export interface AuditPorts {
         readonly barcode: string | null;
         readonly trackBatches: boolean;
         readonly requiresExpiry: boolean;
+        readonly packagings: readonly {
+          readonly id: string;
+          readonly name: string;
+          readonly baseUomMultiplier: number;
+        }[];
       }>
     >;
   };

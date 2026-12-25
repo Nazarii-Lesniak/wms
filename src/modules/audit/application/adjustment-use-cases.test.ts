@@ -9,6 +9,7 @@ import {
 } from "../testing/fixtures";
 import { createAdjustmentAndHoldUseCases } from "./adjustment-use-cases";
 import type { AuditPorts } from "./ports";
+import { createAuditQueries } from "./queries";
 
 function buildAdjustmentFakePorts(overrides: Partial<AuditPorts> = {}): AuditPorts {
   const adjustment = buildDiscrepancyAdjustment({
@@ -332,5 +333,89 @@ describe("adjustment-use-cases (T10)", () => {
       },
     });
     expect(releaseResult.ok).toBe(true);
+  });
+
+  it("populates staticBinWarning and weightLimitWarning on getDiscrepancyAdjustment for supervisors and omits them for inventory_auditor (F-16)", async () => {
+    const basePorts = buildAdjustmentFakePorts();
+    const supervisorPorts = buildAdjustmentFakePorts({
+      inventory: {
+        ...basePorts.inventory,
+        evaluateAuditAdvisoryWarningsInTx: vi.fn().mockResolvedValue({
+          staticBinWarning: true,
+          weightLimitWarning: true,
+        }),
+      },
+      queries: {
+        ...basePorts.queries,
+        getAdjustmentDetail: vi.fn().mockResolvedValue({
+          id: "adj-1",
+          warehouseId: "wh-1",
+          binId: "bin-1",
+          status: "pending_review",
+          lines: [{ id: "line-1", skuId: "sku-1", countedQuantity: 5 }],
+          unmatchedFindings: [],
+        }),
+      },
+    });
+
+    const supervisorQueries = createAuditQueries(supervisorPorts);
+    const supervisorRes = await supervisorQueries.getDiscrepancyAdjustment({
+      warehouseId: "wh-1",
+      callerUserId: "usr-manager",
+      adjustmentId: "adj-1",
+    });
+    expect(supervisorRes.ok).toBe(true);
+    if (supervisorRes.ok) {
+      expect(supervisorRes.value).toMatchObject({
+        staticBinWarning: true,
+        weightLimitWarning: true,
+      });
+    }
+
+    const auditorPorts = buildAdjustmentFakePorts({
+      warehouses: {
+        ...basePorts.warehouses,
+        requireActiveMembership: vi.fn().mockResolvedValue(
+          ok({
+            warehouseId: "wh-1",
+            userId: "usr-auditor",
+            activeRole: "inventory_auditor",
+            isSandbox: false,
+            timezone: "Europe/Kyiv",
+            isOwner: false,
+            grantedRoles: ["inventory_auditor"],
+          }),
+        ),
+      },
+      inventory: {
+        ...basePorts.inventory,
+        evaluateAuditAdvisoryWarningsInTx: vi.fn().mockResolvedValue({
+          staticBinWarning: true,
+          weightLimitWarning: true,
+        }),
+      },
+      queries: {
+        ...basePorts.queries,
+        getAdjustmentDetail: vi.fn().mockResolvedValue({
+          id: "adj-1",
+          warehouseId: "wh-1",
+          binId: "bin-1",
+          status: "pending_review",
+          submittedLines: [],
+          unmatchedFindings: [],
+        }),
+      },
+    });
+    const auditorQueries = createAuditQueries(auditorPorts);
+    const auditorRes = await auditorQueries.getDiscrepancyAdjustment({
+      warehouseId: "wh-1",
+      callerUserId: "usr-auditor",
+      adjustmentId: "adj-1",
+    });
+    expect(auditorRes.ok).toBe(true);
+    if (auditorRes.ok) {
+      expect("staticBinWarning" in (auditorRes.value as Record<string, unknown>)).toBe(false);
+      expect("weightLimitWarning" in (auditorRes.value as Record<string, unknown>)).toBe(false);
+    }
   });
 });

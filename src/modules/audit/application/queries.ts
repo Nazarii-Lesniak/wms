@@ -215,6 +215,41 @@ export function createAuditQueries(ports: AuditPorts) {
           input.callerUserId,
           ports.now(),
         );
+
+        const fullDetail = detail as {
+          readonly binId?: string;
+          readonly lines?: readonly { readonly skuId: string; readonly countedQuantity: number }[];
+          readonly unmatchedFindings?: readonly {
+            readonly linkedSkuId?: string | null;
+            readonly quantity: number;
+          }[];
+        };
+        if (fullDetail.binId) {
+          const countedQuantities: { readonly skuId: string; readonly quantity: number }[] = [];
+          for (const line of fullDetail.lines ?? []) {
+            if (line.countedQuantity > 0) {
+              countedQuantities.push({ skuId: line.skuId, quantity: line.countedQuantity });
+            }
+          }
+          for (const finding of fullDetail.unmatchedFindings ?? []) {
+            if (finding.linkedSkuId && finding.quantity > 0) {
+              countedQuantities.push({ skuId: finding.linkedSkuId, quantity: finding.quantity });
+            }
+          }
+          const advisories = await ports.withTransaction((transaction) =>
+            ports.inventory.evaluateAuditAdvisoryWarningsInTx(
+              transaction,
+              input.warehouseId,
+              fullDetail.binId as string,
+              countedQuantities,
+            ),
+          );
+          return ok({
+            ...(detail as Record<string, unknown>),
+            staticBinWarning: advisories.staticBinWarning,
+            weightLimitWarning: advisories.weightLimitWarning,
+          });
+        }
       }
 
       return ok(detail);
