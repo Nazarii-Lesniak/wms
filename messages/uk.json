@@ -1424,5 +1424,112 @@
       "quarantineBinLabel": "Комірка карантину",
       "reasonLabel": "Код причини"
     }
+  },
+  "audit": {
+    "title": "Інвентаризація та аудит",
+    "nav": {
+      "campaigns": "Кампанії переобліку",
+      "recounts": "Черга сліпих перерахунків",
+      "adjustments": "Коригування розбіжностей"
+    },
+    "campaigns": {
+      "title": "Кампанії циклічного переобліку",
+      "launchButton": "Запустити кампанію",
+      "redactedTitle": "Кампанія за SKU (приховано для аудитора)",
+      "fullBinNotice": "Кожен цільовий стелаж блокується на повний перерахунок комірки",
+      "allocatedWarning": "У вибраних комірках є зарезервований товар",
+      "expectedWarning": "Очікувані надходження буде перенаправлено через м'яке блокування",
+      "cancelBin": "Скасувати перерахунок комірки",
+      "detachShared": "Від'єднати від кампанії",
+      "statuses": {
+        "in_progress": "Триває",
+        "completed": "Завершено",
+        "cancelled": "Скасовано"
+      },
+      "selectionModes": {
+        "bins": "Вибрані комірки",
+        "zone_range": "Зона та діапазон проходів",
+        "sku_union": "Комірки за SKU"
+      }
+    },
+    "recounts": {
+      "title": "Черга сліпих перерахунків",
+      "claimButton": "Взяти в роботу",
+      "resumeButton": "Продовжити підрахунок",
+      "reclaimButton": "Відкликати завдання",
+      "scanBinPrompt": "Підтвердьте адресу комірки",
+      "simulateScan": "Імітувати скан",
+      "emptyBinConfirm": "Я фізично перевірив(ла) полицю та підтверджую, що комірка порожня",
+      "addUnmatchedFinding": "Додати невідповідність / брак",
+      "submitCount": "Надіслати результат підрахунку",
+      "sameAuditorBadge": "Повторний перерахунок тим самим аудитором",
+      "statuses": {
+        "open": "Відкрито",
+        "in_progress": "Виконується",
+        "completed": "Завершено",
+        "cancelled": "Скасовано"
+      }
+    },
+    "adjustments": {
+      "title": "Коригування розбіжностей",
+      "approveButton": "Затвердити та провести",
+      "rejectButton": "Відхилити та призначити перерахунок",
+      "relinkButton": "Прив'язати SKU / партію",
+      "defaultQuarantineBin": "Комірка карантину за замовчуванням",
+      "priorBalanceViewedBadge": "очікувані залишки могли бути переглянуті",
+      "soleSupervisorBadge": "Затверджено єдиним супервізором",
+      "sandboxSelfApprovedBadge": "Самозатвердження у пісочниці",
+      "staticBinAdvisory": "Увага: перевищення або зміна основного SKU для static-комірки",
+      "weightLimitAdvisory": "Увага: розрахункова вага перевищує ліміт комірки",
+      "statuses": {
+        "pending_review": "Очікує перевірки",
+        "approved": "Затверджено",
+        "rejected": "Відхилено"
+      },
+      "outcomes": {
+        "matched": "Збіг",
+        "shorted": "Нестача",
+        "missing_in_full": "Відсутній повністю",
+        "surplus": "Надлишок"
+      }
+    },
+    "freezeHolds": {
+      "title": "Блокування комірки",
+      "layerManual": "Додати ручне блокування",
+      "releaseManual": "Зняти ручне блокування",
+      "fullUnblock": "Повне розблокування",
+      "origins": {
+        "manual": "Ручне блокування",
+        "short_pick": "Нестача при відборі",
+        "cycle_count": "Циклічний переоблік"
+      }
+    },
+    "reasons": {
+      "count_suspected_error": "Підозра на помилку підрахунку",
+      "unmatched_finding_typo": "Помилка введення у знахідці",
+      "bin_condition_changed": "Стан комірки змінився",
+      "partial_shelf_missed": "Пропущено частину полиці",
+      "sole_active_supervisor_override": "Єдиний активний супервізор",
+      "emergency_stock_release": "Термінове вивільнення залишків",
+      "damaged_rack_safety_hazard": "Пошкоджений стелаж / небезпека",
+      "quality_contamination_hold": "Підозра на забруднення / якість",
+      "inventory_discrepancy_cycle_count": "Розбіжність / переоблік",
+      "blocked_access_maintenance": "Обслуговування / заблокований доступ",
+      "issue_resolved_repaired": "Проблему усунуто / відремонтовано",
+      "count_audit_verified": "Переоблік підтверджено",
+      "freeze_placed_in_error": "Блокування встановлено помилково",
+      "cycle_count_cancelled": "Переоблік скасовано",
+      "stalled_recount": "Завислий перерахунок",
+      "other": "Інше"
+    },
+    "errors": {
+      "staleClaimToken": "Завдання було відкликано супервізором. Чернетку очищено.",
+      "priorAuditorExcluded": "Цей повторний перерахунок має виконати інший аудитор.",
+      "invalidCancelLifecycle": "Можна скасувати лише нерозпочатий перерахунок у статусі open.",
+      "emptySkuUnion": "Для вибраних SKU немає активних комірок зберігання з позитивним залишком.",
+      "segregationOfDutiesViolation": "Інший активний керівник складу має затвердити цей підрахунок.",
+      "soleSupervisorReasonRequired": "Для самозатвердження єдиним супервізором потрібні причина та пояснення.",
+      "allocatedStockProtected": "Неможливо списати або перемістити зарезервований товар."
+    }
   }
 }

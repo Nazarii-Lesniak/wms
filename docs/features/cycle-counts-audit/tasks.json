@@ -270,7 +270,7 @@
         "src/modules/audit/presentation/audit-client-helpers.test.ts"
       ],
       "file": "docs/features/cycle-counts-audit/tasks/t14-audit-copy-polling-and-draft-store.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T15",

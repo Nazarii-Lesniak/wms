@@ -21,7 +21,7 @@
 | T11 | Wire cross-module IoC hooks and non-redacted prior-view logging | wiring | Nazarii Lesniak | S | T4, T5, T6, T10 | done | COMMIT |
 | T12 | Expose campaign and recount API routes, Server Actions, and error map | ports | Nazarii Lesniak | M | T10 | done | COMMIT |
 | T13 | Expose adjustment and freeze-hold API routes and Server Actions | ports | Nazarii Lesniak | M | T10, T12 | done | COMMIT |
-| T14 | Add bilingual audit copy, idle-gated polling hook, and draft store | ui | Nazarii Lesniak | S | T10 | todo | — |
+| T14 | Add bilingual audit copy, idle-gated polling hook, and draft store | ui | Nazarii Lesniak | S | T10 | done | COMMIT |
 | T15 | Build SCR-01 Campaigns Directory and SCR-02 Launch Campaign Dialog | ui | Nazarii Lesniak | M | T12, T14, T18 | todo | — |
 | T16 | Build SCR-03 Recount Queue and SCR-04 Blind Count Execution Terminal | ui | Nazarii Lesniak | M | T12, T14, T18 | todo | — |
 | T17 | Build SCR-05 Adjustments Queue and SCR-06 Review & Settlement UI | ui | Nazarii Lesniak | M | T13, T14 | todo | — |
