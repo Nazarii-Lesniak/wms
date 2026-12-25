@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 
-test.describe("T20: cycle-counts-audit desktop & mobile E2E", () => {
+test.describe("T20 / R4: cycle-counts-audit desktop & mobile E2E", () => {
   test("unauthenticated audit routes redirect cleanly to sign-in", async ({ page }) => {
     const warehouseId = "0194f0b0-0000-7000-8000-000000000001";
     const campaignId = "0194f0b0-0000-7000-8000-000000000101";
@@ -22,7 +22,7 @@ test.describe("T20: cycle-counts-audit desktop & mobile E2E", () => {
     }
   });
 
-  test("authenticated SCR-01..SCR-07 flows, auditor secrecy, CLS <= 0.1, >= 44px touch targets, and hidden-tab polling pause", async ({
+  test("authenticated SCR-01..SCR-07 flows, uk/en parity, auditor secrecy, CLS <= 0.1, >= 44px touch targets, and hidden-tab polling pause", async ({
     page,
   }, testInfo) => {
     test.skip(!hasDatabase, "DATABASE_URL is required to run authenticated audit E2E flows.");
@@ -49,43 +49,173 @@ test.describe("T20: cycle-counts-audit desktop & mobile E2E", () => {
       }).observe({ type: "layout-shift", buffered: true });
     });
 
+    const assertLayoutAndTouchTargets = async () => {
+      const noOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      );
+      expect(noOverflow).toBe(true);
+
+      const cls = await page.evaluate(
+        () => (window as unknown as { __wmsClsValue?: number }).__wmsClsValue ?? 0,
+      );
+      expect(cls).toBeLessThanOrEqual(0.1);
+
+      if (isMobileProject) {
+        const undersized = await page.evaluate(() => {
+          const targets = Array.from(
+            document.querySelectorAll("main button, main a, main input, main select"),
+          );
+          return targets
+            .filter((el) => {
+              const rect = el.getBoundingClientRect();
+              return rect.width > 0 && rect.height > 0 && rect.height < 44;
+            })
+            .map((el) => ({
+              tag: el.tagName,
+              text: el.textContent?.trim() ?? "",
+              h: el.getBoundingClientRect().height,
+            }));
+        });
+        expect(undersized).toEqual([]);
+      }
+    };
+
+    const switchRole = async (targetRole: string) => {
+      const roleSelect = page.locator("#role-switcher-select");
+      await roleSelect.selectOption(targetRole);
+      await expect(roleSelect).toHaveValue(targetRole);
+    };
+
+    // 1. Sign up in Ukrainian (default) and create a workspace
     const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
     const email = `audit_e2e_${suffix}@example.test`;
     const username = `ae2e_${suffix.slice(-10)}`;
+    const warehouseName = `Audit Hub ${suffix.slice(-4)}`;
 
     await page.goto("/uk/sign-up");
-    await page.getByLabel(/Email/i).fill(email);
-    await page.getByLabel(/Username|Логін/i).fill(username);
-    await page.getByLabel(/Display Name|Ім'я/i).fill("Audit E2E User");
-    await page.getByLabel(/Password|Пароль/i).fill("AuditPass123!");
-    await page.getByRole("button", { name: /Sign up|Зареєструватися/i }).click();
-    await expect(page).toHaveURL(/\/uk\/onboarding|\/uk\/w\//);
+    await page.fill('input[name="email"]', email);
+    await page.fill('input[name="username"]', username);
+    await page.fill('input[name="displayName"]', `Audit E2E ${suffix.slice(-4)}`);
+    await page.fill('input[name="password"]', "AuditPass123!");
+    await page.click('button[type="submit"]');
+    await page.waitForURL("**/uk/onboarding", { timeout: 15_000 });
 
-    // Navigate to audit route and verify CLS <= 0.1 and mobile touch targets >= 44px
-    const currentUrl = page.url();
-    const warehouseMatch = currentUrl.match(/\/w\/([0-9a-f-]+)/);
-    if (warehouseMatch?.[1]) {
-      const warehouseId = warehouseMatch[1];
-      await page.goto(`/uk/w/${warehouseId}/audit`);
-      await expect(page.locator("h1")).toBeVisible();
+    await page.fill('input[name="name"]', warehouseName);
+    await page.click('button[type="submit"]');
+    await page.waitForURL("**/uk/w/*", { timeout: 15_000 });
 
-      if (isMobileProject) {
-        const touchBoxes = await page
-          .locator("a, button")
-          .evaluateAll((elements) =>
-            elements
-              .filter((el) => (el as HTMLElement).offsetParent !== null)
-              .map((el) => el.getBoundingClientRect().height),
-          );
-        for (const height of touchBoxes) {
-          expect(height).toBeGreaterThanOrEqual(44);
-        }
-      }
+    const warehouseBaseUk = page.url().split("?")[0]?.replace(/\/$/, "") ?? page.url();
+    const warehouseId = warehouseBaseUk.split("/").pop() ?? "";
+    expect(warehouseId.length).toBeGreaterThan(10);
 
-      const clsValue = await page.evaluate(
-        () => (window as unknown as { __wmsClsValue?: number }).__wmsClsValue ?? 0,
-      );
-      expect(clsValue).toBeLessThanOrEqual(0.1);
+    // 2. Verify SCR-01 in Ukrainian (default) and switch to English
+    await page.goto(`${warehouseBaseUk}/audit`);
+    await expect(page.locator("h1")).toContainText("Кампанії циклічного переобліку");
+    await assertLayoutAndTouchTargets();
+
+    await page.click('a[aria-label="Мова"]');
+    await page.waitForURL("**/en/w/*/audit", { timeout: 15_000 });
+    await expect(page.locator("h1")).toContainText(/Cycle Count Campaigns/i);
+    await assertLayoutAndTouchTargets();
+
+    const warehouseBaseEn = `/en/w/${warehouseId}`;
+
+    // 3. Seed an active Storage Zone & Bin via topology UI if needed, then launch a campaign (SCR-02)
+    await page.goto(`${warehouseBaseEn}/topology`);
+    const createZoneBtn = page.getByRole("button", { name: "Create Zone" }).first();
+    if (await createZoneBtn.isVisible()) {
+      await createZoneBtn.click();
+      const zoneDialog = page.getByRole("dialog");
+      await zoneDialog.getByLabel(/Zone code/i).fill("STG");
+      await zoneDialog.getByLabel(/Display name/i).fill("Main Storage");
+      await zoneDialog.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Zone created.")).toBeVisible({ timeout: 10_000 });
     }
+
+    const createBinBtn = page.getByRole("button", { name: "Create Bin" }).first();
+    if (await createBinBtn.isVisible()) {
+      await createBinBtn.click();
+      const binDialog = page.getByRole("dialog");
+      await binDialog.getByLabel(/Aisle/i).fill("01");
+      await binDialog.getByLabel(/Rack/i).fill("01");
+      await binDialog.getByLabel(/Slot/i).fill("A");
+      await binDialog.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Bin created.")).toBeVisible({ timeout: 10_000 });
+    }
+
+    // Launch a Cycle Count Campaign (SCR-01 -> SCR-02)
+    await page.goto(`${warehouseBaseEn}/audit`);
+    await page.getByRole("button", { name: "Launch Campaign" }).click();
+    const launchDialog = page.getByRole("dialog", { name: "Launch Campaign" });
+    await launchDialog.getByLabel("Campaign Title").fill("E2E Full-Bin Sweep");
+    await launchDialog.getByRole("checkbox").first().check();
+    await launchDialog.getByRole("button", { name: "Launch Campaign" }).click();
+    await expect(page.getByText(/Campaign launched/i)).toBeVisible({ timeout: 10_000 });
+
+    // Open campaign detail and verify SCR-07 FreezeHoldDialog trigger
+    await page.getByRole("link", { name: "E2E Full-Bin Sweep" }).first().click();
+    await page.waitForURL("**/en/w/*/audit/campaigns/*", { timeout: 15_000 });
+    await page.getByRole("button", { name: "Manage Freeze Holds" }).first().click();
+    const holdDialog = page.getByRole("dialog", { name: /Bin Freeze Holds/i });
+    await expect(holdDialog.getByText("Cycle Count Hold")).toBeVisible();
+    await holdDialog.getByRole("button", { name: "Layer Manual Hold" }).click();
+    await expect(holdDialog).toBeHidden({ timeout: 10_000 });
+
+    // 4. Switch to Inventory Auditor: verify SCR-03 queue secrecy + SCR-04 blind count submit
+    await switchRole("inventory_auditor");
+    const auditorApiResponses: string[] = [];
+    page.on("response", async (response) => {
+      if (response.url().includes(`/api/w/${warehouseId}/audit`)) {
+        const text = await response.text().catch(() => "");
+        auditorApiResponses.push(text);
+      }
+    });
+
+    await page.goto(`${warehouseBaseEn}/audit`);
+    await expect(page.getByRole("button", { name: "Launch Campaign" })).toHaveCount(0);
+
+    await page.goto(`${warehouseBaseEn}/audit/recounts`);
+    await expect(page.locator("h1")).toContainText(/Blind Recount Queue/i);
+    await assertLayoutAndTouchTargets();
+
+    const claimBtn = page.getByRole("button", { name: "Claim Task" }).first();
+    await expect(claimBtn).toBeVisible({ timeout: 10_000 });
+    await claimBtn.click();
+    await page.waitForURL("**/en/w/*/audit/recounts/*", { timeout: 15_000 });
+
+    // Verify SCR-04 empty-Bin confirmation & blind submission
+    await expect(page.getByText(/Confirm Bin Address/i)).toBeVisible();
+    await page
+      .getByLabel(/I physically inspected the shelf and confirm this Bin is empty/i)
+      .check();
+    await page.getByRole("button", { name: "Submit Blind Count" }).click();
+    await page.waitForURL("**/en/w/*/audit/recounts", { timeout: 15_000 });
+
+    for (const payload of auditorApiResponses) {
+      expect(payload).not.toContain("expectedQuantity");
+    }
+
+    // 5. Verify SCR-05 Adjustments Queue as Warehouse Manager & hidden-tab polling pause
+    await switchRole("warehouse_manager");
+    await page.goto(`${warehouseBaseEn}/audit/adjustments`);
+    await expect(page.locator("h1")).toContainText(/Discrepancy Adjustments/i);
+    await assertLayoutAndTouchTargets();
+
+    // Simulate hidden tab and verify 0 audit polling requests fire while hidden
+    let hiddenPollCount = 0;
+    page.on("request", (req) => {
+      if (req.url().includes(`/w/${warehouseId}/audit`)) {
+        hiddenPollCount += 1;
+      }
+    });
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => "hidden",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.waitForTimeout(10_500);
+    expect(hiddenPollCount).toBe(0);
   });
 });
