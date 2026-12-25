@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  computeBaseUomConversionPreview,
   parseBlindScanCode,
   validateBlindCountLineInput,
   validateBlindCountSubmit,
+  verifyAssignedBinScan,
 } from "./blind-count-terminal-client";
 import { canClaimRecountForRole, canReclaimRecountForRole } from "./recount-queue-client";
 
@@ -77,5 +79,13 @@ describe("recounts-ui (T16)", () => {
         unmatchedFindings: [],
       }).ok,
     ).toBe(true);
+  });
+
+  it("verifies assigned-Bin barcode scans case-insensitively and computes packaging-to-Base-UoM preview (F-08)", () => {
+    expect(verifyAssignedBinScan("stg-a-01-1-a", "STG-A-01-1-A")).toBe(true);
+    expect(verifyAssignedBinScan("STG-B-02-1-A", "STG-A-01-1-A")).toBe(false);
+    expect(computeBaseUomConversionPreview(3, 12)).toBe(36);
+    expect(computeBaseUomConversionPreview(0, 12)).toBeNull();
+    expect(computeBaseUomConversionPreview(1.5, 12)).toBeNull();
   });
 });

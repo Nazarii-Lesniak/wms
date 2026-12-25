@@ -117,10 +117,10 @@ export function RecountQueueClient({
 
       <div className="max-w-xs">
         <SelectField
-          label="Status"
+          label={t("audit.common.status")}
           value={statusFilter}
           options={[
-            { value: "", label: "All" },
+            { value: "", label: t("audit.common.all") },
             { value: "open", label: t("audit.recounts.statuses.open") },
             { value: "in_progress", label: t("audit.recounts.statuses.in_progress") },
             { value: "completed", label: t("audit.recounts.statuses.completed") },
@@ -135,22 +135,23 @@ export function RecountQueueClient({
         emptyState={
           <EmptyState
             title={t("audit.recounts.title")}
-            description="No blind recount tasks in queue."
+            description={t("audit.recounts.emptyDescription")}
           />
         }
         columns={[
           {
             key: "id",
-            header: "Recount Task",
+            header: t("audit.recounts.columnTask"),
             renderCell: (row) => (
               <span className="font-mono text-sm">
-                {row.id.slice(0, 8)} (Attempt #{row.attemptNumber ?? 1})
+                {row.id.slice(0, 8)} (
+                {t("audit.common.attemptLabel", { attempt: row.attemptNumber ?? 1 })})
               </span>
             ),
           },
           {
             key: "status",
-            header: "Status",
+            header: t("audit.common.status"),
             renderCell: (row) => (
               <StatusBadge variant={getRecountStatusBadgeVariant(row.status)}>
                 {t(`audit.recounts.statuses.${row.status}`)}
@@ -159,7 +160,7 @@ export function RecountQueueClient({
           },
           {
             key: "actions",
-            header: "Actions",
+            header: t("audit.common.actions"),
             align: "right",
             renderCell: (row) => (
               <div className="flex justify-end gap-2">
@@ -254,7 +255,7 @@ export function RecountQueueClient({
           warehouseId={warehouseId}
           taskId={reclaimTask.id}
           binCanonicalAddress={reclaimTask.sourceBinId.slice(0, 8)}
-          onSuccess={() => setToastMsg("Blind recount task reclaimed.")}
+          onSuccess={() => setToastMsg(t("audit.recounts.reclaimedToast"))}
         />
       ) : null}
     </div>

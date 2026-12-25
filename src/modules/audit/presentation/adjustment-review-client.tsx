@@ -6,6 +6,8 @@ import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import {
   Button,
+  DataTable,
+  EmptyState,
   ErrorAlert,
   FormDialog,
   SelectField,
@@ -81,6 +83,8 @@ export interface AdjustmentDetailView {
   readonly priorBalanceViewedFlag?: boolean;
   readonly sameAuditorRecountBadge?: boolean;
   readonly selfApprovalBadge?: string | null;
+  readonly staticBinWarning?: boolean;
+  readonly weightLimitWarning?: boolean;
   readonly lines?: readonly {
     readonly id: string;
     readonly skuId: string;
@@ -134,6 +138,12 @@ export function AdjustmentReviewClient({
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const [defaultQuarantineBinId, setDefaultQuarantineBinId] = useState(quarantineBins[0]?.id ?? "");
+  const [lineQuarantineOverrides, setLineQuarantineOverrides] = useState<Record<string, string>>(
+    {},
+  );
+  const [findingQuarantineOverrides, setFindingQuarantineOverrides] = useState<
+    Record<string, string>
+  >({});
   const [selfApprovalReasonCode, setSelfApprovalReasonCode] = useState<string>("");
   const [selfApprovalExplanation, setSelfApprovalExplanation] = useState("");
 
@@ -154,6 +164,12 @@ export function AdjustmentReviewClient({
     startTransition(async () => {
       const payload = buildApproveAdjustmentPayload({
         defaultQuarantineBinId,
+        lineQuarantineBinOverrides: Object.entries(lineQuarantineOverrides)
+          .filter(([, targetQuarantineBinId]) => Boolean(targetQuarantineBinId))
+          .map(([lineId, targetQuarantineBinId]) => ({ lineId, targetQuarantineBinId })),
+        findingQuarantineBinOverrides: Object.entries(findingQuarantineOverrides)
+          .filter(([, targetQuarantineBinId]) => Boolean(targetQuarantineBinId))
+          .map(([findingId, targetQuarantineBinId]) => ({ findingId, targetQuarantineBinId })),
         selfApprovalReasonCode: isSelfCount ? selfApprovalReasonCode : null,
         selfApprovalExplanation: isSelfCount ? selfApprovalExplanation : null,
       });
@@ -162,7 +178,7 @@ export function AdjustmentReviewClient({
         setErrorMsg(resolveAuditError(res.error).message);
         return;
       }
-      setToastMsg("Discrepancy adjustment approved and settled.");
+      setToastMsg(t("audit.adjustments.approvedToast"));
       router.refresh();
     });
   };
@@ -185,7 +201,7 @@ export function AdjustmentReviewClient({
         return;
       }
       setRejectOpen(false);
-      setToastMsg("Adjustment rejected. Attempt + 1 recount task queued.");
+      setToastMsg(t("audit.adjustments.rejectedToast"));
       router.refresh();
     });
   };
@@ -206,10 +222,13 @@ export function AdjustmentReviewClient({
       setRelinkFindingId(null);
       setRelinkSkuId("");
       setRelinkBatchId("");
-      setToastMsg("Unmatched finding re-linked.");
+      setToastMsg(t("audit.adjustments.relinkedToast"));
       router.refresh();
     });
   };
+
+  const canConfigureQuarantineOverrides =
+    isSupervisor && detail.status === "pending_review" && quarantineBins.length > 0;
 
   return (
     <div className="space-y-6">
@@ -223,7 +242,10 @@ export function AdjustmentReviewClient({
           </Link>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-semibold text-[var(--color-ink)]">
-              Adjustment {detail.id.slice(0, 8)} (Attempt #{detail.attemptNumber})
+              {t("audit.adjustments.detailHeading", {
+                id: detail.id.slice(0, 8),
+                attempt: detail.attemptNumber,
+              })}
             </h1>
             <StatusBadge variant={getAdjustmentStatusBadgeVariant(detail.status)}>
               {t(`audit.adjustments.statuses.${detail.status}`)}
@@ -247,6 +269,12 @@ export function AdjustmentReviewClient({
         </div>
       </div>
 
+      {!isAuditor && detail.staticBinWarning ? (
+        <ErrorAlert variant="warning" message={t("audit.adjustments.staticBinAdvisory")} />
+      ) : null}
+      {!isAuditor && detail.weightLimitWarning ? (
+        <ErrorAlert variant="warning" message={t("audit.adjustments.weightLimitAdvisory")} />
+      ) : null}
       {errorMsg ? <ErrorAlert variant="error" message={errorMsg} /> : null}
       {toastMsg ? (
         <Toast variant="success" message={toastMsg} onDismiss={() => setToastMsg(null)} />
@@ -254,10 +282,14 @@ export function AdjustmentReviewClient({
 
       {isAuditor ? (
         <div className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
-          <h2 className="text-base font-semibold text-[var(--color-ink)]">Submitted Count Lines</h2>
+          <h2 className="text-base font-semibold text-[var(--color-ink)]">
+            {t("audit.adjustments.submittedLinesTitle")}
+          </h2>
           {(detail.submittedLines ?? []).length === 0 ? (
             <p className="text-sm text-[var(--color-ink-muted)]">
-              Empty bin confirmed: {detail.confirmedEmptyBin ? "Yes" : "No"}
+              {t("audit.adjustments.emptyBinConfirmed", {
+                answer: detail.confirmedEmptyBin ? t("audit.common.yes") : t("audit.common.no"),
+              })}
             </p>
           ) : (
             <ul className="space-y-2 text-sm">
@@ -269,7 +301,9 @@ export function AdjustmentReviewClient({
                   <span>
                     SKU {line.skuId.slice(0, 8)} ({line.qualityStatus})
                   </span>
-                  <span className="font-medium">Counted: {line.countedQuantity}</span>
+                  <span className="font-medium">
+                    {t("audit.adjustments.columnCountedQty")}: {line.countedQuantity}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -277,44 +311,137 @@ export function AdjustmentReviewClient({
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)]">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead className="bg-[var(--color-surface-muted)] text-xs uppercase text-[var(--color-ink-muted)]">
-                <tr>
-                  <th className="px-4 py-3">SKU / Batch</th>
-                  <th className="px-4 py-3">Quality</th>
-                  <th className="px-4 py-3 text-right">Expected</th>
-                  <th className="px-4 py-3 text-right">Counted</th>
-                  <th className="px-4 py-3 text-right">Variance</th>
-                  <th className="px-4 py-3">Outcome</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(detail.lines ?? []).map((line) => (
-                  <tr key={line.id} className="border-t border-[var(--color-border)]">
-                    <td className="px-4 py-3">
-                      {line.skuId.slice(0, 8)}
-                      {line.batchId ? ` / ${line.batchId.slice(0, 8)}` : ""}
-                    </td>
-                    <td className="px-4 py-3">{line.qualityStatus}</td>
-                    <td className="px-4 py-3 text-right">{line.expectedQuantity}</td>
-                    <td className="px-4 py-3 text-right">{line.countedQuantity}</td>
-                    <td className="px-4 py-3 text-right font-medium">{line.varianceQuantity}</td>
-                    <td className="px-4 py-3">
-                      <StatusBadge variant={getOutcomeTagBadgeVariant(line.outcomeTag)}>
-                        {t(`audit.adjustments.outcomes.${line.outcomeTag}`)}
-                      </StatusBadge>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            rows={detail.lines ?? []}
+            getRowKey={(line) => line.id}
+            emptyState={
+              <EmptyState
+                title={t("audit.adjustments.title")}
+                description={t("audit.adjustments.emptyDescription")}
+              />
+            }
+            columns={[
+              {
+                key: "sku",
+                header: t("audit.adjustments.columnSkuBatch"),
+                renderCell: (line) => (
+                  <span>
+                    {line.skuId.slice(0, 8)}
+                    {line.batchId ? ` / ${line.batchId.slice(0, 8)}` : ""}
+                  </span>
+                ),
+              },
+              {
+                key: "quality",
+                header: t("audit.adjustments.columnQuality"),
+                renderCell: (line) => line.qualityStatus,
+              },
+              {
+                key: "expected",
+                header: t("audit.adjustments.columnExpected"),
+                align: "right",
+                renderCell: (line) => <span className="tabular-nums">{line.expectedQuantity}</span>,
+              },
+              {
+                key: "counted",
+                header: t("audit.adjustments.columnCountedQty"),
+                align: "right",
+                renderCell: (line) => <span className="tabular-nums">{line.countedQuantity}</span>,
+              },
+              {
+                key: "variance",
+                header: t("audit.adjustments.columnVariance"),
+                align: "right",
+                renderCell: (line) => (
+                  <span className="font-medium tabular-nums">{line.varianceQuantity}</span>
+                ),
+              },
+              {
+                key: "outcome",
+                header: t("audit.adjustments.columnOutcome"),
+                renderCell: (line) => (
+                  <StatusBadge variant={getOutcomeTagBadgeVariant(line.outcomeTag)}>
+                    {t(`audit.adjustments.outcomes.${line.outcomeTag}`)}
+                  </StatusBadge>
+                ),
+              },
+              ...(canConfigureQuarantineOverrides
+                ? [
+                    {
+                      key: "quarantineOverride",
+                      header: t("audit.adjustments.columnQuarantineOverride"),
+                      renderCell: (line: NonNullable<AdjustmentDetailView["lines"]>[number]) => (
+                        <SelectField
+                          label={t("audit.adjustments.columnQuarantineOverride")}
+                          value={lineQuarantineOverrides[line.id] ?? ""}
+                          options={[
+                            { value: "", label: t("audit.adjustments.useDefaultQuarantine") },
+                            ...quarantineBins.map((bin) => ({
+                              value: bin.id,
+                              label: bin.canonicalAddress,
+                            })),
+                          ]}
+                          onChange={(event) =>
+                            setLineQuarantineOverrides((prev) => ({
+                              ...prev,
+                              [line.id]: event.target.value,
+                            }))
+                          }
+                        />
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+            renderMobileCard={(line) => (
+              <div className="space-y-2 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-sm font-medium">
+                    {line.skuId.slice(0, 8)}
+                    {line.batchId ? ` / ${line.batchId.slice(0, 8)}` : ""}
+                  </span>
+                  <StatusBadge variant={getOutcomeTagBadgeVariant(line.outcomeTag)}>
+                    {t(`audit.adjustments.outcomes.${line.outcomeTag}`)}
+                  </StatusBadge>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-xs tabular-nums text-[var(--color-ink-muted)]">
+                  <span>
+                    {t("audit.adjustments.columnExpected")}: {line.expectedQuantity}
+                  </span>
+                  <span>
+                    {t("audit.adjustments.columnCountedQty")}: {line.countedQuantity}
+                  </span>
+                  <span className="font-medium text-[var(--color-ink)]">
+                    {t("audit.adjustments.columnVariance")}: {line.varianceQuantity}
+                  </span>
+                </div>
+                {canConfigureQuarantineOverrides ? (
+                  <SelectField
+                    label={t("audit.adjustments.columnQuarantineOverride")}
+                    value={lineQuarantineOverrides[line.id] ?? ""}
+                    options={[
+                      { value: "", label: t("audit.adjustments.useDefaultQuarantine") },
+                      ...quarantineBins.map((bin) => ({
+                        value: bin.id,
+                        label: bin.canonicalAddress,
+                      })),
+                    ]}
+                    onChange={(event) =>
+                      setLineQuarantineOverrides((prev) => ({
+                        ...prev,
+                        [line.id]: event.target.value,
+                      }))
+                    }
+                  />
+                ) : null}
+              </div>
+            )}
+          />
 
           {detail.unmatchedFindings.length > 0 ? (
             <div className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
               <h2 className="text-base font-semibold text-[var(--color-ink)]">
-                Unmatched Findings
+                {t("audit.adjustments.unmatchedFindingsTitle")}
               </h2>
               {detail.unmatchedFindings.map((finding) => (
                 <div
@@ -323,28 +450,54 @@ export function AdjustmentReviewClient({
                 >
                   <div>
                     <p className="font-medium">
-                      {finding.findingKind} · Qty {finding.quantity}
+                      {t(`audit.recounts.findingKinds.${finding.findingKind}`)} ·{" "}
+                      {t("audit.common.quantity")}: {finding.quantity}
                     </p>
                     <p className="text-[var(--color-ink-muted)]">
-                      Scanned SKU: {finding.scannedSkuCode ?? "—"} · Batch:{" "}
-                      {finding.scannedBatchCode ?? "—"} · Linked SKU:{" "}
-                      {finding.linkedSkuId ? finding.linkedSkuId.slice(0, 8) : "Unlinked"}
+                      {t("audit.adjustments.scannedSkuSummary", {
+                        sku: finding.scannedSkuCode ?? "—",
+                        batch: finding.scannedBatchCode ?? "—",
+                        linked: finding.linkedSkuId
+                          ? finding.linkedSkuId.slice(0, 8)
+                          : t("audit.adjustments.unlinkedLabel"),
+                      })}
                     </p>
                   </div>
-                  {isSupervisor && detail.status === "pending_review" ? (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      className="min-h-11"
-                      onClick={() => {
-                        setRelinkFindingId(finding.id);
-                        setRelinkSkuId(finding.linkedSkuId ?? "");
-                        setRelinkBatchId(finding.linkedBatchId ?? "");
-                      }}
-                    >
-                      {t("audit.adjustments.relinkButton")}
-                    </Button>
-                  ) : null}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canConfigureQuarantineOverrides ? (
+                      <SelectField
+                        label={t("audit.adjustments.columnQuarantineOverride")}
+                        value={findingQuarantineOverrides[finding.id] ?? ""}
+                        options={[
+                          { value: "", label: t("audit.adjustments.useDefaultQuarantine") },
+                          ...quarantineBins.map((bin) => ({
+                            value: bin.id,
+                            label: bin.canonicalAddress,
+                          })),
+                        ]}
+                        onChange={(event) =>
+                          setFindingQuarantineOverrides((prev) => ({
+                            ...prev,
+                            [finding.id]: event.target.value,
+                          }))
+                        }
+                      />
+                    ) : null}
+                    {isSupervisor && detail.status === "pending_review" ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="min-h-11"
+                        onClick={() => {
+                          setRelinkFindingId(finding.id);
+                          setRelinkSkuId(finding.linkedSkuId ?? "");
+                          setRelinkBatchId(finding.linkedBatchId ?? "");
+                        }}
+                      >
+                        {t("audit.adjustments.relinkButton")}
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
               ))}
             </div>
@@ -356,7 +509,7 @@ export function AdjustmentReviewClient({
                 label={t("audit.adjustments.defaultQuarantineBin")}
                 value={defaultQuarantineBinId}
                 options={[
-                  { value: "", label: "None" },
+                  { value: "", label: t("audit.common.none") },
                   ...quarantineBins.map((bin) => ({
                     value: bin.id,
                     label: bin.canonicalAddress,
@@ -368,10 +521,10 @@ export function AdjustmentReviewClient({
               {isSelfCount ? (
                 <div className="space-y-3 rounded border border-[var(--color-warning)]/30 bg-[var(--color-warning-surface)] p-3">
                   <SelectField
-                    label="Self-Approval Reason Code"
+                    label={t("audit.adjustments.selfApprovalReasonLabel")}
                     value={selfApprovalReasonCode}
                     options={[
-                      { value: "", label: "Select reason" },
+                      { value: "", label: t("audit.common.selectReason") },
                       ...SELF_APPROVAL_REASON_CODES.map((code) => ({
                         value: code,
                         label: t(`audit.reasons.${code}`),
@@ -380,7 +533,7 @@ export function AdjustmentReviewClient({
                     onChange={(event) => setSelfApprovalReasonCode(event.target.value)}
                   />
                   <TextAreaField
-                    label="Self-Approval Explanation"
+                    label={t("audit.adjustments.selfApprovalExplanationLabel")}
                     value={selfApprovalExplanation}
                     maxLength={500}
                     onChange={(event) => setSelfApprovalExplanation(event.target.value)}
@@ -417,7 +570,7 @@ export function AdjustmentReviewClient({
         open={rejectOpen}
         onOpenChange={setRejectOpen}
         title={t("audit.adjustments.rejectButton")}
-        cancelLabel="Cancel"
+        cancelLabel={t("audit.common.cancel")}
         submitLabel={t("audit.adjustments.rejectButton")}
         submitVariant="danger"
         pending={isPending}
@@ -425,7 +578,7 @@ export function AdjustmentReviewClient({
       >
         <div className="space-y-3">
           <SelectField
-            label="Rejection Reason Code"
+            label={t("audit.adjustments.rejectionReasonLabel")}
             value={rejectionReasonCode}
             options={REJECTION_REASON_CODES.map((code) => ({
               value: code,
@@ -434,7 +587,7 @@ export function AdjustmentReviewClient({
             onChange={(event) => setRejectionReasonCode(event.target.value)}
           />
           <TextAreaField
-            label={`Explanation (${rejectionReasonExplanation.length} / 500)`}
+            label={t("audit.common.explanation", { count: rejectionReasonExplanation.length })}
             value={rejectionReasonExplanation}
             maxLength={500}
             onChange={(event) => setRejectionReasonExplanation(event.target.value)}
@@ -448,20 +601,20 @@ export function AdjustmentReviewClient({
           if (!open) setRelinkFindingId(null);
         }}
         title={t("audit.adjustments.relinkButton")}
-        cancelLabel="Cancel"
+        cancelLabel={t("audit.common.cancel")}
         submitLabel={t("audit.adjustments.relinkButton")}
         pending={isPending}
         onSubmit={handleRelinkSubmit}
       >
         <div className="space-y-3">
           <TextField
-            label="Linked SKU ID (UUID)"
+            label={t("audit.adjustments.linkedSkuIdLabel")}
             value={relinkSkuId}
             onChange={(event) => setRelinkSkuId(event.target.value)}
             required
           />
           <TextField
-            label="Linked Batch ID (optional UUID)"
+            label={t("audit.adjustments.linkedBatchIdLabel")}
             value={relinkBatchId}
             onChange={(event) => setRelinkBatchId(event.target.value)}
           />

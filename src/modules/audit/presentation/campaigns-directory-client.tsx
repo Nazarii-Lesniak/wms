@@ -134,16 +134,16 @@ export function CampaignsDirectoryClient({
 
       <div className="grid gap-3 md:grid-cols-2">
         <TextField
-          label="Search"
+          label={t("audit.common.search")}
           value={searchQuery}
           onChange={(event) => setSearchQuery(event.target.value)}
           onBlur={() => applyFilters(statusFilter, searchQuery)}
         />
         <SelectField
-          label="Status"
+          label={t("audit.common.status")}
           value={statusFilter}
           options={[
-            { value: "", label: "All" },
+            { value: "", label: t("audit.common.all") },
             { value: "in_progress", label: t("audit.campaigns.statuses.in_progress") },
             { value: "completed", label: t("audit.campaigns.statuses.completed") },
             { value: "cancelled", label: t("audit.campaigns.statuses.cancelled") },
@@ -161,13 +161,13 @@ export function CampaignsDirectoryClient({
         emptyState={
           <EmptyState
             title={t("audit.campaigns.title")}
-            description="No cycle count campaigns found."
+            description={t("audit.campaigns.emptyDescription")}
           />
         }
         columns={[
           {
             key: "title",
-            header: "Campaign",
+            header: t("audit.campaigns.columnCampaign"),
             renderCell: (row) => (
               <Link
                 href={`/${locale}/w/${warehouseId}/audit/campaigns/${row.id}`}
@@ -179,7 +179,7 @@ export function CampaignsDirectoryClient({
           },
           {
             key: "status",
-            header: "Status",
+            header: t("audit.common.status"),
             renderCell: (row) => (
               <StatusBadge variant={getCampaignStatusBadgeVariant(row.status)}>
                 {t(`audit.campaigns.statuses.${row.status}`)}
@@ -188,12 +188,14 @@ export function CampaignsDirectoryClient({
           },
           {
             key: "progress",
-            header: "Progress",
+            header: t("audit.campaigns.columnProgress"),
             align: "right",
             renderCell: (row) => (
               <span className="tabular-nums">
                 {row.completedBinsCount}/{row.totalBinsCount}
-                {row.cancelledBinsCount > 0 ? ` (${row.cancelledBinsCount} cancelled)` : ""}
+                {row.cancelledBinsCount > 0
+                  ? ` ${t("audit.campaigns.cancelledCount", { count: row.cancelledBinsCount })}`
+                  : ""}
               </span>
             ),
           },
@@ -213,7 +215,9 @@ export function CampaignsDirectoryClient({
             </div>
             <p className="text-xs tabular-nums text-[var(--color-ink-muted)]">
               {row.completedBinsCount}/{row.totalBinsCount}
-              {row.cancelledBinsCount > 0 ? ` (${row.cancelledBinsCount} cancelled)` : ""}
+              {row.cancelledBinsCount > 0
+                ? ` ${t("audit.campaigns.cancelledCount", { count: row.cancelledBinsCount })}`
+                : ""}
             </p>
           </div>
         )}

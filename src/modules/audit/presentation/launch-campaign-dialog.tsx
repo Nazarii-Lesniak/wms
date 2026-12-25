@@ -134,16 +134,27 @@ export function LaunchCampaignDialog({
       }
       const warnings: string[] = [];
       if (res.value.allocatedWarningBinIds.length > 0) {
-        warnings.push(`${res.value.allocatedWarningBinIds.length} bin(s) with allocated stock`);
+        warnings.push(
+          t("audit.campaigns.allocatedBinsWarning", {
+            count: res.value.allocatedWarningBinIds.length,
+          }),
+        );
       }
       if (res.value.expectedWarningBinIds.length > 0) {
-        warnings.push(`${res.value.expectedWarningBinIds.length} bin(s) redirected expected stock`);
+        warnings.push(
+          t("audit.campaigns.expectedBinsWarning", {
+            count: res.value.expectedWarningBinIds.length,
+          }),
+        );
       }
       onOpenChange(false);
       onLaunched?.(
         warnings.length > 0
-          ? `Campaign launched (${res.value.totalBinsCount} bins · ${warnings.join(", ")}).`
-          : `Campaign launched (${res.value.totalBinsCount} bins).`,
+          ? t("audit.campaigns.launchedToastWithWarnings", {
+              count: res.value.totalBinsCount,
+              warnings: warnings.join(", "),
+            })
+          : t("audit.campaigns.launchedToast", { count: res.value.totalBinsCount }),
       );
       router.refresh();
     });
@@ -156,21 +167,21 @@ export function LaunchCampaignDialog({
       title={t("audit.campaigns.launchButton")}
       description={t("audit.campaigns.fullBinNotice")}
       errorMessage={errorMessage}
-      cancelLabel="Cancel"
+      cancelLabel={t("audit.common.cancel")}
       submitLabel={t("audit.campaigns.launchButton")}
       pending={isPending}
       onSubmit={handleSubmit}
     >
       <div className="space-y-4">
         <TextField
-          label="Campaign Title"
+          label={t("audit.campaigns.titleLabel")}
           value={title}
           onChange={(event) => setTitle(event.target.value)}
           required
         />
 
         <SelectField
-          label="Selection Mode"
+          label={t("audit.campaigns.selectionModeLabel")}
           value={selectionMode}
           options={CYCLE_COUNT_SELECTION_MODES.map((mode) => ({
             value: mode,
@@ -195,19 +206,19 @@ export function LaunchCampaignDialog({
         {selectionMode === "zone_range" ? (
           <div className="space-y-3">
             <SelectField
-              label="Storage Zone"
+              label={t("audit.campaigns.storageZoneLabel")}
               value={targetZoneId}
               options={storageZones.map((zone) => ({ value: zone.id, label: zone.label }))}
               onChange={(event) => setTargetZoneId(event.target.value)}
             />
             <div className="grid grid-cols-2 gap-3">
               <TextField
-                label="Aisle From"
+                label={t("audit.campaigns.aisleFromLabel")}
                 value={targetAisleFrom}
                 onChange={(event) => setTargetAisleFrom(event.target.value)}
               />
               <TextField
-                label="Aisle To"
+                label={t("audit.campaigns.aisleToLabel")}
                 value={targetAisleTo}
                 onChange={(event) => setTargetAisleTo(event.target.value)}
               />

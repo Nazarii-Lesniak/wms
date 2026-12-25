@@ -66,6 +66,7 @@ export interface BinDetailClientProps {
   readonly bin: BinSummaryDto;
   readonly freezeHistory: readonly BinFreezeEventDto[];
   readonly activeHolds?: readonly BinActiveHoldBadgeItem[];
+  readonly extraActions?: React.ReactNode;
   readonly capabilities: TopologyCapabilities;
   readonly backQueryString: string;
 }
@@ -76,6 +77,7 @@ export function BinDetailClient({
   bin,
   freezeHistory,
   activeHolds = [],
+  extraActions,
   capabilities,
   backQueryString,
 }: BinDetailClientProps) {
@@ -290,6 +292,7 @@ export function BinDetailClient({
               </Button>
             )
           ) : null}
+          {extraActions}
         </div>
       </div>
 

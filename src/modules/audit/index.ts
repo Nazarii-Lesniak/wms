@@ -34,6 +34,9 @@ export {
 } from "./presentation/campaigns-directory-client";
 export { type ResolvedAuditError, resolveAuditError } from "./presentation/error-mapping";
 export {
+  type BinFreezeHoldItem,
+  BinFreezeHoldTrigger,
+  type BinFreezeHoldTriggerProps,
   FreezeHoldDialog,
   type FreezeHoldDialogProps,
 } from "./presentation/freeze-hold-dialog";

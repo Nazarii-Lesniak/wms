@@ -8,6 +8,7 @@ import { Button, ErrorAlert, StatusBadge, Toast } from "@/shared/ui";
 import { cancelCampaignBinCountAction } from "./actions";
 import { getCampaignStatusBadgeVariant } from "./audit-badges";
 import { resolveAuditError } from "./error-mapping";
+import { FreezeHoldDialog } from "./freeze-hold-dialog";
 
 export function canCancelCampaignBinRow(row: {
   readonly linkStatus: string;
@@ -52,8 +53,13 @@ export function CampaignDetailClient({
   const [isPending, startTransition] = useTransition();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [freezeDialogBin, setFreezeDialogBin] = useState<{
+    readonly binId: string;
+    readonly linkStatus: string;
+  } | null>(null);
 
   const canManage = activeRole === "warehouse_manager" || activeRole === "wms_operator";
+  const isSupervisor = activeRole === "warehouse_manager";
   const isAuditor = activeRole === "inventory_auditor";
 
   const handleCancelBin = (campaignBinId: string) => {
@@ -66,8 +72,8 @@ export function CampaignDetailClient({
       }
       setToastMsg(
         res.value.linkStatus === "detached"
-          ? "Bin detached from campaign (shared recount preserved)."
-          : "Campaign bin count cancelled.",
+          ? t("audit.campaigns.detachedToast")
+          : t("audit.campaigns.cancelledToast"),
       );
       router.refresh();
     });
@@ -109,7 +115,9 @@ export function CampaignDetailClient({
               <p className="font-mono text-sm font-medium">{bin.binId.slice(0, 8)}</p>
               <div className="flex flex-wrap gap-1.5">
                 <StatusBadge variant="neutral">{bin.linkStatus}</StatusBadge>
-                {bin.isSharedLink ? <StatusBadge variant="info">Shared</StatusBadge> : null}
+                {bin.isSharedLink ? (
+                  <StatusBadge variant="info">{t("audit.campaigns.sharedBadge")}</StatusBadge>
+                ) : null}
                 {!isAuditor && bin.hadAllocatedWarning ? (
                   <StatusBadge variant="warning">
                     {t("audit.campaigns.allocatedWarning")}
@@ -122,22 +130,60 @@ export function CampaignDetailClient({
                 ) : null}
               </div>
             </div>
-            {canManage && canCancelCampaignBinRow(bin) ? (
-              <Button
-                type="button"
-                variant="secondary"
-                className="min-h-11"
-                disabled={isPending}
-                onClick={() => handleCancelBin(bin.id)}
-              >
-                {bin.isSharedLink
-                  ? t("audit.campaigns.detachShared")
-                  : t("audit.campaigns.cancelBin")}
-              </Button>
-            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              {isSupervisor ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="min-h-11"
+                  onClick={() =>
+                    setFreezeDialogBin({ binId: bin.binId, linkStatus: bin.linkStatus })
+                  }
+                >
+                  {t("audit.freezeHolds.manageButton")}
+                </Button>
+              ) : null}
+              {canManage && canCancelCampaignBinRow(bin) ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="min-h-11"
+                  disabled={isPending}
+                  onClick={() => handleCancelBin(bin.id)}
+                >
+                  {bin.isSharedLink
+                    ? t("audit.campaigns.detachShared")
+                    : t("audit.campaigns.cancelBin")}
+                </Button>
+              ) : null}
+            </div>
           </div>
         ))}
       </div>
+
+      {freezeDialogBin ? (
+        <FreezeHoldDialog
+          open={Boolean(freezeDialogBin)}
+          onOpenChange={(open) => {
+            if (!open) setFreezeDialogBin(null);
+          }}
+          warehouseId={warehouseId}
+          binId={freezeDialogBin.binId}
+          binCanonicalAddress={freezeDialogBin.binId.slice(0, 8)}
+          holds={
+            freezeDialogBin.linkStatus === "active"
+              ? [
+                  {
+                    id: `cycle-count-${freezeDialogBin.binId}`,
+                    holdOrigin: "cycle_count",
+                    reasonCode: "inventory_discrepancy_cycle_count",
+                    isActive: true,
+                  },
+                ]
+              : []
+          }
+        />
+      ) : null}
     </div>
   );
 }

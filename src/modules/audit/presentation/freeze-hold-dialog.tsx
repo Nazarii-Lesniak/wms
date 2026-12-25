@@ -170,7 +170,7 @@ export function FreezeHoldDialog({
       onOpenChange={onOpenChange}
       title={`${t("audit.freezeHolds.title")} · ${binCanonicalAddress}`}
       errorMessage={errorMessage}
-      cancelLabel="Close"
+      cancelLabel={t("audit.common.close")}
       submitLabel={t("audit.freezeHolds.layerManual")}
       pending={isPending}
       submitDisabled={Boolean(activeManualHold)}
@@ -180,7 +180,7 @@ export function FreezeHoldDialog({
         {activeHolds.length > 0 ? (
           <div className="space-y-2 rounded border border-[var(--color-border)] p-3">
             <p className="text-xs font-semibold uppercase text-[var(--color-ink-muted)]">
-              Active Holds
+              {t("audit.freezeHolds.activeHoldsLabel")}
             </p>
             <div className="flex flex-wrap gap-2">
               {activeHolds.map((hold) => (
@@ -198,7 +198,7 @@ export function FreezeHoldDialog({
         {!activeManualHold ? (
           <div className="space-y-3">
             <SelectField
-              label="Manual Hold Reason"
+              label={t("audit.freezeHolds.manualReasonLabel")}
               value={manualReasonCode}
               options={MANUAL_FREEZE_REASON_CODES.map((code) => ({
                 value: code,
@@ -209,7 +209,7 @@ export function FreezeHoldDialog({
               }
             />
             <TextAreaField
-              label={`Note (${manualNote.length} / 500)`}
+              label={t("audit.freezeHolds.noteLabel", { count: manualNote.length })}
               value={manualNote}
               maxLength={500}
               onChange={(event) => setManualNote(event.target.value)}
@@ -218,7 +218,7 @@ export function FreezeHoldDialog({
         ) : (
           <div className="space-y-3 rounded border border-[var(--color-border)] p-3">
             <SelectField
-              label="Release Mode"
+              label={t("audit.freezeHolds.releaseModeLabel")}
               value={releaseMode}
               options={[
                 { value: "manual_only", label: t("audit.freezeHolds.releaseManual") },
@@ -230,11 +230,11 @@ export function FreezeHoldDialog({
             />
             {auditHoldActive && releaseMode === "full_unblock" ? (
               <p className="text-xs text-[var(--color-warning)]">
-                Audit/short-pick hold is active; full unblock is blocked until the count settles.
+                {t("audit.freezeHolds.fullUnblockBlockedHint")}
               </p>
             ) : null}
             <SelectField
-              label="Release Reason"
+              label={t("audit.freezeHolds.releaseReasonLabel")}
               value={releaseReasonCode}
               options={AUDIT_FREEZE_RELEASE_REASON_CODES.map((code) => ({
                 value: code,
@@ -245,7 +245,7 @@ export function FreezeHoldDialog({
               }
             />
             <TextAreaField
-              label={`Release Note (${releaseNote.length} / 500)`}
+              label={t("audit.freezeHolds.releaseNoteLabel", { count: releaseNote.length })}
               value={releaseNote}
               maxLength={500}
               onChange={(event) => setReleaseNote(event.target.value)}
@@ -265,5 +265,38 @@ export function FreezeHoldDialog({
         )}
       </div>
     </FormDialog>
+  );
+}
+
+export interface BinFreezeHoldTriggerProps {
+  readonly warehouseId: string;
+  readonly binId: string;
+  readonly binCanonicalAddress: string;
+  readonly holds: readonly BinFreezeHoldItem[];
+}
+
+export function BinFreezeHoldTrigger({
+  warehouseId,
+  binId,
+  binCanonicalAddress,
+  holds,
+}: BinFreezeHoldTriggerProps) {
+  const t = useTranslations();
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <Button type="button" variant="secondary" className="min-h-11" onClick={() => setOpen(true)}>
+        {t("audit.freezeHolds.manageButton")}
+      </Button>
+      <FreezeHoldDialog
+        open={open}
+        onOpenChange={setOpen}
+        warehouseId={warehouseId}
+        binId={binId}
+        binCanonicalAddress={binCanonicalAddress}
+        holds={holds}
+      />
+    </>
   );
 }

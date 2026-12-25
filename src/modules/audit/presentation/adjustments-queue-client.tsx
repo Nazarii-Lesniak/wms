@@ -93,10 +93,10 @@ export function AdjustmentsQueueClient({
 
       <div className="max-w-xs">
         <SelectField
-          label={t("audit.adjustments.title")}
+          label={t("audit.common.status")}
           value={statusFilter}
           options={[
-            { value: "", label: "All" },
+            { value: "", label: t("audit.common.all") },
             { value: "pending_review", label: t("audit.adjustments.statuses.pending_review") },
             { value: "approved", label: t("audit.adjustments.statuses.approved") },
             { value: "rejected", label: t("audit.adjustments.statuses.rejected") },
@@ -122,25 +122,26 @@ export function AdjustmentsQueueClient({
         emptyState={
           <EmptyState
             title={t("audit.adjustments.title")}
-            description="No discrepancy adjustments match the current filter."
+            description={t("audit.adjustments.emptyDescription")}
           />
         }
         columns={[
           {
             key: "id",
-            header: "Adjustment",
+            header: t("audit.adjustments.columnAdjustment"),
             renderCell: (row) => (
               <Link
                 href={`/${locale}/w/${warehouseId}/audit/adjustments/${row.id}`}
                 className="font-medium text-[var(--color-primary)] underline-offset-2 hover:underline"
               >
-                {row.id.slice(0, 8)} (Attempt #{row.attemptNumber})
+                {row.id.slice(0, 8)} (
+                {t("audit.common.attemptLabel", { attempt: row.attemptNumber })})
               </Link>
             ),
           },
           {
             key: "status",
-            header: "Status",
+            header: t("audit.common.status"),
             renderCell: (row) => (
               <StatusBadge variant={getAdjustmentStatusBadgeVariant(row.status)}>
                 {t(`audit.adjustments.statuses.${row.status}`)}
@@ -152,7 +153,7 @@ export function AdjustmentsQueueClient({
             : [
                 {
                   key: "signals",
-                  header: "Audit Signals",
+                  header: t("audit.adjustments.columnSignals"),
                   renderCell: (row: AdjustmentQueueItem) => (
                     <div className="flex flex-wrap gap-1">
                       {row.priorBalanceViewedFlag ? (
@@ -161,7 +162,11 @@ export function AdjustmentsQueueClient({
                         </StatusBadge>
                       ) : null}
                       {row.unmatchedCount && row.unmatchedCount > 0 ? (
-                        <StatusBadge variant="info">{row.unmatchedCount} unmatched</StatusBadge>
+                        <StatusBadge variant="info">
+                          {t("audit.adjustments.unmatchedCountBadge", {
+                            count: row.unmatchedCount,
+                          })}
+                        </StatusBadge>
                       ) : null}
                     </div>
                   ),
@@ -169,7 +174,7 @@ export function AdjustmentsQueueClient({
               ]),
           {
             key: "countedAt",
-            header: "Counted",
+            header: t("audit.adjustments.columnCounted"),
             renderCell: (row) => new Date(row.countedAt).toLocaleString(),
           },
         ]}

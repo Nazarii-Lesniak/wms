@@ -26,6 +26,27 @@ import {
 } from "./blind-count-draft-store";
 import { resolveAuditError } from "./error-mapping";
 
+export function verifyAssignedBinScan(rawCode: string, expectedCanonicalAddress: string): boolean {
+  const normalizedScan = rawCode.trim().toUpperCase();
+  const normalizedExpected = expectedCanonicalAddress.trim().toUpperCase();
+  return normalizedScan.length > 0 && normalizedScan === normalizedExpected;
+}
+
+export function computeBaseUomConversionPreview(
+  quantity: number,
+  packagingMultiplier: number,
+): number | null {
+  if (
+    !Number.isInteger(quantity) ||
+    quantity < 1 ||
+    !Number.isFinite(packagingMultiplier) ||
+    packagingMultiplier < 1
+  ) {
+    return null;
+  }
+  return quantity * packagingMultiplier;
+}
+
 export function parseBlindScanCode(
   rawCode: string,
 ):
@@ -83,6 +104,11 @@ export interface BlindCountCatalogOption {
   readonly baseUom: string;
   readonly barcode: string | null;
   readonly trackBatches: boolean;
+  readonly packagings?: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly baseUomMultiplier: number;
+  }[];
 }
 
 export interface BlindCountTerminalClientProps {
@@ -110,7 +136,9 @@ export function BlindCountTerminalClient({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  const [binScanVerified, setBinScanVerified] = useState(false);
   const [selectedSkuId, setSelectedSkuId] = useState(catalogItems[0]?.id ?? "");
+  const [selectedPackagingId, setSelectedPackagingId] = useState("");
   const [batchId, setBatchId] = useState("");
   const [quantity, setQuantity] = useState("1");
 
@@ -145,6 +173,25 @@ export function BlindCountTerminalClient({
     });
   };
 
+  const selectedSku = catalogItems.find((item) => item.id === selectedSkuId);
+  const selectedPackaging = selectedSku?.packagings?.find((pkg) => pkg.id === selectedPackagingId);
+  const packagingMultiplier = selectedPackaging?.baseUomMultiplier ?? 1;
+  const baseUomTotalPreview = computeBaseUomConversionPreview(
+    Number(quantity),
+    packagingMultiplier,
+  );
+
+  const handleBinBarcodeScan = (rawCode: string): boolean => {
+    setErrorMsg(null);
+    if (!verifyAssignedBinScan(rawCode, binCanonicalAddress)) {
+      setBinScanVerified(false);
+      setErrorMsg(t("audit.recounts.binMismatchError"));
+      return false;
+    }
+    setBinScanVerified(true);
+    return true;
+  };
+
   const handleBarcodeScan = (rawCode: string): boolean => {
     const parsed = parseBlindScanCode(rawCode);
     const matchedSku = catalogItems.find(
@@ -154,6 +201,7 @@ export function BlindCountTerminalClient({
       return false;
     }
     setSelectedSkuId(matchedSku.id);
+    setSelectedPackagingId("");
     if (parsed.batchCode) {
       setBatchId(parsed.batchCode);
     }
@@ -164,7 +212,7 @@ export function BlindCountTerminalClient({
     setErrorMsg(null);
     const sku = catalogItems.find((item) => item.id === selectedSkuId);
     if (!sku) {
-      setErrorMsg("Select a valid SKU.");
+      setErrorMsg(t("audit.recounts.notFoundLabel"));
       return;
     }
     const parsedQty = Number(quantity);
@@ -182,6 +230,7 @@ export function BlindCountTerminalClient({
       ...countedLines,
       {
         skuId: sku.id,
+        skuPackagingId: selectedPackagingId || null,
         batchId: batchId.trim() || null,
         qualityStatus: "good",
         quantity: parsedQty,
@@ -249,7 +298,7 @@ export function BlindCountTerminalClient({
       }
 
       clearBlindCountDraft(warehouseId, taskId, claimToken);
-      setToastMsg("Blind count submitted.");
+      setToastMsg(t("audit.recounts.submittedToast"));
       router.push(`/${locale}/w/${warehouseId}/audit/recounts`);
       router.refresh();
     });
@@ -269,6 +318,9 @@ export function BlindCountTerminalClient({
             <h1 className="font-mono text-2xl font-semibold text-[var(--color-ink)]">
               {binCanonicalAddress}
             </h1>
+            {binScanVerified ? (
+              <StatusBadge variant="success">{t("audit.recounts.binVerifiedBadge")}</StatusBadge>
+            ) : null}
             {sameAuditorRecountBadge ? (
               <StatusBadge variant="warning">{t("audit.recounts.sameAuditorBadge")}</StatusBadge>
             ) : null}
@@ -285,37 +337,71 @@ export function BlindCountTerminalClient({
         <BarcodeScanInput
           label={t("audit.recounts.scanBinPrompt")}
           placeholder={binCanonicalAddress}
-          scanLabel="Scan"
-          cameraLabel="Camera"
+          scanLabel={t("audit.common.scan")}
+          cameraLabel={t("audit.common.camera")}
           simulateLabel={t("audit.recounts.simulateScan")}
-          matchedLabel={(address) => `Matched: ${address}`}
-          notFoundLabel="Barcode not found in warehouse catalog"
+          matchedLabel={(address) => t("audit.recounts.matchedLabel", { address })}
+          notFoundLabel={t("audit.recounts.binMismatchError")}
+          options={[{ id: binCanonicalAddress, label: binCanonicalAddress }]}
+          value={binScanVerified ? binCanonicalAddress : ""}
+          onSelectId={(id) => {
+            handleBinBarcodeScan(id);
+          }}
+          onRawScan={handleBinBarcodeScan}
+        />
+
+        <BarcodeScanInput
+          label={t("audit.recounts.scanSkuPrompt")}
+          placeholder={catalogItems[0]?.skuCode ?? "SKU"}
+          scanLabel={t("audit.common.scan")}
+          cameraLabel={t("audit.common.camera")}
+          simulateLabel={t("audit.recounts.simulateScan")}
+          matchedLabel={(address) => t("audit.recounts.matchedLabel", { address })}
+          notFoundLabel={t("audit.recounts.notFoundLabel")}
           options={catalogItems.map((item) => ({
             id: item.id,
             label: `${item.skuCode} — ${item.name}`,
           }))}
           value={selectedSkuId}
-          onSelectId={(id) => setSelectedSkuId(id)}
+          onSelectId={(id) => {
+            setSelectedSkuId(id);
+            setSelectedPackagingId("");
+          }}
           onRawScan={handleBarcodeScan}
         />
 
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-4">
           <SelectField
-            label="SKU (General Catalog)"
+            label={t("audit.recounts.skuCatalogLabel")}
             value={selectedSkuId}
             options={catalogItems.map((item) => ({
               value: item.id,
               label: `${item.skuCode} — ${item.name} (${item.baseUom})`,
             }))}
-            onChange={(event) => setSelectedSkuId(event.target.value)}
+            onChange={(event) => {
+              setSelectedSkuId(event.target.value);
+              setSelectedPackagingId("");
+            }}
+          />
+          <SelectField
+            label={t("audit.recounts.packagingLabel")}
+            value={selectedPackagingId}
+            options={[
+              { value: "", label: t("audit.recounts.baseUomOption") },
+              ...(selectedSku?.packagings ?? []).map((pkg) => ({
+                value: pkg.id,
+                label: `${pkg.name} (×${pkg.baseUomMultiplier})`,
+              })),
+            ]}
+            onChange={(event) => setSelectedPackagingId(event.target.value)}
           />
           <TextField
-            label="Batch (manual if required)"
+            label={t("audit.recounts.batchManualLabel")}
             value={batchId}
             onChange={(event) => setBatchId(event.target.value)}
           />
           <TextField
-            label="Quantity"
+            label={t("audit.common.quantity")}
             type="number"
             min={1}
             step={1}
@@ -324,19 +410,28 @@ export function BlindCountTerminalClient({
           />
         </div>
 
+        {selectedSku && baseUomTotalPreview !== null ? (
+          <p className="text-xs font-medium text-[var(--color-ink-muted)]">
+            {t("audit.recounts.baseUomPreview", {
+              total: baseUomTotalPreview,
+              uom: selectedSku.baseUom,
+            })}
+          </p>
+        ) : null}
+
         <Button type="button" variant="secondary" className="min-h-11" onClick={handleAddLine}>
-          Add Count Line
+          {t("audit.recounts.addLineButton")}
         </Button>
 
         {countedLines.length > 0 ? (
           <ul className="space-y-2 text-sm">
             {countedLines.map((line, index) => (
               <li
-                key={`${line.skuId}-${line.batchId ?? "none"}-${line.qualityStatus}-${line.quantity}`}
+                key={`${line.skuId}-${line.skuPackagingId ?? "base"}-${line.batchId ?? "none"}-${line.qualityStatus}-${line.quantity}`}
                 className="flex items-center justify-between rounded border border-[var(--color-border)] px-3 py-2"
               >
                 <span>
-                  SKU {line.skuId.slice(0, 8)} · Qty {line.quantity}
+                  SKU {line.skuId.slice(0, 8)} · {t("audit.common.quantity")}: {line.quantity}
                 </span>
                 <Button
                   type="button"
@@ -348,7 +443,7 @@ export function BlindCountTerminalClient({
                     persistDraft(confirmedEmptyBin, nextLines, unmatchedFindings);
                   }}
                 >
-                  Remove
+                  {t("audit.common.remove")}
                 </Button>
               </li>
             ))}
@@ -362,25 +457,28 @@ export function BlindCountTerminalClient({
         </h2>
         <div className="grid gap-3 md:grid-cols-3">
           <SelectField
-            label="Finding Kind"
+            label={t("audit.recounts.findingKindLabel")}
             value={findingKind}
-            options={UNMATCHED_FINDING_KINDS.map((kind) => ({ value: kind, label: kind }))}
+            options={UNMATCHED_FINDING_KINDS.map((kind) => ({
+              value: kind,
+              label: t(`audit.recounts.findingKinds.${kind}`),
+            }))}
             onChange={(event) => setFindingKind(event.target.value as UnmatchedFindingKind)}
           />
           <TextField
-            label="Scanned SKU Code"
+            label={t("audit.recounts.scannedSkuCodeLabel")}
             value={findingSkuCode}
             onChange={(event) => setFindingSkuCode(event.target.value)}
           />
           <TextField
-            label="Scanned Batch Code (optional)"
+            label={t("audit.recounts.scannedBatchCodeLabel")}
             value={findingBatchCode}
             onChange={(event) => setFindingBatchCode(event.target.value)}
           />
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           <TextField
-            label="Quantity"
+            label={t("audit.common.quantity")}
             type="number"
             min={1}
             step={1}
@@ -388,7 +486,7 @@ export function BlindCountTerminalClient({
             onChange={(event) => setFindingQuantity(event.target.value)}
           />
           <TextAreaField
-            label="Note"
+            label={t("audit.common.note")}
             value={findingNote}
             maxLength={500}
             onChange={(event) => setFindingNote(event.target.value)}

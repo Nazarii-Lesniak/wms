@@ -83,9 +83,9 @@ export function ReclaimRecountDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={`${t("audit.recounts.reclaimButton")} · ${binCanonicalAddress}`}
-      description="Reclaiming returns the task to open, invalidates the current claim token so unsubmitted client drafts are discarded, and keeps the bin freeze hold active."
+      description={t("audit.recounts.reclaimDescription")}
       errorMessage={errorMessage}
-      cancelLabel="Cancel"
+      cancelLabel={t("audit.common.cancel")}
       submitLabel={t("audit.recounts.reclaimButton")}
       submitVariant="danger"
       pending={isPending}
@@ -93,7 +93,7 @@ export function ReclaimRecountDialog({
     >
       <div className="space-y-3">
         <SelectField
-          label="Reason Code"
+          label={t("audit.common.reasonCode")}
           value={reasonCode}
           options={AUDIT_TASK_RECLAIM_REASON_CODES.map((code) => ({
             value: code,
@@ -102,7 +102,7 @@ export function ReclaimRecountDialog({
           onChange={(event) => setReasonCode(event.target.value as AuditTaskReclaimReasonCode)}
         />
         <TextAreaField
-          label={`Explanation (${reasonExplanation.length} / 500)`}
+          label={t("audit.common.explanation", { count: reasonExplanation.length })}
           value={reasonExplanation}
           maxLength={500}
           onChange={(event) => setReasonExplanation(event.target.value)}

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { type BinFreezeHoldItem, BinFreezeHoldTrigger, listBinFreezeHolds } from "@/modules/audit";
 import { BinDetailClient, getBinDetail } from "@/modules/topology";
 import { RoleClampedSync } from "@/modules/warehouses";
 import { EmptyState, ErrorAlert } from "@/shared/ui";
@@ -25,7 +26,10 @@ export default async function TopologyBinDetailPage({
   const backQueryString = typeof rawReturnTo === "string" ? rawReturnTo : "";
   const backHref = `/${locale}/w/${warehouseId}/topology${backQueryString ? `?${backQueryString}` : ""}`;
 
-  const detailResult = await getBinDetail(session.user.id, warehouseId, binId);
+  const [detailResult, holdsResult] = await Promise.all([
+    getBinDetail(session.user.id, warehouseId, binId),
+    listBinFreezeHolds({ warehouseId, callerUserId: session.user.id, binId }),
+  ]);
   if (!detailResult.ok) {
     return (
       <div className="max-w-xl space-y-4">
@@ -47,6 +51,15 @@ export default async function TopologyBinDetailPage({
     );
   }
 
+  const activeHolds: readonly BinFreezeHoldItem[] = holdsResult.ok
+    ? (holdsResult.value as readonly Record<string, unknown>[]).map((hold) => ({
+        id: String(hold.id ?? ""),
+        holdOrigin: String(hold.holdOrigin ?? "manual"),
+        reasonCode: String(hold.reasonCode ?? "other"),
+        isActive: Boolean(hold.isActive ?? hold.releasedAt === null),
+      }))
+    : [];
+
   return (
     <>
       <RoleClampedSync pending={context.roleClamped} />
@@ -55,6 +68,17 @@ export default async function TopologyBinDetailPage({
         warehouseId={warehouseId}
         bin={detailResult.value.bin}
         freezeHistory={detailResult.value.freezeHistory}
+        activeHolds={activeHolds}
+        extraActions={
+          context.activeRole === "warehouse_manager" && detailResult.value.bin.isActive ? (
+            <BinFreezeHoldTrigger
+              warehouseId={warehouseId}
+              binId={detailResult.value.bin.id}
+              binCanonicalAddress={detailResult.value.bin.canonicalAddress}
+              holds={activeHolds}
+            />
+          ) : null
+        }
         capabilities={detailResult.value.capabilities}
         backQueryString={backQueryString}
       />
