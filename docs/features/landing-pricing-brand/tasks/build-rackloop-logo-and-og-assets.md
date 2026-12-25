@@ -9,8 +9,8 @@ files_hint: ["src/shared/ui/rackloop-logo.tsx", "public/og/rackloop-uk.png", "pu
 owner: "Frontend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T4 — Build RackLoopLogo primitive and static bilingual OpenGraph PNG assets

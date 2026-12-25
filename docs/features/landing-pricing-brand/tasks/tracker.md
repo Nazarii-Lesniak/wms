@@ -11,7 +11,7 @@
 | T1 | Add SEO helpers, crawler routes, and proxy noindex + direct invalid-locale 404 | wiring | Tech Lead | M | — | done | COMMIT |
 | T2 | Extend `roles.ts` RBAC navigation registry and prepare bilingual `messages/{uk,en}.json` copy | wiring | Nazarii Lesniak | M | — | done | COMMIT |
 | T3 | Roll out WCAG-compliant Industrial Slate + Cobalt tokens, `Manrope`/`Inter` fonts, and base layout metadata | ui | Frontend Lead | S | — | done | COMMIT |
-| T4 | Build `RackLoopLogo` (SVG + Motion 15) and commit static `public/og/rackloop-{uk,en}.png` | ui | Frontend Lead | M | T3 | todo | — |
+| T4 | Build `RackLoopLogo` (SVG + Motion 15) and commit static `public/og/rackloop-{uk,en}.png` | ui | Frontend Lead | M | T3 | done | COMMIT |
 | T5 | Build `PublicHeader` (with `< 768 px` mobile menu) and `PublicFooter` | ui | Frontend Lead | M | T2, T3, T4 | todo | — |
 | T6 | Build `SimulatedUpgradeDialog` (`SCR-04`) and `CommandPalette` (`SCR-08`) | ui | Frontend Lead | M | T2, T3 | todo | — |
 | T7 | Build `SCR-01` Public Landing Page (`/[locale]/page.tsx`) | ui | Frontend Lead | M | T1, T2, T4, T5 | todo | — |
