@@ -19,7 +19,7 @@
 | T9 | Implement campaign launch/cancel and blind recount use cases | app | Nazarii Lesniak | M | T3, T4, T5, T6, T7, T8 | done | COMMIT |
 | T10 | Implement adjustment settlement, freeze-hold facades, and audit service | app | Nazarii Lesniak | M | T6, T7, T8, T9 | done | COMMIT |
 | T11 | Wire cross-module IoC hooks and non-redacted prior-view logging | wiring | Nazarii Lesniak | S | T4, T5, T6, T10 | done | COMMIT |
-| T12 | Expose campaign and recount API routes, Server Actions, and error map | ports | Nazarii Lesniak | M | T10 | todo | — |
+| T12 | Expose campaign and recount API routes, Server Actions, and error map | ports | Nazarii Lesniak | M | T10 | done | COMMIT |
 | T13 | Expose adjustment and freeze-hold API routes and Server Actions | ports | Nazarii Lesniak | M | T10, T12 | todo | — |
 | T14 | Add bilingual audit copy, idle-gated polling hook, and draft store | ui | Nazarii Lesniak | S | T10 | todo | — |
 | T15 | Build SCR-01 Campaigns Directory and SCR-02 Launch Campaign Dialog | ui | Nazarii Lesniak | M | T12, T14, T18 | todo | — |
