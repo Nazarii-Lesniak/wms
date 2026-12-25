@@ -17,8 +17,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T15 — Build SCR-01 Campaigns Directory and SCR-02 Launch Campaign Dialog

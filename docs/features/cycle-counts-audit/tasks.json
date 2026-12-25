@@ -290,7 +290,7 @@
         "src/modules/audit/presentation/campaigns-ui.test.ts"
       ],
       "file": "docs/features/cycle-counts-audit/tasks/t15-ui-campaigns-directory-and-launch.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T16",

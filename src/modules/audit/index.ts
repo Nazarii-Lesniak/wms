@@ -20,6 +20,14 @@ export {
   AdjustmentsQueueClient,
   type AdjustmentsQueueClientProps,
 } from "./presentation/adjustments-queue-client";
+export {
+  CampaignDetailClient,
+  type CampaignDetailClientProps,
+} from "./presentation/campaign-detail-client";
+export {
+  CampaignsDirectoryClient,
+  type CampaignsDirectoryClientProps,
+} from "./presentation/campaigns-directory-client";
 export { type ResolvedAuditError, resolveAuditError } from "./presentation/error-mapping";
 export {
   FreezeHoldDialog,
@@ -32,6 +40,10 @@ export {
   toOpenApiAuditCursorPage,
   unauthorizedAuditResponse,
 } from "./presentation/http";
+export {
+  LaunchCampaignDialog,
+  type LaunchCampaignDialogProps,
+} from "./presentation/launch-campaign-dialog";
 export {
   ReclaimRecountDialog,
   type ReclaimRecountDialogProps,

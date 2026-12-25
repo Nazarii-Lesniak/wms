@@ -1,0 +1,233 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { useState, useTransition } from "react";
+import { CheckboxField, FormDialog, SelectField, TextField } from "@/shared/ui";
+import {
+  CYCLE_COUNT_SELECTION_MODES,
+  type CycleCountSelectionMode,
+  MAX_CAMPAIGN_BINS,
+} from "../domain";
+import { launchCycleCountCampaignAction } from "./actions";
+import { resolveAuditError } from "./error-mapping";
+
+export function buildLaunchCampaignPayload(input: {
+  readonly title: string;
+  readonly selectionMode: CycleCountSelectionMode;
+  readonly targetZoneId?: string | null;
+  readonly targetAisleFrom?: string | null;
+  readonly targetAisleTo?: string | null;
+  readonly binIds?: readonly string[];
+  readonly targetSkuIds?: readonly string[];
+}):
+  | {
+      readonly ok: true;
+      readonly payload: {
+        readonly title: string;
+        readonly selectionMode: CycleCountSelectionMode;
+        readonly targetZoneId: string | null;
+        readonly targetAisleFrom: string | null;
+        readonly targetAisleTo: string | null;
+        readonly binIds: readonly string[];
+        readonly targetSkuIds: readonly string[];
+      };
+    }
+  | { readonly ok: false; readonly message: string } {
+  const title = input.title.trim();
+  if (!title) {
+    return { ok: false, message: "Campaign title is required." };
+  }
+  const binIds = input.binIds ?? [];
+  const targetSkuIds = input.targetSkuIds ?? [];
+  if (input.selectionMode === "bins" && binIds.length === 0) {
+    return { ok: false, message: "Select at least one active Storage Bin." };
+  }
+  if (binIds.length > MAX_CAMPAIGN_BINS) {
+    return { ok: false, message: `Cannot target more than ${MAX_CAMPAIGN_BINS} Bins.` };
+  }
+  if (input.selectionMode === "zone_range" && !input.targetZoneId) {
+    return { ok: false, message: "Select a Storage Zone." };
+  }
+  if (input.selectionMode === "sku_union" && targetSkuIds.length === 0) {
+    return { ok: false, message: "Select at least one SKU." };
+  }
+
+  return {
+    ok: true,
+    payload: {
+      title,
+      selectionMode: input.selectionMode,
+      targetZoneId: input.selectionMode === "zone_range" ? (input.targetZoneId ?? null) : null,
+      targetAisleFrom:
+        input.selectionMode === "zone_range" && input.targetAisleFrom?.trim()
+          ? input.targetAisleFrom.trim().toUpperCase()
+          : null,
+      targetAisleTo:
+        input.selectionMode === "zone_range" && input.targetAisleTo?.trim()
+          ? input.targetAisleTo.trim().toUpperCase()
+          : null,
+      binIds: input.selectionMode === "bins" ? binIds : [],
+      targetSkuIds: input.selectionMode === "sku_union" ? targetSkuIds : [],
+    },
+  };
+}
+
+export interface LaunchCampaignDialogProps {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly warehouseId: string;
+  readonly storageBins: readonly { readonly id: string; readonly label: string }[];
+  readonly storageZones: readonly { readonly id: string; readonly label: string }[];
+  readonly skus: readonly { readonly id: string; readonly label: string }[];
+  readonly onLaunched?: (message: string) => void;
+}
+
+export function LaunchCampaignDialog({
+  open,
+  onOpenChange,
+  warehouseId,
+  storageBins,
+  storageZones,
+  skus,
+  onLaunched,
+}: LaunchCampaignDialogProps) {
+  const t = useTranslations();
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [title, setTitle] = useState("");
+  const [selectionMode, setSelectionMode] = useState<CycleCountSelectionMode>("bins");
+  const [targetZoneId, setTargetZoneId] = useState(storageZones[0]?.id ?? "");
+  const [targetAisleFrom, setTargetAisleFrom] = useState("");
+  const [targetAisleTo, setTargetAisleTo] = useState("");
+  const [selectedBinIds, setSelectedBinIds] = useState<string[]>([]);
+  const [selectedSkuIds, setSelectedSkuIds] = useState<string[]>([]);
+
+  const toggleItem = (list: string[], setList: (next: string[]) => void, id: string) => {
+    setList(list.includes(id) ? list.filter((item) => item !== id) : [...list, id]);
+  };
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setErrorMessage(null);
+    const built = buildLaunchCampaignPayload({
+      title,
+      selectionMode,
+      targetZoneId,
+      targetAisleFrom,
+      targetAisleTo,
+      binIds: selectedBinIds,
+      targetSkuIds: selectedSkuIds,
+    });
+    if (!built.ok) {
+      setErrorMessage(built.message);
+      return;
+    }
+
+    startTransition(async () => {
+      const res = await launchCycleCountCampaignAction(warehouseId, built.payload);
+      if (!res.ok) {
+        setErrorMessage(resolveAuditError(res.error).message);
+        return;
+      }
+      const warnings: string[] = [];
+      if (res.value.allocatedWarningBinIds.length > 0) {
+        warnings.push(`${res.value.allocatedWarningBinIds.length} bin(s) with allocated stock`);
+      }
+      if (res.value.expectedWarningBinIds.length > 0) {
+        warnings.push(`${res.value.expectedWarningBinIds.length} bin(s) redirected expected stock`);
+      }
+      onOpenChange(false);
+      onLaunched?.(
+        warnings.length > 0
+          ? `Campaign launched (${res.value.totalBinsCount} bins · ${warnings.join(", ")}).`
+          : `Campaign launched (${res.value.totalBinsCount} bins).`,
+      );
+      router.refresh();
+    });
+  };
+
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("audit.campaigns.launchButton")}
+      description={t("audit.campaigns.fullBinNotice")}
+      errorMessage={errorMessage}
+      cancelLabel="Cancel"
+      submitLabel={t("audit.campaigns.launchButton")}
+      pending={isPending}
+      onSubmit={handleSubmit}
+    >
+      <div className="space-y-4">
+        <TextField
+          label="Campaign Title"
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          required
+        />
+
+        <SelectField
+          label="Selection Mode"
+          value={selectionMode}
+          options={CYCLE_COUNT_SELECTION_MODES.map((mode) => ({
+            value: mode,
+            label: t(`audit.campaigns.selectionModes.${mode}`),
+          }))}
+          onChange={(event) => setSelectionMode(event.target.value as CycleCountSelectionMode)}
+        />
+
+        {selectionMode === "bins" ? (
+          <div className="max-h-48 space-y-2 overflow-y-auto rounded border border-[var(--color-border)] p-3">
+            {storageBins.map((bin) => (
+              <CheckboxField
+                key={bin.id}
+                label={bin.label}
+                checked={selectedBinIds.includes(bin.id)}
+                onCheckedChange={() => toggleItem(selectedBinIds, setSelectedBinIds, bin.id)}
+              />
+            ))}
+          </div>
+        ) : null}
+
+        {selectionMode === "zone_range" ? (
+          <div className="space-y-3">
+            <SelectField
+              label="Storage Zone"
+              value={targetZoneId}
+              options={storageZones.map((zone) => ({ value: zone.id, label: zone.label }))}
+              onChange={(event) => setTargetZoneId(event.target.value)}
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <TextField
+                label="Aisle From"
+                value={targetAisleFrom}
+                onChange={(event) => setTargetAisleFrom(event.target.value)}
+              />
+              <TextField
+                label="Aisle To"
+                value={targetAisleTo}
+                onChange={(event) => setTargetAisleTo(event.target.value)}
+              />
+            </div>
+          </div>
+        ) : null}
+
+        {selectionMode === "sku_union" ? (
+          <div className="max-h-48 space-y-2 overflow-y-auto rounded border border-[var(--color-border)] p-3">
+            {skus.map((sku) => (
+              <CheckboxField
+                key={sku.id}
+                label={sku.label}
+                checked={selectedSkuIds.includes(sku.id)}
+                onCheckedChange={() => toggleItem(selectedSkuIds, setSelectedSkuIds, sku.id)}
+              />
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </FormDialog>
+  );
+}
