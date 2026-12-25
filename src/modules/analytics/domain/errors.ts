@@ -13,6 +13,8 @@ export function analyticsUnsupportedFilterError(
   return createAppError("VALIDATION_ERROR", message, {
     reason: ANALYTICS_ERROR_REASONS.UNSUPPORTED_FILTER,
     field,
+    allowedPeriodDays: [7, 30, 90],
+    allowedDeadStockDays: [30, 60, 90],
   });
 }
 
@@ -30,6 +32,7 @@ export function analyticsRefreshCooldownActiveError(
 ): AppError {
   return createAppError("RATE_LIMITED", message, {
     reason: ANALYTICS_ERROR_REASONS.REFRESH_COOLDOWN_ACTIVE,
+    scope: "analytics_manual_refresh",
     retryAfterSeconds,
   });
 }

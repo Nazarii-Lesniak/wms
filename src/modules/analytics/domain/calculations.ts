@@ -8,16 +8,17 @@ import type {
   DeadStockLotItem,
   DeadStockResult,
   ShrinkageAndSurplusResult,
+  ShrinkageReasonBreakdown,
   ZoneFillRateItem,
 } from "./types";
 
 export interface ZoneFillRateInput {
   readonly zoneId: string;
   readonly zoneCode: string;
-  readonly zoneName: string;
-  readonly activeBinsCount: number;
-  readonly occupiedBinsCount: number;
-  readonly frozenBinsCount: number;
+  readonly zoneDisplayName: string;
+  readonly activeStorageBinCount: number;
+  readonly occupiedStorageBinCount: number;
+  readonly softFrozenBinCount: number;
 }
 
 export function computeZoneFillRates(
@@ -26,9 +27,9 @@ export function computeZoneFillRates(
   return zones.map((zone) => ({
     ...zone,
     fillRatePercent:
-      zone.activeBinsCount === 0
+      zone.activeStorageBinCount === 0
         ? null
-        : Math.round((zone.occupiedBinsCount / zone.activeBinsCount) * 1000) / 10,
+        : Math.round((zone.occupiedStorageBinCount / zone.activeStorageBinCount) * 1000) / 10,
   }));
 }
 
@@ -36,28 +37,32 @@ export interface AbcSkuVolumeInput {
   readonly skuId: string;
   readonly skuCode: string;
   readonly skuName: string;
-  readonly shippedQuantity: number;
+  readonly dispatchedQuantity: number;
 }
 
 export function computeAbcClassification(
   skuVolumes: readonly AbcSkuVolumeInput[],
-  zeroVolumeActiveSkusCount: number,
+  zeroVolumeActiveSkuCount: number,
+  baseUom: string | null = null,
 ): AbcClassificationResult {
   const positive = skuVolumes
-    .filter((item) => item.shippedQuantity > 0)
+    .filter((item) => item.dispatchedQuantity > 0)
     .sort((left, right) => {
-      if (right.shippedQuantity !== left.shippedQuantity) {
-        return right.shippedQuantity - left.shippedQuantity;
+      if (right.dispatchedQuantity !== left.dispatchedQuantity) {
+        return right.dispatchedQuantity - left.dispatchedQuantity;
       }
       return left.skuCode.localeCompare(right.skuCode);
     });
 
-  const totalShippedQuantity = positive.reduce((sum, item) => sum + item.shippedQuantity, 0);
-  if (totalShippedQuantity <= 0 || positive.length === 0) {
+  const totalDispatchedQuantity = positive.reduce((sum, item) => sum + item.dispatchedQuantity, 0);
+  if (totalDispatchedQuantity <= 0 || positive.length === 0) {
     return {
+      baseUom,
       hasShippedVolume: false,
-      totalShippedQuantity: 0,
-      zeroVolumeActiveSkusCount,
+      totalDispatchedQuantity: 0,
+      zeroVolumeActiveSkuCount,
+      totalActiveSkuCount: zeroVolumeActiveSkuCount,
+      classCounts: { a: 0, b: 0, c: 0 },
       items: [],
     };
   }
@@ -65,44 +70,67 @@ export function computeAbcClassification(
   let runningSum = 0;
   let crossed80 = false;
   let crossed95 = false;
+  const classCounts = { a: 0, b: 0, c: 0 };
 
   const items: AbcClassificationItem[] = positive.map((item) => {
-    const sharePercent = Math.round((item.shippedQuantity / totalShippedQuantity) * 1000) / 10;
-    runningSum += item.shippedQuantity;
-    const cumulativePercent = Math.round((runningSum / totalShippedQuantity) * 1000) / 10;
+    const sharePercent =
+      Math.round((item.dispatchedQuantity / totalDispatchedQuantity) * 1000) / 10;
+    runningSum += item.dispatchedQuantity;
+    const cumulativeSharePercent = Math.round((runningSum / totalDispatchedQuantity) * 1000) / 10;
 
-    let abcClass: "A" | "B" | "C";
+    let classification: "A" | "B" | "C";
     if (!crossed80) {
-      abcClass = "A";
-      if (runningSum / totalShippedQuantity >= 0.8) {
+      classification = "A";
+      classCounts.a += 1;
+      if (runningSum / totalDispatchedQuantity >= 0.8) {
         crossed80 = true;
       }
     } else if (!crossed95) {
-      abcClass = "B";
-      if (runningSum / totalShippedQuantity >= 0.95) {
+      classification = "B";
+      classCounts.b += 1;
+      if (runningSum / totalDispatchedQuantity >= 0.95) {
         crossed95 = true;
       }
     } else {
-      abcClass = "C";
+      classification = "C";
+      classCounts.c += 1;
     }
 
     return {
       skuId: item.skuId,
       skuCode: item.skuCode,
       skuName: item.skuName,
-      shippedQuantity: item.shippedQuantity,
+      dispatchedQuantity: item.dispatchedQuantity,
       sharePercent,
-      cumulativePercent,
-      abcClass,
+      cumulativeSharePercent,
+      classification,
     };
   });
 
   return {
+    baseUom,
     hasShippedVolume: true,
-    totalShippedQuantity,
-    zeroVolumeActiveSkusCount,
+    totalDispatchedQuantity,
+    zeroVolumeActiveSkuCount,
+    totalActiveSkuCount: positive.length + zeroVolumeActiveSkuCount,
+    classCounts,
     items,
   };
+}
+
+export interface DeadStockCandidateInput {
+  readonly skuId: string;
+  readonly skuCode: string;
+  readonly skuName: string;
+  readonly baseUom: string;
+  readonly batchId: string | null;
+  readonly batchCode: string | null;
+  readonly expiryDate: string | null;
+  readonly binId: string;
+  readonly canonicalAddress: string;
+  readonly quantityOnHand: number;
+  readonly earliestReceiptAt: Date;
+  readonly isBatchHold: boolean;
 }
 
 export function formatCalendarDayInTimezone(date: Date, timezone: string): string {
@@ -115,52 +143,74 @@ export function formatCalendarDayInTimezone(date: Date, timezone: string): strin
   return formatter.format(date);
 }
 
-function parseIsoDayUtcNoon(isoDay: string): Date {
-  return new Date(`${isoDay}T12:00:00.000Z`);
+function parseCalendarDayUtcMs(day: string): number {
+  const [yearPart, monthPart, dayPart] = day.split("-");
+  const year = Number(yearPart ?? "1970");
+  const month = Number(monthPart ?? "1");
+  const dayNumber = Number(dayPart ?? "1");
+  return Date.UTC(year, month - 1, dayNumber);
 }
 
-function diffCalendarDays(earlierDay: string, laterDay: string): number {
-  const ms = parseIsoDayUtcNoon(laterDay).getTime() - parseIsoDayUtcNoon(earlierDay).getTime();
-  return Math.round(ms / 86_400_000);
+export function diffCalendarDays(startDay: string, endDay: string): number {
+  return Math.round((parseCalendarDayUtcMs(endDay) - parseCalendarDayUtcMs(startDay)) / 86_400_000);
 }
 
-function addCalendarDays(isoDay: string, deltaDays: number): string {
-  const shifted = new Date(parseIsoDayUtcNoon(isoDay).getTime() + deltaDays * 86_400_000);
-  return shifted.toISOString().slice(0, 10);
+function addCalendarDays(day: string, delta: number): string {
+  const target = new Date(parseCalendarDayUtcMs(day) + delta * 86_400_000);
+  return target.toISOString().slice(0, 10);
 }
 
-export interface DeadStockLotInput {
-  readonly skuId: string;
-  readonly skuCode: string;
-  readonly skuName: string;
-  readonly baseUom: string;
-  readonly batchId: string | null;
-  readonly batchCode: string | null;
-  readonly binId: string;
-  readonly canonicalAddress: string;
-  readonly quantityOnHand: number;
-  readonly earliestReceiptAt: Date;
-  readonly isBatchHold: boolean;
-  readonly expiryDate: string | null;
-  readonly hadOutboundInWindow: boolean;
+/**
+ * Computes the UTC instant corresponding to 00:00:00 local midnight in `timezone`
+ * `offsetDays` before `now`'s local calendar day.
+ */
+export function startOfCalendarDayInTimezone(now: Date, timezone: string, offsetDays = 0): Date {
+  const targetDay = addCalendarDays(formatCalendarDayInTimezone(now, timezone), -offsetDays);
+  const [yearStr, monthStr, dayStr] = targetDay.split("-");
+  const utcGuess = Date.UTC(Number(yearStr), Number(monthStr) - 1, Number(dayStr), 0, 0, 0);
+  const tzParts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    hour12: false,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  })
+    .formatToParts(new Date(utcGuess))
+    .reduce<Record<string, number>>((acc, part) => {
+      if (part.type !== "literal") {
+        acc[part.type] = Number(part.value);
+      }
+      return acc;
+    }, {});
+  const hour = tzParts.hour === 24 ? 0 : (tzParts.hour ?? 0);
+  const renderedUtc = Date.UTC(
+    tzParts.year ?? Number(yearStr),
+    (tzParts.month ?? Number(monthStr)) - 1,
+    tzParts.day ?? Number(dayStr),
+    hour,
+    tzParts.minute ?? 0,
+    tzParts.second ?? 0,
+  );
+  const offsetMs = renderedUtc - utcGuess;
+  return new Date(utcGuess - offsetMs);
 }
 
 export function splitDeadStockLots(
-  lots: readonly DeadStockLotInput[],
+  candidates: readonly DeadStockCandidateInput[],
   thresholdDays: AllowedDeadStockDays,
   timezone: string,
   now: Date = new Date(),
 ): DeadStockResult {
   const todayDay = formatCalendarDayInTimezone(now, timezone);
   const actionableLots: DeadStockLotItem[] = [];
-  const heldOrExpiredLots: DeadStockLotItem[] = [];
+  const excludedLots: DeadStockLotItem[] = [];
 
-  for (const lot of lots) {
-    if (lot.quantityOnHand <= 0 || lot.hadOutboundInWindow) {
-      continue;
-    }
+  for (const lot of candidates) {
     const receiptDay = formatCalendarDayInTimezone(lot.earliestReceiptAt, timezone);
-    const ageDays = diffCalendarDays(receiptDay, todayDay);
+    const ageDays = Math.max(0, diffCalendarDays(receiptDay, todayDay));
     if (ageDays < thresholdDays) {
       continue;
     }
@@ -172,17 +222,19 @@ export function splitDeadStockLots(
       skuName: lot.skuName,
       baseUom: lot.baseUom,
       batchId: lot.batchId,
-      batchCode: lot.batchCode,
+      batchNumber: lot.batchCode,
+      expiryDate: lot.expiryDate,
       binId: lot.binId,
-      canonicalAddress: lot.canonicalAddress,
+      binCanonicalAddress: lot.canonicalAddress,
       quantityOnHand: lot.quantityOnHand,
+      earliestReceiptAt: lot.earliestReceiptAt.toISOString(),
       ageDays,
-      isBatchHold: lot.isBatchHold,
+      isBatchOnHold: lot.isBatchHold,
       isExpired,
     };
 
     if (lot.isBatchHold || isExpired) {
-      heldOrExpiredLots.push(mapped);
+      excludedLots.push(mapped);
     } else {
       actionableLots.push(mapped);
     }
@@ -190,10 +242,10 @@ export function splitDeadStockLots(
 
   return {
     thresholdDays,
-    actionableCount: actionableLots.length,
+    actionableLotCount: actionableLots.length,
+    excludedHeldOrExpiredLotCount: excludedLots.length,
     actionableLots,
-    heldOrExpiredCount: heldOrExpiredLots.length,
-    heldOrExpiredLots,
+    excludedLots,
   };
 }
 
@@ -209,75 +261,95 @@ export function buildContinuousDailyFlowSeries(
   timezone: string,
   now: Date,
   buckets: readonly DailyFlowBucketInput[],
+  baseUom: string | null = null,
 ): DailyFlowSeriesResult {
   const todayDay = formatCalendarDayInTimezone(now, timezone);
   const bucketMap = new Map(buckets.map((bucket) => [bucket.day, bucket]));
 
-  const days: DailyFlowPoint[] = [];
-  let totalInboundQuantity = 0;
-  let totalOutboundQuantity = 0;
-  let totalReturnToSupplierQuantity = 0;
+  const points: DailyFlowPoint[] = [];
+  let inboundSupplierReceiptQuantity = 0;
+  let outboundDispatchQuantity = 0;
+  let quarantineReturnToSupplierQuantity = 0;
 
   for (let offset = periodDays - 1; offset >= 0; offset--) {
-    const day = addCalendarDays(todayDay, -offset);
-    const found = bucketMap.get(day);
-    const inboundQuantity = found?.inboundQuantity ?? 0;
-    const outboundQuantity = found?.outboundQuantity ?? 0;
-    const returnToSupplierQuantity = found?.returnToSupplierQuantity ?? 0;
+    const date = addCalendarDays(todayDay, -offset);
+    const found = bucketMap.get(date);
+    const inbound = found?.inboundQuantity ?? 0;
+    const outbound = found?.outboundQuantity ?? 0;
+    const returns = found?.returnToSupplierQuantity ?? 0;
 
-    totalInboundQuantity += inboundQuantity;
-    totalOutboundQuantity += outboundQuantity;
-    totalReturnToSupplierQuantity += returnToSupplierQuantity;
+    inboundSupplierReceiptQuantity += inbound;
+    outboundDispatchQuantity += outbound;
+    quarantineReturnToSupplierQuantity += returns;
 
-    days.push({
-      day,
-      inboundQuantity,
-      outboundQuantity,
-      returnToSupplierQuantity,
-      isPartialToday: offset === 0,
+    points.push({
+      date,
+      isPartialCurrentDay: offset === 0,
+      inboundSupplierReceiptQuantity: inbound,
+      outboundDispatchQuantity: outbound,
+      quarantineReturnToSupplierQuantity: returns,
     });
   }
 
   return {
-    periodDays,
+    baseUom,
     timezone,
-    days,
-    totalInboundQuantity,
-    totalOutboundQuantity,
-    totalReturnToSupplierQuantity,
+    totals: {
+      inboundSupplierReceiptQuantity,
+      outboundDispatchQuantity,
+      quarantineReturnToSupplierQuantity,
+    },
+    points,
   };
 }
 
 export function computeHistorySpanDays(
   earliestRecordAt: Date,
-  selectedWindowDays: number,
+  periodDays: number,
+  deadStockDays: number,
   timezone: string,
   now: Date = new Date(),
-): { readonly recordedDays: number; readonly isShortHistory: boolean } {
+): {
+  readonly earliestRecordAt: string;
+  readonly recordedCalendarDays: number;
+  readonly isShortForPeriod: boolean;
+  readonly isShortForDeadStock: boolean;
+} {
   const earliestDay = formatCalendarDayInTimezone(earliestRecordAt, timezone);
   const todayDay = formatCalendarDayInTimezone(now, timezone);
-  const recordedDays = Math.max(1, diffCalendarDays(earliestDay, todayDay) + 1);
+  const recordedCalendarDays = Math.max(1, diffCalendarDays(earliestDay, todayDay) + 1);
   return {
-    recordedDays,
-    isShortHistory: recordedDays < selectedWindowDays,
+    earliestRecordAt: earliestRecordAt.toISOString(),
+    recordedCalendarDays,
+    isShortForPeriod: recordedCalendarDays < periodDays,
+    isShortForDeadStock: recordedCalendarDays < deadStockDays,
   };
 }
 
 export function computeCycleCountAccuracy(input: {
-  readonly completedTasksCount: number;
-  readonly accurateTasksCount: number;
+  readonly completedTaskCount: number;
+  readonly exactMatchTaskCount: number;
+  readonly unmatchedFindingTaskCount: number;
   readonly pendingReviewCount: number;
-  readonly selfApprovedCount: number;
+  readonly excludedCancelledTaskCount: number;
+  readonly excludedRejectedAttemptCount: number;
 }): CycleCountAccuracyResult {
+  const varianceOrUnmatchedTaskCount = Math.max(
+    0,
+    input.completedTaskCount - input.exactMatchTaskCount,
+  );
   return {
-    completedTasksCount: input.completedTasksCount,
-    accurateTasksCount: input.accurateTasksCount,
+    completedTaskCount: input.completedTaskCount,
+    exactMatchTaskCount: input.exactMatchTaskCount,
+    varianceOrUnmatchedTaskCount,
+    unmatchedFindingTaskCount: input.unmatchedFindingTaskCount,
     accuracyPercent:
-      input.completedTasksCount === 0
+      input.completedTaskCount === 0
         ? null
-        : Math.round((input.accurateTasksCount / input.completedTasksCount) * 1000) / 10,
+        : Math.round((input.exactMatchTaskCount / input.completedTaskCount) * 1000) / 10,
     pendingReviewCount: input.pendingReviewCount,
-    selfApprovedCount: input.selfApprovedCount,
+    excludedCancelledTaskCount: input.excludedCancelledTaskCount,
+    excludedRejectedAttemptCount: input.excludedRejectedAttemptCount,
   };
 }
 
@@ -286,69 +358,72 @@ export interface ShrinkageEntryInput {
   readonly movementKind: string;
   readonly quantity: number;
   readonly isLoss: boolean;
-  readonly isSelfApproved: boolean;
 }
 
 export function summarizeShrinkageAndSurplus(
   entries: readonly ShrinkageEntryInput[],
+  baseUom: string | null = null,
 ): ShrinkageAndSurplusResult {
   let totalWriteOffQuantity = 0;
-  let quarantineWriteOffQuantity = 0;
+  let quarantineScrapQuantity = 0;
+  let otherWriteOffQuantity = 0;
   let totalSurplusQuantity = 0;
-  let selfApprovedCount = 0;
+  let excludedOpeningBalanceQuantity = 0;
 
   const grouped = new Map<
     string,
-    {
-      reasonCode: string;
-      movementKind: string;
-      isLoss: boolean;
-      quantity: number;
-      selfApprovedCount: number;
-    }
+    { reasonCode: string; direction: ShrinkageReasonBreakdown["direction"]; quantity: number }
   >();
 
   for (const entry of entries) {
     if (entry.movementKind === "opening_balance" || entry.reasonCode === "opening_balance") {
+      excludedOpeningBalanceQuantity += entry.quantity;
+      const key = "opening_balance:excluded_opening_balance";
+      const existing = grouped.get(key);
+      if (!existing) {
+        grouped.set(key, {
+          reasonCode: "opening_balance",
+          direction: "excluded_opening_balance",
+          quantity: entry.quantity,
+        });
+      } else {
+        existing.quantity += entry.quantity;
+      }
       continue;
     }
 
+    const direction: ShrinkageReasonBreakdown["direction"] = entry.isLoss ? "write_off" : "surplus";
     if (entry.isLoss) {
       totalWriteOffQuantity += entry.quantity;
-      if (entry.movementKind === "quarantine_scrap") {
-        quarantineWriteOffQuantity += entry.quantity;
+      if (entry.reasonCode === "quarantine_scrap") {
+        quarantineScrapQuantity += entry.quantity;
+      } else {
+        otherWriteOffQuantity += entry.quantity;
       }
     } else {
       totalSurplusQuantity += entry.quantity;
     }
 
-    if (entry.isSelfApproved) {
-      selfApprovedCount += 1;
-    }
-
-    const key = `${entry.movementKind}:${entry.reasonCode}:${entry.isLoss ? "loss" : "surplus"}`;
+    const key = `${entry.reasonCode}:${direction}`;
     const existing = grouped.get(key);
     if (!existing) {
       grouped.set(key, {
         reasonCode: entry.reasonCode,
-        movementKind: entry.movementKind,
-        isLoss: entry.isLoss,
+        direction,
         quantity: entry.quantity,
-        selfApprovedCount: entry.isSelfApproved ? 1 : 0,
       });
     } else {
       existing.quantity += entry.quantity;
-      if (entry.isSelfApproved) {
-        existing.selfApprovedCount += 1;
-      }
     }
   }
 
   return {
+    baseUom,
     totalWriteOffQuantity,
-    quarantineWriteOffQuantity,
+    quarantineScrapQuantity,
+    otherWriteOffQuantity,
     totalSurplusQuantity,
-    selfApprovedCount,
+    excludedOpeningBalanceQuantity,
     byReasonCode: Array.from(grouped.values()),
   };
 }

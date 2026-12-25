@@ -82,18 +82,18 @@ describe("T5: analytics domain rules, strict filters, and role-discriminated DTO
       {
         zoneId: "z1",
         zoneCode: "STG",
-        zoneName: "Storage A",
-        activeBinsCount: 4,
-        occupiedBinsCount: 3,
-        frozenBinsCount: 1,
+        zoneDisplayName: "Storage A",
+        activeStorageBinCount: 4,
+        occupiedStorageBinCount: 3,
+        softFrozenBinCount: 1,
       },
       {
         zoneId: "z2",
         zoneCode: "EMPTY",
-        zoneName: "Empty Storage",
-        activeBinsCount: 0,
-        occupiedBinsCount: 0,
-        frozenBinsCount: 0,
+        zoneDisplayName: "Empty Storage",
+        activeStorageBinCount: 0,
+        occupiedStorageBinCount: 0,
+        softFrozenBinCount: 0,
       },
     ]);
 
@@ -102,23 +102,25 @@ describe("T5: analytics domain rules, strict filters, and role-discriminated DTO
   });
 
   it("computes Pareto 80/95 ABC classification with deterministic skuCode tie-break and zero-volume guard", () => {
-    const emptyAbc = computeAbcClassification([], 4);
+    const emptyAbc = computeAbcClassification([], 4, "piece");
     expect(emptyAbc.hasShippedVolume).toBe(false);
     expect(emptyAbc.items).toEqual([]);
-    expect(emptyAbc.zeroVolumeActiveSkusCount).toBe(4);
+    expect(emptyAbc.zeroVolumeActiveSkuCount).toBe(4);
 
     const abc = computeAbcClassification(
       [
-        { skuId: "s2", skuCode: "SKU-B", skuName: "B", shippedQuantity: 40 },
-        { skuId: "s1", skuCode: "SKU-A", skuName: "A", shippedQuantity: 40 },
-        { skuId: "s3", skuCode: "SKU-C", skuName: "C", shippedQuantity: 15 },
-        { skuId: "s4", skuCode: "SKU-D", skuName: "D", shippedQuantity: 5 },
+        { skuId: "s2", skuCode: "SKU-B", skuName: "B", dispatchedQuantity: 40 },
+        { skuId: "s1", skuCode: "SKU-A", skuName: "A", dispatchedQuantity: 40 },
+        { skuId: "s3", skuCode: "SKU-C", skuName: "C", dispatchedQuantity: 15 },
+        { skuId: "s4", skuCode: "SKU-D", skuName: "D", dispatchedQuantity: 5 },
       ],
       2,
+      "piece",
     );
     expect(abc.hasShippedVolume).toBe(true);
-    expect(abc.zeroVolumeActiveSkusCount).toBe(2);
-    expect(abc.items.map((item) => [item.skuCode, item.abcClass])).toEqual([
+    expect(abc.zeroVolumeActiveSkuCount).toBe(2);
+    expect(abc.classCounts).toEqual({ a: 2, b: 1, c: 1 });
+    expect(abc.items.map((item) => [item.skuCode, item.classification])).toEqual([
       ["SKU-A", "A"],
       ["SKU-B", "A"],
       ["SKU-C", "B"],
@@ -143,7 +145,6 @@ describe("T5: analytics domain rules, strict filters, and role-discriminated DTO
           earliestReceiptAt: new Date("2026-12-10T00:00:00.000Z"),
           isBatchHold: false,
           expiryDate: null,
-          hadOutboundInWindow: false,
         },
         {
           skuId: "s2",
@@ -158,7 +159,6 @@ describe("T5: analytics domain rules, strict filters, and role-discriminated DTO
           earliestReceiptAt: new Date("2026-10-01T00:00:00.000Z"),
           isBatchHold: false,
           expiryDate: "2027-06-01",
-          hadOutboundInWindow: false,
         },
         {
           skuId: "s3",
@@ -173,7 +173,6 @@ describe("T5: analytics domain rules, strict filters, and role-discriminated DTO
           earliestReceiptAt: new Date("2026-10-01T00:00:00.000Z"),
           isBatchHold: true,
           expiryDate: "2027-06-01",
-          hadOutboundInWindow: false,
         },
         {
           skuId: "s4",
@@ -188,7 +187,6 @@ describe("T5: analytics domain rules, strict filters, and role-discriminated DTO
           earliestReceiptAt: new Date("2026-10-01T00:00:00.000Z"),
           isBatchHold: false,
           expiryDate: "2026-12-01",
-          hadOutboundInWindow: false,
         },
       ],
       30,
@@ -196,87 +194,97 @@ describe("T5: analytics domain rules, strict filters, and role-discriminated DTO
       now,
     );
 
-    expect(result.actionableCount).toBe(1);
+    expect(result.actionableLotCount).toBe(1);
     expect(result.actionableLots.map((lot) => lot.skuCode)).toEqual(["SKU-2"]);
-    expect(result.heldOrExpiredCount).toBe(2);
-    expect(result.heldOrExpiredLots.map((lot) => lot.skuCode)).toEqual(["SKU-3", "SKU-4"]);
+    expect(result.excludedHeldOrExpiredLotCount).toBe(2);
+    expect(result.excludedLots.map((lot) => lot.skuCode)).toEqual(["SKU-3", "SKU-4"]);
   });
 
   it("builds DST-safe continuous daily flows and measures history span in warehouse timezone", () => {
     const now = new Date("2026-10-26T10:00:00.000Z"); // right after Europe/Kyiv fall-back DST
-    const series = buildContinuousDailyFlowSeries(7, "Europe/Kyiv", now, [
-      { day: "2026-10-25", inboundQuantity: 10, outboundQuantity: 4, returnToSupplierQuantity: 2 },
-    ]);
+    const series = buildContinuousDailyFlowSeries(
+      7,
+      "Europe/Kyiv",
+      now,
+      [{ day: "2026-10-25", inboundQuantity: 10, outboundQuantity: 4, returnToSupplierQuantity: 2 }],
+      "piece",
+    );
 
-    expect(series.days).toHaveLength(7);
-    expect(series.days[6]?.isPartialToday).toBe(true);
-    expect(series.days[5]?.inboundQuantity).toBe(10);
-    expect(series.days[5]?.returnToSupplierQuantity).toBe(2);
-    expect(series.days[0]?.inboundQuantity).toBe(0);
+    expect(series.points).toHaveLength(7);
+    expect(series.points[6]?.isPartialCurrentDay).toBe(true);
+    expect(series.points[5]?.inboundSupplierReceiptQuantity).toBe(10);
+    expect(series.points[5]?.quarantineReturnToSupplierQuantity).toBe(2);
+    expect(series.points[0]?.inboundSupplierReceiptQuantity).toBe(0);
 
     const history = computeHistorySpanDays(
       new Date("2026-10-16T08:00:00.000Z"),
       30,
+      30,
       "Europe/Kyiv",
       now,
     );
-    expect(history.recordedDays).toBe(11);
-    expect(history.isShortHistory).toBe(true);
+    expect(history.recordedCalendarDays).toBe(11);
+    expect(history.isShortForPeriod).toBe(true);
+    expect(history.isShortForDeadStock).toBe(true);
   });
 
   it("computes cycle-count accuracy with Unmatched Finding penalty and un-netted shrinkage vs surplus", () => {
     const emptyAcc = computeCycleCountAccuracy({
-      completedTasksCount: 0,
-      accurateTasksCount: 0,
+      completedTaskCount: 0,
+      exactMatchTaskCount: 0,
+      unmatchedFindingTaskCount: 0,
       pendingReviewCount: 2,
-      selfApprovedCount: 0,
+      excludedCancelledTaskCount: 0,
+      excludedRejectedAttemptCount: 0,
     });
     expect(emptyAcc.accuracyPercent).toBeNull();
 
     const acc = computeCycleCountAccuracy({
-      completedTasksCount: 4,
-      accurateTasksCount: 3,
+      completedTaskCount: 4,
+      exactMatchTaskCount: 3,
+      unmatchedFindingTaskCount: 1,
       pendingReviewCount: 1,
-      selfApprovedCount: 2,
+      excludedCancelledTaskCount: 2,
+      excludedRejectedAttemptCount: 1,
     });
     expect(acc.accuracyPercent).toBe(75);
+    expect(acc.varianceOrUnmatchedTaskCount).toBe(1);
+    expect(acc.unmatchedFindingTaskCount).toBe(1);
     expect(acc.pendingReviewCount).toBe(1);
-    expect(acc.selfApprovedCount).toBe(2);
+    expect(acc.excludedCancelledTaskCount).toBe(2);
+    expect(acc.excludedRejectedAttemptCount).toBe(1);
 
     const shrinkage = summarizeShrinkageAndSurplus([
       {
         reasonCode: "opening_balance",
-        movementKind: "opening_balance",
+        movementKind: "adjustment",
         quantity: 100,
         isLoss: false,
-        isSelfApproved: false,
       },
       {
-        reasonCode: "write_off_scrap",
-        movementKind: "quarantine_scrap",
+        reasonCode: "quarantine_scrap",
+        movementKind: "adjustment",
         quantity: 5,
         isLoss: true,
-        isSelfApproved: true,
       },
       {
-        reasonCode: "cycle_count_loss",
-        movementKind: "audit_adjustment",
+        reasonCode: "cycle_count_variance",
+        movementKind: "adjustment",
         quantity: 4,
         isLoss: true,
-        isSelfApproved: true,
       },
       {
-        reasonCode: "cycle_count_surplus",
-        movementKind: "audit_adjustment",
+        reasonCode: "found_stock",
+        movementKind: "adjustment",
         quantity: 7,
         isLoss: false,
-        isSelfApproved: true,
       },
     ]);
 
     expect(shrinkage.totalWriteOffQuantity).toBe(9);
-    expect(shrinkage.quarantineWriteOffQuantity).toBe(5);
+    expect(shrinkage.quarantineScrapQuantity).toBe(5);
+    expect(shrinkage.otherWriteOffQuantity).toBe(4);
     expect(shrinkage.totalSurplusQuantity).toBe(7);
-    expect(shrinkage.selfApprovedCount).toBe(3);
+    expect(shrinkage.excludedOpeningBalanceQuantity).toBe(100);
   });
 });

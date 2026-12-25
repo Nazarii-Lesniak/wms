@@ -310,3 +310,16 @@ export async function getAdjustmentReasonTotals(
     quantity: Number(row.quantity),
   }));
 }
+
+export async function getUserCartItemCount(warehouseId: string, userId: string): Promise<number> {
+  const database = getDatabase();
+  const result = await database.execute<{ total_quantity: string }>(sql`
+    SELECT COALESCE(SUM(quantity_on_hand), 0)::text AS total_quantity
+    FROM stock_quants
+    WHERE warehouse_id = ${warehouseId}
+      AND location_type = 'cart_user'
+      AND location_id = ${userId}
+      AND quantity_on_hand > 0
+  `);
+  return Number(result.rows[0]?.total_quantity ?? 0);
+}

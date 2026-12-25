@@ -7,7 +7,10 @@ import type {
 import type {
   AllowedDeadStockDays,
   AllowedPeriodDays,
+  AsnProgressCounts,
   BaseUomSkuCount,
+  OutboundOrderProgressCounts,
+  SelfApprovedRecordSummary,
   ZoneFillRateInput,
 } from "../domain";
 
@@ -28,26 +31,34 @@ export interface OverviewRawData {
     readonly status: string;
     readonly count: number;
   }[];
-  readonly asnProgressCounts: readonly { readonly status: string; readonly count: number }[];
-  readonly outboundProgressCounts: readonly { readonly status: string; readonly count: number }[];
+  readonly asnProgressCounts: AsnProgressCounts;
+  readonly outboundProgressCounts: OutboundOrderProgressCounts;
   readonly stockedActiveSkusCount: number;
+  readonly activeStorageBinCount: number;
   readonly stockedActiveBinsCount: number;
+  readonly quarantineLotCount: number;
   readonly frozenBinsCount: number;
+  readonly manualFreezeCount: number;
   readonly shortPickFreezeCount: number;
-  readonly frozenBinReasons: readonly {
-    readonly binId: string;
-    readonly canonicalAddress: string;
-    readonly holdOrigin: string;
-    readonly reason: string;
+  readonly cycleCountFreezeCount: number;
+  readonly shortPickReasons: readonly {
+    readonly reasonCode: string;
+    readonly count: number;
   }[];
-  readonly outboundShortageAlertsCount: number;
+  readonly shortageAlerts: {
+    readonly openOutboundShortageCount: number;
+    readonly openOutboundDamagedCount: number;
+    readonly shortShippedLast30DaysCount: number;
+  };
   readonly pendingAdjustmentsCount: number;
   readonly floorQueues: {
     readonly draftExpectedDiscrepancyAsns: number;
-    readonly newAllocatedOrders: number;
-    readonly unassignedTasks: number;
     readonly expectedInReceivingAsns: number;
-    readonly dockTasks: number;
+    readonly discrepancyAsns: number;
+    readonly newAllocatedOrders: number;
+    readonly allocatedOrders: number;
+    readonly unassignedTasks: number;
+    readonly openDockTasks: number;
     readonly openPutawayTasks: number;
     readonly openPutbackTasks: number;
     readonly openPickTasks: number;
@@ -58,15 +69,16 @@ export interface OverviewRawData {
   };
   readonly activeTaskOrCart: {
     readonly hasActiveWork: boolean;
-    readonly taskId: string | null;
-    readonly taskType: string | null;
-    readonly status: string | null;
+    readonly activeTaskId: string | null;
+    readonly activeTaskType: string | null;
+    readonly activeTaskStatus: string | null;
     readonly cartItemCount: number;
   };
   readonly auditorQueues: {
-    readonly queuedCount: number;
-    readonly inProgressByMeCount: number;
-    readonly activeRecountTaskId: string | null;
+    readonly openBlindRecountCount: number;
+    readonly myInProgressRecountTaskId: string | null;
+    readonly myInProgressRecountBinBarcode: string | null;
+    readonly hasActiveWork: boolean;
   };
 }
 
@@ -78,15 +90,29 @@ export interface DashboardRawData {
   readonly zeroVolumeActiveSkusCount: number;
   readonly deadStockCandidates: readonly DeadStockCandidateRow[];
   readonly dailyFlowBuckets: readonly DailyExternalFlowRow[];
-  readonly checkerDiscrepancyLinesCount: number;
-  readonly distinctShortPickFreezeCount: number;
+  readonly exceptions: {
+    readonly checkerDiscrepancyLineCount: number;
+    readonly checkerShortageLineCount: number;
+    readonly checkerDamagedLineCount: number;
+    readonly distinctShortPickFreezeHoldCount: number;
+    readonly activeShortPickFreezeHoldCount: number;
+    readonly resolvedShortPickFreezeHoldCount: number;
+  };
   readonly cycleCountStats: {
-    readonly completedTasksCount: number;
-    readonly accurateTasksCount: number;
+    readonly completedTaskCount: number;
+    readonly exactMatchTaskCount: number;
+    readonly unmatchedFindingTaskCount: number;
     readonly pendingReviewCount: number;
-    readonly selfApprovedCount: number;
+    readonly excludedCancelledTaskCount: number;
+    readonly excludedRejectedAttemptCount: number;
   };
   readonly adjustmentTotals: readonly AdjustmentReasonTotalRow[];
+  readonly selfApprovals: {
+    readonly totalSelfApprovedCount: number;
+    readonly sandboxSelfApprovedCount: number;
+    readonly soleSupervisorSelfApprovedCount: number;
+    readonly records: readonly SelfApprovedRecordSummary[];
+  };
 }
 
 export interface AnalyticsPorts {
@@ -98,6 +124,7 @@ export interface AnalyticsPorts {
     readonly activeRole: "warehouse_manager" | "system_administrator";
   }): Promise<void>;
   readOverviewData(warehouseId: string, userId: string): Promise<OverviewRawData>;
+  readAvailableBaseUoms(warehouseId: string): Promise<readonly BaseUomSkuCount[]>;
   consumeManualRefreshCooldown(
     warehouseId: string,
     userId: string,

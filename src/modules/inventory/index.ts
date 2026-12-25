@@ -11,6 +11,7 @@ export {
   getEarliestLedgerEntryAt,
   getOverviewStockSummary,
   getStorageBinPositiveStockIds,
+  getUserCartItemCount,
   type OverviewStockSummary,
 } from "./infrastructure/analytics-queries";
 export {
