@@ -117,7 +117,7 @@ test.describe("T20: sandbox-dashboards desktop & mobile E2E", () => {
     });
 
     await page.goto(`${warehouseBasePath}/analytics`);
-    await expect(page.getByText(/Space Utilization/i)).toBeVisible();
+    await expect(page.getByRole("heading", { name: /space utilization/i })).toBeVisible();
     await page.waitForTimeout(10_000);
     expect(analyticsBackgroundCalls).toBe(0);
 
@@ -145,15 +145,31 @@ test.describe("T20: sandbox-dashboards desktop & mobile E2E", () => {
     await page.goto(`${warehouseBasePath}/settings`);
     const resetButton = page.getByRole("button", { name: /sandbox reset/i });
     await expect(resetButton).toBeVisible();
+    const preflightResponsePromise = page.waitForResponse((response) =>
+      response.url().includes("/sandbox/reset-preflight"),
+    );
     await resetButton.click();
     const resetDialog = page.getByRole("dialog");
     await expect(resetDialog).toBeVisible();
-    const confirmResetButton = resetDialog.getByRole("button", { name: /confirm reset/i });
-    if (await confirmResetButton.isEnabled()) {
+    const preflightResponse = await preflightResponsePromise;
+    const preflightPayload = (await preflightResponse.json().catch(() => null)) as {
+      readonly isResetInProgress?: boolean;
+      readonly cooldown?: { readonly canResetNow?: boolean; readonly retryAfterSeconds?: number };
+    } | null;
+    const canResetNow =
+      preflightResponse.status() === 200 &&
+      !preflightPayload?.isResetInProgress &&
+      preflightPayload?.cooldown?.canResetNow !== false;
+    const confirmResetButton = resetDialog.getByRole("button", {
+      name: /confirm reset|wait \d+s before next reset/i,
+    });
+    if (canResetNow) {
+      await expect(confirmResetButton).toBeEnabled();
       await confirmResetButton.click();
       await page.waitForURL(/notice=sandbox_reset/);
       await expect(page.getByText(/reset to a fresh baseline/i)).toBeVisible();
     } else {
+      await expect(confirmResetButton).toBeDisabled();
       await resetDialog
         .getByRole("button", { name: /^cancel$/i })
         .filter({ hasText: /^cancel$/i })
