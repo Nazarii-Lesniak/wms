@@ -9,8 +9,8 @@ files_hint: ["docs/features/sandbox-dashboards/migrations/03_create_analytics_co
 owner: "Nazarii Lesniak"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T3 — Promote migration 03 (4 composite analytics indexes)

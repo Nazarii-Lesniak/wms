@@ -43,7 +43,7 @@
         "docs/features/sandbox-dashboards/migrations/03_create_analytics_composite_indexes.down.sql"
       ],
       "file": "docs/features/sandbox-dashboards/tasks/migrate-analytics-composite-indexes.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T4",
