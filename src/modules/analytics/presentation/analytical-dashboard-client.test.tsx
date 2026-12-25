@@ -27,49 +27,64 @@ function makeSampleDashboard(
   return {
     warehouseId: "wh-1",
     timezone: "Europe/Kyiv",
+    generatedAt: "2026-12-25T12:00:00.000Z",
+    polling: { enabled: false },
     filters: {
       periodDays: 30,
       deadStockDays: 30,
-      baseUom: "piece",
-      availableBaseUoms: ["piece", "gram"],
+      selectedBaseUom: "piece",
+      availableBaseUoms: [
+        { baseUom: "piece", activeSkuCount: 16 },
+        { baseUom: "gram", activeSkuCount: 8 },
+      ],
     },
-    history: { recordedDays: 12, isShortHistory: true },
-    refreshCooldown: { cooldownSeconds: 5, nextAllowedAt: null },
+    history: {
+      earliestRecordAt: "2026-12-14T08:00:00.000Z",
+      recordedCalendarDays: 12,
+      isShortForPeriod: true,
+      isShortForDeadStock: true,
+    },
+    refreshCooldown: { cooldownSeconds: 5, retryAfterSeconds: 0 },
     spaceUtilization: {
       zones: [
         {
           zoneId: "z1",
           zoneCode: "STG",
-          zoneName: "Storage",
-          activeBinsCount: 24,
-          occupiedBinsCount: 18,
-          frozenBinsCount: 2,
+          zoneDisplayName: "Storage",
+          activeStorageBinCount: 24,
+          occupiedStorageBinCount: 18,
+          softFrozenBinCount: 2,
           fillRatePercent: 75,
         },
       ],
-      totalActiveStorageBins: 24,
-      totalOccupiedStorageBins: 18,
-      totalFrozenStorageBins: 2,
+      totalActiveStorageBinCount: 24,
+      totalOccupiedStorageBinCount: 18,
+      totalFillRatePercent: 75,
+      totalSoftFrozenBinCount: 2,
     },
     abcClassification: {
+      baseUom: "piece",
       hasShippedVolume: true,
-      totalShippedQuantity: 100,
-      zeroVolumeActiveSkusCount: 5,
+      totalDispatchedQuantity: 100,
+      zeroVolumeActiveSkuCount: 5,
+      totalActiveSkuCount: 6,
+      classCounts: { a: 1, b: 0, c: 0 },
       items: [
         {
           skuId: "s1",
           skuCode: "SBX-001",
           skuName: "Retail Unit 1",
-          shippedQuantity: 85,
+          dispatchedQuantity: 85,
           sharePercent: 85,
-          cumulativePercent: 85,
-          abcClass: "A",
+          cumulativeSharePercent: 85,
+          classification: "A",
         },
       ],
     },
     deadStock: {
       thresholdDays: 30,
-      actionableCount: 1,
+      actionableLotCount: 1,
+      excludedHeldOrExpiredLotCount: 1,
       actionableLots: [
         {
           skuId: "s2",
@@ -77,68 +92,97 @@ function makeSampleDashboard(
           skuName: "Slow Unit",
           baseUom: "piece",
           batchId: null,
-          batchCode: null,
+          batchNumber: null,
+          expiryDate: null,
           binId: "b2",
-          canonicalAddress: "STG-01-01-2-A",
+          binCanonicalAddress: "STG-01-01-2-A",
           quantityOnHand: 10,
+          earliestReceiptAt: "2026-11-10T00:00:00.000Z",
           ageDays: 45,
-          isBatchHold: false,
+          isBatchOnHold: false,
           isExpired: false,
         },
       ],
-      heldOrExpiredCount: 1,
-      heldOrExpiredLots: [
+      excludedLots: [
         {
           skuId: "s3",
           skuCode: "SBX-003",
           skuName: "Held Unit",
           baseUom: "piece",
           batchId: "lot3",
-          batchCode: "LOT-003-A",
+          batchNumber: "LOT-003-A",
+          expiryDate: "2027-06-01",
           binId: "b3",
-          canonicalAddress: "STG-01-01-3-A",
+          binCanonicalAddress: "STG-01-01-3-A",
           quantityOnHand: 5,
+          earliestReceiptAt: "2026-11-05T00:00:00.000Z",
           ageDays: 50,
-          isBatchHold: true,
+          isBatchOnHold: true,
           isExpired: false,
         },
       ],
     },
     flowTrends: {
-      periodDays: 30,
+      baseUom: "piece",
       timezone: "Europe/Kyiv",
-      days: [
+      totals: {
+        inboundSupplierReceiptQuantity: 20,
+        outboundDispatchQuantity: 10,
+        quarantineReturnToSupplierQuantity: 2,
+      },
+      points: [
         {
-          day: "2026-12-25",
-          inboundQuantity: 20,
-          outboundQuantity: 10,
-          returnToSupplierQuantity: 2,
-          isPartialToday: true,
+          date: "2026-12-25",
+          isPartialCurrentDay: true,
+          inboundSupplierReceiptQuantity: 20,
+          outboundDispatchQuantity: 10,
+          quarantineReturnToSupplierQuantity: 2,
         },
       ],
-      totalInboundQuantity: 20,
-      totalOutboundQuantity: 10,
-      totalReturnToSupplierQuantity: 2,
     },
     exceptions: {
-      checkerDiscrepancyLinesCount: 1,
-      distinctShortPickFreezeCount: 1,
+      checkerDiscrepancyLineCount: 2,
+      checkerShortageLineCount: 1,
+      checkerDamagedLineCount: 1,
+      distinctShortPickFreezeHoldCount: 1,
+      activeShortPickFreezeHoldCount: 1,
+      resolvedShortPickFreezeHoldCount: 0,
+      nonDoubleCountCaveat: true,
     },
     cycleCountAccuracy: {
-      completedTasksCount: 4,
-      accurateTasksCount: 3,
+      completedTaskCount: 4,
+      exactMatchTaskCount: 3,
+      varianceOrUnmatchedTaskCount: 1,
+      unmatchedFindingTaskCount: 1,
       accuracyPercent: 75,
       pendingReviewCount: 1,
-      selfApprovedCount: 2,
+      excludedCancelledTaskCount: 0,
+      excludedRejectedAttemptCount: 1,
     },
     shrinkageAndSurplus: {
+      baseUom: "piece",
       totalWriteOffQuantity: 9,
-      quarantineWriteOffQuantity: 5,
+      quarantineScrapQuantity: 5,
+      otherWriteOffQuantity: 4,
       totalSurplusQuantity: 7,
-      selfApprovedCount: 3,
-      byReasonCode: [],
+      excludedOpeningBalanceQuantity: 200,
+      byReasonCode: [{ reasonCode: "quarantine_scrap", direction: "write_off", quantity: 5 }],
     },
-    generatedAt: "2026-12-25T12:00:00.000Z",
+    selfApprovals: {
+      totalSelfApprovedCount: 1,
+      sandboxSelfApprovedCount: 1,
+      soleSupervisorSelfApprovedCount: 0,
+      records: [
+        {
+          adjustmentId: "adj-1",
+          binCanonicalAddress: "STG-01-01-1-A",
+          selfApprovalBadge: "sandbox_self_approved",
+          selfApprovalReasonCode: null,
+          resolvedAt: "2026-12-22T15:00:00.000Z",
+          reviewPath: "/audit/adjustments/adj-1",
+        },
+      ],
+    },
     ...overrides,
   };
 }
@@ -170,25 +214,29 @@ describe("T19: SCR-07 Analytical Dashboard UI", () => {
     expect(ANALYTICAL_DASHBOARD_QUERY_OPTIONS.refetchOnWindowFocus).toBe(false);
   });
 
-  it("renders all 6 sections, short-history caveat, and self-approved badges", () => {
+  it("renders all 6 sections, Dead Stock lot tables, byReasonCode, caveat, self-approval links, and short-history caveat", () => {
     const html = renderDashboard({ initialData: makeSampleDashboard() });
 
     expect(html).toContain("Space Utilization (Fill Rate)");
     expect(html).toContain("ABC Classification");
     expect(html).toContain("Dead Stock");
+    expect(html).toContain("SBX-002");
+    expect(html).toContain("SBX-003");
     expect(html).toContain("Daily Boundary Flows");
     expect(html).toContain("Quality Exceptions &amp; Cycle-Count Accuracy");
     expect(html).toContain("Shrinkage &amp; Surplus (Un-netted)");
     expect(html).toContain("Only 12 days of recorded history exist");
     expect(html).toContain("Self-approved");
+    expect(html).toContain("/en/w/wh-1/audit/adjustments/adj-1");
   });
 
-  it("renders explicit 400 invalid-filter alert and 403 access-denied notice", () => {
+  it("renders explicit 400 invalid-filter alert with Reset Filters CTA and 403 access-denied notice", () => {
     const invalidHtml = renderDashboard({
       initialData: null,
       initialErrorKey: "errors.reasons.analytics_unsupported_filter",
     });
     expect(invalidHtml).toContain("Period must be 7, 30, or 90 days");
+    expect(invalidHtml).toContain("Reset Filters");
 
     const deniedHtml = renderDashboard({
       initialData: null,

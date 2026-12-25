@@ -87,11 +87,36 @@ export function WorkspaceShellClient({
   const queryClient = useQueryClient();
   const { resolvedTheme, setTheme } = useTheme();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [sandboxLaunchPending, setSandboxLaunchPending] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(
     roleClamped ? t("shell.roleClampedNotice") : null,
   );
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const existingSandbox = accessibleWarehouses.find((item) => item.isSandbox) ?? null;
+
+  async function handleLaunchSandboxFromSwitcher() {
+    if (sandboxLaunchPending) {
+      return;
+    }
+    setSandboxLaunchPending(true);
+    try {
+      const response = await fetch("/api/sandbox", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ locale }),
+      });
+      if (response.status === 200 || response.status === 201) {
+        const data = (await response.json()) as { readonly redirectPath?: string };
+        queryClient.clear();
+        router.push(data.redirectPath ?? `/${locale}`);
+        router.refresh();
+      }
+    } finally {
+      setSandboxLaunchPending(false);
+    }
+  }
 
   const noticeParam = searchParams.get("notice");
   useEffect(() => {
@@ -228,6 +253,29 @@ export function WorkspaceShellClient({
             </DropdownMenu.Item>
           ))}
           <DropdownMenu.Separator className="my-1 h-px bg-[var(--color-border)]" />
+          {existingSandbox ? (
+            <DropdownMenu.Item asChild>
+              <Link
+                href={`/${locale}/w/${existingSandbox.id}`}
+                onClick={() => queryClient.clear()}
+                className="flex min-h-10 items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-ink)] outline-none hover:bg-[var(--color-surface-muted)]"
+              >
+                <Building2 className="h-4 w-4 shrink-0 text-[var(--color-accent)]" />
+                <span>{t("sandbox.openExisting")}</span>
+              </Link>
+            </DropdownMenu.Item>
+          ) : (
+            <DropdownMenu.Item
+              disabled={sandboxLaunchPending}
+              onSelect={() => {
+                void handleLaunchSandboxFromSwitcher();
+              }}
+              className="flex min-h-10 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-accent)] outline-none hover:bg-[var(--color-surface-muted)] disabled:opacity-50"
+            >
+              <Plus className="h-4 w-4 shrink-0" />
+              <span>{sandboxLaunchPending ? t("sandbox.launching") : t("sandbox.launchCta")}</span>
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Item
             onSelect={() => setCreateDialogOpen(true)}
             className="flex min-h-10 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-accent)] outline-none hover:bg-[var(--color-surface-muted)]"

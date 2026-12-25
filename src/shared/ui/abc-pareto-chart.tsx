@@ -25,7 +25,7 @@ export function AbcParetoChart({ items, emptyLabel }: AbcParetoChartProps) {
   }
 
   const topItems = items.slice(0, 12);
-  const maxQty = Math.max(1, ...topItems.map((item) => item.shippedQuantity));
+  const maxQuantity = Math.max(1, ...topItems.map((item) => item.shippedQuantity));
   const width = 640;
   const height = 220;
   const padX = 36;
@@ -74,7 +74,7 @@ export function AbcParetoChart({ items, emptyLabel }: AbcParetoChartProps) {
             strokeWidth="1"
           />
           {topItems.map((item, idx) => {
-            const barH = (item.shippedQuantity / maxQty) * plotH;
+            const barH = (item.shippedQuantity / maxQuantity) * plotH;
             const x = padX + idx * barStep + (barStep - barW) / 2;
             const y = padY + plotH - barH;
             return (

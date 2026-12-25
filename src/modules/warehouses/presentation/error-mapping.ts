@@ -36,6 +36,7 @@ const WORKSPACE_NOTICE_KEYS: Readonly<Record<string, string>> = {
   warehouse_deleted: "notices.warehouseDeleted",
   warehouse_left: "notices.warehouseLeft",
   access_removed: "notices.accessRemoved",
+  sandbox_reset: "sandbox.resetSuccess",
 };
 
 export function resolveWorkspaceNoticeKey(rawNotice: string | null | undefined): string | null {

@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { useIdleVisibilityGate } from "@/shared/polling";
-import { EmptyState, ErrorAlert, MetricCard, PageSkeleton, StatusBadge } from "@/shared/ui";
+import { Button, EmptyState, ErrorAlert, MetricCard, PageSkeleton, StatusBadge } from "@/shared/ui";
 import {
   type AuditorOverviewResponse,
   type FloorOverviewResponse,
+  type FloorRoleQueue,
   type ManagementOverviewResponse,
   type OperationalOverviewResponse,
   OVERVIEW_IDLE_TIMEOUT_MS,
@@ -27,20 +28,38 @@ export interface OperationalOverviewClientProps {
   readonly sandboxResetSlot?: ReactNode;
 }
 
-function quickActionHref(locale: string, warehouseId: string, actionId: string): string {
-  switch (actionId) {
-    case "review_adjustments":
-      return `/${locale}/w/${warehouseId}/audit`;
-    case "launch_cycle_count":
-      return `/${locale}/w/${warehouseId}/audit`;
-    case "manage_freeze_holds":
-      return `/${locale}/w/${warehouseId}/topology`;
-    case "manage_staff":
-      return `/${locale}/w/${warehouseId}/staff`;
-    case "warehouse_settings":
-      return `/${locale}/w/${warehouseId}/settings`;
-    default:
-      return `/${locale}/w/${warehouseId}/analytics`;
+function getFloorQueueEntries(
+  roleQueue: FloorRoleQueue,
+): readonly { readonly key: string; readonly value: number }[] {
+  switch (roleQueue.queueRole) {
+    case "wms_operator":
+      return [
+        { key: "draftAsnCount", value: roleQueue.draftAsnCount },
+        { key: "expectedAsnCount", value: roleQueue.expectedAsnCount },
+        { key: "discrepancyAsnCount", value: roleQueue.discrepancyAsnCount },
+        { key: "newOrderCount", value: roleQueue.newOrderCount },
+        { key: "allocatedOrderCount", value: roleQueue.allocatedOrderCount },
+        { key: "unassignedTaskCount", value: roleQueue.unassignedTaskCount },
+      ];
+    case "receiver":
+      return [
+        { key: "expectedAsnCount", value: roleQueue.expectedAsnCount },
+        { key: "inReceivingAsnCount", value: roleQueue.inReceivingAsnCount },
+        { key: "openDockTaskCount", value: roleQueue.openDockTaskCount },
+      ];
+    case "picker":
+      return [
+        { key: "openPutawayTaskCount", value: roleQueue.openPutawayTaskCount },
+        { key: "openPutbackTaskCount", value: roleQueue.openPutbackTaskCount },
+        { key: "openPickTaskCount", value: roleQueue.openPickTaskCount },
+        { key: "needsTargetBinCount", value: roleQueue.needsTargetBinCount },
+      ];
+    case "checker":
+      return [{ key: "pickedOrderCount", value: roleQueue.pickedOrderCount }];
+    case "packer":
+      return [{ key: "checkedOrderCount", value: roleQueue.checkedOrderCount }];
+    case "loader":
+      return [{ key: "packedOrderCount", value: roleQueue.packedOrderCount }];
   }
 }
 
@@ -54,14 +73,16 @@ function ManagementOverviewView({
   readonly sandboxResetSlot?: ReactNode;
 }) {
   const t = useTranslations();
+  const totalOpenShortages =
+    data.shortageAlerts.openOutboundShortageCount + data.shortageAlerts.openOutboundDamagedCount;
 
   return (
     <div className="space-y-6">
-      {data.showSandboxAgeNudge && data.sandboxAgeDays !== null ? (
+      {data.sandboxAgeNotice ? (
         <div className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-[var(--color-warning)]/40 bg-[var(--color-warning-surface)] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-semibold text-[var(--color-ink)]">
-              {t("sandbox.ageNudgeTitle", { days: data.sandboxAgeDays })}
+              {t("sandbox.ageNudgeTitle", { days: data.sandboxAgeNotice.ageDays })}
             </p>
             <p className="text-xs text-[var(--color-ink-muted)]">
               {t("sandbox.ageNudgeDescription")}
@@ -74,37 +95,37 @@ function ManagementOverviewView({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <MetricCard
           label={t("overview.stockedSkus")}
-          value={data.stockedActiveSkusCount}
+          value={data.stockSummary.stockedActiveSkuCount}
           tone="info"
           href={`/${locale}/w/${data.warehouseId}/catalog`}
         />
         <MetricCard
           label={t("overview.occupiedBins")}
-          value={data.stockedActiveBinsCount}
+          value={data.stockSummary.occupiedStorageBinCount}
           tone="success"
           href={`/${locale}/w/${data.warehouseId}/topology`}
         />
         <MetricCard
           label={t("overview.frozenBins")}
-          value={data.frozenBinsCount}
-          tone={data.frozenBinsCount > 0 ? "warning" : "neutral"}
+          value={data.frozenBins.totalFrozenCount}
+          tone={data.frozenBins.totalFrozenCount > 0 ? "warning" : "neutral"}
           href={`/${locale}/w/${data.warehouseId}/topology`}
         />
         <MetricCard
           label={t("overview.shortPickFreezes")}
-          value={data.shortPickFreezeCount}
-          tone={data.shortPickFreezeCount > 0 ? "warning" : "neutral"}
+          value={data.frozenBins.byOrigin.shortPick}
+          tone={data.frozenBins.byOrigin.shortPick > 0 ? "warning" : "neutral"}
         />
         <MetricCard
           label={t("overview.pendingAdjustments")}
-          value={data.pendingAdjustmentsCount}
-          tone={data.pendingAdjustmentsCount > 0 ? "warning" : "neutral"}
+          value={data.pendingDiscrepancyAdjustmentCount}
+          tone={data.pendingDiscrepancyAdjustmentCount > 0 ? "warning" : "neutral"}
           href={`/${locale}/w/${data.warehouseId}/audit`}
         />
         <MetricCard
           label={t("overview.shortageAlerts")}
-          value={data.outboundShortageAlertsCount}
-          tone={data.outboundShortageAlertsCount > 0 ? "danger" : "neutral"}
+          value={totalOpenShortages}
+          tone={totalOpenShortages > 0 ? "danger" : "neutral"}
           href={`/${locale}/w/${data.warehouseId}/outbound`}
         />
       </div>
@@ -114,17 +135,18 @@ function ManagementOverviewView({
           <h2 className="mb-3 text-sm font-semibold text-[var(--color-ink)]">
             {t("overview.activeTasks")}
           </h2>
-          {data.activeTaskCounts.length === 0 ? (
+          {data.taskCounts.byTypeAndStatus.length === 0 ? (
             <p className="text-xs text-[var(--color-ink-muted)]">{t("overview.noActiveWork")}</p>
           ) : (
             <ul className="space-y-2 text-sm">
-              {data.activeTaskCounts.map((item) => (
+              {data.taskCounts.byTypeAndStatus.map((item) => (
                 <li
                   key={`${item.taskType}:${item.status}`}
                   className="flex items-center justify-between"
                 >
                   <span className="text-[var(--color-ink-muted)]">
-                    {item.taskType} ({item.status})
+                    {t(`overview.taskTypes.${item.taskType}`)} (
+                    {t(`overview.taskStatuses.${item.status}`)})
                   </span>
                   <span className="font-semibold text-[var(--color-ink)] tabular-nums">
                     {item.count}
@@ -137,21 +159,72 @@ function ManagementOverviewView({
 
         <section className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
           <h2 className="mb-3 text-sm font-semibold text-[var(--color-ink)]">
-            {t("overview.quickActions")}
+            {t("overview.documentProgress")}
           </h2>
-          <div className="flex flex-wrap gap-2">
-            {data.allowedQuickActions.map((actionId) => (
-              <Link
-                key={actionId}
-                href={quickActionHref(locale, data.warehouseId, actionId)}
-                className="inline-flex min-h-11 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
-              >
-                {actionId.replaceAll("_", " ")}
-              </Link>
-            ))}
+          <div className="space-y-2 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-[var(--color-ink-muted)]">
+                {t("overview.asnProgressLabel")}
+              </span>
+              <span className="font-semibold text-[var(--color-ink)] tabular-nums">
+                {data.documentProgress.asns.expected +
+                  data.documentProgress.asns.inReceiving +
+                  data.documentProgress.asns.discrepancy}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-[var(--color-ink-muted)]">
+                {t("overview.outboundProgressLabel")}
+              </span>
+              <span className="font-semibold text-[var(--color-ink)] tabular-nums">
+                {data.documentProgress.outboundOrders.new +
+                  data.documentProgress.outboundOrders.allocated +
+                  data.documentProgress.outboundOrders.inPicking +
+                  data.documentProgress.outboundOrders.picked +
+                  data.documentProgress.outboundOrders.checked +
+                  data.documentProgress.outboundOrders.packed}
+              </span>
+            </div>
           </div>
+
+          {data.frozenBins.shortPickReasons.length > 0 ? (
+            <div className="mt-4 border-t border-[var(--color-border)] pt-3">
+              <h3 className="mb-2 text-xs font-semibold text-[var(--color-ink)]">
+                {t("overview.frozenReasonsTitle")}
+              </h3>
+              <ul className="space-y-1 text-xs">
+                {data.frozenBins.shortPickReasons.map((reason) => (
+                  <li key={reason.reasonCode} className="flex items-center justify-between">
+                    <span className="text-[var(--color-ink-muted)]">
+                      {t(`overview.freezeReasons.${reason.reasonCode}`)}
+                    </span>
+                    <span className="font-semibold text-[var(--color-ink)] tabular-nums">
+                      {reason.count}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </section>
       </div>
+
+      <section className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
+        <h2 className="mb-3 text-sm font-semibold text-[var(--color-ink)]">
+          {t("overview.quickActions")}
+        </h2>
+        <div className="flex flex-wrap gap-2">
+          {data.quickActions.map((action) => (
+            <Link
+              key={action.key}
+              href={`/${locale}${action.href}`}
+              className="inline-flex min-h-11 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+            >
+              {t(`overview.actionLabels.${action.key}`)}
+            </Link>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
@@ -164,7 +237,7 @@ function FloorOverviewView({
   readonly data: FloorOverviewResponse;
 }) {
   const t = useTranslations();
-  const entries = Object.entries(data.queues);
+  const entries = getFloorQueueEntries(data.roleQueue);
 
   return (
     <div className="space-y-6">
@@ -172,10 +245,20 @@ function FloorOverviewView({
         <h2 className="mb-2 text-sm font-semibold text-[var(--color-ink)]">
           {t("overview.myActiveWork")}
         </h2>
-        {data.activeTaskOrCart.hasActiveWork ? (
-          <p className="text-sm text-[var(--color-ink)]">
-            {data.activeTaskOrCart.taskType} ({data.activeTaskOrCart.status})
-          </p>
+        {data.activeWork.hasActiveWork ? (
+          <div className="space-y-1 text-sm text-[var(--color-ink)]">
+            {data.activeWork.activeTaskType && data.activeWork.activeTaskStatus ? (
+              <p>
+                {t(`overview.taskTypes.${data.activeWork.activeTaskType}`)} (
+                {t(`overview.taskStatuses.${data.activeWork.activeTaskStatus}`)})
+              </p>
+            ) : null}
+            {data.activeWork.cartItemCount > 0 ? (
+              <p className="text-xs text-[var(--color-ink-muted)]">
+                {t("overview.cartItemsSummary", { count: data.activeWork.cartItemCount })}
+              </p>
+            ) : null}
+          </div>
         ) : (
           <p className="text-xs text-[var(--color-ink-muted)]">{t("overview.noActiveWork")}</p>
         )}
@@ -185,12 +268,12 @@ function FloorOverviewView({
         <EmptyState title={t("overview.title")} description={t("overview.noActiveWork")} />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {entries.map(([key, value]) => (
+          {entries.map((entry) => (
             <MetricCard
-              key={key}
-              label={key.replace(/([A-Z])/g, " $1").trim()}
-              value={value}
-              tone={value > 0 ? "info" : "neutral"}
+              key={entry.key}
+              label={t(`overview.queueLabels.${entry.key}`)}
+              value={entry.value}
+              tone={entry.value > 0 ? "info" : "neutral"}
             />
           ))}
         </div>
@@ -199,11 +282,11 @@ function FloorOverviewView({
       <div className="flex flex-wrap gap-2">
         {data.shortcuts.map((shortcut) => (
           <Link
-            key={shortcut.id}
+            key={shortcut.key}
             href={`/${locale}${shortcut.href}`}
             className="inline-flex min-h-11 items-center rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 text-sm font-medium text-white hover:opacity-90"
           >
-            {shortcut.id.replaceAll("_", " ")}
+            {t(`overview.actionLabels.${shortcut.key}`)}
           </Link>
         ))}
       </div>
@@ -228,21 +311,29 @@ function AuditorOverviewView({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <MetricCard
           label={t("overview.auditorQueued")}
-          value={data.blindRecountQueues.queuedCount}
+          value={data.recountQueue.openBlindRecountCount}
           tone="info"
           href={`/${locale}/w/${data.warehouseId}/audit`}
         />
         <MetricCard
           label={t("overview.auditorInProgress")}
-          value={data.blindRecountQueues.inProgressByMeCount}
-          tone={data.blindRecountQueues.inProgressByMeCount > 0 ? "warning" : "neutral"}
+          value={data.recountQueue.myInProgressRecountTaskId ? 1 : 0}
+          tone={data.recountQueue.hasActiveWork ? "warning" : "neutral"}
           href={`/${locale}/w/${data.warehouseId}/audit`}
         />
       </div>
 
-      {data.activeRecountTaskId ? (
+      {data.recountQueue.myInProgressRecountBinBarcode ? (
+        <p className="text-xs text-[var(--color-ink-muted)]">
+          {t("overview.auditorActiveBin", {
+            barcode: data.recountQueue.myInProgressRecountBinBarcode,
+          })}
+        </p>
+      ) : null}
+
+      {data.recountQueue.myInProgressRecountTaskId ? (
         <Link
-          href={`/${locale}/w/${data.warehouseId}/audit/recounts/${data.activeRecountTaskId}`}
+          href={`/${locale}/w/${data.warehouseId}/audit/recounts/${data.recountQueue.myInProgressRecountTaskId}`}
           className="inline-flex min-h-11 items-center rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 text-sm font-medium text-white hover:opacity-90"
         >
           {t("overview.resumeRecount")}
@@ -297,7 +388,14 @@ export function OperationalOverviewClient({
         </div>
       </div>
 
-      {query.isError ? <ErrorAlert variant="error" message={t("errors.INTERNAL_ERROR")} /> : null}
+      {query.isError ? (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <ErrorAlert variant="error" message={t("errors.INTERNAL_ERROR")} />
+          <Button variant="secondary" onClick={() => void query.refetch()}>
+            {t("overview.retry")}
+          </Button>
+        </div>
+      ) : null}
 
       {!data ? (
         <PageSkeleton lines={5} loadingLabel={t("common.loading")} />

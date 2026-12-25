@@ -55,7 +55,7 @@ describe("T18: SCR-04 Operational Overview UI and 9s/90s idle-gated polling", ()
     expect(resolveOverviewRefetchInterval(false)).toBe(false);
   });
 
-  it("renders management view with owner-only sandbox age nudge and polling badge", () => {
+  it("renders management view with owner-only sandbox age nudge, localized labels, document progress, and polling badge", () => {
     useIdleVisibilityGateMock.mockReturnValue({ isPollingActive: true, refetchInterval: 9_000 });
     const html = renderOverview(
       {
@@ -64,20 +64,64 @@ describe("T18: SCR-04 Operational Overview UI and 9s/90s idle-gated polling", ()
         activeRole: "warehouse_manager",
         isSandbox: true,
         isOwner: true,
-        sandboxAgeDays: 16,
-        showSandboxAgeNudge: true,
-        activeTaskCounts: [{ taskType: "putaway", status: "queued", count: 2 }],
-        asnProgressCounts: [{ status: "expected", count: 1 }],
-        outboundProgressCounts: [{ status: "allocated", count: 1 }],
-        stockedActiveSkusCount: 24,
-        stockedActiveBinsCount: 18,
-        frozenBinsCount: 2,
-        shortPickFreezeCount: 1,
-        frozenBinReasons: [],
-        outboundShortageAlertsCount: 1,
-        pendingAdjustmentsCount: 3,
-        allowedQuickActions: ["review_adjustments", "launch_cycle_count"],
         generatedAt: "2026-12-25T12:00:00.000Z",
+        polling: { enabled: true, intervalMs: 9000, idleTimeoutMs: 90000 },
+        taskCounts: {
+          byTypeAndStatus: [{ taskType: "putaway", status: "open", count: 2 }],
+          totalOpenCount: 2,
+          totalInProgressCount: 1,
+          totalBoundPendingCount: 0,
+        },
+        documentProgress: {
+          asns: {
+            draft: 0,
+            expected: 1,
+            inReceiving: 1,
+            received: 0,
+            discrepancy: 1,
+            closed: 0,
+            cancelled: 0,
+          },
+          outboundOrders: {
+            new: 1,
+            allocated: 1,
+            inPicking: 0,
+            picked: 0,
+            checked: 1,
+            packed: 1,
+            shipped: 1,
+            cancelled: 0,
+            onHoldCount: 0,
+            vipOpenCount: 1,
+          },
+        },
+        stockSummary: {
+          stockedActiveSkuCount: 24,
+          activeStorageBinCount: 25,
+          occupiedStorageBinCount: 18,
+          quarantineLotCount: 2,
+        },
+        frozenBins: {
+          totalFrozenCount: 2,
+          byOrigin: { manual: 1, shortPick: 1, cycleCount: 0 },
+          shortPickReasons: [{ reasonCode: "short_pick_discrepancy", count: 1 }],
+        },
+        shortageAlerts: {
+          openOutboundShortageCount: 1,
+          openOutboundDamagedCount: 0,
+          shortShippedLast30DaysCount: 0,
+        },
+        pendingDiscrepancyAdjustmentCount: 3,
+        sandboxAgeNotice: {
+          sandboxSeededAt: "2026-12-09T12:00:00.000Z",
+          ageDays: 16,
+          thresholdDays: 14,
+          canReset: true,
+        },
+        quickActions: [
+          { key: "review_adjustments", href: "/w/wh-1/audit?tab=adjustments" },
+          { key: "launch_cycle_count", href: "/w/wh-1/audit?tab=campaigns" },
+        ],
       },
       <span data-testid="nudge-reset">Reset Action</span>,
     );
@@ -87,6 +131,8 @@ describe("T18: SCR-04 Operational Overview UI and 9s/90s idle-gated polling", ()
     expect(html).toContain("24");
     expect(html).toContain("Sandbox data is 16 days old");
     expect(html).toContain("Reset Action");
+    expect(html).toContain("Document Progress");
+    expect(html).not.toContain("review_adjustments");
   });
 
   it("renders floor view without management stock metrics and paused polling state", () => {
@@ -95,22 +141,32 @@ describe("T18: SCR-04 Operational Overview UI and 9s/90s idle-gated polling", ()
       viewKind: "floor",
       warehouseId: "wh-1",
       activeRole: "picker",
-      activeTaskOrCart: {
+      isSandbox: true,
+      generatedAt: "2026-12-25T12:00:00.000Z",
+      polling: { enabled: true, intervalMs: 9000, idleTimeoutMs: 90000 },
+      roleQueue: {
+        queueRole: "picker",
+        openPutawayTaskCount: 3,
+        openPutbackTaskCount: 0,
+        openPickTaskCount: 2,
+        needsTargetBinCount: 1,
+      },
+      activeWork: {
         hasActiveWork: false,
-        taskId: null,
-        taskType: null,
-        status: null,
+        activeTaskId: null,
+        activeTaskType: null,
+        activeTaskStatus: null,
         cartItemCount: 0,
       },
-      queues: { openPutawayTasks: 3, openPickTasks: 2 },
-      shortcuts: [{ id: "putaway_tasks", href: "/w/wh-1/tasks" }],
-      generatedAt: "2026-12-25T12:00:00.000Z",
+      shortcuts: [{ key: "open_tasks_queue", href: "/w/wh-1/tasks" }],
     });
 
     expect(html).toContain("Paused (idle/hidden)");
     expect(html).toContain("No active task or cart items");
     expect(html).not.toContain("Stocked active SKUs");
     expect(html).not.toContain("Pending Adjustments");
+    expect(html).not.toContain("open_tasks_queue");
+    expect(html).not.toContain("openPutawayTaskCount");
   });
 
   it("renders strictly redacted Inventory Auditor view", () => {
@@ -119,9 +175,16 @@ describe("T18: SCR-04 Operational Overview UI and 9s/90s idle-gated polling", ()
       viewKind: "auditor",
       warehouseId: "wh-1",
       activeRole: "inventory_auditor",
-      blindRecountQueues: { queuedCount: 2, inProgressByMeCount: 1 },
-      activeRecountTaskId: "task-99",
+      isSandbox: true,
       generatedAt: "2026-12-25T12:00:00.000Z",
+      polling: { enabled: true, intervalMs: 9000, idleTimeoutMs: 90000 },
+      recountQueue: {
+        openBlindRecountCount: 2,
+        myInProgressRecountTaskId: "task-99",
+        myInProgressRecountBinBarcode: "STG-01-01-1-A",
+        hasActiveWork: true,
+      },
+      shortcuts: [{ key: "open_recount_queue", href: "/w/wh-1/audit?tab=recounts" }],
     });
 
     expect(html).toContain("Blind Recount Queue");

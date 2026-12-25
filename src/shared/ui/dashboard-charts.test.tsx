@@ -132,19 +132,27 @@ describe("T15: shared MetricCard, SVG/CSS chart primitives, ConfirmDialog mobile
         inboundLabel="Inbound"
         outboundLabel="Outbound"
         returnToSupplierLabel="Return"
+        partialTodayLabel="Partial today"
       />,
     );
     expect(html).toContain("viewBox=");
     expect(html).toContain("sr-only");
     expect(html).toContain("2026-12-25");
+    expect(html).toContain("Partial today");
+    expect(html).toContain("stroke-dasharray");
     expect(html).not.toContain("NaN");
   });
 
-  it("supports mobileSheet on ConfirmDialog and registers all 4 components in docs/design-system.md", () => {
+  it("supports mobileSheet and confirmDisabled on ConfirmDialog and registers all 4 components in docs/design-system.md", () => {
     expect(typeof ConfirmDialog).toBe("function");
     const designSystem = readFileSync(path.join(REPO_ROOT, "docs/design-system.md"), "utf8");
     for (const name of ["MetricCard", "ZoneFillBarChart", "AbcParetoChart", "DailyFlowChart"]) {
       expect(designSystem).toContain(name);
     }
+    const dialogSource = readFileSync(
+      path.join(REPO_ROOT, "src/shared/ui/confirm-dialog.tsx"),
+      "utf8",
+    );
+    expect(dialogSource).toContain("confirmDisabled");
   });
 });

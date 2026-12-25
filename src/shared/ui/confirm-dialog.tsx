@@ -22,6 +22,7 @@ export interface ConfirmDialogProps {
   readonly cancelLabel: string;
   readonly confirmVariant?: "primary" | "danger";
   readonly pending?: boolean;
+  readonly confirmDisabled?: boolean;
   readonly mobileSheet?: boolean;
   readonly onConfirm?: (typedConfirmation: string) => void;
 }
@@ -38,6 +39,7 @@ export function ConfirmDialog({
   cancelLabel,
   confirmVariant = "primary",
   pending = false,
+  confirmDisabled = false,
   mobileSheet = false,
   onConfirm,
 }: ConfirmDialogProps) {
@@ -110,7 +112,7 @@ export function ConfirmDialog({
               <Button
                 variant={confirmVariant}
                 pending={pending}
-                disabled={!canConfirm}
+                disabled={!canConfirm || confirmDisabled}
                 onClick={() => onConfirm(typedValue)}
               >
                 {confirmLabel}

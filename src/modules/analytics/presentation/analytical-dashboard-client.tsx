@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -9,16 +10,20 @@ import {
   AbcParetoChart,
   Button,
   DailyFlowChart,
+  DataTable,
   ErrorAlert,
   MetricCard,
   PageSkeleton,
   SelectField,
   StatusBadge,
+  Toast,
   ZoneFillBarChart,
 } from "@/shared/ui";
 import {
   ANALYTICS_MANUAL_REFRESH_COOLDOWN_SECONDS,
   type AnalyticalDashboardResponse,
+  type DeadStockLotItem,
+  type ShrinkageReasonBreakdown,
 } from "../domain";
 
 export const ANALYTICAL_DASHBOARD_QUERY_OPTIONS = {
@@ -50,10 +55,11 @@ export function AnalyticalDashboardClient({
   const [deadStockDays, setDeadStockDays] = useState<number>(
     initialData?.filters.deadStockDays ?? 30,
   );
-  const [baseUom, setBaseUom] = useState<string>(initialData?.filters.baseUom ?? "piece");
+  const [baseUom, setBaseUom] = useState<string>(initialData?.filters.selectedBaseUom ?? "piece");
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [errorKey, setErrorKey] = useState<string | null>(initialErrorKey);
   const [refreshing, setRefreshing] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (cooldownSeconds <= 0) {
@@ -77,7 +83,7 @@ export function AnalyticalDashboardClient({
   const query = useQuery<AnalyticalDashboardResponse | null>({
     queryKey,
     initialData: initialData ?? undefined,
-    enabled: !accessDenied && !initialErrorKey,
+    enabled: !accessDenied && !errorKey,
     ...ANALYTICAL_DASHBOARD_QUERY_OPTIONS,
     queryFn: async () => {
       const params = new URLSearchParams({
@@ -137,6 +143,7 @@ export function AnalyticalDashboardClient({
     }
     setRefreshing(true);
     setErrorKey(null);
+    setToastMessage(null);
     try {
       const params = new URLSearchParams({
         periodDays: String(periodDays),
@@ -166,6 +173,7 @@ export function AnalyticalDashboardClient({
       const nextData = (await response.json()) as AnalyticalDashboardResponse;
       queryClient.setQueryData(queryKey, nextData);
       setCooldownSeconds(ANALYTICS_MANUAL_REFRESH_COOLDOWN_SECONDS);
+      setToastMessage(t("analytics.refreshSuccess"));
     } catch {
       setErrorKey("errors.INTERNAL_ERROR");
     } finally {
@@ -174,10 +182,66 @@ export function AnalyticalDashboardClient({
   }
 
   const data = query.data ?? initialData;
-  const availableUoms = data?.filters.availableBaseUoms ?? [baseUom];
+  const availableUoms = data?.filters.availableBaseUoms.map((u) => u.baseUom) ?? [baseUom];
+
+  const renderDeadStockColumns = (showStatusBadge: boolean) => [
+    {
+      key: "sku",
+      header: t("analytics.colSku"),
+      renderCell: (row: DeadStockLotItem) => (
+        <span className="font-medium text-[var(--color-ink)]">
+          {row.skuCode} — {row.skuName}
+        </span>
+      ),
+    },
+    {
+      key: "bin",
+      header: t("analytics.colBin"),
+      renderCell: (row: DeadStockLotItem) => (
+        <span className="font-mono text-xs">{row.binCanonicalAddress}</span>
+      ),
+    },
+    {
+      key: "batch",
+      header: t("analytics.colBatch"),
+      renderCell: (row: DeadStockLotItem) => row.batchNumber ?? "—",
+    },
+    {
+      key: "quantity",
+      header: t("analytics.colQuantity"),
+      align: "right" as const,
+      renderCell: (row: DeadStockLotItem) => `${row.quantityOnHand} ${row.baseUom}`,
+    },
+    {
+      key: "age",
+      header: t("analytics.colAgeDays"),
+      align: "right" as const,
+      renderCell: (row: DeadStockLotItem) => row.ageDays,
+    },
+    ...(showStatusBadge
+      ? [
+          {
+            key: "status",
+            header: t("analytics.colStatus"),
+            renderCell: (row: DeadStockLotItem) => (
+              <div className="flex flex-wrap gap-1">
+                {row.isBatchOnHold ? (
+                  <StatusBadge variant="warning">{t("analytics.batchHoldBadge")}</StatusBadge>
+                ) : null}
+                {row.isExpired ? (
+                  <StatusBadge variant="danger">{t("analytics.expiredBadge")}</StatusBadge>
+                ) : null}
+              </div>
+            ),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="space-y-6" data-locale={locale}>
+      {toastMessage ? <Toast message={toastMessage} variant="success" /> : null}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-ink)]">
@@ -200,7 +264,19 @@ export function AnalyticalDashboardClient({
         </Button>
       </div>
 
-      {errorKey ? <ErrorAlert variant="error" message={t(errorKey)} /> : null}
+      {errorKey ? (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <ErrorAlert variant="error" message={t(errorKey)} />
+          {errorKey === "errors.reasons.analytics_unsupported_filter" ? (
+            <Button
+              variant="secondary"
+              onClick={() => applyFilterUrl(30, 30, availableUoms[0] ?? "piece")}
+            >
+              {t("analytics.resetFilters")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4 sm:grid-cols-3">
         <SelectField
@@ -238,11 +314,11 @@ export function AnalyticalDashboardClient({
         ) : null
       ) : (
         <div className="space-y-6">
-          {data.history.isShortHistory ? (
+          {data.history.isShortForPeriod || data.history.isShortForDeadStock ? (
             <ErrorAlert
               variant="info"
               message={t("analytics.shortHistoryCaveat", {
-                recorded: data.history.recordedDays,
+                recorded: data.history.recordedCalendarDays,
                 selected: Math.max(data.filters.periodDays, data.filters.deadStockDays),
               })}
             />
@@ -253,7 +329,15 @@ export function AnalyticalDashboardClient({
               {t("analytics.spaceUtilization")}
             </h2>
             <ZoneFillBarChart
-              zones={data.spaceUtilization.zones}
+              zones={data.spaceUtilization.zones.map((z) => ({
+                zoneId: z.zoneId,
+                zoneCode: z.zoneCode,
+                zoneName: z.zoneDisplayName,
+                activeBinsCount: z.activeStorageBinCount,
+                occupiedBinsCount: z.occupiedStorageBinCount,
+                frozenBinsCount: z.softFrozenBinCount,
+                fillRatePercent: z.fillRatePercent,
+              }))}
               frozenLabel={(count) => t("analytics.softFreezeCount", { count })}
               noCapacityLabel={t("analytics.noCapacityDash")}
             />
@@ -266,36 +350,104 @@ export function AnalyticalDashboardClient({
               </h2>
               <span className="text-xs text-[var(--color-ink-muted)]">
                 {t("analytics.zeroVolumeSkus", {
-                  count: data.abcClassification.zeroVolumeActiveSkusCount,
+                  count: data.abcClassification.zeroVolumeActiveSkuCount,
                 })}
               </span>
             </div>
             <AbcParetoChart
-              items={data.abcClassification.items}
+              items={data.abcClassification.items.map((item) => ({
+                skuId: item.skuId,
+                skuCode: item.skuCode,
+                skuName: item.skuName,
+                shippedQuantity: item.dispatchedQuantity,
+                sharePercent: item.sharePercent,
+                cumulativePercent: item.cumulativeSharePercent,
+                abcClass: item.classification,
+              }))}
               emptyLabel={t("analytics.noShippedVolume")}
             />
           </section>
 
-          <section className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-5">
+          <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-5">
             <h2 className="text-base font-semibold text-[var(--color-ink)]">
               {t("analytics.deadStockTitle")}
             </h2>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <MetricCard
                 label={t("analytics.actionableDeadStock")}
-                value={data.deadStock.actionableCount}
-                tone={data.deadStock.actionableCount > 0 ? "warning" : "success"}
+                value={data.deadStock.actionableLotCount}
+                tone={data.deadStock.actionableLotCount > 0 ? "warning" : "success"}
               />
               <MetricCard
                 label={t("analytics.heldOrExpiredDeadStock")}
-                value={data.deadStock.heldOrExpiredCount}
-                tone={data.deadStock.heldOrExpiredCount > 0 ? "danger" : "neutral"}
+                value={data.deadStock.excludedHeldOrExpiredLotCount}
+                tone={data.deadStock.excludedHeldOrExpiredLotCount > 0 ? "danger" : "neutral"}
               />
             </div>
+
             {data.deadStock.actionableLots.length === 0 &&
-            data.deadStock.heldOrExpiredLots.length === 0 ? (
+            data.deadStock.excludedLots.length === 0 ? (
               <p className="text-xs text-[var(--color-ink-muted)]">{t("analytics.noDeadStock")}</p>
-            ) : null}
+            ) : (
+              <div className="space-y-4">
+                {data.deadStock.actionableLots.length > 0 ? (
+                  <DataTable
+                    rows={data.deadStock.actionableLots}
+                    getRowKey={(row) => `${row.binId}:${row.skuId}:${row.batchId ?? "none"}`}
+                    columns={renderDeadStockColumns(false)}
+                    renderMobileCard={(row) => (
+                      <div className="space-y-1 text-sm">
+                        <p className="font-semibold text-[var(--color-ink)]">
+                          {row.skuCode} — {row.skuName}
+                        </p>
+                        <p className="text-xs text-[var(--color-ink-muted)]">
+                          {row.binCanonicalAddress} · {row.quantityOnHand} {row.baseUom} ·{" "}
+                          {row.ageDays}d
+                        </p>
+                      </div>
+                    )}
+                  />
+                ) : null}
+
+                {data.deadStock.excludedLots.length > 0 ? (
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-semibold text-[var(--color-ink)]">
+                      {t("analytics.heldOrExpiredDeadStock")}
+                    </h3>
+                    <DataTable
+                      rows={data.deadStock.excludedLots}
+                      getRowKey={(row) =>
+                        `excluded:${row.binId}:${row.skuId}:${row.batchId ?? "none"}`
+                      }
+                      columns={renderDeadStockColumns(true)}
+                      renderMobileCard={(row) => (
+                        <div className="space-y-1 text-sm">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="font-semibold text-[var(--color-ink)]">
+                              {row.skuCode} — {row.skuName}
+                            </p>
+                            {row.isBatchOnHold ? (
+                              <StatusBadge variant="warning">
+                                {t("analytics.batchHoldBadge")}
+                              </StatusBadge>
+                            ) : null}
+                            {row.isExpired ? (
+                              <StatusBadge variant="danger">
+                                {t("analytics.expiredBadge")}
+                              </StatusBadge>
+                            ) : null}
+                          </div>
+                          <p className="text-xs text-[var(--color-ink-muted)]">
+                            {row.binCanonicalAddress} · {row.quantityOnHand} {row.baseUom} ·{" "}
+                            {row.ageDays}d
+                          </p>
+                        </div>
+                      )}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            )}
           </section>
 
           <section className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-5">
@@ -303,10 +455,17 @@ export function AnalyticalDashboardClient({
               {t("analytics.flowTrendsTitle")}
             </h2>
             <DailyFlowChart
-              days={data.flowTrends.days}
+              days={data.flowTrends.points.map((point) => ({
+                day: point.date,
+                inboundQuantity: point.inboundSupplierReceiptQuantity,
+                outboundQuantity: point.outboundDispatchQuantity,
+                returnToSupplierQuantity: point.quarantineReturnToSupplierQuantity,
+                isPartialToday: point.isPartialCurrentDay,
+              }))}
               inboundLabel={t("analytics.inboundSeries")}
               outboundLabel={t("analytics.outboundSeries")}
               returnToSupplierLabel={t("analytics.returnToSupplierSeries")}
+              partialTodayLabel={t("analytics.partialTodayLabel")}
             />
           </section>
 
@@ -315,19 +474,19 @@ export function AnalyticalDashboardClient({
               <h2 className="text-base font-semibold text-[var(--color-ink)]">
                 {t("analytics.exceptionsTitle")}
               </h2>
-              {data.cycleCountAccuracy.selfApprovedCount > 0 ? (
+              {data.selfApprovals.totalSelfApprovedCount > 0 ? (
                 <StatusBadge variant="info">{t("analytics.selfApprovedBadge")}</StatusBadge>
               ) : null}
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <MetricCard
                 label={t("analytics.checkerDiscrepancies")}
-                value={data.exceptions.checkerDiscrepancyLinesCount}
+                value={data.exceptions.checkerDiscrepancyLineCount}
                 tone="warning"
               />
               <MetricCard
                 label={t("analytics.shortPickEvents")}
-                value={data.exceptions.distinctShortPickFreezeCount}
+                value={data.exceptions.distinctShortPickFreezeHoldCount}
                 tone="warning"
               />
               <MetricCard
@@ -345,14 +504,49 @@ export function AnalyticalDashboardClient({
                 tone="neutral"
               />
             </div>
+
+            {data.exceptions.nonDoubleCountCaveat ? (
+              <ErrorAlert variant="info" message={t("analytics.nonDoubleCountCaveat")} />
+            ) : null}
+
+            {data.selfApprovals.records.length > 0 ? (
+              <div className="space-y-2 pt-2">
+                <h3 className="text-sm font-semibold text-[var(--color-ink)]">
+                  {t("analytics.selfApprovalsTitle")}
+                </h3>
+                <ul className="space-y-2 text-sm">
+                  {data.selfApprovals.records.map((record) => (
+                    <li
+                      key={record.adjustmentId}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs">{record.binCanonicalAddress}</span>
+                        <StatusBadge variant="info">
+                          {record.selfApprovalBadge === "sandbox_self_approved"
+                            ? t("analytics.selfApprovalSandboxBadge")
+                            : t("analytics.selfApprovalSoleSupervisorBadge")}
+                        </StatusBadge>
+                      </div>
+                      <Link
+                        href={`/${locale}/w/${warehouseId}${record.reviewPath}`}
+                        className="text-xs font-medium text-[var(--color-accent)] hover:underline"
+                      >
+                        {t("analytics.openAuditRecord")}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </section>
 
-          <section className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-5">
+          <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-[var(--color-ink)]">
                 {t("analytics.shrinkageTitle")}
               </h2>
-              {data.shrinkageAndSurplus.selfApprovedCount > 0 ? (
+              {data.selfApprovals.totalSelfApprovedCount > 0 ? (
                 <StatusBadge variant="info">{t("analytics.selfApprovedBadge")}</StatusBadge>
               ) : null}
             </div>
@@ -364,7 +558,7 @@ export function AnalyticalDashboardClient({
               />
               <MetricCard
                 label={t("analytics.quarantineWriteOff")}
-                value={data.shrinkageAndSurplus.quarantineWriteOffQuantity}
+                value={data.shrinkageAndSurplus.quarantineScrapQuantity}
                 tone="warning"
               />
               <MetricCard
@@ -373,6 +567,40 @@ export function AnalyticalDashboardClient({
                 tone="success"
               />
             </div>
+
+            {data.shrinkageAndSurplus.byReasonCode.length > 0 ? (
+              <DataTable
+                rows={data.shrinkageAndSurplus.byReasonCode}
+                getRowKey={(row: ShrinkageReasonBreakdown) => `${row.reasonCode}:${row.direction}`}
+                columns={[
+                  {
+                    key: "reasonCode",
+                    header: t("analytics.colReasonCode"),
+                    renderCell: (row: ShrinkageReasonBreakdown) => row.reasonCode,
+                  },
+                  {
+                    key: "direction",
+                    header: t("analytics.colDirection"),
+                    renderCell: (row: ShrinkageReasonBreakdown) =>
+                      t(`analytics.directions.${row.direction}`),
+                  },
+                  {
+                    key: "quantity",
+                    header: t("analytics.colQuantity"),
+                    align: "right",
+                    renderCell: (row: ShrinkageReasonBreakdown) => row.quantity,
+                  },
+                ]}
+                renderMobileCard={(row: ShrinkageReasonBreakdown) => (
+                  <div className="flex items-center justify-between text-sm">
+                    <span>
+                      {row.reasonCode} ({t(`analytics.directions.${row.direction}`)})
+                    </span>
+                    <span className="font-semibold tabular-nums">{row.quantity}</span>
+                  </div>
+                )}
+              />
+            ) : null}
           </section>
         </div>
       )}

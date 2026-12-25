@@ -149,7 +149,8 @@ export function SandboxResetDialog({
       }
       cancelLabel={t("common.cancel")}
       confirmVariant="danger"
-      pending={pending || cooldownSeconds > 0 || Boolean(preflight?.isResetInProgress)}
+      pending={pending}
+      confirmDisabled={cooldownSeconds > 0 || Boolean(preflight?.isResetInProgress)}
       onConfirm={handleConfirmReset}
     >
       {hasActiveWork ? (
