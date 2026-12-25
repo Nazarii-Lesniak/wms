@@ -29,7 +29,7 @@ updated_at: "2026-12-25"
 
 - **Service name:** `RackLoop` — concise, bilingual-friendly (`uk`/`en`) name referencing manual-rack warehouse operations and the closed-loop box cycle.
 - **Visual direction:** **Industrial Slate + Cobalt** — high-contrast neutral slate surfaces, crisp cobalt accent, subtle rounding (`--radius-sm`/`md`/`lg`), full Light + Dark theme parity, and dense operational clarity without decorative clutter.
-- **Animated logo concept (3D isometric box-loop):** Pure SVG/CSS + Motion `12.x` (no WebGL/Three.js) depicting three isometric 3D boxes in a continuous circular hoist → move → open/pack loop paired with the `RackLoop` wordmark, styled with Cobalt + Slate facet tokens; respects `prefers-reduced-motion` (renders a static isometric stack) and keeps continuous motion desktop-focused with zero layout shift.
+- **Animated logo concept (3D isometric box-loop):** Pure SVG/CSS + Motion `15.x` (`package.json:37`, no WebGL/Three.js) depicting three isometric 3D boxes in a continuous circular hoist → move → open/pack loop paired with the `RackLoop` wordmark, styled with Cobalt + Slate facet tokens; respects `prefers-reduced-motion` (renders a static isometric stack) and keeps continuous motion desktop-focused (`>= 1024 px`) with zero layout shift.
 
 ## Token source
 
