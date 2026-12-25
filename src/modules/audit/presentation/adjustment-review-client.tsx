@@ -58,10 +58,14 @@ export function buildRejectAdjustmentPayload(input: {
         readonly rejectionReasonExplanation: string | null;
       };
     }
-  | { readonly ok: false; readonly message: string } {
+  | { readonly ok: false; readonly messageKey: string; readonly message: string } {
   const trimmed = input.rejectionReasonExplanation?.trim() ?? "";
   if (input.rejectionReasonCode === "other" && trimmed.length === 0) {
-    return { ok: false, message: "Explanation is required when rejection reason is other." };
+    return {
+      ok: false,
+      messageKey: "audit.validation.rejectionExplanationRequired",
+      message: "Explanation is required when rejection reason is other.",
+    };
   }
   return {
     ok: true,
@@ -191,7 +195,7 @@ export function AdjustmentReviewClient({
       rejectionReasonExplanation,
     });
     if (!built.ok) {
-      setErrorMsg(built.message);
+      setErrorMsg(t(built.messageKey));
       return;
     }
     startTransition(async () => {
@@ -299,7 +303,8 @@ export function AdjustmentReviewClient({
                   className="flex items-center justify-between rounded border border-[var(--color-border)] px-3 py-2"
                 >
                   <span>
-                    SKU {line.skuId.slice(0, 8)} ({line.qualityStatus})
+                    SKU {line.skuId.slice(0, 8)} (
+                    {t(`audit.adjustments.qualityStatuses.${line.qualityStatus}`)})
                   </span>
                   <span className="font-medium">
                     {t("audit.adjustments.columnCountedQty")}: {line.countedQuantity}
@@ -334,7 +339,7 @@ export function AdjustmentReviewClient({
               {
                 key: "quality",
                 header: t("audit.adjustments.columnQuality"),
-                renderCell: (line) => line.qualityStatus,
+                renderCell: (line) => t(`audit.adjustments.qualityStatuses.${line.qualityStatus}`),
               },
               {
                 key: "expected",

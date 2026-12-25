@@ -39,10 +39,14 @@ export function buildLayerManualHoldPayload(input: {
         readonly note: string | null;
       };
     }
-  | { readonly ok: false; readonly message: string } {
+  | { readonly ok: false; readonly messageKey: string; readonly message: string } {
   const trimmed = input.note?.trim() ?? "";
   if (input.reasonCode === "other" && trimmed.length === 0) {
-    return { ok: false, message: "Note is required when reason code is other." };
+    return {
+      ok: false,
+      messageKey: "audit.validation.manualHoldNoteRequired",
+      message: "Note is required when reason code is other.",
+    };
   }
   return {
     ok: true,
@@ -66,10 +70,14 @@ export function buildReleaseHoldPayload(input: {
         readonly releaseNote: string | null;
       };
     }
-  | { readonly ok: false; readonly message: string } {
+  | { readonly ok: false; readonly messageKey: string; readonly message: string } {
   const trimmed = input.releaseNote?.trim() ?? "";
   if (input.releaseReasonCode === "other" && trimmed.length === 0) {
-    return { ok: false, message: "Release note is required when release reason code is other." };
+    return {
+      ok: false,
+      messageKey: "audit.validation.releaseHoldNoteRequired",
+      message: "Release note is required when release reason code is other.",
+    };
   }
   return {
     ok: true,
@@ -124,7 +132,7 @@ export function FreezeHoldDialog({
     setErrorMessage(null);
     const built = buildLayerManualHoldPayload({ reasonCode: manualReasonCode, note: manualNote });
     if (!built.ok) {
-      setErrorMessage(built.message);
+      setErrorMessage(t(built.messageKey));
       return;
     }
 
@@ -148,7 +156,7 @@ export function FreezeHoldDialog({
       releaseNote,
     });
     if (!built.ok) {
-      setErrorMessage(built.message);
+      setErrorMessage(t(built.messageKey));
       return;
     }
 

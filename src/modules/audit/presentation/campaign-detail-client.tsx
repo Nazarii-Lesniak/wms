@@ -123,7 +123,9 @@ export function CampaignDetailClient({
             <div className="space-y-1">
               <p className="font-mono text-sm font-medium">{bin.binId.slice(0, 8)}</p>
               <div className="flex flex-wrap gap-1.5">
-                <StatusBadge variant="neutral">{bin.linkStatus}</StatusBadge>
+                <StatusBadge variant="neutral">
+                  {t(`audit.campaigns.linkStatuses.${bin.linkStatus}`)}
+                </StatusBadge>
                 {bin.isSharedLink ? (
                   <StatusBadge variant="info">{t("audit.campaigns.sharedBadge")}</StatusBadge>
                 ) : null}

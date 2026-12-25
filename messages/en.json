@@ -1486,6 +1486,12 @@
         "bins": "Selected Bins",
         "zone_range": "Zone & Aisle Range",
         "sku_union": "Bins Holding SKUs"
+      },
+      "linkStatuses": {
+        "active": "Active",
+        "completed": "Completed",
+        "cancelled": "Cancelled",
+        "detached": "Detached"
       }
     },
     "recounts": {
@@ -1579,6 +1585,11 @@
         "shorted": "Shorted",
         "missing_in_full": "Missing in Full",
         "surplus": "Surplus"
+      },
+      "qualityStatuses": {
+        "good": "Good",
+        "defect": "Defect",
+        "quarantine": "Quarantine"
       }
     },
     "freezeHolds": {
@@ -1621,6 +1632,21 @@
       "role_changed": "Role changed",
       "stalled_cart": "Stalled cart",
       "other": "Other"
+    },
+    "validation": {
+      "manualHoldNoteRequired": "Note is required when reason code is other.",
+      "releaseHoldNoteRequired": "Release note is required when release reason code is other.",
+      "campaignTitleRequired": "Campaign title is required.",
+      "campaignBinsRequired": "Select at least one active Storage Bin.",
+      "campaignBinsMax": "Cannot target more than {max} Bins.",
+      "campaignZoneRequired": "Select a Storage Zone.",
+      "campaignSkusRequired": "Select at least one SKU.",
+      "reclaimExplanationRequired": "Explanation is required when reason code is other.",
+      "countQuantityMin": "Quantity must be an integer of at least 1.",
+      "countBatchRequired": "Batch is required for batch-tracked SKUs (use Unmatched Finding if unrecognized).",
+      "emptyBinConfirmRequired": "Confirm the empty-Bin declaration before submitting zero scanned lines.",
+      "unmatchedFindingInvalid": "Unmatched finding requires a scanned SKU code and integer quantity >= 1.",
+      "rejectionExplanationRequired": "Explanation is required when rejection reason is other."
     },
     "errors": {
       "staleClaimToken": "Task was reclaimed by a supervisor. Local draft cleared.",

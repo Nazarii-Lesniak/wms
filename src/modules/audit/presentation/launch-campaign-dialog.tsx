@@ -33,24 +33,50 @@ export function buildLaunchCampaignPayload(input: {
         readonly targetSkuIds: readonly string[];
       };
     }
-  | { readonly ok: false; readonly message: string } {
+  | {
+      readonly ok: false;
+      readonly messageKey: string;
+      readonly messageParams?: Readonly<Record<string, number>>;
+      readonly message: string;
+    } {
   const title = input.title.trim();
   if (!title) {
-    return { ok: false, message: "Campaign title is required." };
+    return {
+      ok: false,
+      messageKey: "audit.validation.campaignTitleRequired",
+      message: "Campaign title is required.",
+    };
   }
   const binIds = input.binIds ?? [];
   const targetSkuIds = input.targetSkuIds ?? [];
   if (input.selectionMode === "bins" && binIds.length === 0) {
-    return { ok: false, message: "Select at least one active Storage Bin." };
+    return {
+      ok: false,
+      messageKey: "audit.validation.campaignBinsRequired",
+      message: "Select at least one active Storage Bin.",
+    };
   }
   if (binIds.length > MAX_CAMPAIGN_BINS) {
-    return { ok: false, message: `Cannot target more than ${MAX_CAMPAIGN_BINS} Bins.` };
+    return {
+      ok: false,
+      messageKey: "audit.validation.campaignBinsMax",
+      messageParams: { max: MAX_CAMPAIGN_BINS },
+      message: `Cannot target more than ${MAX_CAMPAIGN_BINS} Bins.`,
+    };
   }
   if (input.selectionMode === "zone_range" && !input.targetZoneId) {
-    return { ok: false, message: "Select a Storage Zone." };
+    return {
+      ok: false,
+      messageKey: "audit.validation.campaignZoneRequired",
+      message: "Select a Storage Zone.",
+    };
   }
   if (input.selectionMode === "sku_union" && targetSkuIds.length === 0) {
-    return { ok: false, message: "Select at least one SKU." };
+    return {
+      ok: false,
+      messageKey: "audit.validation.campaignSkusRequired",
+      message: "Select at least one SKU.",
+    };
   }
 
   return {
@@ -122,7 +148,9 @@ export function LaunchCampaignDialog({
       targetSkuIds: selectedSkuIds,
     });
     if (!built.ok) {
-      setErrorMessage(built.message);
+      setErrorMessage(
+        built.messageParams ? t(built.messageKey, built.messageParams) : t(built.messageKey),
+      );
       return;
     }
 

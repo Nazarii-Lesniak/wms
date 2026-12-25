@@ -66,13 +66,20 @@ export function validateBlindCountLineInput(input: {
   readonly quantity: number;
   readonly trackBatches: boolean;
   readonly batchId: string | null;
-}): { readonly ok: true } | { readonly ok: false; readonly message: string } {
+}):
+  | { readonly ok: true }
+  | { readonly ok: false; readonly messageKey: string; readonly message: string } {
   if (!Number.isInteger(input.quantity) || input.quantity < 1) {
-    return { ok: false, message: "Quantity must be an integer of at least 1." };
+    return {
+      ok: false,
+      messageKey: "audit.validation.countQuantityMin",
+      message: "Quantity must be an integer of at least 1.",
+    };
   }
   if (input.trackBatches && !input.batchId?.trim()) {
     return {
       ok: false,
+      messageKey: "audit.validation.countBatchRequired",
       message: "Batch is required for batch-tracked SKUs (use Unmatched Finding if unrecognized).",
     };
   }
@@ -83,7 +90,9 @@ export function validateBlindCountSubmit(input: {
   readonly confirmedEmptyBin: boolean;
   readonly countedLines: readonly BlindCountDraftLine[];
   readonly unmatchedFindings: readonly BlindCountDraftUnmatchedFinding[];
-}): { readonly ok: true } | { readonly ok: false; readonly message: string } {
+}):
+  | { readonly ok: true }
+  | { readonly ok: false; readonly messageKey: string; readonly message: string } {
   if (
     input.countedLines.length === 0 &&
     input.unmatchedFindings.length === 0 &&
@@ -91,6 +100,7 @@ export function validateBlindCountSubmit(input: {
   ) {
     return {
       ok: false,
+      messageKey: "audit.validation.emptyBinConfirmRequired",
       message: "Confirm the empty-Bin declaration before submitting zero scanned lines.",
     };
   }
@@ -222,7 +232,7 @@ export function BlindCountTerminalClient({
       batchId: batchId.trim() || null,
     });
     if (!check.ok) {
-      setErrorMsg(check.message);
+      setErrorMsg(t(check.messageKey));
       return;
     }
 
@@ -245,7 +255,7 @@ export function BlindCountTerminalClient({
     setErrorMsg(null);
     const parsedQty = Number(findingQuantity);
     if (!Number.isInteger(parsedQty) || parsedQty < 1 || !findingSkuCode.trim()) {
-      setErrorMsg("Unmatched finding requires a scanned SKU code and integer quantity >= 1.");
+      setErrorMsg(t("audit.validation.unmatchedFindingInvalid"));
       return;
     }
     const nextFindings: BlindCountDraftUnmatchedFinding[] = [
@@ -274,7 +284,7 @@ export function BlindCountTerminalClient({
       unmatchedFindings,
     });
     if (!check.ok) {
-      setErrorMsg(check.message);
+      setErrorMsg(t(check.messageKey));
       return;
     }
 

@@ -19,10 +19,14 @@ export function buildReclaimRecountPayload(input: {
         readonly reasonExplanation: string | null;
       };
     }
-  | { readonly ok: false; readonly message: string } {
+  | { readonly ok: false; readonly messageKey: string; readonly message: string } {
   const trimmed = input.reasonExplanation?.trim() ?? "";
   if (input.reasonCode === "other" && trimmed.length === 0) {
-    return { ok: false, message: "Explanation is required when reason code is other." };
+    return {
+      ok: false,
+      messageKey: "audit.validation.reclaimExplanationRequired",
+      message: "Explanation is required when reason code is other.",
+    };
   }
   return {
     ok: true,
@@ -62,7 +66,7 @@ export function ReclaimRecountDialog({
     setErrorMessage(null);
     const built = buildReclaimRecountPayload({ reasonCode, reasonExplanation });
     if (!built.ok) {
-      setErrorMessage(built.message);
+      setErrorMessage(t(built.messageKey));
       return;
     }
 

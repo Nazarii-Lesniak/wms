@@ -1486,6 +1486,12 @@
         "bins": "Вибрані комірки",
         "zone_range": "Зона та діапазон проходів",
         "sku_union": "Комірки за SKU"
+      },
+      "linkStatuses": {
+        "active": "Активно",
+        "completed": "Завершено",
+        "cancelled": "Скасовано",
+        "detached": "Від'єднано"
       }
     },
     "recounts": {
@@ -1579,6 +1585,11 @@
         "shorted": "Нестача",
         "missing_in_full": "Відсутній повністю",
         "surplus": "Надлишок"
+      },
+      "qualityStatuses": {
+        "good": "Придатний",
+        "defect": "Брак",
+        "quarantine": "Карантин"
       }
     },
     "freezeHolds": {
@@ -1621,6 +1632,21 @@
       "role_changed": "Змінено роль",
       "stalled_cart": "Затриманий візок",
       "other": "Інше"
+    },
+    "validation": {
+      "manualHoldNoteRequired": "Для причини «Інше» потрібно вказати примітку.",
+      "releaseHoldNoteRequired": "Для причини розблокування «Інше» потрібно вказати примітку.",
+      "campaignTitleRequired": "Вкажіть назву кампанії.",
+      "campaignBinsRequired": "Оберіть щонайменше одну активну комірку зберігання.",
+      "campaignBinsMax": "Неможливо обрати більше ніж {max} комірок.",
+      "campaignZoneRequired": "Оберіть зону зберігання.",
+      "campaignSkusRequired": "Оберіть щонайменше один SKU.",
+      "reclaimExplanationRequired": "Для причини «Інше» потрібно вказати пояснення.",
+      "countQuantityMin": "Кількість має бути цілим числом не менше 1.",
+      "countBatchRequired": "Для партійного SKU потрібна партія (якщо нерозпізнана — додайте невідповідну знахідку).",
+      "emptyBinConfirmRequired": "Підтвердіть, що комірка порожня, перед поданням без рядків.",
+      "unmatchedFindingInvalid": "Для невідповідної знахідки потрібен код SKU та ціла кількість >= 1.",
+      "rejectionExplanationRequired": "Для причини відхилення «Інше» потрібно вказати пояснення."
     },
     "errors": {
       "staleClaimToken": "Завдання було відкликано супервізором. Чернетку очищено.",
