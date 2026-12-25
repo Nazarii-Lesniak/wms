@@ -9,8 +9,8 @@ files_hint: ["src/shared/seo/site-url.ts", "src/shared/seo/metadata.ts", "src/sh
 owner: "Tech Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T1 — Add SEO helpers, crawler routes, and proxy noindex + direct invalid-locale 404
