@@ -130,7 +130,8 @@ test.describe("T20: sandbox-dashboards desktop & mobile E2E", () => {
     await page.goto(`${warehouseBasePath}/analytics`);
     await expect(page.getByText(/Management Role Required/i)).toBeVisible();
     await page.goto(`${warehouseBasePath}`);
-    await expect(page.getByText(/Stocked active SKUs/i)).toBeVisible();
+    await expect(page.getByText(/Blind Recount Queue/i)).toBeVisible();
+    await expect(page.getByText(/Stocked active SKUs/i)).toBeHidden();
 
     // Switch back to Warehouse Manager for settings/reset
     await roleSwitcher.selectOption("warehouse_manager");
@@ -145,14 +146,19 @@ test.describe("T20: sandbox-dashboards desktop & mobile E2E", () => {
     const resetButton = page.getByRole("button", { name: /sandbox reset/i });
     await expect(resetButton).toBeVisible();
     await resetButton.click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    const confirmResetButton = page.getByRole("button", { name: /confirm reset/i });
+    const resetDialog = page.getByRole("dialog");
+    await expect(resetDialog).toBeVisible();
+    const confirmResetButton = resetDialog.getByRole("button", { name: /confirm reset/i });
     if (await confirmResetButton.isEnabled()) {
       await confirmResetButton.click();
       await page.waitForURL(/notice=sandbox_reset/);
       await expect(page.getByText(/reset to a fresh baseline/i)).toBeVisible();
     } else {
-      await page.getByRole("button", { name: /cancel/i }).click();
+      await resetDialog
+        .getByRole("button", { name: /^cancel$/i })
+        .filter({ hasText: /^cancel$/i })
+        .click();
+      await expect(resetDialog).toBeHidden();
     }
 
     // SCR-06 Danger Zone modal verification under System Administrator
@@ -161,7 +167,8 @@ test.describe("T20: sandbox-dashboards desktop & mobile E2E", () => {
     await expect(roleSwitcher).toHaveValue("system_administrator");
     await page.waitForLoadState("networkidle");
 
-    await expect(page.getByText(/danger zone/i)).toBeVisible();
+    const dangerZoneHeading = page.getByRole("heading", { name: /danger zone/i });
+    await expect(dangerZoneHeading).toBeVisible();
     const deleteWarehouseButton = page.getByRole("button", {
       name: /delete warehouse permanently/i,
     });
@@ -178,11 +185,15 @@ test.describe("T20: sandbox-dashboards desktop & mobile E2E", () => {
       .getByLabel(/type the exact warehouse name to confirm/i)
       .fill("Wrong Warehouse Name");
     await expect(confirmDeleteButton).toBeDisabled();
-    await dangerDialog.getByRole("button", { name: /cancel/i }).click();
+    await dangerDialog
+      .getByRole("button", { name: /^cancel$/i })
+      .filter({ hasText: /^cancel$/i })
+      .click();
     await expect(dangerDialog).toBeHidden();
 
     await roleSwitcher.selectOption("warehouse_manager");
     await expect(roleSwitcher).toHaveValue("warehouse_manager");
+    await expect(dangerZoneHeading).toBeHidden();
 
     const clsValue = await page.evaluate(
       () => (window as unknown as { __wmsClsValue?: number }).__wmsClsValue ?? 0,
