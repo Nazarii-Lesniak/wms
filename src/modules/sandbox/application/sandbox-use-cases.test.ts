@@ -12,6 +12,7 @@ function makeMockPorts(overrides: Partial<SandboxPorts> = {}): SandboxPorts {
     isSandbox: true,
     sandboxSeededAt: new Date("2026-12-01T12:00:00.000Z"),
     createdAt: new Date("2026-12-01T12:00:00.000Z"),
+    updatedAt: new Date("2026-12-01T12:00:00.000Z"),
   };
 
   return {
@@ -26,12 +27,29 @@ function makeMockPorts(overrides: Partial<SandboxPorts> = {}): SandboxPorts {
     createSandboxWarehouseRowInTx: vi.fn().mockResolvedValue({ created: true, warehouse }),
     tryAcquireExclusiveLockInTx: vi.fn().mockResolvedValue(true),
     wipeOperationalDataInTx: vi.fn().mockResolvedValue(undefined),
-    seedBaselineInTx: vi.fn().mockResolvedValue({ ledgerDiscrepancyCount: 0 }),
-    inspectOwnerActiveWorkInTx: vi.fn().mockResolvedValue({
-      hasActiveTask: false,
-      activeCartItemCount: 0,
+    seedBaselineInTx: vi.fn().mockResolvedValue({
+      ledgerDiscrepancyCount: 0,
+      ownerInProgressTaskCount: 1,
+      frozenBinsMissingHoldCount: 0,
+      openPutawayTasksMissingCommitmentCount: 0,
     }),
-    checkResetCooldown: vi.fn().mockResolvedValue({ allowed: true, retryAfterSeconds: 0 }),
+    inspectOwnerActiveWorkInTx: vi.fn().mockResolvedValue({
+      hasActiveInProgressTask: false,
+      activeTaskId: null,
+      activeTaskType: null,
+      hasNonEmptyCart: false,
+      cartItemCount: 0,
+    }),
+    checkResetCooldown: vi.fn().mockResolvedValue({
+      canResetNow: true,
+      shortCooldownSeconds: 60,
+      shortCooldownRemainingSeconds: 0,
+      dailyResetsLimit: 10,
+      dailyResetsUsed: 0,
+      dailyResetsRemaining: 10,
+      retryAfterSeconds: 0,
+      triggeringScope: null,
+    }),
     recordResetCommitInTx: vi.fn().mockResolvedValue(undefined),
     updateLastVisitedWarehouse: vi.fn().mockResolvedValue(undefined),
     ...overrides,
@@ -72,6 +90,7 @@ describe("T11: sandbox status, provision, preflight, and reset use-cases", () =>
       isSandbox: true,
       sandboxSeededAt: new Date("2026-12-20T12:00:00.000Z"),
       createdAt: new Date("2026-12-20T12:00:00.000Z"),
+      updatedAt: new Date("2026-12-20T12:00:00.000Z"),
     };
     const duplicateUseCases = createSandboxUseCases(
       makeMockPorts({
@@ -138,8 +157,11 @@ describe("T11: sandbox status, provision, preflight, and reset use-cases", () =>
     const preflight = await createSandboxUseCases(
       makeMockPorts({
         inspectOwnerActiveWorkInTx: vi.fn().mockResolvedValue({
-          hasActiveTask: true,
-          activeCartItemCount: 3,
+          hasActiveInProgressTask: true,
+          activeTaskId: "01950000-0000-7000-8000-000000000777",
+          activeTaskType: "blind_recount",
+          hasNonEmptyCart: true,
+          cartItemCount: 3,
         }),
       }),
     ).getSandboxResetPreflight(userId, warehouseId);
@@ -147,14 +169,61 @@ describe("T11: sandbox status, provision, preflight, and reset use-cases", () =>
     if (preflight.ok) {
       expect(preflight.value.requiresVerbatimName).toBe(false);
       expect(preflight.value.ageDays).toBe(24);
-      expect(preflight.value.activeWorkWarning.hasActiveTask).toBe(true);
-      expect(preflight.value.activeWorkWarning.activeCartItemCount).toBe(3);
+      expect(preflight.value.activeWorkWarning.hasActiveInProgressTask).toBe(true);
+      expect(preflight.value.activeWorkWarning.cartItemCount).toBe(3);
+      expect(preflight.value.cooldown.canResetNow).toBe(true);
+      expect(preflight.value.cooldown.dailyResetsLimit).toBe(10);
     }
   });
 
-  it("resetSandboxWarehouse handles 429 cooldown, 409 lock contention, reconciliation failure, and happy path", async () => {
+  it("resetSandboxWarehouse enforces membership/ownership/isSandbox before cooldown, handles 429 scope, 409 lock, reconciliation, and happy path", async () => {
+    const blockedCooldownMock = vi.fn().mockResolvedValue({
+      canResetNow: false,
+      shortCooldownSeconds: 60,
+      shortCooldownRemainingSeconds: 42,
+      dailyResetsLimit: 10,
+      dailyResetsUsed: 1,
+      dailyResetsRemaining: 9,
+      retryAfterSeconds: 42,
+      triggeringScope: "sandbox_reset_short",
+    });
+
+    const nonMemberOnCooldown = await createSandboxUseCases(
+      makeMockPorts({
+        findWarehouseAndMembershipInTx: vi.fn().mockResolvedValue(null),
+        checkResetCooldown: blockedCooldownMock,
+      }),
+    ).resetSandboxWarehouse(userId, warehouseId, "uk");
+    expect(nonMemberOnCooldown.ok).toBe(false);
+    if (!nonMemberOnCooldown.ok) expect(nonMemberOnCooldown.error.code).toBe("NOT_FOUND");
+    expect(blockedCooldownMock).not.toHaveBeenCalled();
+
+    const customOnCooldown = await createSandboxUseCases(
+      makeMockPorts({
+        findWarehouseAndMembershipInTx: vi.fn().mockResolvedValue({
+          warehouse: {
+            id: warehouseId,
+            ownerId: userId,
+            name: "Custom",
+            timezone: "Europe/Kyiv",
+            isSandbox: false,
+            sandboxSeededAt: null,
+            createdAt: new Date("2026-12-01T12:00:00.000Z"),
+            updatedAt: new Date("2026-12-01T12:00:00.000Z"),
+          },
+          membership: { isOwner: true, activeRole: "warehouse_manager" },
+        }),
+        checkResetCooldown: blockedCooldownMock,
+      }),
+    ).resetSandboxWarehouse(userId, warehouseId, "uk");
+    expect(customOnCooldown.ok).toBe(false);
+    if (!customOnCooldown.ok) {
+      expect(customOnCooldown.error.details?.reason).toBe("sandbox.not_sandbox_warehouse");
+    }
+    expect(blockedCooldownMock).not.toHaveBeenCalled();
+
     const cooldownPorts = makeMockPorts({
-      checkResetCooldown: vi.fn().mockResolvedValue({ allowed: false, retryAfterSeconds: 42 }),
+      checkResetCooldown: blockedCooldownMock,
     });
     const cooldownRes = await createSandboxUseCases(cooldownPorts).resetSandboxWarehouse(
       userId,
@@ -165,6 +234,7 @@ describe("T11: sandbox status, provision, preflight, and reset use-cases", () =>
     if (!cooldownRes.ok) {
       expect(cooldownRes.error.code).toBe("RATE_LIMITED");
       expect(cooldownRes.error.details?.reason).toBe("sandbox.reset_cooldown_active");
+      expect(cooldownRes.error.details?.scope).toBe("sandbox_reset_short");
     }
     expect(cooldownPorts.recordResetCommitInTx).not.toHaveBeenCalled();
 
@@ -184,7 +254,12 @@ describe("T11: sandbox status, provision, preflight, and reset use-cases", () =>
     expect(lockPorts.recordResetCommitInTx).not.toHaveBeenCalled();
 
     const driftPorts = makeMockPorts({
-      seedBaselineInTx: vi.fn().mockResolvedValue({ ledgerDiscrepancyCount: 2 }),
+      seedBaselineInTx: vi.fn().mockResolvedValue({
+        ledgerDiscrepancyCount: 2,
+        ownerInProgressTaskCount: 1,
+        frozenBinsMissingHoldCount: 0,
+        openPutawayTasksMissingCommitmentCount: 0,
+      }),
     });
     const driftRes = await createSandboxUseCases(driftPorts).resetSandboxWarehouse(
       userId,
@@ -210,6 +285,9 @@ describe("T11: sandbox status, provision, preflight, and reset use-cases", () =>
       expect(happyRes.value.clearActiveWorkBanner).toBe(true);
       expect(happyRes.value.clearClientCache).toBe(true);
       expect(happyRes.value.reconciliation.ledgerDiscrepancyCount).toBe(0);
+      expect(happyRes.value.reconciliation.ownerInProgressTaskCount).toBe(1);
+      expect(happyRes.value.cooldown.shortCooldownRemainingSeconds).toBe(60);
+      expect(happyRes.value.cooldown.dailyResetsUsed).toBe(1);
     }
     expect(happyPorts.recordResetCommitInTx).toHaveBeenCalledTimes(1);
   });

@@ -9,8 +9,14 @@ import {
 } from "../domain";
 
 export interface CooldownCheckResult {
-  readonly allowed: boolean;
+  readonly canResetNow: boolean;
+  readonly shortCooldownSeconds: number;
+  readonly shortCooldownRemainingSeconds: number;
+  readonly dailyResetsLimit: number;
+  readonly dailyResetsUsed: number;
+  readonly dailyResetsRemaining: number;
   readonly retryAfterSeconds: number;
+  readonly triggeringScope: "sandbox_reset_short" | "sandbox_reset_daily" | null;
 }
 
 function hashOwnerKey(ownerUserId: string): string {
@@ -54,15 +60,46 @@ export class SandboxCooldownRepository {
     const dailyCount = Number(row?.daily_count ?? 0);
     const shortRetryAfter = Number(row?.short_retry_after ?? 0);
     const dailyRetryAfter = Number(row?.daily_retry_after ?? 0);
+    const shortCooldownRemainingSeconds = shortCount >= 1 ? Math.max(1, shortRetryAfter) : 0;
+    const dailyResetsUsed = Math.min(SANDBOX_RESET_DAILY_LIMIT, Math.max(0, dailyCount));
+    const dailyResetsRemaining = Math.max(0, SANDBOX_RESET_DAILY_LIMIT - dailyResetsUsed);
 
     if (shortCount >= 1) {
-      return { allowed: false, retryAfterSeconds: Math.max(1, shortRetryAfter) };
+      return {
+        canResetNow: false,
+        shortCooldownSeconds: SANDBOX_RESET_SHORT_COOLDOWN_SECONDS,
+        shortCooldownRemainingSeconds,
+        dailyResetsLimit: SANDBOX_RESET_DAILY_LIMIT,
+        dailyResetsUsed,
+        dailyResetsRemaining,
+        retryAfterSeconds: shortCooldownRemainingSeconds,
+        triggeringScope: "sandbox_reset_short",
+      };
     }
     if (dailyCount >= SANDBOX_RESET_DAILY_LIMIT) {
-      return { allowed: false, retryAfterSeconds: Math.max(1, dailyRetryAfter) };
+      const retryAfterSeconds = Math.max(1, dailyRetryAfter);
+      return {
+        canResetNow: false,
+        shortCooldownSeconds: SANDBOX_RESET_SHORT_COOLDOWN_SECONDS,
+        shortCooldownRemainingSeconds: 0,
+        dailyResetsLimit: SANDBOX_RESET_DAILY_LIMIT,
+        dailyResetsUsed,
+        dailyResetsRemaining: 0,
+        retryAfterSeconds,
+        triggeringScope: "sandbox_reset_daily",
+      };
     }
 
-    return { allowed: true, retryAfterSeconds: 0 };
+    return {
+      canResetNow: true,
+      shortCooldownSeconds: SANDBOX_RESET_SHORT_COOLDOWN_SECONDS,
+      shortCooldownRemainingSeconds: 0,
+      dailyResetsLimit: SANDBOX_RESET_DAILY_LIMIT,
+      dailyResetsUsed,
+      dailyResetsRemaining,
+      retryAfterSeconds: 0,
+      triggeringScope: null,
+    };
   }
 
   async recordResetCommitInTx(

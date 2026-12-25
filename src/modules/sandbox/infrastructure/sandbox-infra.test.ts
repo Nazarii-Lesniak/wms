@@ -86,6 +86,7 @@ describe("T10: sandbox infrastructure adapters", () => {
           where: vi.fn().mockResolvedValue([]),
         })),
       })),
+      execute: vi.fn().mockResolvedValue({ rows: [{}] }),
     };
 
     const repo = new SandboxWipeAndSeedRepository();
@@ -154,7 +155,16 @@ describe("T10: sandbox infrastructure adapters", () => {
       }),
     };
     const allowed = await repo.checkResetCooldown("user-1", now, mockDbAllowed as never);
-    expect(allowed).toEqual({ allowed: true, retryAfterSeconds: 0 });
+    expect(allowed).toEqual({
+      canResetNow: true,
+      shortCooldownSeconds: 60,
+      shortCooldownRemainingSeconds: 0,
+      dailyResetsLimit: 10,
+      dailyResetsUsed: 2,
+      dailyResetsRemaining: 8,
+      retryAfterSeconds: 0,
+      triggeringScope: null,
+    });
 
     const mockDbBlocked = {
       execute: vi.fn().mockResolvedValue({
@@ -164,7 +174,16 @@ describe("T10: sandbox infrastructure adapters", () => {
       }),
     };
     const blocked = await repo.checkResetCooldown("user-1", now, mockDbBlocked as never);
-    expect(blocked).toEqual({ allowed: false, retryAfterSeconds: 45 });
+    expect(blocked).toEqual({
+      canResetNow: false,
+      shortCooldownSeconds: 60,
+      shortCooldownRemainingSeconds: 45,
+      dailyResetsLimit: 10,
+      dailyResetsUsed: 2,
+      dailyResetsRemaining: 8,
+      retryAfterSeconds: 45,
+      triggeringScope: "sandbox_reset_short",
+    });
 
     const executedQueries: unknown[] = [];
     const mockTx = {

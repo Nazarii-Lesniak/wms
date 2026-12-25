@@ -20,6 +20,7 @@ export {
   type SandboxInventoryLedgerEntryInput,
   type SandboxInventoryPutawayRuleInput,
   type SandboxInventoryQuantInput,
+  type SandboxReconciliationSummary,
   type SeedSandboxInventoryInput,
   seedSandboxInventoryInTx,
   wipeWarehouseInventoryInTx,

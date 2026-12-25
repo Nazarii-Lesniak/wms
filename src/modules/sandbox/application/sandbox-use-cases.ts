@@ -3,6 +3,7 @@ import { isValidUuid } from "@/shared/ids";
 import {
   buildDeterministicSandboxBaseline,
   SANDBOX_AGE_NUDGE_THRESHOLD_DAYS,
+  SANDBOX_RESET_DAILY_LIMIT,
   SANDBOX_RESET_SHORT_COOLDOWN_SECONDS,
   type SandboxBaselineSummary,
   sandboxNotSandboxWarehouseError,
@@ -12,21 +13,48 @@ import {
   sandboxResetFailedError,
   sandboxResetInProgressError,
 } from "../domain";
-import type { SandboxPorts, SandboxWarehouseRow } from "./ports";
+import type {
+  SandboxActiveWorkWarningDto,
+  SandboxCooldownCheckDto,
+  SandboxPorts,
+  SandboxReconciliationDto,
+  SandboxWarehouseRow,
+} from "./ports";
+
+export interface SandboxWarehouseSummaryDto {
+  readonly id: string;
+  readonly name: string;
+  readonly timezone: string;
+  readonly isSandbox: true;
+  readonly sandboxSeededAt: string | null;
+  readonly ageDays: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface SandboxCooldownStatusDto {
+  readonly canResetNow: boolean;
+  readonly shortCooldownSeconds: number;
+  readonly shortCooldownRemainingSeconds: number;
+  readonly dailyResetsLimit: number;
+  readonly dailyResetsUsed: number;
+  readonly dailyResetsRemaining: number;
+  readonly retryAfterSeconds: number;
+}
 
 export interface SandboxStatusDto {
   readonly exists: boolean;
-  readonly warehouse: SandboxWarehouseRow | null;
+  readonly warehouse: SandboxWarehouseSummaryDto | null;
 }
 
 export interface ProvisionSandboxResultDto {
   readonly created: boolean;
-  readonly warehouse: SandboxWarehouseRow;
+  readonly warehouse: SandboxWarehouseSummaryDto;
   readonly initialActiveRole: "warehouse_manager";
   readonly unrestrictedRoleSwitcher: true;
   readonly redirectPath: string;
   readonly baselineSummary: SandboxBaselineSummary | null;
-  readonly reconciliation: { readonly ledgerDiscrepancyCount: number } | null;
+  readonly reconciliation: SandboxReconciliationDto | null;
 }
 
 export interface SandboxResetPreflightDto {
@@ -36,34 +64,53 @@ export interface SandboxResetPreflightDto {
   readonly ageDays: number;
   readonly ageNudgeThresholdDays: number;
   readonly requiresVerbatimName: false;
-  readonly activeWorkWarning: {
-    readonly hasActiveTask: boolean;
-    readonly activeCartItemCount: number;
-  };
+  readonly activeWorkWarning: SandboxActiveWorkWarningDto;
   readonly isResetInProgress: boolean;
-  readonly cooldown: {
-    readonly allowed: boolean;
-    readonly retryAfterSeconds: number;
-    readonly cooldownSeconds: number;
-  };
+  readonly cooldown: SandboxCooldownStatusDto;
 }
 
 export interface SandboxResetResultDto {
-  readonly warehouse: SandboxWarehouseRow;
+  readonly warehouse: SandboxWarehouseSummaryDto;
   readonly activeRole: "warehouse_manager";
   readonly clearActiveWorkBanner: true;
   readonly clearClientCache: true;
   readonly redirectPath: string;
   readonly baselineSummary: SandboxBaselineSummary;
-  readonly reconciliation: { readonly ledgerDiscrepancyCount: number };
-  readonly cooldown: {
-    readonly cooldownSeconds: number;
-  };
+  readonly reconciliation: SandboxReconciliationDto;
+  readonly cooldown: SandboxCooldownStatusDto;
 }
 
 function computeAgeDays(warehouse: SandboxWarehouseRow, now: Date): number {
   const reference = warehouse.sandboxSeededAt ?? warehouse.createdAt;
   return Math.max(0, Math.floor((now.getTime() - reference.getTime()) / 86_400_000));
+}
+
+function toWarehouseSummaryDto(
+  warehouse: SandboxWarehouseRow,
+  now: Date,
+): SandboxWarehouseSummaryDto {
+  return {
+    id: warehouse.id,
+    name: warehouse.name,
+    timezone: warehouse.timezone,
+    isSandbox: true,
+    sandboxSeededAt: warehouse.sandboxSeededAt?.toISOString() ?? null,
+    ageDays: computeAgeDays(warehouse, now),
+    createdAt: warehouse.createdAt.toISOString(),
+    updatedAt: warehouse.updatedAt.toISOString(),
+  };
+}
+
+function toPublicCooldownStatus(cooldown: SandboxCooldownCheckDto): SandboxCooldownStatusDto {
+  return {
+    canResetNow: cooldown.canResetNow,
+    shortCooldownSeconds: cooldown.shortCooldownSeconds,
+    shortCooldownRemainingSeconds: cooldown.shortCooldownRemainingSeconds,
+    dailyResetsLimit: cooldown.dailyResetsLimit,
+    dailyResetsUsed: cooldown.dailyResetsUsed,
+    dailyResetsRemaining: cooldown.dailyResetsRemaining,
+    retryAfterSeconds: cooldown.retryAfterSeconds,
+  };
 }
 
 export function createSandboxUseCases(ports: SandboxPorts) {
@@ -72,10 +119,11 @@ export function createSandboxUseCases(ports: SandboxPorts) {
       if (!isValidUuid(userId)) {
         return err(createAppError("UNAUTHORIZED", "Authentication required."));
       }
+      const now = ports.now();
       const warehouse = await ports.findSandboxByOwner(userId);
       return ok({
         exists: warehouse !== null,
-        warehouse,
+        warehouse: warehouse ? toWarehouseSummaryDto(warehouse, now) : null,
       });
     },
 
@@ -101,7 +149,7 @@ export function createSandboxUseCases(ports: SandboxPorts) {
         if (!createdRow.created) {
           return ok({
             created: false,
-            warehouse: createdRow.warehouse,
+            warehouse: toWarehouseSummaryDto(createdRow.warehouse, now),
             initialActiveRole: "warehouse_manager",
             unrestrictedRoleSwitcher: true,
             redirectPath: `/${locale}/w/${createdRow.warehouse.id}`,
@@ -118,10 +166,14 @@ export function createSandboxUseCases(ports: SandboxPorts) {
 
         return ok({
           created: true,
-          warehouse: {
-            ...createdRow.warehouse,
-            sandboxSeededAt: now,
-          },
+          warehouse: toWarehouseSummaryDto(
+            {
+              ...createdRow.warehouse,
+              sandboxSeededAt: now,
+              updatedAt: now,
+            },
+            now,
+          ),
           initialActiveRole: "warehouse_manager",
           unrestrictedRoleSwitcher: true,
           redirectPath: `/${locale}/w/${createdRow.warehouse.id}`,
@@ -147,7 +199,6 @@ export function createSandboxUseCases(ports: SandboxPorts) {
         return err(createAppError("NOT_FOUND", "Warehouse not found."));
       }
       const now = ports.now();
-      const cooldown = await ports.checkResetCooldown(userId, now);
 
       return ports.withTransaction<SandboxResetPreflightDto>(async (tx) => {
         const found = await ports.findWarehouseAndMembershipInTx(tx, warehouseId, userId);
@@ -161,7 +212,10 @@ export function createSandboxUseCases(ports: SandboxPorts) {
           return err(sandboxNotSandboxWarehouseError());
         }
 
-        const activeWorkWarning = await ports.inspectOwnerActiveWorkInTx(tx, warehouseId, userId);
+        const [activeWorkWarning, cooldown] = await Promise.all([
+          ports.inspectOwnerActiveWorkInTx(tx, warehouseId, userId),
+          ports.checkResetCooldown(userId, now),
+        ]);
 
         return ok({
           warehouseId: found.warehouse.id,
@@ -172,11 +226,7 @@ export function createSandboxUseCases(ports: SandboxPorts) {
           requiresVerbatimName: false,
           activeWorkWarning,
           isResetInProgress: false,
-          cooldown: {
-            allowed: cooldown.allowed,
-            retryAfterSeconds: cooldown.retryAfterSeconds,
-            cooldownSeconds: SANDBOX_RESET_SHORT_COOLDOWN_SECONDS,
-          },
+          cooldown: toPublicCooldownStatus(cooldown),
         });
       });
     },
@@ -194,10 +244,6 @@ export function createSandboxUseCases(ports: SandboxPorts) {
       }
 
       const now = ports.now();
-      const cooldown = await ports.checkResetCooldown(userId, now);
-      if (!cooldown.allowed) {
-        return err(sandboxResetCooldownActiveError(cooldown.retryAfterSeconds));
-      }
 
       return ports.withTransaction<SandboxResetResultDto>(async (tx) => {
         const found = await ports.findWarehouseAndMembershipInTx(tx, warehouseId, userId);
@@ -216,6 +262,16 @@ export function createSandboxUseCases(ports: SandboxPorts) {
           return err(sandboxResetInProgressError());
         }
 
+        const cooldown = await ports.checkResetCooldown(userId, now);
+        if (!cooldown.canResetNow) {
+          return err(
+            sandboxResetCooldownActiveError(
+              cooldown.retryAfterSeconds,
+              cooldown.triggeringScope ?? "sandbox_reset_short",
+            ),
+          );
+        }
+
         await ports.wipeOperationalDataInTx(tx, warehouseId);
         const baseline = buildDeterministicSandboxBaseline(warehouseId, userId, now);
         const reconciliation = await ports.seedBaselineInTx(tx, baseline);
@@ -225,11 +281,18 @@ export function createSandboxUseCases(ports: SandboxPorts) {
 
         await ports.recordResetCommitInTx(tx, userId, now);
 
+        const nextDailyUsed = Math.min(SANDBOX_RESET_DAILY_LIMIT, cooldown.dailyResetsUsed + 1);
+        const nextDailyRemaining = Math.max(0, SANDBOX_RESET_DAILY_LIMIT - nextDailyUsed);
+
         return ok({
-          warehouse: {
-            ...found.warehouse,
-            sandboxSeededAt: now,
-          },
+          warehouse: toWarehouseSummaryDto(
+            {
+              ...found.warehouse,
+              sandboxSeededAt: now,
+              updatedAt: now,
+            },
+            now,
+          ),
           activeRole: "warehouse_manager",
           clearActiveWorkBanner: true,
           clearClientCache: true,
@@ -237,7 +300,13 @@ export function createSandboxUseCases(ports: SandboxPorts) {
           baselineSummary: baseline.summary,
           reconciliation,
           cooldown: {
-            cooldownSeconds: SANDBOX_RESET_SHORT_COOLDOWN_SECONDS,
+            canResetNow: false,
+            shortCooldownSeconds: SANDBOX_RESET_SHORT_COOLDOWN_SECONDS,
+            shortCooldownRemainingSeconds: SANDBOX_RESET_SHORT_COOLDOWN_SECONDS,
+            dailyResetsLimit: SANDBOX_RESET_DAILY_LIMIT,
+            dailyResetsUsed: nextDailyUsed,
+            dailyResetsRemaining: nextDailyRemaining,
+            retryAfterSeconds: SANDBOX_RESET_SHORT_COOLDOWN_SECONDS,
           },
         });
       });

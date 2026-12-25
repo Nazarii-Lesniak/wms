@@ -56,6 +56,7 @@ function buildDefaultSandboxPorts(): SandboxPorts {
           isSandbox: warehouses.isSandbox,
           sandboxSeededAt: warehouses.sandboxSeededAt,
           createdAt: warehouses.createdAt,
+          updatedAt: warehouses.updatedAt,
         })
         .from(warehouses)
         .where(and(eq(warehouses.ownerId, ownerUserId), eq(warehouses.isSandbox, true)))
@@ -74,6 +75,7 @@ function buildDefaultSandboxPorts(): SandboxPorts {
             isSandbox: warehouses.isSandbox,
             sandboxSeededAt: warehouses.sandboxSeededAt,
             createdAt: warehouses.createdAt,
+            updatedAt: warehouses.updatedAt,
           })
           .from(warehouses)
           .where(eq(warehouses.id, warehouseId))
@@ -122,6 +124,7 @@ function buildDefaultSandboxPorts(): SandboxPorts {
           isSandbox: warehouses.isSandbox,
           sandboxSeededAt: warehouses.sandboxSeededAt,
           createdAt: warehouses.createdAt,
+          updatedAt: warehouses.updatedAt,
         });
 
       const insertedWarehouse = inserted[0];
@@ -135,6 +138,7 @@ function buildDefaultSandboxPorts(): SandboxPorts {
             isSandbox: warehouses.isSandbox,
             sandboxSeededAt: warehouses.sandboxSeededAt,
             createdAt: warehouses.createdAt,
+            updatedAt: warehouses.updatedAt,
           })
           .from(warehouses)
           .where(and(eq(warehouses.ownerId, input.ownerId), eq(warehouses.isSandbox, true)))

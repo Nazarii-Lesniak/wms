@@ -9,6 +9,33 @@ export interface SandboxWarehouseRow {
   readonly isSandbox: boolean;
   readonly sandboxSeededAt: Date | null;
   readonly createdAt: Date;
+  readonly updatedAt: Date;
+}
+
+export interface SandboxReconciliationDto {
+  readonly ledgerDiscrepancyCount: number;
+  readonly ownerInProgressTaskCount: number;
+  readonly frozenBinsMissingHoldCount: number;
+  readonly openPutawayTasksMissingCommitmentCount: number;
+}
+
+export interface SandboxActiveWorkWarningDto {
+  readonly hasActiveInProgressTask: boolean;
+  readonly activeTaskId: string | null;
+  readonly activeTaskType: "putaway" | "pick" | "putback" | "blind_recount" | null;
+  readonly hasNonEmptyCart: boolean;
+  readonly cartItemCount: number;
+}
+
+export interface SandboxCooldownCheckDto {
+  readonly canResetNow: boolean;
+  readonly shortCooldownSeconds: number;
+  readonly shortCooldownRemainingSeconds: number;
+  readonly dailyResetsLimit: number;
+  readonly dailyResetsUsed: number;
+  readonly dailyResetsRemaining: number;
+  readonly retryAfterSeconds: number;
+  readonly triggeringScope: "sandbox_reset_short" | "sandbox_reset_daily" | null;
 }
 
 export interface SandboxPorts {
@@ -38,19 +65,13 @@ export interface SandboxPorts {
   ): Promise<{ readonly created: boolean; readonly warehouse: SandboxWarehouseRow }>;
   tryAcquireExclusiveLockInTx(tx: unknown, warehouseId: string): Promise<boolean>;
   wipeOperationalDataInTx(tx: unknown, warehouseId: string): Promise<void>;
-  seedBaselineInTx(
-    tx: unknown,
-    baseline: SandboxBaselinePlan,
-  ): Promise<{ readonly ledgerDiscrepancyCount: number }>;
+  seedBaselineInTx(tx: unknown, baseline: SandboxBaselinePlan): Promise<SandboxReconciliationDto>;
   inspectOwnerActiveWorkInTx(
     tx: unknown,
     warehouseId: string,
     ownerUserId: string,
-  ): Promise<{ readonly hasActiveTask: boolean; readonly activeCartItemCount: number }>;
-  checkResetCooldown(
-    ownerUserId: string,
-    now: Date,
-  ): Promise<{ readonly allowed: boolean; readonly retryAfterSeconds: number }>;
+  ): Promise<SandboxActiveWorkWarningDto>;
+  checkResetCooldown(ownerUserId: string, now: Date): Promise<SandboxCooldownCheckDto>;
   recordResetCommitInTx(tx: unknown, ownerUserId: string, now: Date): Promise<void>;
   updateLastVisitedWarehouse(userId: string, warehouseId: string): Promise<void>;
 }

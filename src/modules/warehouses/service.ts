@@ -3,7 +3,11 @@ import {
   findAccountByEmailOrUsername,
   updateLastVisitedWarehouse,
 } from "@/modules/auth";
-import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
+import {
+  type DatabaseTransaction,
+  ResultRollbackError,
+  withTransaction,
+} from "@/shared/db/transaction";
 import type { AppError, Result } from "@/shared/errors";
 import { isValidUuid } from "@/shared/ids";
 import {
@@ -235,6 +239,10 @@ export async function lockWarehouseForUpdate(
   transaction: DatabaseTransaction,
   warehouseId: string,
 ): Promise<{ readonly id: string; readonly isSandbox: boolean } | null> {
+  const lockResult = await acquireSandboxMutationSharedLockInTx(transaction, warehouseId, true);
+  if (!lockResult.ok) {
+    throw new ResultRollbackError(lockResult);
+  }
   const warehouse = await new WarehouseRepository().lockWarehouseRowForUpdate(
     transaction,
     warehouseId,

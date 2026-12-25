@@ -77,6 +77,15 @@ describe("T7: inventory sandbox wipe, seed, and reconcile facade", () => {
             }),
           })),
         })),
+        execute: vi.fn().mockResolvedValue({
+          rows: [
+            {
+              owner_in_progress_task_count: 1,
+              frozen_bins_missing_hold_count: 0,
+              open_putaway_tasks_missing_commitment_count: 0,
+            },
+          ],
+        }),
       };
     };
 

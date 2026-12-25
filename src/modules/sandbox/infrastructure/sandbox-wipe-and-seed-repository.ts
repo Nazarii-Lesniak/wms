@@ -5,6 +5,7 @@ import {
   type SandboxInventoryLedgerEntryInput,
   type SandboxInventoryPutawayRuleInput,
   type SandboxInventoryQuantInput,
+  type SandboxReconciliationSummary,
   type SeedSandboxInventoryInput,
   seedSandboxInventoryInTx,
   wipeWarehouseInventoryInTx,
@@ -309,7 +310,7 @@ export class SandboxWipeAndSeedRepository {
   async seedBaselineInTx(
     transaction: DatabaseTransaction,
     baseline: SandboxBaselinePlan,
-  ): Promise<{ readonly ledgerDiscrepancyCount: number }> {
+  ): Promise<SandboxReconciliationSummary> {
     const { warehouseId, ownerUserId, generatedAt } = baseline;
 
     await transaction.insert(zones).values(

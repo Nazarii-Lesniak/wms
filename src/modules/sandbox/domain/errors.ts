@@ -44,10 +44,12 @@ export function sandboxResetInProgressError(
 
 export function sandboxResetCooldownActiveError(
   retryAfterSeconds: number,
+  scope: "sandbox_reset_short" | "sandbox_reset_daily" = "sandbox_reset_short",
   message = "Sandbox Reset cooldown is active. Please wait before resetting again.",
 ): AppError {
   return createAppError("RATE_LIMITED", message, {
     reason: SANDBOX_ERROR_REASONS.RESET_COOLDOWN_ACTIVE,
+    scope,
     retryAfterSeconds,
   });
 }

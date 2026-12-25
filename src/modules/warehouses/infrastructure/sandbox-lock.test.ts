@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import { ResultRollbackError } from "@/shared/db/transaction";
 import { createAppError } from "@/shared/errors";
 import {
   acquireSandboxMutationSharedLockInTx,
   deriveSandboxAdvisoryLockKey,
+  lockWarehouseForUpdate,
   tryAcquireSandboxResetExclusiveLockInTx,
 } from "../index";
 import { resolveWarehouseErrorKey } from "../presentation/error-mapping";
@@ -98,5 +100,12 @@ describe("T9: warehouses solo-sandbox guards and shared advisory-lock helper", (
     const deleted = await repo.deleteWarehouseCascade(tx as never, warehouseId);
     expect(deleted).toBe(true);
     expect(deletedTablesCount.count).toBeGreaterThanOrEqual(20);
+  });
+
+  it("lockWarehouseForUpdate throws ResultRollbackError(CONFLICT sandbox.reset_in_progress) when shared advisory lock is contended", async () => {
+    const executeContended = vi.fn().mockResolvedValue({ rows: [{ acquired: false }] });
+    await expect(
+      lockWarehouseForUpdate({ execute: executeContended } as never, warehouseId),
+    ).rejects.toBeInstanceOf(ResultRollbackError);
   });
 });

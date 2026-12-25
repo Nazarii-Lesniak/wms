@@ -194,10 +194,17 @@ export async function seedSandboxInventoryInTx(
   }
 }
 
+export interface SandboxReconciliationSummary {
+  readonly ledgerDiscrepancyCount: number;
+  readonly ownerInProgressTaskCount: number;
+  readonly frozenBinsMissingHoldCount: number;
+  readonly openPutawayTasksMissingCommitmentCount: number;
+}
+
 export async function reconcileSandboxInventoryInTx(
   transaction: DatabaseTransaction,
   warehouseId: string,
-): Promise<{ readonly ledgerDiscrepancyCount: number }> {
+): Promise<SandboxReconciliationSummary> {
   const ledgerRows = await transaction
     .select({
       skuId: stockLedgerEntries.skuId,
@@ -265,7 +272,46 @@ export async function reconcileSandboxInventoryInTx(
     }
   }
 
-  return { ledgerDiscrepancyCount };
+  const extraCountsResult = await transaction.execute(sql`
+    SELECT
+      (SELECT COUNT(*)::int FROM warehouse_tasks wt
+        INNER JOIN warehouses w ON w.id = wt.warehouse_id
+        WHERE wt.warehouse_id = ${warehouseId}
+          AND wt.assigned_to_user_id = w.owner_id
+          AND wt.status = 'in_progress') AS owner_in_progress_task_count,
+      (SELECT COUNT(*)::int FROM bins b
+        WHERE b.warehouse_id = ${warehouseId}
+          AND b.is_frozen = TRUE
+          AND NOT EXISTS (
+            SELECT 1 FROM bin_freeze_holds bfh
+            WHERE bfh.warehouse_id = b.warehouse_id
+              AND bfh.bin_id = b.id
+              AND bfh.is_active = TRUE
+          )) AS frozen_bins_missing_hold_count,
+      (SELECT COUNT(*)::int FROM warehouse_tasks wt
+        WHERE wt.warehouse_id = ${warehouseId}
+          AND wt.task_type = 'putaway'
+          AND wt.status = 'open'
+          AND wt.target_bin_id IS NOT NULL
+          AND wt.expected_commitment_id IS NULL) AS open_putaway_tasks_missing_commitment_count
+  `);
+
+  const extraRow = (
+    extraCountsResult.rows as readonly {
+      readonly owner_in_progress_task_count?: number;
+      readonly frozen_bins_missing_hold_count?: number;
+      readonly open_putaway_tasks_missing_commitment_count?: number;
+    }[]
+  )[0];
+
+  return {
+    ledgerDiscrepancyCount,
+    ownerInProgressTaskCount: Number(extraRow?.owner_in_progress_task_count ?? 0),
+    frozenBinsMissingHoldCount: Number(extraRow?.frozen_bins_missing_hold_count ?? 0),
+    openPutawayTasksMissingCommitmentCount: Number(
+      extraRow?.open_putaway_tasks_missing_commitment_count ?? 0,
+    ),
+  };
 }
 
 export async function inspectSandboxOwnerCartCountInTx(

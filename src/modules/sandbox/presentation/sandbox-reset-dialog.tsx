@@ -15,12 +15,12 @@ export interface SandboxResetDialogProps {
 
 interface PreflightPayload {
   readonly activeWorkWarning: {
-    readonly hasActiveTask: boolean;
-    readonly activeCartItemCount: number;
+    readonly hasActiveInProgressTask: boolean;
+    readonly cartItemCount: number;
   };
   readonly isResetInProgress: boolean;
   readonly cooldown: {
-    readonly allowed: boolean;
+    readonly canResetNow: boolean;
     readonly retryAfterSeconds: number;
   };
 }
@@ -54,7 +54,7 @@ export function SandboxResetDialog({
         if (!cancelled && res.status === 200) {
           const data = (await res.json()) as PreflightPayload;
           setPreflight(data);
-          if (!data.cooldown.allowed && data.cooldown.retryAfterSeconds > 0) {
+          if (!data.cooldown.canResetNow && data.cooldown.retryAfterSeconds > 0) {
             setCooldownSeconds(data.cooldown.retryAfterSeconds);
           } else {
             setCooldownSeconds(0);
@@ -130,8 +130,8 @@ export function SandboxResetDialog({
   }
 
   const hasActiveWork =
-    Boolean(preflight?.activeWorkWarning.hasActiveTask) ||
-    (preflight?.activeWorkWarning.activeCartItemCount ?? 0) > 0;
+    Boolean(preflight?.activeWorkWarning.hasActiveInProgressTask) ||
+    (preflight?.activeWorkWarning.cartItemCount ?? 0) > 0;
 
   return (
     <ConfirmDialog
@@ -156,7 +156,7 @@ export function SandboxResetDialog({
         <ErrorAlert
           variant="warning"
           message={t("sandbox.resetActiveWorkWarning", {
-            count: preflight?.activeWorkWarning.activeCartItemCount ?? 0,
+            count: preflight?.activeWorkWarning.cartItemCount ?? 0,
           })}
         />
       ) : null}
