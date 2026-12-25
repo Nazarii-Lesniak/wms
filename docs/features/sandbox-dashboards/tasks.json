@@ -106,7 +106,7 @@
         "src/modules/inventory/index.ts"
       ],
       "file": "docs/features/sandbox-dashboards/tasks/add-inventory-sandbox-facade.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T8",

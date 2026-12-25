@@ -1,5 +1,16 @@
 export * from "./domain";
 export {
+  inspectSandboxOwnerCartCountInTx,
+  reconcileSandboxInventoryInTx,
+  type SandboxInventoryExpectedCommitmentInput,
+  type SandboxInventoryLedgerEntryInput,
+  type SandboxInventoryPutawayRuleInput,
+  type SandboxInventoryQuantInput,
+  type SeedSandboxInventoryInput,
+  seedSandboxInventoryInTx,
+  wipeWarehouseInventoryInTx,
+} from "./infrastructure/sandbox-seed-repository";
+export {
   LedgerListClient,
   parseLedgerSearchParams,
 } from "./presentation/ledger-list-client";

@@ -14,7 +14,7 @@
 | T4 | Implement `sandbox` deterministic ~95-day baseline builder, cooldown constants, and errors | domain | Nazarii Lesniak | M | — | done | COMMIT |
 | T5 | Implement `analytics` domain rules, strict filter validation, and role-discriminated DTOs | domain | Nazarii Lesniak | M | — | done | COMMIT |
 | T6 | Extend `audit` balance-view logger with 10-minute conditional upsert | infra | Nazarii Lesniak | S | — | done | COMMIT |
-| T7 | Add typed `sandbox` wipe, seed, and reconcile facade to `@/modules/inventory` | infra | Nazarii Lesniak | M | — | todo | — |
+| T7 | Add typed `sandbox` wipe, seed, and reconcile facade to `@/modules/inventory` | infra | Nazarii Lesniak | M | — | done | COMMIT |
 | T8 | Add indexed read-only `analytics` projection facade to `@/modules/inventory` | infra | Nazarii Lesniak | M | T3 | todo | — |
 | T9 | Enforce solo-sandbox member guards and centralize shared advisory-lock helper in `warehouses` | infra | Nazarii Lesniak | M | T1 | todo | — |
 | T10 | Build `sandbox` wipe orchestrator, advisory-lock, and `auth_rate_limits` cooldown adapters | infra | Nazarii Lesniak | M | T1, T2, T7 | todo | — |

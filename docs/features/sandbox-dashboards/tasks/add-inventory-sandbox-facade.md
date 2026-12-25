@@ -9,8 +9,8 @@ files_hint: ["src/modules/inventory/infrastructure/sandbox-seed-repository.ts", 
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T7 — Add typed `sandbox` wipe, seed, and reconcile facade to `@/modules/inventory`
