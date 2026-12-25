@@ -299,7 +299,7 @@
         "src/app/[locale]/w/[warehouseId]/staff/page.tsx"
       ],
       "file": "docs/features/sandbox-dashboards/tasks/build-sandbox-settings-staff-danger-zone-ui.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T18",

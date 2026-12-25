@@ -8,4 +8,8 @@ export {
   SandboxResetDialog,
   type SandboxResetDialogProps,
 } from "./presentation/sandbox-reset-dialog";
+export {
+  SandboxResetSection,
+  type SandboxResetSectionProps,
+} from "./presentation/sandbox-reset-section";
 export * from "./service";

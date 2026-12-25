@@ -9,8 +9,8 @@ files_hint: ["src/modules/warehouses/presentation/warehouse-settings-client.tsx"
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T17 — Build `SCR-05` solo Settings/Staff and `SCR-06` Danger Zone conflict UI

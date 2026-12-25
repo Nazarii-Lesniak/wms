@@ -44,6 +44,7 @@ export interface StaffInvitationRow {
 export interface StaffManagementClientProps {
   readonly locale: string;
   readonly warehouseId: string;
+  readonly isSandbox?: boolean;
   readonly seatsUsed: number;
   readonly seatsLimit: number;
   readonly members: readonly StaffMemberRow[];
@@ -53,6 +54,7 @@ export interface StaffManagementClientProps {
 export function StaffManagementClient({
   locale,
   warehouseId,
+  isSandbox = false,
   seatsUsed,
   seatsLimit,
   members,
@@ -77,7 +79,8 @@ export function StaffManagementClient({
   const [removingMember, setRemovingMember] = useState<StaffMemberRow | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const quotaFull = seatsUsed >= seatsLimit;
+  const quotaFull = !isSandbox && seatsUsed >= seatsLimit;
+  const inviteControlsDisabled = isSandbox || quotaFull;
   const roleOptions = OPERATIONAL_ROLES.map((role) => ({
     value: role,
     label: t(`roles.${role}`),
@@ -205,12 +208,23 @@ export function StaffManagementClient({
         <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-ink)]">
           {t("staff.title")}
         </h1>
-        <StatusBadge variant={quotaFull ? "warning" : "info"}>
-          <span className="tabular-nums">
-            {t("staff.seatsUsage", { used: seatsUsed, limit: seatsLimit })}
-          </span>
-        </StatusBadge>
+        {isSandbox ? (
+          <StatusBadge variant="info">{t("sandbox.soloBadge")}</StatusBadge>
+        ) : (
+          <StatusBadge variant={quotaFull ? "warning" : "info"}>
+            <span className="tabular-nums">
+              {t("staff.seatsUsage", { used: seatsUsed, limit: seatsLimit })}
+            </span>
+          </StatusBadge>
+        )}
       </div>
+
+      {isSandbox ? (
+        <ErrorAlert variant="info" message={t("sandbox.invitesDisabledNotice")} />
+      ) : null}
+      {isSandbox && members.length > 1 ? (
+        <ErrorAlert variant="info" message={t("sandbox.legacyExtraMembersNotice")} />
+      ) : null}
 
       {quotaFull ? (
         <ErrorAlert variant="warning" message={t("errors.reasons.warehouses_seat_quota_reached")} />
@@ -254,7 +268,7 @@ export function StaffManagementClient({
             label={t("staff.selectRolesLabel")}
             options={roleOptions}
             selected={inviteRoles}
-            disabled={quotaFull || isPending}
+            disabled={inviteControlsDisabled || isPending}
             onChange={(nextRoles) => {
               setInviteRoles(nextRoles);
               if (nextRoles.length > 0) {
@@ -265,7 +279,7 @@ export function StaffManagementClient({
           />
           <Button
             onClick={handleCreateInvite}
-            disabled={quotaFull}
+            disabled={inviteControlsDisabled}
             pending={isPending}
             pendingLabel={t("common.loading")}
           >
@@ -281,7 +295,7 @@ export function StaffManagementClient({
             <TextField
               label={t("staff.directAddIdentifier")}
               value={directIdentifier}
-              disabled={quotaFull || isPending}
+              disabled={inviteControlsDisabled || isPending}
               onChange={(event) => setDirectIdentifier(event.target.value)}
               error={
                 directFieldErrors.identifier?.[0] ? t(directFieldErrors.identifier[0]) : undefined
@@ -291,7 +305,7 @@ export function StaffManagementClient({
               label={t("staff.selectRolesLabel")}
               options={roleOptions}
               selected={directRoles}
-              disabled={quotaFull || isPending}
+              disabled={inviteControlsDisabled || isPending}
               onChange={setDirectRoles}
               error={
                 directFieldErrors.grantedRoles?.[0]
@@ -301,7 +315,7 @@ export function StaffManagementClient({
             />
             <Button
               type="submit"
-              disabled={quotaFull}
+              disabled={inviteControlsDisabled}
               pending={isPending}
               pendingLabel={t("common.loading")}
             >

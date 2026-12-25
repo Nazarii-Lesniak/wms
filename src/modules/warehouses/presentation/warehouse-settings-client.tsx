@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { type ReactNode, useState, useTransition } from "react";
 import { Button, ConfirmDialog, ErrorAlert, TextField, Toast } from "@/shared/ui";
 import type { OperationalRole } from "../domain";
 import { resolveSettingsPosture } from "./settings-posture";
@@ -19,7 +19,9 @@ export interface WarehouseSettingsClientProps {
   readonly initialAddress: string;
   readonly initialTimezone: string;
   readonly isOwner: boolean;
+  readonly isSandbox?: boolean;
   readonly activeRole: OperationalRole;
+  readonly sandboxResetSlot?: ReactNode;
 }
 
 export function WarehouseSettingsClient({
@@ -29,7 +31,9 @@ export function WarehouseSettingsClient({
   initialAddress,
   initialTimezone,
   isOwner,
+  isSandbox = false,
   activeRole,
+  sandboxResetSlot,
 }: WarehouseSettingsClientProps) {
   const t = useTranslations();
   const router = useRouter();
@@ -113,7 +117,9 @@ export function WarehouseSettingsClient({
         </form>
       </section>
 
-      {posture.canLeaveWarehouse ? (
+      {isOwner && isSandbox ? sandboxResetSlot : null}
+
+      {posture.canLeaveWarehouse && !isSandbox ? (
         <section className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-5">
           <h2 className="text-base font-semibold text-[var(--color-ink)]">
             {t("warehouseSettings.leaveSection")}
