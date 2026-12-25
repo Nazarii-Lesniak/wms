@@ -3,33 +3,44 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { registerWorkspaceCrossModuleProviders } from "@/instrumentation";
 import { provisionSandboxWarehouse } from "@/modules/sandbox";
-import { deleteWarehouseInDangerZone, switchActiveRole } from "@/modules/warehouses";
+import {
+  createCustomWarehouse,
+  deleteWarehouseInDangerZone,
+  switchActiveRole,
+} from "@/modules/warehouses";
 import { closeDatabase, getDatabase } from "@/shared/db/client";
-import { auditBalanceViewLogs, users } from "@/shared/db/schema";
+import {
+  auditBalanceViewLogs,
+  bins,
+  skus,
+  stockLedgerEntries,
+  users,
+  zones,
+} from "@/shared/db/schema";
 import { generateUuidV7 } from "@/shared/ids";
 import { getAnalyticalDashboard, getOperationalOverview } from "./index";
 import { buildAnalyticsBenchmarkShape } from "./infrastructure/analytics-benchmark.fixture";
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 
-function collectPlanNodeTypes(node: unknown): string[] {
+function collectPlanIndexNames(node: unknown): string[] {
   if (typeof node !== "object" || node === null) {
     return [];
   }
   const record = node as {
-    readonly "Node Type"?: string;
+    readonly "Index Name"?: string;
     readonly Plans?: readonly unknown[];
   };
-  const types: string[] = [];
-  if (typeof record["Node Type"] === "string") {
-    types.push(record["Node Type"]);
+  const names: string[] = [];
+  if (typeof record["Index Name"] === "string") {
+    names.push(record["Index Name"]);
   }
   if (Array.isArray(record.Plans)) {
     for (const child of record.Plans) {
-      types.push(...collectPlanNodeTypes(child));
+      names.push(...collectPlanIndexNames(child));
     }
   }
-  return types;
+  return names;
 }
 
 describe.skipIf(!hasDatabase)(
@@ -38,6 +49,8 @@ describe.skipIf(!hasDatabase)(
     let ownerId = "";
     let warehouseId = "";
     let warehouseName = "";
+    let benchmarkWarehouseId = "";
+    let benchmarkWarehouseName = "";
 
     beforeAll(async () => {
       registerWorkspaceCrossModuleProviders();
@@ -57,30 +70,118 @@ describe.skipIf(!hasDatabase)(
       }
       warehouseId = provisioned.value.warehouse.id;
       warehouseName = provisioned.value.warehouse.name;
+
+      // Seed dedicated 100-bin / 200-SKU / 10,000-ledger-entry benchmark warehouse
+      const benchmarkWarehouse = await createCustomWarehouse(ownerId, {
+        name: "Analytics 10k Benchmark WH",
+        timezone: "Europe/Kyiv",
+      });
+      if (!benchmarkWarehouse.ok) {
+        throw new Error(benchmarkWarehouse.error.message);
+      }
+      benchmarkWarehouseId = benchmarkWarehouse.value.id;
+      benchmarkWarehouseName = benchmarkWarehouse.value.name;
+
+      const benchmarkShape = buildAnalyticsBenchmarkShape(benchmarkWarehouseId);
+      const storageZoneId = generateUuidV7();
+      await db.insert(zones).values({
+        id: storageZoneId,
+        warehouseId: benchmarkWarehouseId,
+        code: "STG",
+        displayName: "Benchmark Storage",
+        zoneType: "storage",
+      });
+
+      const binIds = benchmarkShape.binAddresses.map(() => generateUuidV7());
+      const binRows = binIds.map((binId, index) => ({
+        id: binId,
+        warehouseId: benchmarkWarehouseId,
+        zoneId: storageZoneId,
+        aisle: String(Math.floor(index / 25) + 1).padStart(2, "0"),
+        rack: String(Math.floor((index % 25) / 5) + 1).padStart(2, "0"),
+        tier: (index % 5) + 1,
+        tierLevel: (index % 5) + 1,
+        slot: "A",
+        canonicalAddress: benchmarkShape.binAddresses[index] as string,
+        isActive: true,
+        isFrozen: false,
+      }));
+      await db.insert(bins).values(binRows);
+
+      const skuIds = benchmarkShape.skuCodes.map(() => generateUuidV7());
+      const skuRows = skuIds.map((skuId, index) => ({
+        id: skuId,
+        warehouseId: benchmarkWarehouseId,
+        skuCode: benchmarkShape.skuCodes[index] as string,
+        name: `Benchmark SKU ${index + 1}`,
+        baseUom: "piece" as const,
+        trackBatches: false,
+        requiresExpiry: false,
+        isActive: true,
+      }));
+      await db.insert(skus).values(skuRows);
+
+      const nowMs = Date.now();
+      const batchSize = 500;
+      for (
+        let offset = 0;
+        offset < benchmarkShape.summary.ledgerEntriesCount;
+        offset += batchSize
+      ) {
+        const chunk = Array.from(
+          { length: Math.min(batchSize, benchmarkShape.summary.ledgerEntriesCount - offset) },
+          (_, localIndex) => {
+            const index = offset + localIndex;
+            const skuId = skuIds[index % skuIds.length] as string;
+            const binId = binIds[index % binIds.length] as string;
+            const createdAt = new Date(nowMs - (index % 85) * 86_400_000);
+            return {
+              id: generateUuidV7(),
+              warehouseId: benchmarkWarehouseId,
+              movementKind: "dispatch" as const,
+              skuId,
+              batchId: null,
+              qualityStatus: "good" as const,
+              sourceQualityStatus: null,
+              fromLocationType: "bin" as const,
+              fromLocationId: binId,
+              toLocationType: "shipped" as const,
+              toLocationId: null,
+              quantity: (index % 7) + 1,
+              reasonCode: null,
+              referenceCode: `BMK-OUT-${index + 1}`,
+              actorUserId: ownerId,
+              createdAt,
+            };
+          },
+        );
+        await db.insert(stockLedgerEntries).values(chunk);
+      }
     });
 
     afterAll(async () => {
       if (ownerId && warehouseId && warehouseName) {
+        await switchActiveRole(ownerId, warehouseId, { targetRole: "system_administrator" });
         await deleteWarehouseInDangerZone(ownerId, warehouseId, {
           confirmationName: warehouseName,
+        });
+      }
+      if (ownerId && benchmarkWarehouseId && benchmarkWarehouseName) {
+        await switchActiveRole(ownerId, benchmarkWarehouseId, {
+          targetRole: "system_administrator",
+        });
+        await deleteWarehouseInDangerZone(ownerId, benchmarkWarehouseId, {
+          confirmationName: benchmarkWarehouseName,
         });
       }
       await closeDatabase();
     });
 
-    it("enforces server-side auditor redaction, 7 non-management 403s, 10-min balance-view dedup, benchmark shape, and EXPLAIN index scan", async () => {
-      const benchmarkShape = buildAnalyticsBenchmarkShape(warehouseId);
-      expect(benchmarkShape.summary.binsCount).toBe(100);
-      expect(benchmarkShape.summary.skusCount).toBe(200);
-      expect(benchmarkShape.summary.ledgerEntriesCount).toBe(10_000);
-
-      const startedOverview = Date.now();
-      const mgmtOverview = await getOperationalOverview(warehouseId, ownerId);
-      const overviewMs = Date.now() - startedOverview;
-      expect(mgmtOverview.ok).toBe(true);
-      expect(overviewMs).toBeLessThanOrEqual(250);
-
+    it("enforces server-side auditor redaction, 7 non-management 403s, 10-min balance-view dedup + expiry, 10-client 100/200/10k benchmark, and EXPLAIN 0053 index scans", async () => {
       const db = getDatabase();
+      const firstOverview = await getOperationalOverview(warehouseId, ownerId);
+      expect(firstOverview.ok).toBe(true);
+
       const firstLog = await db
         .select({ lastViewedAt: auditBalanceViewLogs.lastViewedAt })
         .from(auditBalanceViewLogs)
@@ -92,14 +193,11 @@ describe.skipIf(!hasDatabase)(
         );
       expect(firstLog.length).toBe(1);
 
-      const startedDash = Date.now();
       const dash = await getAnalyticalDashboard(warehouseId, ownerId, {
         periodDays: 90,
         deadStockDays: 30,
       });
-      const dashMs = Date.now() - startedDash;
       expect(dash.ok).toBe(true);
-      expect(dashMs).toBeLessThanOrEqual(600);
 
       // 10-minute conditional upsert keeps lastViewedAt unchanged within window
       const secondLog = await db
@@ -113,6 +211,32 @@ describe.skipIf(!hasDatabase)(
         );
       expect(secondLog[0]?.lastViewedAt.getTime()).toBe(firstLog[0]?.lastViewedAt.getTime());
 
+      // Backdate last_viewed_at by 11 minutes -> next management overview MUST update it
+      const elevenMinutesAgo = new Date(Date.now() - 11 * 60_000);
+      await db
+        .update(auditBalanceViewLogs)
+        .set({ lastViewedAt: elevenMinutesAgo })
+        .where(
+          and(
+            eq(auditBalanceViewLogs.warehouseId, warehouseId),
+            eq(auditBalanceViewLogs.userId, ownerId),
+          ),
+        );
+
+      const refreshedOverview = await getOperationalOverview(warehouseId, ownerId);
+      expect(refreshedOverview.ok).toBe(true);
+      const afterExpiryLog = await db
+        .select({ lastViewedAt: auditBalanceViewLogs.lastViewedAt })
+        .from(auditBalanceViewLogs)
+        .where(
+          and(
+            eq(auditBalanceViewLogs.warehouseId, warehouseId),
+            eq(auditBalanceViewLogs.userId, ownerId),
+          ),
+        );
+      expect(afterExpiryLog[0]?.lastViewedAt.getTime()).toBeGreaterThan(elevenMinutesAgo.getTime());
+
+      // All 7 non-management roles get 403 on Analytical Dashboard
       for (const nonMgmtRole of [
         "wms_operator",
         "receiver",
@@ -131,25 +255,82 @@ describe.skipIf(!hasDatabase)(
         }
       }
 
+      // Inventory Auditor Overview redacts stockSummary and writes ZERO audit_balance_view_logs updates
+      const beforeAuditorTimestamp = afterExpiryLog[0]?.lastViewedAt.getTime();
       const auditorOverview = await getOperationalOverview(warehouseId, ownerId);
       expect(auditorOverview.ok).toBe(true);
       if (auditorOverview.ok) {
         expect(auditorOverview.value.viewKind).toBe("auditor");
         expect("stockSummary" in auditorOverview.value).toBe(false);
       }
+      const afterAuditorLog = await db
+        .select({ lastViewedAt: auditBalanceViewLogs.lastViewedAt })
+        .from(auditBalanceViewLogs)
+        .where(
+          and(
+            eq(auditBalanceViewLogs.warehouseId, warehouseId),
+            eq(auditBalanceViewLogs.userId, ownerId),
+          ),
+        );
+      expect(afterAuditorLog[0]?.lastViewedAt.getTime()).toBe(beforeAuditorTimestamp);
 
-      const explain = await db.execute<{ "QUERY PLAN": readonly { Plan?: unknown }[] }>(sql`
+      // 10 concurrent clients against 100-bin / 200-SKU / 10,000-ledger-entry benchmark warehouse
+      await switchActiveRole(ownerId, benchmarkWarehouseId, { targetRole: "warehouse_manager" });
+      const overviewStart = Date.now();
+      const concurrentOverviews = await Promise.all(
+        Array.from({ length: 10 }, () => getOperationalOverview(benchmarkWarehouseId, ownerId)),
+      );
+      const overviewElapsedMs = Date.now() - overviewStart;
+      expect(concurrentOverviews.every((result) => result.ok)).toBe(true);
+      expect(overviewElapsedMs).toBeLessThanOrEqual(2_500);
+
+      const dashStart = Date.now();
+      const concurrentDashboards = await Promise.all(
+        Array.from({ length: 10 }, () =>
+          getAnalyticalDashboard(benchmarkWarehouseId, ownerId, {
+            periodDays: 90,
+            deadStockDays: 30,
+          }),
+        ),
+      );
+      const dashElapsedMs = Date.now() - dashStart;
+      expect(concurrentDashboards.every((result) => result.ok)).toBe(true);
+      expect(dashElapsedMs).toBeLessThanOrEqual(6_000);
+
+      // EXPLAIN (ANALYZE, FORMAT JSON) verifying migration 0053 composite index on 10k ledger rows
+      const fromUtc = new Date(Date.now() - 90 * 86_400_000);
+      const toUtc = new Date();
+      const explainLedger = await db.execute<{ "QUERY PLAN": readonly { Plan?: unknown }[] }>(sql`
         EXPLAIN (ANALYZE, FORMAT JSON)
         SELECT sku_id, SUM(quantity)
         FROM stock_ledger_entries
-        WHERE warehouse_id = ${warehouseId}
+        WHERE warehouse_id = ${benchmarkWarehouseId}
           AND movement_kind = 'dispatch'
+          AND created_at >= ${fromUtc}
+          AND created_at <= ${toUtc}
         GROUP BY sku_id
       `);
-      expect(explain.rows.length).toBeGreaterThan(0);
-      const planRoot = explain.rows[0]?.["QUERY PLAN"]?.[0]?.Plan;
-      const nodeTypes = collectPlanNodeTypes(planRoot);
-      expect(nodeTypes.some((type) => type.includes("Index"))).toBe(true);
+      const ledgerIndexes = collectPlanIndexNames(explainLedger.rows[0]?.["QUERY PLAN"]?.[0]?.Plan);
+      expect(ledgerIndexes).toContain("idx_stock_ledger_entries_warehouse_movement_created");
+
+      // Verify all 4 migration 0053 indexes exist in pg_indexes
+      const pgIndexes = await db.execute<{ indexname: string }>(sql`
+        SELECT indexname
+        FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND indexname IN (
+            'idx_stock_ledger_entries_warehouse_movement_created',
+            'idx_warehouse_tasks_warehouse_status_type',
+            'idx_bin_freeze_holds_warehouse_active_origin',
+            'idx_outbound_orders_warehouse_status_flags'
+          )
+      `);
+      expect(pgIndexes.rows.map((row) => row.indexname).sort()).toEqual([
+        "idx_bin_freeze_holds_warehouse_active_origin",
+        "idx_outbound_orders_warehouse_status_flags",
+        "idx_stock_ledger_entries_warehouse_movement_created",
+        "idx_warehouse_tasks_warehouse_status_type",
+      ]);
     });
   },
 );

@@ -71,16 +71,26 @@ test.describe("T20: sandbox-dashboards desktop & mobile E2E", () => {
     const warehouseBasePath = warehousePathMatch?.[1];
     expect(warehouseBasePath).toBeTruthy();
 
-    // SCR-04 Operational Overview + touch target check (>= 44px)
+    // SCR-04 Operational Overview + touch target check (>= 44px on every primary interactive control)
     await expect(page.getByText(/Stocked active SKUs/i)).toBeVisible();
-    const interactiveSizes = await page.evaluate(() => {
-      const elements = Array.from(document.querySelectorAll("a, button"));
+    const interactiveHeights = await page.evaluate(() => {
+      const elements = Array.from(document.querySelectorAll("main a, main button"));
       return elements
         .map((el) => el.getBoundingClientRect())
         .filter((rect) => rect.width > 0 && rect.height > 0)
-        .map((rect) => Math.min(rect.height));
+        .map((rect) => rect.height);
     });
-    expect(interactiveSizes.some((height) => height >= 44)).toBe(true);
+    expect(interactiveHeights.length).toBeGreaterThan(0);
+    expect(interactiveHeights.every((height) => height >= 44)).toBe(true);
+
+    // AC-11: Overview 9s polling fires while active
+    let overviewPollCalls = 0;
+    await page.route("**/api/w/*/overview**", async (route) => {
+      overviewPollCalls += 1;
+      await route.continue();
+    });
+    await page.waitForTimeout(10_500);
+    expect(overviewPollCalls).toBeGreaterThanOrEqual(1);
 
     // SCR-07 Analytical Dashboard + zero background polling
     let analyticsBackgroundCalls = 0;
@@ -94,12 +104,44 @@ test.describe("T20: sandbox-dashboards desktop & mobile E2E", () => {
     await page.waitForTimeout(10_000);
     expect(analyticsBackgroundCalls).toBe(0);
 
-    // SCR-05 Solo Sandbox Settings/Staff
+    // SCR-02 Role Switcher: Warehouse Manager -> Inventory Auditor clears cache & denies SCR-07
+    const roleSwitcher = page.getByRole("button", { name: /warehouse manager/i }).first();
+    if (await roleSwitcher.isVisible()) {
+      await roleSwitcher.click();
+      await page.getByRole("menuitem", { name: /inventory auditor/i }).click();
+      await page.waitForLoadState("networkidle");
+      await page.goto(`${warehouseBasePath}/analytics`);
+      await expect(page.getByText(/Management Role Required/i)).toBeVisible();
+
+      // Switch back to Warehouse Manager for settings/reset
+      const auditorSwitcher = page.getByRole("button", { name: /inventory auditor/i }).first();
+      if (await auditorSwitcher.isVisible()) {
+        await auditorSwitcher.click();
+        await page.getByRole("menuitem", { name: /warehouse manager/i }).click();
+        await page.waitForLoadState("networkidle");
+      }
+    }
+
+    // SCR-05 Solo Sandbox Staff + SCR-03 Sandbox Reset dialog & toast + SCR-06 Danger Zone
     await page.goto(`${warehouseBasePath}/staff`);
     await expect(page.getByText(/invitations and member additions are disabled/i)).toBeVisible();
 
     await page.goto(`${warehouseBasePath}/settings`);
-    await expect(page.getByRole("button", { name: /sandbox reset/i })).toBeVisible();
+    const resetButton = page.getByRole("button", { name: /sandbox reset/i });
+    await expect(resetButton).toBeVisible();
+    await resetButton.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    const confirmResetButton = page.getByRole("button", { name: /confirm reset/i });
+    if (await confirmResetButton.isEnabled()) {
+      await confirmResetButton.click();
+      await page.waitForURL(/notice=sandbox_reset/);
+      await expect(page.getByText(/reset to a fresh baseline/i)).toBeVisible();
+    } else {
+      await page.getByRole("button", { name: /cancel/i }).click();
+    }
+
+    await page.goto(`${warehouseBasePath}/settings`);
+    await expect(page.getByText(/danger zone/i)).toBeVisible();
 
     const clsValue = await page.evaluate(
       () => (window as unknown as { __wmsClsValue?: number }).__wmsClsValue ?? 0,

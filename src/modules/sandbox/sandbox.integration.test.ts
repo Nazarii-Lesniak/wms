@@ -3,26 +3,30 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { registerWorkspaceCrossModuleProviders } from "@/instrumentation";
 import { recordManagementDashboardBalanceView } from "@/modules/audit";
+import { createSkuCategory } from "@/modules/catalog";
 import {
   createCustomWarehouse,
   createPendingInvitation,
   deleteWarehouseInDangerZone,
   directAddWarehouseMember,
-  lockWarehouseForUpdate,
+  switchActiveRole,
   tryAcquireSandboxResetExclusiveLockInTx,
 } from "@/modules/warehouses";
 import { closeDatabase, getDatabase } from "@/shared/db/client";
 import {
   auditBalanceViewLogs,
+  cycleCountCampaignBins,
   cycleCountCampaigns,
+  discrepancyAdjustmentLines,
   discrepancyAdjustments,
+  inboundReceiptBatches,
   outboundDiscrepancies,
   outboundOrderAllocations,
   outboundOrders,
+  unmatchedFindings,
   users,
 } from "@/shared/db/schema";
 import { withResultTransaction } from "@/shared/db/transaction";
-import type { AppError, Result } from "@/shared/errors";
 import { generateUuidV7 } from "@/shared/ids";
 import {
   getCurrentSandboxStatus,
@@ -67,6 +71,7 @@ describe.skipIf(!hasDatabase)(
       const ownerId = userIds[0];
       if (ownerId) {
         for (const wh of createdWarehouseIds) {
+          await switchActiveRole(ownerId, wh.id, { targetRole: "system_administrator" });
           await deleteWarehouseInDangerZone(ownerId, wh.id, { confirmationName: wh.name });
         }
       }
@@ -93,11 +98,25 @@ describe.skipIf(!hasDatabase)(
       createdWarehouseIds.push({ id: sandboxId, name: first.value.warehouse.name });
 
       const db = getDatabase();
-      const [campaigns, adjustments, discrepancies, allocations, orders] = await Promise.all([
+      const [
+        campaigns,
+        campaignBins,
+        adjustments,
+        adjustmentLines,
+        findings,
+        receiptBatches,
+        discrepancies,
+        allocations,
+        orders,
+      ] = await Promise.all([
         db
           .select({ id: cycleCountCampaigns.id })
           .from(cycleCountCampaigns)
           .where(eq(cycleCountCampaigns.warehouseId, sandboxId)),
+        db
+          .select({ id: cycleCountCampaignBins.id, linkStatus: cycleCountCampaignBins.linkStatus })
+          .from(cycleCountCampaignBins)
+          .where(eq(cycleCountCampaignBins.warehouseId, sandboxId)),
         db
           .select({
             id: discrepancyAdjustments.id,
@@ -105,6 +124,18 @@ describe.skipIf(!hasDatabase)(
           })
           .from(discrepancyAdjustments)
           .where(eq(discrepancyAdjustments.warehouseId, sandboxId)),
+        db
+          .select({ id: discrepancyAdjustmentLines.id })
+          .from(discrepancyAdjustmentLines)
+          .where(eq(discrepancyAdjustmentLines.warehouseId, sandboxId)),
+        db
+          .select({ id: unmatchedFindings.id })
+          .from(unmatchedFindings)
+          .where(eq(unmatchedFindings.warehouseId, sandboxId)),
+        db
+          .select({ id: inboundReceiptBatches.id })
+          .from(inboundReceiptBatches)
+          .where(eq(inboundReceiptBatches.warehouseId, sandboxId)),
         db
           .select({ id: outboundDiscrepancies.id })
           .from(outboundDiscrepancies)
@@ -120,7 +151,11 @@ describe.skipIf(!hasDatabase)(
       ]);
 
       expect(campaigns.length).toBeGreaterThanOrEqual(1);
+      expect(campaignBins.length).toBeGreaterThanOrEqual(1);
       expect(adjustments.some((a) => a.badge === "sandbox_self_approved")).toBe(true);
+      expect(adjustmentLines.length).toBeGreaterThanOrEqual(1);
+      expect(findings.length).toBeGreaterThanOrEqual(1);
+      expect(receiptBatches.length).toBeGreaterThanOrEqual(1);
       expect(discrepancies.length).toBeGreaterThanOrEqual(1);
       expect(allocations.length).toBeGreaterThanOrEqual(1);
       expect(orders.some((o) => o.status === "shipped")).toBe(true);
@@ -171,21 +206,19 @@ describe.skipIf(!hasDatabase)(
         }
       }
 
-      // Concurrent floor mutation blocked immediately with 409 sandbox.reset_in_progress
+      // Concurrent real module mutation (catalog) blocked immediately with 409 sandbox.reset_in_progress
+      await switchActiveRole(ownerId, sandboxId, { targetRole: "wms_operator" });
       await withResultTransaction(async (exclusiveTx) => {
         const acquired = await tryAcquireSandboxResetExclusiveLockInTx(exclusiveTx, sandboxId);
         expect(acquired).toBe(true);
 
-        const floorMutationRes = await withResultTransaction<Result<null, AppError>>(
-          async (floorTx) => {
-            await lockWarehouseForUpdate(floorTx, sandboxId);
-            return { ok: true as const, value: null };
-          },
-        );
-        expect(floorMutationRes.ok).toBe(false);
-        if (!floorMutationRes.ok) {
-          expect(floorMutationRes.error.code).toBe("CONFLICT");
-          expect(floorMutationRes.error.details?.reason).toBe("sandbox.reset_in_progress");
+        const catalogMutationRes = await createSkuCategory(ownerId, sandboxId, {
+          name: "Contended During Reset",
+        });
+        expect(catalogMutationRes.ok).toBe(false);
+        if (!catalogMutationRes.ok) {
+          expect(catalogMutationRes.error.code).toBe("CONFLICT");
+          expect(catalogMutationRes.error.details?.reason).toBe("sandbox.reset_in_progress");
         }
         return { ok: true as const, value: null };
       });
@@ -212,6 +245,12 @@ describe.skipIf(!hasDatabase)(
         expect(cooldownRes.error.code).toBe("RATE_LIMITED");
         expect(cooldownRes.error.details?.scope).toBe("sandbox_reset_short");
       }
+
+      // Switch back to system_administrator before Danger Zone deletion (reset leaves activeRole as warehouse_manager)
+      const switchedToAdmin = await switchActiveRole(ownerId, sandboxId, {
+        targetRole: "system_administrator",
+      });
+      expect(switchedToAdmin.ok).toBe(true);
 
       const deletedSandbox = await deleteWarehouseInDangerZone(ownerId, sandboxId, {
         confirmationName: first.value.warehouse.name,
