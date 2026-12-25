@@ -1,12 +1,17 @@
 export const AUDIT_MODULE_NAME = "audit" as const;
 export * from "./domain";
 export {
+  approveDiscrepancyAdjustmentAction,
   cancelCampaignBinCountAction,
   claimBlindRecountTaskAction,
   launchCycleCountCampaignAction,
+  layerManualFreezeHoldAction,
   reclaimBlindRecountTaskAction,
+  rejectDiscrepancyAdjustmentAction,
+  releaseManualFreezeHoldAction,
+  relinkUnmatchedFindingAction,
   submitBlindCountAction,
-} from "./presentation/campaign-recount-actions";
+} from "./presentation/actions";
 export { type ResolvedAuditError, resolveAuditError } from "./presentation/error-mapping";
 export {
   mapAuditErrorToHttpStatus,
