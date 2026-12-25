@@ -18,6 +18,8 @@ import {
 } from "@/modules/tasks";
 import {
   acquireFreezeHoldInTx,
+  type BinFreezeHoldDto,
+  type BinFreezeHoldsResponse,
   layerManualFreezeHold,
   listBinFreezeHolds as listTopologyBinFreezeHolds,
   releaseFreezeHoldsByOriginInTx,
@@ -49,6 +51,12 @@ import {
   CampaignRepository,
   createAuditRateLimitAdapter,
 } from "./infrastructure";
+
+export function extractTopologyBinFreezeHolds(
+  result: Result<BinFreezeHoldsResponse, AppError>,
+): readonly BinFreezeHoldDto[] {
+  return result.ok ? result.value.holds : [];
+}
 
 function withAuditLog<T>(
   operation: string,
@@ -219,7 +227,7 @@ function buildDefaultAuditPorts(): AuditPorts {
       },
       async listBinFreezeHolds(callerUserId, warehouseId, binId) {
         const res = await listTopologyBinFreezeHolds(callerUserId, warehouseId, binId);
-        return res.ok ? (res.value as unknown as readonly Record<string, unknown>[]) : [];
+        return extractTopologyBinFreezeHolds(res);
       },
       async layerManualFreezeHold(input) {
         const res = await layerManualFreezeHold(

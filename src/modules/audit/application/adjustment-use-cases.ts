@@ -1,3 +1,4 @@
+import type { BinFreezeHoldDto } from "@/modules/topology";
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
 import {
   discrepancyAdjustmentApproveSchema,
@@ -492,7 +493,7 @@ export function createAdjustmentAndHoldUseCases(ports: AuditPorts) {
       readonly warehouseId: string;
       readonly callerUserId: string;
       readonly binId: string;
-    }): Promise<Result<readonly Record<string, unknown>[], AppError>> {
+    }): Promise<Result<readonly BinFreezeHoldDto[], AppError>> {
       const membershipResult = await ports.warehouses.requireActiveMembership(
         input.warehouseId,
         input.callerUserId,

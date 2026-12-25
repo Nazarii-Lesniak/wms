@@ -1,4 +1,5 @@
 import type { settleAuditDiscrepancyInTx } from "@/modules/inventory";
+import type { BinFreezeHoldDto } from "@/modules/topology";
 import type { OperationalRole } from "@/modules/warehouses";
 import type {
   CycleCountCampaignBinRecord,
@@ -144,7 +145,7 @@ export interface AuditPorts {
       callerUserId: string,
       warehouseId: string,
       binId: string,
-    ): Promise<readonly Record<string, unknown>[]>;
+    ): Promise<readonly BinFreezeHoldDto[]>;
     layerManualFreezeHold(input: {
       readonly warehouseId: string;
       readonly binId: string;

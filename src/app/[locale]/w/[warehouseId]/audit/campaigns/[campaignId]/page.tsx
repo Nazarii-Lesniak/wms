@@ -52,11 +52,11 @@ export default async function AuditCampaignDetailPage({
           binId,
         });
         const items: readonly BinFreezeHoldItem[] = holdsResult.ok
-          ? (holdsResult.value as readonly Record<string, unknown>[]).map((hold) => ({
-              id: String(hold.id ?? ""),
-              holdOrigin: String(hold.holdOrigin ?? ""),
-              reasonCode: String(hold.reasonCode ?? ""),
-              isActive: Boolean(hold.isActive),
+          ? holdsResult.value.map((hold) => ({
+              id: hold.id,
+              holdOrigin: hold.holdOrigin,
+              reasonCode: hold.reasonCode,
+              isActive: hold.isActive,
             }))
           : [];
         return [binId, items] as const;

@@ -52,11 +52,11 @@ export default async function TopologyBinDetailPage({
   }
 
   const activeHolds: readonly BinFreezeHoldItem[] = holdsResult.ok
-    ? (holdsResult.value as readonly Record<string, unknown>[]).map((hold) => ({
-        id: String(hold.id ?? ""),
-        holdOrigin: String(hold.holdOrigin ?? "manual"),
-        reasonCode: String(hold.reasonCode ?? "other"),
-        isActive: Boolean(hold.isActive ?? hold.releasedAt === null),
+    ? holdsResult.value.map((hold) => ({
+        id: hold.id,
+        holdOrigin: hold.holdOrigin,
+        reasonCode: hold.reasonCode,
+        isActive: hold.isActive,
       }))
     : [];
 
