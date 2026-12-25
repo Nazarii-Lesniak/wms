@@ -139,7 +139,7 @@ export const WORKSPACE_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         key: "analytics",
         segment: "analytics",
         messageKey: "shell.nav.items.analytics",
-        availableInStep2: false,
+        availableInStep2: true,
         allowedRoles: ["system_administrator", "warehouse_manager"],
       },
     ],

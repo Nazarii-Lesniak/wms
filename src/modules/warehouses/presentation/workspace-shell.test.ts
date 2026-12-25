@@ -7,12 +7,13 @@ describe("T14: upcoming module route guards", () => {
     expect(isValidUpcomingModule("tasks")).toBe(false);
     expect(isValidUpcomingModule("outbound")).toBe(false);
     expect(isValidUpcomingModule("topology")).toBe(false);
-    expect(isValidUpcomingModule("analytics")).toBe(true);
+    expect(isValidUpcomingModule("analytics")).toBe(false);
+    expect(isValidUpcomingModule("inventory")).toBe(true);
     expect(isValidUpcomingModule("nonexistent")).toBe(false);
   });
 
   it("checks active-role access per upcoming module segment", () => {
     expect(isUpcomingModuleAllowedForRole("inventory_auditor", "audit")).toBe(true);
-    expect(isUpcomingModuleAllowedForRole("warehouse_manager", "analytics")).toBe(true);
+    expect(isUpcomingModuleAllowedForRole("warehouse_manager", "inventory")).toBe(true);
   });
 });

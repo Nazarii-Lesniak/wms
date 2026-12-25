@@ -21,7 +21,7 @@
 | T11 | Implement `sandbox` status, provision, preflight, and reset use-cases and facade | app | Nazarii Lesniak | M | T1, T4, T7, T9, T10 | done | COMMIT |
 | T12 | Implement `analytics` read repository, refresh cooldown, and Overview/Dashboard use-cases | app | Nazarii Lesniak | M | T2, T3, T5, T8 | done | COMMIT |
 | T13 | Add Route Handlers for `/api/sandbox`, `/api/w/[warehouseId]/sandbox/*`, and `/api/w/[warehouseId]/analytics/*` | ports | Nazarii Lesniak | M | T11, T12 | done | COMMIT |
-| T14 | Wire `instrumentation.ts` hook, lifted `PollingQueryProvider`, nav access, and bilingual copy keys | wiring | Nazarii Lesniak | M | T6, T12 | todo | — |
+| T14 | Wire `instrumentation.ts` hook, lifted `PollingQueryProvider`, nav access, and bilingual copy keys | wiring | Nazarii Lesniak | M | T6, T12 | done | COMMIT |
 | T15 | Build `MetricCard`, SVG/CSS chart primitives, `ConfirmDialog` mobile sheet, and update `design-system.md` | ui | Nazarii Lesniak | M | — | todo | — |
 | T16 | Build `SCR-01` Onboarding, `SCR-02` Switcher cache clear, and `SCR-03` Sandbox Reset dialog UI | ui | Nazarii Lesniak | M | T11, T13, T14, T15 | todo | — |
 | T17 | Build `SCR-05` solo Settings/Staff and `SCR-06` Danger Zone conflict UI | ui | Nazarii Lesniak | M | T9, T14, T16 | todo | — |

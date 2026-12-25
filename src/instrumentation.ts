@@ -1,4 +1,9 @@
-import { inspectActiveAuditBlockersInTx, recordNonRedactedBalanceViewInTx } from "@/modules/audit";
+import { setAnalyticsBalanceViewLogger } from "@/modules/analytics";
+import {
+  inspectActiveAuditBlockersInTx,
+  recordManagementDashboardBalanceView,
+  recordNonRedactedBalanceViewInTx,
+} from "@/modules/audit";
 import { setCatalogUsageProvider } from "@/modules/catalog";
 import {
   hasInboundReferencesForBatchInTx,
@@ -255,6 +260,7 @@ export function registerWorkspaceCrossModuleProviders(): void {
   setInventoryBalanceViewLogger((input) => recordNonRedactedBalanceViewInTx(input as never));
   setInboundBalanceViewLogger((input) => recordNonRedactedBalanceViewInTx(input as never));
   setOutboundBalanceViewLogger((input) => recordNonRedactedBalanceViewInTx(input as never));
+  setAnalyticsBalanceViewLogger((input) => recordManagementDashboardBalanceView(input));
 
   workspaceProvidersRegistered = true;
 }

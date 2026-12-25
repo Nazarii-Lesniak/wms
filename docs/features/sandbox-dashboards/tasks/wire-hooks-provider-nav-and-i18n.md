@@ -9,8 +9,8 @@ files_hint: ["src/instrumentation.ts", "src/app/[locale]/w/[warehouseId]/layout.
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T14 — Wire `instrumentation.ts` hook, lifted `PollingQueryProvider`, nav access, and bilingual copy keys
