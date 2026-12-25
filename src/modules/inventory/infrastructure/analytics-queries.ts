@@ -171,6 +171,26 @@ export async function getDeadStockCandidateLots(
     expiry_date: string | null;
     had_outbound_in_window: boolean;
   }>(sql`
+    -- Single-pass CTE avoids a correlated EXISTS scan of stock_ledger_entries per storage lot.
+    WITH shipped_lots AS (
+      SELECT DISTINCT sle.sku_id, sle.batch_id
+      FROM stock_ledger_entries sle
+      WHERE sle.warehouse_id = ${warehouseId}
+        AND sle.movement_kind = 'dispatch'
+        AND sle.to_location_type = 'shipped'
+        AND sle.created_at >= ${options.thresholdFromUtc}
+        AND sle.created_at <= ${options.thresholdToUtc}
+    ),
+    shipped_unbatched_skus AS (
+      SELECT sku_id
+      FROM shipped_lots
+      WHERE batch_id IS NULL
+    ),
+    shipped_batched_lots AS (
+      SELECT sku_id, batch_id
+      FROM shipped_lots
+      WHERE batch_id IS NOT NULL
+    )
     SELECT
       s.id AS sku_id,
       s.sku_code,
@@ -184,22 +204,22 @@ export async function getDeadStockCandidateLots(
       sq.earliest_receipt_at,
       COALESCE(bt.is_held, FALSE) AS is_batch_hold,
       bt.expiry_date::text AS expiry_date,
-      EXISTS (
-        SELECT 1
-        FROM stock_ledger_entries sle
-        WHERE sle.warehouse_id = sq.warehouse_id
-          AND sle.movement_kind = 'dispatch'
-          AND sle.to_location_type = 'shipped'
-          AND sle.sku_id = sq.sku_id
-          AND sle.batch_id IS NOT DISTINCT FROM sq.batch_id
-          AND sle.created_at >= ${options.thresholdFromUtc}
-          AND sle.created_at <= ${options.thresholdToUtc}
-      ) AS had_outbound_in_window
+      CASE
+        WHEN sq.batch_id IS NULL THEN (su.sku_id IS NOT NULL)
+        ELSE (sb.sku_id IS NOT NULL)
+      END AS had_outbound_in_window
     FROM stock_quants sq
     INNER JOIN skus s ON s.warehouse_id = sq.warehouse_id AND s.id = sq.sku_id
     INNER JOIN bins b ON b.warehouse_id = sq.warehouse_id AND b.id = sq.location_id
     INNER JOIN zones z ON z.warehouse_id = b.warehouse_id AND z.id = b.zone_id
     LEFT JOIN batches bt ON bt.warehouse_id = sq.warehouse_id AND bt.id = sq.batch_id
+    LEFT JOIN shipped_unbatched_skus su
+      ON sq.batch_id IS NULL
+     AND su.sku_id = sq.sku_id
+    LEFT JOIN shipped_batched_lots sb
+      ON sq.batch_id IS NOT NULL
+     AND sb.sku_id = sq.sku_id
+     AND sb.batch_id = sq.batch_id
     WHERE sq.warehouse_id = ${warehouseId}
       AND sq.location_type = 'bin'
       AND sq.quality_status = 'good'
