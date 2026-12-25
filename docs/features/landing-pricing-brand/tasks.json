@@ -116,7 +116,7 @@
         "src/app/[locale]/pricing/page.tsx"
       ],
       "file": "docs/features/landing-pricing-brand/tasks/build-features-and-pricing-pages.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T9",

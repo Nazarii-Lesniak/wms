@@ -9,8 +9,8 @@ files_hint: ["src/app/[locale]/features/page.tsx", "src/app/[locale]/pricing/pag
 owner: "Frontend Lead"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T8 — Build SCR-02 Product Overview and SCR-03 Pricing Matrix pages
