@@ -1,6 +1,41 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { isValidElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next-intl", () => ({
+  useTranslations: () => (key: string) => {
+    const messages: Record<string, string> = {
+      "recovery.errorTitle": "Something went wrong",
+      "recovery.errorDescription": "We could not load this page.",
+      "recovery.referenceLabel": "Reference",
+      "recovery.retry": "Retry",
+      "recovery.returnHome": "Return home",
+    };
+    return messages[key] ?? key;
+  },
+}));
+
+vi.mock("./globals.css", () => ({}));
+
+import LocaleErrorPage from "./[locale]/error";
+import RootGlobalErrorPage from "./global-error";
+
+function findInteractiveButtonWithOnClick(node: ReactNode, targetFn: () => void): boolean {
+  if (Array.isArray(node)) {
+    return node.some((child) => findInteractiveButtonWithOnClick(child, targetFn));
+  }
+  if (!isValidElement(node)) {
+    return false;
+  }
+  const props = node.props as { onClick?: unknown; children?: ReactNode };
+  if (props.onClick === targetFn) {
+    targetFn();
+    return true;
+  }
+  return props.children ? findInteractiveButtonWithOnClick(props.children, targetFn) : false;
+}
 
 describe("SCR-09 & SCR-10 recovery screens (AC-12)", () => {
   const files = [
@@ -29,5 +64,59 @@ describe("SCR-09 & SCR-10 recovery screens (AC-12)", () => {
       expect(content).toContain("<body");
       expect(content).toContain("RackLoopLogo");
     }
+  });
+
+  it("renders LocaleErrorPage redacting error.message/stack, handling optional digest, and wiring Retry reset()", () => {
+    const resetWithDigest = vi.fn();
+    const errorWithDigest = Object.assign(new Error("SECRET_DB_PASSWORD_LEAK"), {
+      digest: "ERR-9042",
+    });
+    const htmlWithDigest = renderToStaticMarkup(
+      LocaleErrorPage({ error: errorWithDigest, reset: resetWithDigest }),
+    );
+    expect(htmlWithDigest).not.toContain("SECRET_DB_PASSWORD_LEAK");
+    expect(htmlWithDigest).not.toContain("recovery.test.ts");
+    expect(htmlWithDigest).toContain("ERR-9042");
+    expect(htmlWithDigest).toContain("Reference");
+
+    const resetWithoutDigest = vi.fn();
+    const treeWithoutDigest = LocaleErrorPage({
+      error: new Error("SECRET_DB_PASSWORD_LEAK"),
+      reset: resetWithoutDigest,
+    });
+    const htmlWithoutDigest = renderToStaticMarkup(treeWithoutDigest);
+    expect(htmlWithoutDigest).not.toContain("SECRET_DB_PASSWORD_LEAK");
+    expect(htmlWithoutDigest).not.toContain("Reference");
+
+    const invoked = findInteractiveButtonWithOnClick(treeWithoutDigest, resetWithoutDigest);
+    expect(invoked).toBe(true);
+    expect(resetWithoutDigest).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders RootGlobalErrorPage redacting error.message/stack, handling optional digest, and wiring Retry reset()", () => {
+    const resetWithDigest = vi.fn();
+    const errorWithDigest = Object.assign(new Error("SECRET_TOKEN_STACK"), {
+      digest: "ROOT-5510",
+    });
+    const htmlWithDigest = renderToStaticMarkup(
+      RootGlobalErrorPage({ error: errorWithDigest, reset: resetWithDigest }),
+    );
+    expect(htmlWithDigest).not.toContain("SECRET_TOKEN_STACK");
+    expect(htmlWithDigest).not.toContain("recovery.test.ts");
+    expect(htmlWithDigest).toContain("ROOT-5510");
+    expect(htmlWithDigest).toContain("Код звернення");
+
+    const resetWithoutDigest = vi.fn();
+    const treeWithoutDigest = RootGlobalErrorPage({
+      error: new Error("SECRET_TOKEN_STACK"),
+      reset: resetWithoutDigest,
+    });
+    const htmlWithoutDigest = renderToStaticMarkup(treeWithoutDigest);
+    expect(htmlWithoutDigest).not.toContain("SECRET_TOKEN_STACK");
+    expect(htmlWithoutDigest).not.toContain("Код звернення");
+
+    const invoked = findInteractiveButtonWithOnClick(treeWithoutDigest, resetWithoutDigest);
+    expect(invoked).toBe(true);
+    expect(resetWithoutDigest).toHaveBeenCalledTimes(1);
   });
 });

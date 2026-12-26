@@ -25,11 +25,63 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
     await expect(dialog).toBeHidden();
   });
 
-  test("respects reduced-motion on desktop landing hero", async ({ page }) => {
+  test("gates RackLoopLogo animation and reserved square dimensions by viewport and reduced-motion (AC-02)", async ({
+    page,
+  }, testInfo) => {
+    const isMobileProject = testInfo.project.name === "mobile-chromium";
+    await page.goto("/en");
+    const heroLogo = page.locator('[data-logo-variant="hero"]');
+    const headerLogo = page.locator("header [data-logo-variant='static']");
+
+    await expect(heroLogo).toHaveCount(1);
+    const heroBox = await heroLogo.boundingBox();
+    const headerBox = await headerLogo.boundingBox();
+    expect(headerBox?.width).toBe(32);
+    expect(headerBox?.height).toBe(32);
+    await expect(headerLogo).toHaveAttribute("data-logo-animated", "false");
+
+    if (isMobileProject) {
+      await expect(heroLogo).toHaveAttribute("data-logo-animated", "false");
+      expect(heroBox?.width).toBe(160);
+      expect(heroBox?.height).toBe(160);
+    } else {
+      await expect(heroLogo).toHaveAttribute("data-logo-animated", "true");
+      expect(heroBox?.width).toBe(200);
+      expect(heroBox?.height).toBe(200);
+    }
+  });
+
+  test("respects reduced-motion on desktop landing hero (AC-02)", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/en");
-    const animatedBox = page.locator("[data-logo-animated]");
-    await expect(animatedBox).toHaveAttribute("data-logo-animated", "false");
+    const heroLogo = page.locator('[data-logo-variant="hero"]');
+    await expect(heroLogo).toHaveCount(1);
+    await expect(heroLogo).toHaveAttribute("data-logo-animated", "false");
+  });
+
+  test("degrades stale or expired session cookie cleanly to guest mode without redirect loops (AC-06)", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext();
+    await context.addCookies([
+      {
+        name: "better-auth.session_token",
+        value: "expired-or-invalid-token-value",
+        domain: "127.0.0.1",
+        path: "/",
+      },
+    ]);
+    const page = await context.newPage();
+    try {
+      for (const publicPath of ["/en", "/en/features", "/en/pricing"]) {
+        const response = await page.goto(publicPath);
+        expect(response?.status()).toBe(200);
+        await expect(page).toHaveURL(new RegExp(`${publicPath}$`));
+        await expect(page.getByRole("link", { name: "Start free" }).first()).toBeVisible();
+      }
+    } finally {
+      await context.close();
+    }
   });
 
   test("serves robots.txt, public-only sitemap.xml, OG PNGs, noindex headers, and direct 404 for invalid locales", async ({
@@ -67,5 +119,122 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
     );
     expect(overflow).toBe(false);
+  });
+
+  test("authenticated routing, post-upgrade Free quota persistence, and CommandPalette AC-04..AC-11", async ({
+    page,
+  }, testInfo) => {
+    const isMobileProject = testInfo.project.name === "mobile-chromium";
+    if (isMobileProject) {
+      await page.setViewportSize({ width: 360, height: 800 });
+    }
+
+    const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+    const email = `lpb_${suffix}@example.test`;
+    const username = `lpb_${suffix.slice(-9)}`;
+    const warehouseName = `RackHub ${suffix.slice(-4)}`;
+
+    await page.goto("/en/sign-up");
+    await page.fill('input[name="email"]', email);
+    await page.fill('input[name="username"]', username);
+    await page.fill('input[name="displayName"]', "Test Evaluator");
+    await page.fill('input[name="password"]', "Password123!");
+    await page.click('button[type="submit"]');
+
+    await page.waitForURL("**/en/onboarding", { timeout: 15_000 });
+    await page.fill('input[name="name"]', warehouseName);
+    await page.click('button[type="submit"]');
+    await page.waitForURL("**/en/w/*", { timeout: 15_000 });
+
+    const warehouseUrl = page.url().split("?")[0]?.replace(/\/$/, "") ?? page.url();
+
+    // AC-05: root and auth pages redirect to workspace; /features and /pricing stay open with Return to workspace.
+    for (const redirectPath of ["/uk", "/en", "/en/sign-in", "/en/sign-up"]) {
+      await page.goto(redirectPath);
+      await page.waitForURL("**/w/*", { timeout: 15_000 });
+    }
+
+    for (const publicPath of ["/en/features", "/en/pricing"]) {
+      await page.goto(publicPath);
+      await expect(page).toHaveURL(new RegExp(`${publicPath}$`));
+      await expect(page.getByRole("link", { name: "Return to workspace" }).first()).toBeVisible();
+      await expect(page.locator('header a[href="/en/features"]').first()).toBeVisible();
+    }
+
+    // AC-04: Confirming SimulatedUpgradeDialog as signed-in user leaves /account Free plan & quotas unchanged after reload.
+    await page.getByRole("button", { name: "Preview Paid upgrade" }).click();
+    const upgradeDialog = page.getByRole("dialog");
+    await expect(upgradeDialog).toBeVisible();
+    await upgradeDialog.getByRole("button", { name: "Confirm demo upgrade" }).click();
+    await expect(upgradeDialog).toContainText("Demo upgrade preview complete");
+    await upgradeDialog.getByRole("button", { name: "Close" }).first().click();
+
+    await page.goto("/en/account");
+    await page.reload();
+    await expect(page.locator("main")).toContainText("Free $0 portfolio tier");
+
+    // AC-08..AC-11: CommandPalette in workspace.
+    await page.goto(warehouseUrl);
+    await expect(page.locator("h1")).toContainText(warehouseName);
+
+    const openPalette = async () => {
+      if (isMobileProject) {
+        await page.getByRole("button", { name: "Open menu" }).click();
+        await page.getByRole("button", { name: "Quick jump" }).click();
+      } else {
+        await page.keyboard.press("Control+KeyK");
+      }
+      const palette = page.getByRole("dialog", { name: "Workspace navigation" });
+      await expect(palette).toBeVisible();
+      return palette;
+    };
+
+    // Zero network requests on palette open + bilingual filter + empty state.
+    const paletteRequests: string[] = [];
+    const requestListener = (req: { url: () => string }) => {
+      paletteRequests.push(req.url());
+    };
+    page.on("request", requestListener);
+    const palette = await openPalette();
+    const searchInput = palette.getByPlaceholder("Type a page, action, or role...");
+    await searchInput.fill("журнал");
+    await expect(palette.getByRole("button", { name: "Stock ledger" })).toBeVisible();
+    await searchInput.fill("zzz_no_match_zzz");
+    await expect(palette).toContainText("No matching commands for this role");
+    expect(paletteRequests).toEqual([]);
+    page.off("request", requestListener);
+
+    // Path-preserving language switch via CommandPalette.
+    await searchInput.fill("Switch language");
+    await palette.getByRole("button", { name: /Switch language/i }).click();
+    await page.waitForURL("**/uk/w/*", { timeout: 15_000 });
+    await page.goto(warehouseUrl);
+
+    // AC-09 & AC-10: Role switch via CommandPalette filters restricted routes & server denies direct /staff URL.
+    const rolePalette = await openPalette();
+    await rolePalette.getByPlaceholder("Type a page, action, or role...").fill("Picker");
+    await rolePalette.getByRole("button", { name: /Switch role to: Picker/i }).click();
+    await expect(page.locator("#role-switcher-select")).toHaveValue("picker", { timeout: 10_000 });
+
+    const pickerPalette = await openPalette();
+    await expect(pickerPalette.getByRole("button", { name: "Staff & Invitations" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(pickerPalette).toBeHidden();
+
+    await page.goto(`${warehouseUrl}/staff`);
+    await page.waitForURL((url) => !url.pathname.endsWith("/staff"), { timeout: 15_000 });
+
+    // Switch back to System Administrator.
+    await page.locator("#role-switcher-select").selectOption("system_administrator");
+    await expect(page.locator("#role-switcher-select")).toHaveValue("system_administrator", {
+      timeout: 10_000,
+    });
+
+    // AC-11: Ctrl+K ignored when focus is inside an input field.
+    await page.goto(`${warehouseUrl}/catalog`);
+    const catalogSearch = page.locator("input").first();
+    await catalogSearch.focus();
+    await page.keyboard.press("Control+KeyK");
+    await expect(page.getByRole("dialog", { name: "Workspace navigation" })).toHaveCount(0);
   });
 });
