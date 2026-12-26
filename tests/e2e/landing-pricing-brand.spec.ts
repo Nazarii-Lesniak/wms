@@ -171,7 +171,8 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
 
     await page.goto("/en/account");
     await page.reload();
-    await expect(page.locator("main")).toContainText("Free $0 portfolio tier");
+    await expect(page.locator("main")).toContainText("Free tier");
+    await expect(page.locator("main")).toContainText("Owned warehouses: 1 / 1");
 
     // AC-08..AC-11: CommandPalette in workspace.
     await page.goto(warehouseUrl);
@@ -222,7 +223,10 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
     await expect(pickerPalette).toBeHidden();
 
     await page.goto(`${warehouseUrl}/staff`);
-    await page.waitForURL((url) => !url.pathname.endsWith("/staff"), { timeout: 15_000 });
+    await expect(page.getByRole("alert")).toContainText(
+      "You do not have permission to perform this action.",
+    );
+    await expect(page.getByRole("button", { name: "Create invitation link" })).toHaveCount(0);
 
     // Switch back to System Administrator.
     await page.locator("#role-switcher-select").selectOption("system_administrator");
