@@ -373,7 +373,7 @@ export function WorkspaceShellClient({
                   onClick={() => queryClient.clear()}
                   className={`flex min-h-10 items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm outline-none hover:bg-[var(--color-surface-muted)] ${
                     item.id === warehouseId
-                      ? "bg-[var(--color-surface-muted)] font-semibold text-[var(--color-accent)]"
+                      ? "bg-[var(--color-surface-muted)] font-semibold text-[var(--color-accent-text)]"
                       : "text-[var(--color-ink)]"
                   }`}
                 >
@@ -403,7 +403,7 @@ export function WorkspaceShellClient({
                 onSelect={() => {
                   void handleLaunchSandboxFromSwitcher();
                 }}
-                className="flex min-h-10 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-accent)] outline-none hover:bg-[var(--color-surface-muted)] disabled:opacity-50"
+                className="flex min-h-10 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-accent-text)] outline-none hover:bg-[var(--color-surface-muted)] disabled:opacity-50"
               >
                 <Plus className="h-4 w-4 shrink-0" />
                 <span>
@@ -413,7 +413,7 @@ export function WorkspaceShellClient({
             )}
             <DropdownMenu.Item
               onSelect={() => setCreateDialogOpen(true)}
-              className="flex min-h-10 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-accent)] outline-none hover:bg-[var(--color-surface-muted)]"
+              className="flex min-h-10 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-sm font-medium text-[var(--color-accent-text)] outline-none hover:bg-[var(--color-surface-muted)]"
             >
               <Plus className="h-4 w-4 shrink-0" />
               <span>{t("shell.createWarehouseAction")}</span>

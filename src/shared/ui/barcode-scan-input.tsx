@@ -128,7 +128,7 @@ export function BarcodeScanInput({
   }
 
   return (
-    <div className="space-y-1.5">
+    <div data-barcode-input="true" className="space-y-1.5">
       <label htmlFor={inputId} className="block text-xs font-medium text-[var(--color-ink-muted)]">
         {label}
       </label>

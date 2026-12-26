@@ -26,6 +26,9 @@ describe("SCR-07 WorkspaceShellClient brand, WCAG active-nav, and CommandPalette
     expect(shellClient).not.toContain(
       "bg-[var(--color-info-surface)] font-semibold text-[var(--color-accent)]",
     );
+    expect(shellClient).not.toContain("font-medium text-[var(--color-accent)]");
+    expect(shellClient).not.toContain("font-semibold text-[var(--color-accent)]");
+    expect(shellClient).toContain("text-[var(--color-accent-text)]");
     expect(shellClient).not.toContain("settings-access");
     expect(shellClient).toContain("CommandPalette");
     expect(shellClient).toContain("getVisibleCommandPaletteItems");

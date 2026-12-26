@@ -51,6 +51,20 @@ export function shouldIgnorePaletteShortcut(input: PaletteShortcutCheckInput): b
   return false;
 }
 
+export const COMMAND_PALETTE_GROUP_ORDER: readonly CommandPaletteGroupKey[] = [
+  "navigation",
+  "quickActions",
+  "switchRole",
+];
+
+export function orderCommandPaletteEntries(
+  entries: readonly CommandPaletteEntry[],
+): readonly CommandPaletteEntry[] {
+  return COMMAND_PALETTE_GROUP_ORDER.flatMap((groupKey) =>
+    entries.filter((entry) => entry.group === groupKey),
+  );
+}
+
 export function filterCommandPaletteEntries(
   entries: readonly CommandPaletteEntry[],
   rawQuery: string,
@@ -104,7 +118,10 @@ export function CommandPalette({
   const inputRef = useRef<HTMLInputElement>(null);
   const skipFocusRestoreRef = useRef(false);
 
-  const filtered = useMemo(() => filterCommandPaletteEntries(entries, query), [entries, query]);
+  const orderedFiltered = useMemo(
+    () => orderCommandPaletteEntries(filterCommandPaletteEntries(entries, query)),
+    [entries, query],
+  );
 
   useEffect(() => {
     if (!open) {
@@ -131,29 +148,23 @@ export function CommandPalette({
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (filtered.length === 0) {
+    if (orderedFiltered.length === 0) {
       return;
     }
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setActiveIndex((current) => (current + 1) % filtered.length);
+      setActiveIndex((current) => (current + 1) % orderedFiltered.length);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActiveIndex((current) => (current - 1 + filtered.length) % filtered.length);
+      setActiveIndex((current) => (current - 1 + orderedFiltered.length) % orderedFiltered.length);
     } else if (event.key === "Enter") {
-      const selected = filtered[activeIndex];
+      const selected = orderedFiltered[activeIndex];
       if (selected) {
         event.preventDefault();
         executeEntry(selected);
       }
     }
   }
-
-  const groupedOrder: readonly CommandPaletteGroupKey[] = [
-    "navigation",
-    "quickActions",
-    "switchRole",
-  ];
 
   let flatIndex = 0;
 
@@ -221,12 +232,12 @@ export function CommandPalette({
           </div>
 
           <div className="max-h-[55vh] overflow-y-auto p-2">
-            {filtered.length === 0 ? (
+            {orderedFiltered.length === 0 ? (
               <EmptyState title={emptyTitle} description={emptyDescription} />
             ) : (
               <div className="space-y-3">
-                {groupedOrder.map((groupKey) => {
-                  const groupItems = filtered.filter((entry) => entry.group === groupKey);
+                {COMMAND_PALETTE_GROUP_ORDER.map((groupKey) => {
+                  const groupItems = orderedFiltered.filter((entry) => entry.group === groupKey);
                   if (groupItems.length === 0) {
                     return null;
                   }

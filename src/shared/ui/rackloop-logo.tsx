@@ -82,7 +82,11 @@ export function RackLoopLogo({
 
   return (
     <span className={`inline-flex items-center gap-2.5 ${className}`.trim()}>
-      <span className={boxClass} data-logo-animated={animateHero ? "true" : "false"}>
+      <span
+        className={boxClass}
+        data-logo-variant={variant}
+        data-logo-animated={animateHero ? "true" : "false"}
+      >
         <MotionConfig reducedMotion="user">
           <svg viewBox="0 0 120 120" className="h-full w-full" role="img" aria-label="RackLoop">
             <rect

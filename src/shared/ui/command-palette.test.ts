@@ -1,7 +1,11 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { BarcodeScanInput } from "./barcode-scan-input";
 import {
   type CommandPaletteEntry,
   filterCommandPaletteEntries,
+  orderCommandPaletteEntries,
   shouldIgnorePaletteShortcut,
 } from "./command-palette";
 import { reduceSimulatedUpgradeStep } from "./simulated-upgrade-dialog";
@@ -92,6 +96,46 @@ describe("filterCommandPaletteEntries (AC-08)", () => {
 
     expect(matched.map((item) => item.id)).toEqual(["nav:inventoryLedger"]);
     expect(elapsedMs).toBeLessThan(50);
+  });
+
+  it("orders entries by rendered group order (navigation -> quickActions -> switchRole)", () => {
+    const unsorted: readonly CommandPaletteEntry[] = [
+      { id: "role:picker", group: "switchRole", label: "Picker" },
+      { id: "action:dark", group: "quickActions", label: "Dark" },
+      { id: "nav:overview", group: "navigation", label: "Overview", href: "/en/w/wh_1" },
+      {
+        id: "nav:ledger",
+        group: "navigation",
+        label: "Ledger",
+        href: "/en/w/wh_1/inventory/ledger",
+      },
+    ];
+    expect(orderCommandPaletteEntries(unsorted).map((entry) => entry.id)).toEqual([
+      "nav:overview",
+      "nav:ledger",
+      "action:dark",
+      "role:picker",
+    ]);
+  });
+});
+
+describe("BarcodeScanInput scanner guard marker (F1, AC-11)", () => {
+  it("renders data-barcode-input on its root container", () => {
+    const html = renderToStaticMarkup(
+      createElement(BarcodeScanInput, {
+        label: "Scan SKU",
+        placeholder: "Scan barcode",
+        scanLabel: "Scan",
+        cameraLabel: "Camera",
+        simulateLabel: "Simulate",
+        matchedLabel: (address) => `Matched ${address}`,
+        notFoundLabel: "Not found",
+        options: [],
+        value: "",
+        onSelectId: () => {},
+      }),
+    );
+    expect(html).toContain("data-barcode-input");
   });
 });
 

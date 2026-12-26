@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { getLogoBoxClassName, shouldAnimateRackLoopLogo } from "./rackloop-logo";
+import { getLogoBoxClassName, RackLoopLogo, shouldAnimateRackLoopLogo } from "./rackloop-logo";
 
 function readPngDimensions(filePath: string): { width: number; height: number } {
   const buffer = fs.readFileSync(filePath);
@@ -48,6 +50,17 @@ describe("RackLoopLogo layout reservation & motion gating (AC-02, AC-07)", () =>
         prefersReducedMotion: false,
       }),
     ).toBe(false);
+  });
+
+  it("emits data-logo-variant for both hero and static instances", () => {
+    const heroHtml = renderToStaticMarkup(
+      createElement(RackLoopLogo, { variant: "hero", size: "hero" }),
+    );
+    const staticHtml = renderToStaticMarkup(
+      createElement(RackLoopLogo, { variant: "static", size: "sm" }),
+    );
+    expect(heroHtml).toContain('data-logo-variant="hero"');
+    expect(staticHtml).toContain('data-logo-variant="static"');
   });
 });
 
