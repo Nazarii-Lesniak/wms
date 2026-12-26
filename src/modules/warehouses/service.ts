@@ -41,6 +41,7 @@ import {
   type ActiveWorkBannerPayload,
   type ActiveWorkProviderPort,
   FREE_TIER_QUOTAS,
+  getVisibleCommandPaletteItems,
   getVisibleNavigationGroups,
   type NavigationGroup,
   type NavigationItem,
@@ -74,7 +75,13 @@ export type {
   WarehouseShellContext,
 };
 
-export { FREE_TIER_QUOTAS, getVisibleNavigationGroups, OPERATIONAL_ROLES, WAREHOUSE_ERROR_REASONS };
+export {
+  FREE_TIER_QUOTAS,
+  getVisibleCommandPaletteItems,
+  getVisibleNavigationGroups,
+  OPERATIONAL_ROLES,
+  WAREHOUSE_ERROR_REASONS,
+};
 
 let activeWorkProvider: ActiveWorkProviderPort = noopActiveWorkProvider;
 

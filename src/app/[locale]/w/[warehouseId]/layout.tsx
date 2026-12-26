@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { WorkspaceShellClient } from "@/modules/warehouses";
 import { PollingQueryProvider } from "@/shared/polling";
+import { PRIVATE_ROBOTS } from "@/shared/seo/metadata";
 import { requireWorkspacePageContext } from "./workspace-guard";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { robots: PRIVATE_ROBOTS };
 
 export default async function WarehouseLayout({
   children,

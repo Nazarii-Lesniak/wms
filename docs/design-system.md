@@ -3,10 +3,10 @@ status: Living
 tool: code
 figma_file: ""
 pen_file: ""
-updated_at: "2026-12-08"
+updated_at: "2026-12-25"
 ---
 
-# Design system — wms
+# Design system — RackLoop (wms)
 
 > The project's **design canon**, produced once per repo by `design-system` and read by
 > `ux-flows` / `screens` / `implement` / `review`. Committed — the tool choice and the inventory
@@ -25,15 +25,24 @@ updated_at: "2026-12-08"
 - **Tool:** code — inline markdown wireframes inside each feature's `docs/features/<slug>/screens.md` for MVP speed with zero external MCP dependency.
 - **Library location:** the in-repo components under `src/shared/ui/` (customized shadcn/ui Radix primitives styled with Tailwind v4 `@theme` tokens) are the library.
 
+## Brand identity
+
+- **Service name:** `RackLoop` — concise, bilingual-friendly (`uk`/`en`) name referencing manual-rack warehouse operations and the closed-loop box cycle.
+- **Visual direction:** **Industrial Slate + Cobalt** — high-contrast neutral slate surfaces, crisp cobalt accent, subtle rounding (`--radius-sm`/`md`/`lg`), full Light + Dark theme parity, and dense operational clarity without decorative clutter.
+- **Animated logo concept (3D isometric box-loop):** Pure SVG/CSS + Motion `15.x` (`package.json:37`, no WebGL/Three.js) depicting three isometric 3D boxes in a continuous circular hoist → move → open/pack loop paired with the `RackLoop` wordmark, styled with Cobalt + Slate facet tokens; respects `prefers-reduced-motion` (renders a static isometric stack) and keeps continuous motion desktop-focused (`>= 1024 px`) with zero layout shift.
+
 ## Token source
 
-- **Colors:** Tailwind CSS v4 `@theme` semantic tokens — `src/app/globals.css:8-12` (`--color-surface`, `--color-surface-muted`, `--color-ink`, `--color-ink-muted`, `--color-accent`; Light + Dark theme `.dark` overrides and semantic status/danger/warning/success tokens extend this same file when first needed).
-- **Spacing / sizing:** Tailwind CSS v4 spacing scale + subtle rounding radii — `src/app/globals.css:5-7` (`--radius-sm: 0.25rem`, `--radius-md: 0.375rem`, `--radius-lg: 0.5rem`).
-- **Typography:** Non-Geist, non-monospace system/readable UI sans stack — `src/app/globals.css:4` (`--font-sans`); tabular numerals (`tabular-nums`) required for stock counters, quantities, weights, and table metrics.
+- **Colors (Industrial Slate + Cobalt, Light + Dark):** Tailwind CSS v4 `@theme` semantic tokens in `src/app/globals.css:9-26` (Light) and `.dark` overrides in `src/app/globals.css:28-45` (Dark).
+  - *Light theme:* surfaces `#ffffff` (`--color-surface`, `--color-surface-elevated`) / `#f8fafc` (`--color-surface-muted`), ink `#0f172a` / `#475569`, border `#e2e8f0`, Cobalt accent `#2563eb` (hover `#1d4ed8`, ink `#ffffff` — canonical brand target upgrading the initial `#1d4ed8`/`#1e40af` placeholder in Step 10).
+  - *Dark theme:* surfaces `#0b1120` (`--color-surface`) / `#111827` (`--color-surface-muted`) / `#1e293b` (`--color-surface-elevated`), ink `#f8fafc` / `#94a3b8`, border `#334155`, Cobalt accent `#3b82f6` (hover `#60a5fa`, ink `#0b1120`). On `--color-surface-elevated` (`#1e293b`), use `#60a5fa` (`5.75:1`, WCAG AA pass) rather than `#3b82f6` (`3.98:1`) for normal text; on `--color-info-surface` (`#0c4a6e`) active-navigation surfaces, `#3b82f6` (`2.57:1`), `#60a5fa` (`3.72:1`), and `#38bdf8` (`4.42:1`) all fall below `4.5:1` for normal text — pair with high-contrast light ink (e.g., `#f8fafc` or `#93c5fd`) or a darker active-navigation surface so every text/UI pair meets WCAG 2.1 AA `>= 4.5:1` / `>= 3:1`.
+  - *Semantic statuses:* paired ink + surface tokens for `info`, `success`, `warning`, and `danger` (`src/app/globals.css:19-26`, `src/app/globals.css:38-45`) — visually distinct from the Cobalt primary accent.
+- **Spacing / sizing:** Tailwind CSS v4 spacing scale + subtle rounding radii — `src/app/globals.css:5-7` (`--radius-sm: 0.25rem`, `--radius-md: 0.375rem`, `--radius-lg: 0.5rem`), touch targets `>= 44px` (`min-h-11`).
+- **Typography (Manrope + Inter):** Non-Geist, non-monospace bilingual font pairing loaded via `next/font/google` (`cyrillic` + `latin` subsets — verified in installed `next/font` font data; replaces `Plus Jakarta Sans` which lacked the standard `cyrillic` subset) — **Manrope** (`--font-display`, headings, hero, brand wordmark) and **Inter** (`--font-sans`, UI body, forms, tables — canonical brand target upgrading the initial `system-ui` fallback at `src/app/globals.css:4` in Step 10); tabular numerals (`tabular-nums`) required for stock counters, quantities, weights, and table metrics.
 
 ## Component inventory
 
-> Greenfield baseline: `src/shared/ui/` has not been populated yet. Only materialized code anchors are listed below; as features ship, `screens.md` declares needed shared primitives as `NEW: <name>` (e.g. `DataTable`, `FilterBar`, `BarcodeScanInput`, `StatusBadge`, `ErrorAlert`, `WorkspaceShell`, `ActiveCartBanner`, `PageSkeleton`) and `/sdd:implement` registers each created `src/shared/ui/<file>:<line>` row here.
+> Shared UI primitives materialized under `src/shared/ui/` and `src/shared/labels/` across Steps 1–9. New features reuse these primitives first; any new shared primitive declared as `NEW: <name>` in `screens.md` is registered here by `/sdd:implement` with its `file:line` anchor.
 
 | Component | Source (`file:line` / node / URL) | States it supports | Notes |
 |---|---|---|---|
@@ -66,6 +75,11 @@ updated_at: "2026-12-08"
 | `ZoneFillBarChart` | `src/shared/ui/zone-fill-bar-chart.tsx:18` | populated / zero-capacity (`—`) / `Soft Freeze` badge | Accessible CSS progress bars per `Storage` `Zone` with `tabular-nums` capacity counts. |
 | `AbcParetoChart` | `src/shared/ui/abc-pareto-chart.tsx:16` | populated / zero-volume empty guard | Zero-dep responsive SVG `viewBox` Pareto bars + cumulative curve + `80%`/`95%` lines + `sr-only` table. |
 | `DailyFlowChart` | `src/shared/ui/daily-flow-chart.tsx:37` | populated / continuous zero days / partial today / empty | Zero-dep responsive SVG `viewBox` multi-series line chart + `sr-only` table. |
+| `RackLoopLogo` | `src/shared/ui/rackloop-logo.tsx:54` | static (`32×32`, `160×160` mobile) / hero animated (`200×200` desktop `>= 1024 px`, `reducedMotion="user"`) | Pure SVG + Motion 15 3-box isometric loop mark with optional `Manrope` wordmark and fixed layout boxes (`CLS = 0`). |
+| `PublicHeader` | `src/shared/ui/public-header.tsx:34` | guest / signed-in / mobile drawer (`< 768 px`) | Sticky bilingual public header with path-preserving locale switch, theme toggle, and touch-safe (`min-h-11`) mobile menu. |
+| `PublicFooter` | `src/shared/ui/public-footer.tsx:10` | default (`uk` / `en`) | Uncluttered bilingual footer linking to product overview, pricing, auth, and GitHub repo. |
+| `SimulatedUpgradeDialog` | `src/shared/ui/simulated-upgrade-dialog.tsx:29` | disclose (step 1) / confirmed (step 2) | Two-step portfolio concept-simulation Radix Dialog with zero payment inputs and repeatable reset on close. |
+| `CommandPalette` | `src/shared/ui/command-palette.tsx:86` | empty query / filtered / empty match / dismissed | In-memory role-filtered Radix Dialog (`event.code === "KeyK"`), bilingual aliases, scanner-safe guard, focus trap & trigger restore. |
 
 ## Interaction & writing conventions
 

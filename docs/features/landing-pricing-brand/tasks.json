@@ -1,0 +1,202 @@
+{
+  "slug": "landing-pricing-brand",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Add SEO helpers, crawler routes, and proxy noindex + direct invalid-locale 404",
+      "layer": "wiring",
+      "deps": [],
+      "acs": ["AC-12", "AC-13"],
+      "dod": "Unit tests pass for resolveSiteBaseUrl(), buildPublicPageMetadata(), robots.ts (Disallow /api/ only), sitemap.ts (6 canonical uk/en public URLs, x-default -> /uk*), and proxy-guard (X-Robots-Tag noindex, nofollow on private/invite/auth paths and direct invalid-locale pass-through without breaking /, unprefixed app routes, assets, or SEO routes).",
+      "files_hint": [
+        "src/shared/seo/site-url.ts",
+        "src/shared/seo/metadata.ts",
+        "src/shared/i18n/proxy-guard.ts",
+        "src/proxy.ts",
+        "src/app/robots.ts",
+        "src/app/sitemap.ts"
+      ],
+      "file": "docs/features/landing-pricing-brand/tasks/add-seo-helpers-and-proxy-guards.md",
+      "status": "done"
+    },
+    {
+      "id": "T2",
+      "title": "Extend roles.ts RBAC navigation registry and prepare bilingual messages copy catalog",
+      "layer": "wiring",
+      "deps": [],
+      "acs": ["AC-03", "AC-08", "AC-09", "AC-14"],
+      "dod": "WORKSPACE_NAVIGATION_GROUPS includes nested sub-pages, bilingual alias keys, and settings reachable for all 9 roles for Leave Warehouse; messages/uk.json and messages/en.json reach 100% key parity with zero stale WMS/coming-soon strings, exact Free-tier quotas, and owner D4 copy sign-off tracked.",
+      "files_hint": [
+        "src/modules/warehouses/domain/roles.ts",
+        "messages/uk.json",
+        "messages/en.json"
+      ],
+      "file": "docs/features/landing-pricing-brand/tasks/extend-roles-registry-and-i18n-copy.md",
+      "status": "done"
+    },
+    {
+      "id": "T3",
+      "title": "Roll out WCAG-compliant brand tokens, Manrope/Inter fonts, and base layout metadata",
+      "layer": "ui",
+      "deps": [],
+      "acs": ["AC-07"],
+      "dod": "globals.css adds --color-accent-text, --color-nav-active-surface, and --color-nav-active-ink with WCAG 2.1 AA >= 4.5:1 verified across Light/Dark elevated and active-nav surfaces; LocaleLayout loads Manrope and Inter with cyrillic+latin subsets and base metadataBase/default title only (no public OG/hreflang leak).",
+      "files_hint": [
+        "src/app/globals.css",
+        "src/app/[locale]/layout.tsx"
+      ],
+      "file": "docs/features/landing-pricing-brand/tasks/rollout-brand-tokens-and-fonts.md",
+      "status": "done"
+    },
+    {
+      "id": "T4",
+      "title": "Build RackLoopLogo primitive and static bilingual OpenGraph PNG assets",
+      "layer": "ui",
+      "deps": ["T3"],
+      "acs": ["AC-02", "AC-07", "AC-13"],
+      "dod": "RackLoopLogo renders pure SVG + Motion 15 3-box isometric animation strictly on desktop (>= 1024 px) with reducedMotion='user' and static marks inside fixed 200x200 / 160x160 / 32x32 squares (CLS <= 0.1); public/og/rackloop-uk.png and public/og/rackloop-en.png exist at 1200x630 px.",
+      "files_hint": [
+        "src/shared/ui/rackloop-logo.tsx",
+        "public/og/rackloop-uk.png",
+        "public/og/rackloop-en.png"
+      ],
+      "file": "docs/features/landing-pricing-brand/tasks/build-rackloop-logo-and-og-assets.md",
+      "status": "done"
+    },
+    {
+      "id": "T5",
+      "title": "Build PublicHeader (with mobile menu drawer) and PublicFooter shared primitives",
+      "layer": "ui",
+      "deps": ["T2", "T3", "T4"],
+      "acs": ["AC-01", "AC-05", "AC-07"],
+      "dod": "PublicHeader sticks on desktop, collapses nav/theme/auth into a touch-safe (>= 44 px) drawer below 768 px, links logo to SCR-01 for guests and SCR-02 for signed-in users, and switches CTAs by auth state; PublicFooter renders uncluttered bilingual links without fabricated emails or dead URLs.",
+      "files_hint": [
+        "src/shared/ui/public-header.tsx",
+        "src/shared/ui/public-footer.tsx"
+      ],
+      "file": "docs/features/landing-pricing-brand/tasks/build-public-header-and-footer.md",
+      "status": "done"
+    },
+    {
+      "id": "T6",
+      "title": "Build SimulatedUpgradeDialog (SCR-04) and CommandPalette (SCR-08) primitives",
+      "layer": "ui",
+      "deps": ["T2", "T3"],
+      "acs": ["AC-04", "AC-08", "AC-09", "AC-10", "AC-11"],
+      "dod": "SimulatedUpgradeDialog renders the 2-step zero-charge/zero-card flow with repeatable Close and contextual next step; CommandPalette filters activeRole entries + bilingual aliases in memory (<= 50 ms, 0 network calls), matches physical event.code === 'KeyK', ignores inputs/scanners/dialogs, traps focus, and restores trigger focus.",
+      "files_hint": [
+        "src/shared/ui/simulated-upgrade-dialog.tsx",
+        "src/shared/ui/command-palette.tsx"
+      ],
+      "file": "docs/features/landing-pricing-brand/tasks/build-simulated-upgrade-dialog-and-command-palette.md",
+      "status": "done"
+    },
+    {
+      "id": "T7",
+      "title": "Build SCR-01 Public Landing Page with auth redirect and public SEO metadata",
+      "layer": "ui",
+      "deps": ["T1", "T2", "T4", "T5"],
+      "acs": ["AC-01", "AC-02", "AC-05", "AC-06", "AC-07", "AC-13"],
+      "dod": "src/app/[locale]/page.tsx redirects valid sessions via resolvePostLoginLanding(), renders guest SCR-01 cleanly on no/expired cookie with zero redirect loop, displays hero, workflow sections, Sandbox CTA, PublicHeader/PublicFooter, and exports buildPublicPageMetadata() with uk/en OG image and hreflang.",
+      "files_hint": [
+        "src/app/[locale]/page.tsx"
+      ],
+      "file": "docs/features/landing-pricing-brand/tasks/build-public-landing-page.md",
+      "status": "done"
+    },
+    {
+      "id": "T8",
+      "title": "Build SCR-02 Product Overview and SCR-03 Pricing Matrix pages",
+      "layer": "ui",
+      "deps": ["T1", "T2", "T4", "T5", "T6"],
+      "acs": ["AC-03", "AC-03b", "AC-04", "AC-05", "AC-06", "AC-07", "AC-13"],
+      "dod": "features/page.tsx renders 5 pillars, honest MVP exclusions, and dual CTAs; pricing/page.tsx renders accessible semantic 10-row matrix matching live Free-tier constants (1, 5, 100, 200) and wires SCR-04 SimulatedUpgradeDialog; both stay open for guests, stale cookies, and signed-in users with public SEO metadata.",
+      "files_hint": [
+        "src/app/[locale]/features/page.tsx",
+        "src/app/[locale]/pricing/page.tsx"
+      ],
+      "file": "docs/features/landing-pricing-brand/tasks/build-features-and-pricing-pages.md",
+      "status": "done"
+    },
+    {
+      "id": "T9",
+      "title": "Roll out RackLoop brand mark, honest plans link, and PRIVATE_ROBOTS on private routes",
+      "layer": "ui",
+      "deps": ["T1", "T2", "T3", "T4"],
+      "acs": ["AC-03", "AC-05", "AC-07", "AC-13"],
+      "dod": "AuthCard replaces hardcoded 'WMS' with static RackLoopLogo; AccountSettingsClient adds static RackLoopLogo and replaces 'coming soon' with honest 'View plans' link preserving a[href='/en/pricing']; sign-in, sign-up, account, onboarding, invite/[token], and w/[warehouseId]/layout export robots: PRIVATE_ROBOTS.",
+      "files_hint": [
+        "src/shared/ui/auth-card.tsx",
+        "src/modules/auth/presentation/account-settings-client.tsx",
+        "src/app/[locale]/(auth)/sign-in/page.tsx",
+        "src/app/[locale]/(auth)/sign-up/page.tsx",
+        "src/app/[locale]/account/page.tsx",
+        "src/app/[locale]/onboarding/page.tsx",
+        "src/app/[locale]/invite/[token]/page.tsx",
+        "src/app/[locale]/w/[warehouseId]/layout.tsx"
+      ],
+      "file": "docs/features/landing-pricing-brand/tasks/rollout-brand-and-private-robots.md",
+      "status": "done"
+    },
+    {
+      "id": "T10",
+      "title": "Upgrade SCR-07 workspace shell with RackLoopLogo, WCAG tokens, and CommandPalette",
+      "layer": "ui",
+      "deps": ["T2", "T3", "T4", "T6"],
+      "acs": ["AC-07", "AC-08", "AC-09", "AC-10", "AC-11"],
+      "dod": "WorkspaceShell and WorkspaceShellClient display static RackLoopLogo, apply --color-nav-active-surface/--color-nav-active-ink, wire persistent header/mobile CommandPalette trigger, close mobile drawer before opening SCR-08 (single focus trap), and reuse switchActiveRoleAction + queryClient.clear() preserving ActiveCartBanner and Auditor redaction.",
+      "files_hint": [
+        "src/shared/ui/workspace-shell.tsx",
+        "src/modules/warehouses/presentation/workspace-shell-client.tsx",
+        "src/shared/ui/index.ts"
+      ],
+      "file": "docs/features/landing-pricing-brand/tasks/upgrade-workspace-shell-with-palette.md",
+      "status": "done"
+    },
+    {
+      "id": "T11",
+      "title": "Build SCR-09 and SCR-10 localized and standalone Ukrainian recovery screens",
+      "layer": "ui",
+      "deps": ["T1", "T2", "T3", "T4"],
+      "acs": ["AC-12"],
+      "dod": "[locale]/[...rest]/page.tsx calls notFound() for English/Ukrainian unknown paths; [locale]/not-found.tsx, [locale]/error.tsx, root src/app/not-found.tsx, and src/app/global-error.tsx render plain-language copy + optional opaque error.digest + Retry/Home actions with zero raw messages, stacks, or DB details.",
+      "files_hint": [
+        "src/app/not-found.tsx",
+        "src/app/global-error.tsx",
+        "src/app/[locale]/not-found.tsx",
+        "src/app/[locale]/error.tsx",
+        "src/app/[locale]/[...rest]/page.tsx"
+      ],
+      "file": "docs/features/landing-pricing-brand/tasks/build-localized-recovery-screens.md",
+      "status": "done"
+    },
+    {
+      "id": "T12",
+      "title": "Register 5 new UI primitives in docs/design-system.md",
+      "layer": "docs",
+      "deps": ["T4", "T5", "T6", "T10"],
+      "acs": ["AC-07", "AC-14"],
+      "dod": "RackLoopLogo, PublicHeader, PublicFooter, SimulatedUpgradeDialog, and CommandPalette are registered in docs/design-system.md §Component inventory with exact file:line anchors and supported states.",
+      "files_hint": [
+        "docs/design-system.md"
+      ],
+      "file": "docs/features/landing-pricing-brand/tasks/register-new-ui-primitives-in-design-system.md",
+      "status": "done"
+    },
+    {
+      "id": "T13",
+      "title": "Update smoke/auth E2E specs and verify contrast, CLS, KeyK safety, SEO, and recovery",
+      "layer": "tests",
+      "deps": ["T7", "T8", "T9", "T10", "T11", "T12"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-03b", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12", "AC-13", "AC-14"],
+      "dod": "Updated tests/e2e/smoke.spec.ts, existing auth-warehouses-shell.spec.ts (/en/account -> /en/pricing), proxy-guard unit tests, and new tests/e2e/landing-pricing-brand.spec.ts pass on desktop-chromium and mobile-chromium verifying AC-01..AC-14, contrast >= 4.5:1, CLS <= 0.1, >= 44 px targets, KeyK scanner safety, 0 palette requests, SEO/noindex headers, and recovery redaction.",
+      "files_hint": [
+        "tests/e2e/smoke.spec.ts",
+        "tests/e2e/landing-pricing-brand.spec.ts",
+        "src/shared/i18n/proxy-guard.test.ts"
+      ],
+      "file": "docs/features/landing-pricing-brand/tasks/verify-landing-pricing-brand-tests.md",
+      "status": "done"
+    }
+  ]
+}

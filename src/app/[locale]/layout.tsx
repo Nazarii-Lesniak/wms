@@ -1,16 +1,35 @@
 import type { Metadata } from "next";
+import { Inter, Manrope } from "next/font/google";
 import { notFound } from "next/navigation";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
 import type { ReactNode } from "react";
 import { routing } from "@/shared/i18n/routing";
+import { resolveSiteBaseUrl } from "@/shared/seo/site-url";
 import { ThemeProvider } from "@/shared/ui";
 import "../globals.css";
 
-export const metadata: Metadata = {
-  title: "WMS",
-  description: "Warehouse Management System",
-};
+const manrope = Manrope({
+  subsets: ["cyrillic", "latin"],
+  variable: "--font-manrope",
+  display: "swap",
+});
+
+const inter = Inter({
+  subsets: ["cyrillic", "latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+export function generateMetadata(): Metadata {
+  return {
+    metadataBase: new URL(resolveSiteBaseUrl()),
+    title: {
+      default: "RackLoop",
+      template: "%s",
+    },
+  };
+}
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
@@ -33,7 +52,11 @@ export default async function LocaleLayout({
   const messages = await getMessages();
 
   return (
-    <html lang={locale} suppressHydrationWarning>
+    <html
+      lang={locale}
+      className={`${manrope.variable} ${inter.variable}`}
+      suppressHydrationWarning
+    >
       <body className="min-h-screen antialiased">
         <ThemeProvider>
           <NextIntlClientProvider messages={messages}>{children}</NextIntlClientProvider>

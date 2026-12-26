@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSession } from "@/modules/auth";
 import { getCurrentSandboxStatus, SandboxLaunchCard } from "@/modules/sandbox";
@@ -7,8 +8,10 @@ import {
   resolveWorkspaceNoticeKey,
 } from "@/modules/warehouses";
 import { normalizeLocale } from "@/shared/i18n/routing";
+import { PRIVATE_ROBOTS } from "@/shared/seo/metadata";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { robots: PRIVATE_ROBOTS };
 
 export default async function OnboardingPage({
   params,

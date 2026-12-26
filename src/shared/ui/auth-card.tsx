@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { RackLoopLogo } from "./rackloop-logo";
 
 export interface AuthCardProps {
   readonly title: string;
@@ -13,7 +14,7 @@ export function AuthCard({ title, subtitle, headerAction, children, footer }: Au
     <main className="flex min-h-screen w-full items-center justify-center bg-[var(--color-surface-muted)] px-4 py-8">
       <div className="w-full max-w-md rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-6 shadow-sm">
         <div className="mb-6 flex items-center justify-between gap-3">
-          <span className="text-sm font-semibold tracking-tight text-[var(--color-ink)]">WMS</span>
+          <RackLoopLogo variant="static" size="sm" showWordmark />
           {headerAction}
         </div>
         <div className="mb-5 space-y-1.5">

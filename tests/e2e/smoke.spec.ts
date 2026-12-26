@@ -10,10 +10,10 @@ test("health endpoint responds with HTTP 200 and ok payload", async ({ request }
   expect(typeof payload.timestamp).toBe("string");
 });
 
-test("default Ukrainian and English localized routes render", async ({ page }) => {
+test("default Ukrainian and English localized routes render RackLoop landing", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("h1")).toContainText("WMS");
+  await expect(page.locator("h1")).toContainText("RackLoop");
 
   await page.goto("/en");
-  await expect(page.locator("h1")).toContainText("Warehouse Management System");
+  await expect(page.locator("h1")).toContainText("RackLoop");
 });

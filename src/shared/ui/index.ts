@@ -17,7 +17,19 @@ export {
   pickSimulateScanCandidate,
 } from "./barcode-scan-input";
 export { Button, type ButtonProps, type ButtonVariant } from "./button";
-export { CheckboxField, type CheckboxFieldProps } from "./checkbox-field";
+export {
+  CheckboxField,
+  type CheckboxFieldProps,
+} from "./checkbox-field";
+export {
+  CommandPalette,
+  type CommandPaletteEntry,
+  type CommandPaletteGroupKey,
+  type CommandPaletteProps,
+  filterCommandPaletteEntries,
+  type PaletteShortcutCheckInput,
+  shouldIgnorePaletteShortcut,
+} from "./command-palette";
 export {
   ConfirmDialog,
   type ConfirmDialogProps,
@@ -37,12 +49,33 @@ export { ImageUploadField, type ImageUploadFieldProps } from "./image-upload-fie
 export { MediaThumbnail, type MediaThumbnailProps } from "./media-thumbnail";
 export { MetricCard, type MetricCardProps, type MetricCardTone } from "./metric-card";
 export { PageSkeleton, type PageSkeletonProps } from "./page-skeleton";
+export { PublicFooter, type PublicFooterProps } from "./public-footer";
+export {
+  PublicHeader,
+  type PublicHeaderProps,
+  resolvePublicLogoHref,
+  resolveSwitchLocalePath,
+} from "./public-header";
+export {
+  getLogoBoxClassName,
+  RackLoopLogo,
+  type RackLoopLogoProps,
+  type RackLoopLogoSize,
+  type RackLoopLogoVariant,
+  shouldAnimateRackLoopLogo,
+} from "./rackloop-logo";
 export {
   RoleCheckboxGroup,
   type RoleCheckboxGroupProps,
   type RoleOption,
 } from "./role-checkbox-group";
 export { SelectField, type SelectFieldProps, type SelectOption } from "./select-field";
+export {
+  reduceSimulatedUpgradeStep,
+  SimulatedUpgradeDialog,
+  type SimulatedUpgradeDialogProps,
+  type SimulatedUpgradeStep,
+} from "./simulated-upgrade-dialog";
 export { StatusBadge, type StatusBadgeProps, type StatusBadgeVariant } from "./status-badge";
 export { TextAreaField, type TextAreaFieldProps } from "./text-area-field";
 export { TextField, type TextFieldProps } from "./text-field";

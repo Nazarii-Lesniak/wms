@@ -3,7 +3,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Popover from "@radix-ui/react-popover";
 import { ChevronDown, ChevronRight, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type RefObject, useState } from "react";
 
 export interface ShellNavItem {
   readonly key: string;
@@ -33,6 +33,11 @@ export interface WorkspaceShellProps {
   readonly navAriaLabel?: string;
   readonly railAriaLabel?: string;
   readonly resizeAriaLabel?: string;
+  readonly mobileHeaderBrand?: ReactNode;
+  readonly mobileOpen?: boolean;
+  readonly onMobileOpenChange?: (open: boolean) => void;
+  readonly mobileMenuButtonRef?: RefObject<HTMLButtonElement | null>;
+  readonly drawerActionSlot?: ReactNode;
   readonly renderLink: (item: ShellNavItem, onNavigate?: () => void) => ReactNode;
   readonly children: ReactNode;
 }
@@ -53,12 +58,19 @@ export function WorkspaceShell({
   navAriaLabel = "Workspace navigation",
   railAriaLabel = "Workspace icon rail navigation",
   resizeAriaLabel = "Resize sidebar",
+  mobileHeaderBrand,
+  mobileOpen: controlledMobileOpen,
+  onMobileOpenChange,
+  mobileMenuButtonRef,
+  drawerActionSlot,
   renderLink,
   children,
 }: WorkspaceShellProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(260);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [internalMobileOpen, setInternalMobileOpen] = useState(false);
+  const mobileOpen = controlledMobileOpen ?? internalMobileOpen;
+  const setMobileOpen = onMobileOpenChange ?? setInternalMobileOpen;
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(navGroups.map((group) => [group.key, true])),
   );
@@ -223,6 +235,11 @@ export function WorkspaceShell({
               </Dialog.Close>
             </div>
             {renderExpandedNav(() => setMobileOpen(false))}
+            {drawerActionSlot ? (
+              <div className="border-t border-[var(--color-border)] px-3 py-2">
+                {drawerActionSlot}
+              </div>
+            ) : null}
             <div className="border-t border-[var(--color-border)] p-3">{sidebarFooter}</div>
           </Dialog.Content>
         </Dialog.Portal>
@@ -233,6 +250,7 @@ export function WorkspaceShell({
         <header className="sticky top-0 z-30 flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)] px-3 py-2 sm:px-4">
           <div className="flex min-w-0 items-center gap-2">
             <button
+              ref={mobileMenuButtonRef}
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label={openMenuLabel}
@@ -240,6 +258,7 @@ export function WorkspaceShell({
             >
               <Menu className="h-5 w-5" />
             </button>
+            {mobileHeaderBrand ? <div className="lg:hidden">{mobileHeaderBrand}</div> : null}
           </div>
           <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
             {topBar}
