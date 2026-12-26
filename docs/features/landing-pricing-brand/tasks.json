@@ -196,7 +196,7 @@
         "src/shared/i18n/proxy-guard.test.ts"
       ],
       "file": "docs/features/landing-pricing-brand/tasks/verify-landing-pricing-brand-tests.md",
-      "status": "todo"
+      "status": "done"
     }
   ]
 }

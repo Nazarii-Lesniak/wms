@@ -9,8 +9,8 @@ files_hint: ["tests/e2e/smoke.spec.ts", "tests/e2e/landing-pricing-brand.spec.ts
 owner: "Tech Lead"
 estimate: "M"
 context_budget: "L"   # justified: final cross-AC verification task aggregating desktop/mobile E2E assertions across all 15 ACs
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T13 — Update smoke/auth E2E specs and verify contrast, CLS, KeyK safety, SEO, and recovery

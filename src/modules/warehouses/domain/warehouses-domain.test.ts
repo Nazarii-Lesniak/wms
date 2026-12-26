@@ -76,10 +76,12 @@ describe("T4: warehouses domain roles, quotas, invariants, and ActiveWorkProvide
     expect(adminGroups).toContain("workspace");
     expect(adminGroups).toContain("administration");
 
-    const pickerGroups = getVisibleNavigationGroups("picker").map((g) => g.key);
-    expect(pickerGroups).toContain("workspace");
-    expect(pickerGroups).toContain("operations");
-    expect(pickerGroups).not.toContain("administration");
+    const pickerGroups = getVisibleNavigationGroups("picker");
+    expect(pickerGroups.map((g) => g.key)).toContain("workspace");
+    expect(pickerGroups.map((g) => g.key)).toContain("operations");
+    const pickerAdminItems =
+      pickerGroups.find((g) => g.key === "administration")?.items.map((item) => item.key) ?? [];
+    expect(pickerAdminItems).toEqual(["settings"]);
 
     for (const role of OPERATIONAL_ROLES) {
       const inventoryGroup = getVisibleNavigationGroups(role).find((g) => g.key === "inventory");
