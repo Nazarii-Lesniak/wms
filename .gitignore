@@ -21,6 +21,9 @@ coverage/
 playwright-report/
 test-results/
 
+# IDE
+.vscode/
+
 # Misc
 *.tsbuildinfo
 .DS_Store
