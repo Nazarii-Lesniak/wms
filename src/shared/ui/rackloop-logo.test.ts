@@ -2,8 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import { getLogoBoxClassName, RackLoopLogo, shouldAnimateRackLoopLogo } from "./rackloop-logo";
+import { describe, expect, it, vi } from "vitest";
+import {
+  getLogoBoxClassName,
+  handleLogoLinkClick,
+  isSameLogoTargetPath,
+  RackLoopLogo,
+  shouldAnimateRackLoopLogo,
+} from "./rackloop-logo";
 
 function readPngDimensions(filePath: string): { width: number; height: number } {
   const buffer = fs.readFileSync(filePath);
@@ -15,10 +21,10 @@ function readPngDimensions(filePath: string): { width: number; height: number } 
 }
 
 describe("RackLoopLogo layout reservation & motion gating (AC-02, AC-07)", () => {
-  it("reserves fixed 32x32 compact and 160x160 / 200x200 hero squares", () => {
+  it("reserves fixed 32x32 compact and 200x200 / 250x250 hero squares", () => {
     expect(getLogoBoxClassName("sm")).toContain("h-8 w-8");
-    expect(getLogoBoxClassName("hero")).toContain("h-[160px] w-[160px]");
-    expect(getLogoBoxClassName("hero")).toContain("md:h-[200px] md:w-[200px]");
+    expect(getLogoBoxClassName("hero")).toContain("h-[200px] w-[200px]");
+    expect(getLogoBoxClassName("hero")).toContain("md:h-[250px] md:w-[250px]");
   });
 
   it("animates solely on desktop hero when reduced motion is disabled", () => {
@@ -61,6 +67,66 @@ describe("RackLoopLogo layout reservation & motion gating (AC-02, AC-07)", () =>
     );
     expect(heroHtml).toContain('data-logo-variant="hero"');
     expect(staticHtml).toContain('data-logo-variant="static"');
+  });
+
+  it("matches same-target logo paths and smoothly scrolls to top when scrolled down", () => {
+    expect(isSameLogoTargetPath("/en", "/en")).toBe(true);
+    expect(isSameLogoTargetPath("/en/", "/en")).toBe(true);
+    expect(isSameLogoTargetPath("/", "/uk")).toBe(true);
+    expect(isSameLogoTargetPath("/en/w/wh-1", "/en/w/wh-1")).toBe(true);
+    expect(isSameLogoTargetPath("/en/w/wh-1/catalog", "/en/w/wh-1")).toBe(false);
+
+    const scrollTo = vi.fn();
+    const originalWindow = globalThis.window;
+    Object.defineProperty(globalThis, "window", {
+      value: {
+        scrollY: 320,
+        scrollTo,
+        matchMedia: () => ({ matches: false }),
+      },
+      configurable: true,
+    });
+
+    try {
+      const preventDefault = vi.fn();
+      const onSamePage = vi.fn();
+      const handled = handleLogoLinkClick({
+        event: { preventDefault, button: 0 },
+        currentPathname: "/en/w/wh-1",
+        targetHref: "/en/w/wh-1",
+        onSamePage,
+      });
+
+      expect(handled).toBe(true);
+      expect(preventDefault).toHaveBeenCalledTimes(1);
+      expect(onSamePage).toHaveBeenCalledTimes(1);
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
+
+      const modifierPreventDefault = vi.fn();
+      expect(
+        handleLogoLinkClick({
+          event: { preventDefault: modifierPreventDefault, ctrlKey: true, button: 0 },
+          currentPathname: "/en/w/wh-1",
+          targetHref: "/en/w/wh-1",
+        }),
+      ).toBe(false);
+      expect(modifierPreventDefault).not.toHaveBeenCalled();
+
+      const otherPathPreventDefault = vi.fn();
+      expect(
+        handleLogoLinkClick({
+          event: { preventDefault: otherPathPreventDefault, button: 0 },
+          currentPathname: "/en/pricing",
+          targetHref: "/en/w/wh-1",
+        }),
+      ).toBe(false);
+      expect(otherPathPreventDefault).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(globalThis, "window", {
+        value: originalWindow,
+        configurable: true,
+      });
+    }
   });
 });
 

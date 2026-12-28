@@ -14,11 +14,73 @@ export interface RackLoopLogoProps {
   readonly className?: string;
 }
 
+export interface LogoClickEventLike {
+  readonly preventDefault: () => void;
+  readonly metaKey?: boolean;
+  readonly ctrlKey?: boolean;
+  readonly shiftKey?: boolean;
+  readonly altKey?: boolean;
+  readonly button?: number;
+}
+
+function normalizePathname(path: string): string {
+  const withoutTrailing = path.replace(/\/+$/, "");
+  return withoutTrailing.length > 0 ? withoutTrailing : "/";
+}
+
+export function isSameLogoTargetPath(
+  currentPathname: string | null | undefined,
+  targetHref: string,
+): boolean {
+  if (!currentPathname) {
+    return false;
+  }
+  const targetPath = targetHref.split(/[?#]/)[0] ?? targetHref;
+  const normalizedCurrent = normalizePathname(currentPathname);
+  const normalizedTarget = normalizePathname(targetPath);
+  return (
+    normalizedCurrent === normalizedTarget ||
+    (normalizedCurrent === "/" && normalizedTarget === "/uk")
+  );
+}
+
+export function handleLogoLinkClick(params: {
+  readonly event: LogoClickEventLike;
+  readonly currentPathname: string | null | undefined;
+  readonly targetHref: string;
+  readonly onSamePage?: () => void;
+}): boolean {
+  if (
+    params.event.metaKey ||
+    params.event.ctrlKey ||
+    params.event.shiftKey ||
+    params.event.altKey ||
+    (params.event.button !== undefined && params.event.button !== 0)
+  ) {
+    return false;
+  }
+  if (!isSameLogoTargetPath(params.currentPathname, params.targetHref)) {
+    return false;
+  }
+  params.event.preventDefault();
+  params.onSamePage?.();
+  if (typeof window !== "undefined" && window.scrollY > 0) {
+    const prefersReducedMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({
+      top: 0,
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+    });
+  }
+  return true;
+}
+
 export function getLogoBoxClassName(size: RackLoopLogoSize): string {
   if (size === "sm") {
     return "relative inline-flex h-8 w-8 shrink-0 items-center justify-center";
   }
-  return "relative inline-flex h-[160px] w-[160px] shrink-0 items-center justify-center md:h-[200px] md:w-[200px]";
+  return "relative inline-flex h-[200px] w-[200px] shrink-0 items-center justify-center md:h-[250px] md:w-[250px]";
 }
 
 export function shouldAnimateRackLoopLogo(params: {

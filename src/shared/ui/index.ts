@@ -58,6 +58,9 @@ export {
 } from "./public-header";
 export {
   getLogoBoxClassName,
+  handleLogoLinkClick,
+  isSameLogoTargetPath,
+  type LogoClickEventLike,
   RackLoopLogo,
   type RackLoopLogoProps,
   type RackLoopLogoSize,

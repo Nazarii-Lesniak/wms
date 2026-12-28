@@ -5,7 +5,6 @@ import { getTranslations } from "next-intl/server";
 import { getSession } from "@/modules/auth";
 import { resolvePostLoginLanding } from "@/modules/warehouses";
 import { buildPublicPageMetadata } from "@/shared/seo/metadata";
-import { StatusBadge } from "@/shared/ui";
 import { PublicFooter } from "@/shared/ui/public-footer";
 import { PublicHeader } from "@/shared/ui/public-header";
 import { RackLoopLogo } from "@/shared/ui/rackloop-logo";
@@ -70,7 +69,6 @@ export default async function LocaleHomePage({ params }: { params: Promise<{ loc
       <main className="flex-1">
         <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.2fr_auto] md:py-20">
           <div className="space-y-5">
-            <StatusBadge variant="info">{t("landing.heroBadge")}</StatusBadge>
             <h1 className="font-display text-4xl font-extrabold tracking-tight text-[var(--color-ink)] sm:text-5xl">
               {t("landing.heroTitle")}
             </h1>

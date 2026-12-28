@@ -6,6 +6,13 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
   }) => {
     await page.goto("/uk");
     await expect(page.locator("h1")).toHaveText("RackLoop");
+    await expect(page.locator("main")).not.toContainText(
+      "9 операційних ролей · Нульова розбіжність журналу",
+    );
+    await expect(page.locator("footer")).toContainText("© 2026 RackLoop");
+    await expect(
+      page.locator('footer a[href="https://github.com/Nazarii-Lesniak/wms"]'),
+    ).toBeVisible();
     await expect(page.getByRole("link", { name: "Тарифи" }).first()).toBeVisible();
 
     await page.goto("/en/features");
@@ -42,12 +49,12 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
 
     if (isMobileProject) {
       await expect(heroLogo).toHaveAttribute("data-logo-animated", "false");
-      expect(heroBox?.width).toBe(160);
-      expect(heroBox?.height).toBe(160);
-    } else {
-      await expect(heroLogo).toHaveAttribute("data-logo-animated", "true");
       expect(heroBox?.width).toBe(200);
       expect(heroBox?.height).toBe(200);
+    } else {
+      await expect(heroLogo).toHaveAttribute("data-logo-animated", "true");
+      expect(heroBox?.width).toBe(250);
+      expect(heroBox?.height).toBe(250);
     }
   });
 
@@ -147,8 +154,9 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
     await page.waitForURL("**/en/w/*", { timeout: 15_000 });
 
     const warehouseUrl = page.url().split("?")[0]?.replace(/\/$/, "") ?? page.url();
+    const warehousePath = new URL(warehouseUrl).pathname;
 
-    // AC-05: root and auth pages redirect to workspace; /features and /pricing stay open with Return to workspace.
+    // AC-05: root and auth pages redirect to workspace; /features and /pricing stay open with Return to workspace and logo linking to warehouse overview.
     for (const redirectPath of ["/uk", "/en", "/en/sign-in", "/en/sign-up"]) {
       await page.goto(redirectPath);
       await page.waitForURL("**/w/*", { timeout: 15_000 });
@@ -158,7 +166,7 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
       await page.goto(publicPath);
       await expect(page).toHaveURL(new RegExp(`${publicPath}$`));
       await expect(page.getByRole("link", { name: "Return to workspace" }).first()).toBeVisible();
-      await expect(page.locator('header a[href="/en/features"]').first()).toBeVisible();
+      await expect(page.locator(`header a[href="${warehousePath}"]`).first()).toBeVisible();
     }
 
     // AC-04: Confirming SimulatedUpgradeDialog as signed-in user leaves /account Free plan & quotas unchanged after reload.

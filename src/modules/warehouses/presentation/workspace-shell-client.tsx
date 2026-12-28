@@ -36,6 +36,7 @@ import {
   CommandPalette,
   type CommandPaletteEntry,
   ErrorAlert,
+  handleLogoLinkClick,
   RackLoopLogo,
   type ShellNavGroup,
   StatusBadge,
@@ -341,10 +342,28 @@ export function WorkspaceShellClient({
     });
   }
 
+  const workspaceOverviewHref = `/${locale}/w/${warehouseId}`;
+
   const sidebarHeader = (
     <div className="space-y-2">
       <div className="px-0.5">
-        <RackLoopLogo variant="static" size="sm" showWordmark />
+        <Link
+          href={workspaceOverviewHref}
+          onClick={(event) => {
+            const handled = handleLogoLinkClick({
+              event,
+              currentPathname: pathname,
+              targetHref: workspaceOverviewHref,
+              onSamePage: () => setMobileDrawerOpen(false),
+            });
+            if (!handled) {
+              setMobileDrawerOpen(false);
+            }
+          }}
+          className="inline-flex min-h-11 items-center rounded-[var(--radius-md)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+        >
+          <RackLoopLogo variant="static" size="sm" showWordmark />
+        </Link>
       </div>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
@@ -552,7 +571,22 @@ export function WorkspaceShellClient({
         navAriaLabel={t("shell.navAriaLabel")}
         railAriaLabel={t("shell.railAriaLabel")}
         resizeAriaLabel={t("shell.resizeAriaLabel")}
-        mobileHeaderBrand={<RackLoopLogo variant="static" size="sm" />}
+        mobileHeaderBrand={
+          <Link
+            href={workspaceOverviewHref}
+            onClick={(event) => {
+              handleLogoLinkClick({
+                event,
+                currentPathname: pathname,
+                targetHref: workspaceOverviewHref,
+              });
+            }}
+            aria-label="RackLoop"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-md)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+          >
+            <RackLoopLogo variant="static" size="sm" />
+          </Link>
+        }
         mobileOpen={mobileDrawerOpen}
         onMobileOpenChange={setMobileDrawerOpen}
         mobileMenuButtonRef={mobileMenuButtonRef}
