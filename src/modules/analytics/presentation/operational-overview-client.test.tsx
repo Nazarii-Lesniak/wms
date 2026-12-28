@@ -187,7 +187,7 @@ describe("T18: SCR-04 Operational Overview UI and 9s/90s idle-gated polling", ()
     expect(html).toContain("Resume Blind Recount");
     expect(html).not.toContain("Stocked active SKUs");
     expect(html).not.toContain("Pending Adjustments");
-    expect(html).not.toContain("Short-Pick Freezes");
-    expect(html).not.toContain("Sandbox data is");
+    expect(html).not.toContain("Short-Pick Holds");
+    expect(html).not.toContain("Demo data is");
   });
 });
