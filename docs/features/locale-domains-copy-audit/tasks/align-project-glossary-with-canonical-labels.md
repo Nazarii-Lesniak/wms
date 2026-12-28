@@ -11,8 +11,8 @@ files_hint: [
 owner: "Nazarii Lesniak"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T4 — Align root CONTEXT.md glossary with canonical UK and EN display labels
