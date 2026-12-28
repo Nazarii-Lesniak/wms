@@ -26,7 +26,7 @@ Why it slipped past existing tests: `next build` and TypeScript compile `"use cl
 ## The pinning test
 
 - **Test:** `tests/e2e/workspace-route-render.spec.ts` — `workspace RSC route-render regression suite (live PG) > renders every workspace route with HTTP 200 and zero RSC/runtime crashes` (`desktop-chromium` + `mobile-chromium` against `next start` + live PostgreSQL 18).
-- **Coverage:** Signs up a fresh user, launches a seeded Sandbox Warehouse, visits all 17 static workspace routes (including all 6 affected routes with query strings and role alignment for `/staff` and `/settings`) plus seeded dynamic detail routes (`/topology/bins/*`, `/catalog/*`, `/audit/campaigns/*`, etc.), asserting HTTP 200, visible non-error `<h1>`, and zero fatal runtime `pageerror`s.
+- **Coverage:** Signs up a fresh user, launches a seeded Sandbox Warehouse, visits all 17 static workspace routes (including all 6 affected routes with query strings, `system_administrator` on `/inventory/putaway-rules`, `/staff`, and `/settings`, `inventory_auditor` on `/audit/recounts`, URL filter assertions, `uk` default locale check, zero raw `inventory.movementKinds.`/`inventory.reasonCodes.` keys, and `0px` horizontal overflow on `mobile-chromium`) plus seeded dynamic detail routes under their authorized roles, asserting HTTP 200, visible non-error `<h1>`, hydrated load, and zero uncaught `pageerror`s.
 - **RED proof (pre-fix build, `desktop-chromium`):**
   ```text
   [WebServer] ⨯ Error: Attempted to call parseTopologyDirectorySearchParams() from the server but parseTopologyDirectorySearchParams is on the client. It's not possible to invoke a client function from the server, it can only be rendered as a Component or passed to props of a Client Component.
@@ -37,12 +37,9 @@ Why it slipped past existing tests: `next build` and TypeScript compile `"use cl
 
 ## Spec patch
 
-none — specs were right; `auth-warehouses-shell` AC-12, `warehouse-topology` AC-13, `sku-catalog-partners` AC-12, and `inventory-ledger` AC-01 & AC-10 re-verified.
+none — specs were right; `auth-warehouses-shell` AC-12, `warehouse-topology` AC-13, `sku-catalog-partners` AC-12, and `inventory-ledger` AC-01 & AC-10 re-verified (including adding the 12 missing `inventory.movementKinds.quality_conversion` and `inventory.reasonCodes.*` `uk`/`en` keys and fixing the `/audit/adjustments` UTC timestamp hydration mismatch during post-review remediation `R5-01`..`R5-10`).
 
 ## Follow-ups
 
 - Audit and extract remaining non-component helper/constant re-exports from `"use client"` modules in barrel facades (`src/modules/analytics/index.ts`, `src/shared/polling/index.ts`, `src/shared/ui/index.ts`) into non-client helper files so future RSC callers cannot hit the same client-reference proxy trap.
-- Fix pre-existing React hydration mismatch `#418` in `src/modules/audit/presentation/adjustments-queue-client.tsx:166` (`new Date(row.countedAt).toLocaleString()` omits explicit `locale` and `timeZone`, diverging between Node SSR and Chromium).
-- Add missing `messages/{uk,en}.json` keys observed during `/inventory/ledger` SSR (`inventory.movementKinds.quality_conversion`, `inventory.reasonCodes.quarantine_release_to_good`, `inventory.reasonCodes.quarantine_scrap`, `inventory.reasonCodes.outbound_pick_reclaim`, `inventory.reasonCodes.outbound_cart_handoff`, `inventory.reasonCodes.outbound_putback_override`).
-- Harden `src/modules/sandbox/domain/baseline-builder.ts` deterministic UUID seeding against same-millisecond `zones_pkey` collisions when two users provision Sandbox Warehouses concurrently within the same millisecond.
 - Run `ANALYZE stock_ledger_entries` before the `EXPLAIN` assertion in `src/modules/analytics/analytics.integration.test.ts:304` so PostgreSQL planner index selection stays deterministic on populated local dev databases.

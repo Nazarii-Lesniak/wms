@@ -320,7 +320,7 @@ paths:
                 code: "QUOTA_EXCEEDED"
                 message: "Free tier allows at most 1 owned Custom Warehouse."
                 details:
-                  reason: "warehouses.owned_warehouse_quota_reached"
+                  reason: "warehouses.owned_warehouse_limit_reached"
                   limit: 1
 
   /api/v1/warehouses/{warehouseId}:
@@ -384,7 +384,7 @@ paths:
                 code: "VALIDATION_ERROR"
                 message: "Confirmation name must match the warehouse name exactly."
                 details:
-                  reason: "warehouses.confirmation_name_mismatch"
+                  reason: "warehouses.danger_zone_name_mismatch"
         "401":
           $ref: "#/components/responses/UnauthorizedError"
         "403":
@@ -561,7 +561,7 @@ paths:
                 code: "QUOTA_EXCEEDED"
                 message: "Free tier allows at most 5 Seats including Pending Invitations."
                 details:
-                  reason: "warehouses.seat_quota_reached"
+                  reason: "warehouses.seat_limit_reached"
                   limit: 5
         "429":
           $ref: "#/components/responses/RateLimitedError"
@@ -599,7 +599,7 @@ paths:
                 code: "FORBIDDEN"
                 message: "Warehouse Owner role grants cannot be modified."
                 details:
-                  reason: "warehouses.owner_protected"
+                  reason: "warehouses.cannot_edit_owner"
         "404":
           $ref: "#/components/responses/NotFoundError"
         "409":
@@ -626,7 +626,15 @@ paths:
         "401":
           $ref: "#/components/responses/UnauthorizedError"
         "403":
-          $ref: "#/components/responses/ForbiddenError"
+          description: Non-admin or attempt to remove the Warehouse Owner (AC-09)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "FORBIDDEN"
+                message: "Warehouse Owner cannot be removed from the warehouse."
+                details:
+                  reason: "warehouses.cannot_remove_owner"
         "404":
           $ref: "#/components/responses/NotFoundError"
         "409":
@@ -707,7 +715,7 @@ paths:
                 code: "QUOTA_EXCEEDED"
                 message: "Free tier allows at most 5 Seats including Pending Invitations."
                 details:
-                  reason: "warehouses.seat_quota_reached"
+                  reason: "warehouses.seat_limit_reached"
                   limit: 5
 
   /api/v1/warehouses/{warehouseId}/invitations/{invitationId}/revoke:
