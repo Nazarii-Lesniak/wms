@@ -1,0 +1,23 @@
+# Changelog — `locale-domains-copy-audit`
+
+## `locale-domains-copy-audit` — Per-domain locale split, full bilingual copy & terminology audit, decorative badge cleanup, glossary sync & test updates
+
+**What:** Refactors RackLoop's localization architecture and aligns all visible Ukrainian (`uk`) and English (`en`) interface copy, terminology, glossary definitions, and automated tests:
+- **12 domain-scoped locale catalogs per language (`AC-05`, `AC-06`, `AC-08`):** Splits monolithic `messages/uk.json` and `messages/en.json` into 24 domain-scoped files (`messages/{uk,en}/{common,public,auth,workspace,topology,catalog,inventory,inbound,outbound,tasks,audit,analytics}.json`) merged through one static-import loader (`src/shared/i18n/load-messages.ts`) with zero runtime filesystem reads and zero new dependencies. Runtime `next-intl` namespace keys remain unchanged, and automated parity checks (`src/shared/i18n/messages-parity.test.ts`) enforce identical domain files, unique top-level namespaces, leaf-key parity, and placeholder parity across both languages.
+- **Natural SaaS & canonical WMS copy audit (`AC-01`, `AC-02`, `AC-03`, `AC-04`, `AC-09`):** Rewrites all public surfaces (`/`, `/features`, `/pricing`, `SimulatedUpgradeDialog`) and all 11 workspace domains into natural, jargon-free Ukrainian and English using owner-locked WMS terminology — including «Демо-склад» / «Власний склад» (`Demo Warehouse` / `Custom Warehouse`), «Керівник складу» (`Warehouse Manager`), «Контрагенти» (`Partners`), «Відбір» / «Комплектувальник» (`Picking` / `Picker`), «Поставка» / «Накладна приймання» (`ASN`), «Блокування комірки» / «Блокування партії» (`Bin Hold` / `Batch Hold`), «Журнал руху товарів» (`Stock Movement Ledger`), «Тестове сканування» (`Simulate Scan`), «Повернення на полицю» (`Putback`), «Нестача при відборі» (`Short-Pick`), «Циклічна інвентаризація» / «Перерахунок» (`Cycle Count`), and «Коригування залишків» / «Списання та надлишки» (`Discrepancy Adjustments`). Fixes the meaning-inverting Ukrainian blind-count redaction description and syncs command-palette search aliases without altering RBAC visibility or `Inventory Auditor` redaction.
+- **Decorative badge cleanup (`AC-01`, `AC-07`):** Removes 4 redundant decorative `StatusBadge` indicators (`features.exclusionsBadge`, `pricing.paidBadge`, `simulatedUpgrade.badgeDisclose`, `simulatedUpgrade.badgeConfirmed`) and the unused `app.status` key, while preserving all functional operational badges (`freeCurrentBadge`, `ownerBadge`, `404`, order/bin statuses) and plain-language zero-charge/zero-card demo preview disclosure in `SimulatedUpgradeDialog`.
+- **Glossary & test suite alignment (`AC-10`):** Annotates project-root `CONTEXT.md` with canonical `UI: EN … / UK …` display labels (retaining historical technical names in parentheses for backward readability of prior specs), migrates all 31 locale-reading test files to `loadMessages(locale)`, and updates all text-coupled unit and Playwright E2E assertions.
+
+**Why:** Eliminates accumulated machine-translated phrasing, internal database/accounting jargon exposed to end users, Ukrainian anglicisms, terminology drift across modules, and monolithic 2,000-line locale files before external showcase ([spec](spec.md) §1/§2, [idea-brief](idea-brief.md) §2–§7). Route `quick` (size `S`): zero schema, API, or architectural boundary changes (no feature-level ADRs required; existing foundation ADRs `0001`–`0003` remain unchanged).
+
+**How to use:**
+- **Adding or editing UI copy:** Edit the corresponding paired domain files in `messages/uk/<domain>.json` and `messages/en/<domain>.json` (keep top-level namespace ownership unique per domain file and placeholders identical). Run `pnpm exec vitest run --project unit src/shared/i18n/messages-parity.test.ts` to verify parity.
+- **Loading messages in app or tests:** Import `loadMessages` from `@/shared/i18n/load-messages` (used by `src/shared/i18n/request.ts` and all unit tests).
+- **Public & workspace surfaces:** Browse `/uk`, `/en`, `/uk/features`, `/en/features`, `/uk/pricing`, `/en/pricing`, and all `/[locale]/w/[warehouseId]/*` routes to switch seamlessly between Ukrainian and English.
+
+**Operational notes:**
+- Migration: none (zero DB schema or migration changes).
+- Feature flag / config: none.
+- Rollback: revert the merge commit on `main`; no database or environment rollback is needed.
+
+**Acceptance criteria delivered:** `AC-01`, `AC-02`, `AC-03`, `AC-04`, `AC-05`, `AC-06`, `AC-07`, `AC-08`, `AC-09`, `AC-10`. Final independent clean-context review verdict: `PASS` (`REVIEW_CLEAN: main..412c039`, [review-2026-12-28.md](_review/review-2026-12-28.md)).
