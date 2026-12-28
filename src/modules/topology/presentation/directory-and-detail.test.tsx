@@ -153,7 +153,8 @@ describe("T11: SCR-01 TopologyDirectoryClient and SCR-03 BinDetailClient", () =>
     expect(pickerHtml).toContain("inline-flex min-h-11 items-center font-mono text-base");
     expect(pickerHtml).not.toContain("Create Zone");
     expect(pickerHtml).not.toContain("Bulk Generate");
-    expect(pickerHtml).not.toContain("Soft Freeze</button>");
+    expect(pickerHtml).not.toContain("Place Bin Hold</button>");
+    expect(pickerHtml).not.toContain("Lift Bin Hold</button>");
 
     const ukHtml = renderToStaticMarkup(
       <NextIntlClientProvider locale="uk" messages={ukMessages} timeZone="Europe/Kyiv">

@@ -116,7 +116,7 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
 
     // 2. Open Inventory Stock Balances (SCR-01) in Ukrainian -> switch to English.
     await page.goto(`${warehouseBaseUk}/inventory`);
-    await expect(page.locator("h1")).toContainText("Залишки товару");
+    await expect(page.locator("h1")).toContainText("Залишки товарів та звірка");
     await assertLayoutAndTouchTargets();
 
     await page.click('a[aria-label="Мова"]');
@@ -187,7 +187,7 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
     await page.getByRole("button", { name: "Deactivate" }).first().click();
     const deactivateDialog = page.getByRole("dialog", { name: "Deactivate Putaway Rule" });
     await deactivateDialog.getByRole("button", { name: "Deactivate" }).click();
-    await expect(page.getByText("Putaway rule softly deactivated.")).toBeVisible({
+    await expect(page.getByText("Putaway rule deactivated.")).toBeVisible({
       timeout: 10_000,
     });
 
@@ -244,14 +244,14 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
     await page.getByRole("button", { name: "FEFO / FIFO Preview" }).first().click();
     const previewDialog = page.getByRole("dialog", { name: "FEFO / FIFO Allocation Preview" });
     await previewDialog.getByLabel(/Quantity \(Base UoM\)/i).fill("8");
-    await previewDialog.getByRole("button", { name: "Simulate Allocation" }).click();
+    await previewDialog.getByRole("button", { name: "Preview Allocation" }).click();
     await expect(previewDialog).toContainText("8");
     await previewDialog.getByRole("button", { name: "Close" }).first().click();
 
-    // 8. Verify Stock Ledger History (SCR-02) entries & zero-sum reconciliation.
-    await page.getByRole("link", { name: "Ledger History" }).first().click();
+    // 8. Verify Stock Movement Ledger (SCR-02) entries & reconciliation.
+    await page.getByRole("link", { name: "Movement Ledger" }).first().click();
     await page.waitForURL("**/inventory/ledger", { timeout: 15_000 });
-    await expect(page.locator("h1")).toContainText("Stock Ledger History");
+    await expect(page.locator("h1")).toContainText("Stock Movement Ledger");
     const ledgerScope = isMobileProject ? page.locator("div.md\\:hidden") : page.locator("table");
     await expect(ledgerScope.getByText("Manual Move").first()).toBeVisible();
     await expect(ledgerScope.getByText("Adjustment").first()).toBeVisible();

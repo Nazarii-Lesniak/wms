@@ -130,7 +130,7 @@ test.describe("warehouse-topology E2E (desktop + mobile Pixel 7, uk & en)", () =
     await page.getByRole("button", { name: "Deactivate" }).click();
     const deactivateDialog = page.getByRole("dialog", { name: /Deactivate Bin STG-02-01-1-A/i });
     await deactivateDialog.getByRole("button", { name: "Deactivate" }).click();
-    await expect(page.getByText("Bin softly deactivated.")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("Bin deactivated.")).toBeVisible({ timeout: 10_000 });
 
     await page.getByRole("button", { name: "Delete permanently" }).click();
     const deleteBinDialog = page.getByRole("dialog", {
