@@ -33,23 +33,6 @@ export function canLaunchCampaignForRole(activeRole: string): boolean {
   return activeRole === "warehouse_manager" || activeRole === "wms_operator";
 }
 
-export function parseCampaignsSearchParams(
-  raw: {
-    readonly status?: string;
-    readonly skuId?: string;
-    readonly search?: string;
-    readonly after?: string;
-  },
-  activeRole: string,
-) {
-  return {
-    status: raw.status || undefined,
-    skuId: activeRole === "inventory_auditor" ? undefined : raw.skuId || undefined,
-    search: raw.search || undefined,
-    after: raw.after || undefined,
-  };
-}
-
 export interface CampaignsDirectoryClientProps {
   readonly warehouseId: string;
   readonly locale: string;

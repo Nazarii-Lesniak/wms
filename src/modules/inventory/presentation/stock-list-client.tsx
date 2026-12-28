@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { isValidUuid } from "@/shared/ids";
 import {
   Button,
   CheckboxField,
@@ -31,40 +30,6 @@ import { FefoPreviewDrawer } from "./fefo-preview-drawer";
 import { LostAndFoundDialog } from "./lost-and-found-dialog";
 import { ManualMoveDialog } from "./manual-move-dialog";
 import type { InventorySelectItem } from "./types";
-
-export function parseStockSearchParams(
-  raw: Record<string, string | string[] | undefined>,
-): Omit<StockQuantListFilters, "limit"> {
-  const first = (key: string): string | undefined => {
-    const value = raw[key];
-    return typeof value === "string" ? value : Array.isArray(value) ? value[0] : undefined;
-  };
-
-  const rawQuality = first("quality_status");
-  const qualityStatus: QualityStatus | undefined = QUALITY_STATUSES.includes(
-    rawQuality as QualityStatus,
-  )
-    ? (rawQuality as QualityStatus)
-    : undefined;
-
-  const rawLocationType = first("location_type");
-  const locationType: QuantLocationType | undefined = QUANT_LOCATION_TYPES.includes(
-    rawLocationType as QuantLocationType,
-  )
-    ? (rawLocationType as QuantLocationType)
-    : undefined;
-
-  const rawZoneId = first("zone_id")?.trim();
-  const zoneId = rawZoneId && isValidUuid(rawZoneId) ? rawZoneId : undefined;
-  const unplacedOnly = first("unplaced_only") === "true" ? true : undefined;
-  const search = first("search")?.trim() || undefined;
-  const rawAfter = first("after")?.trim();
-  const after = rawAfter && isValidUuid(rawAfter) ? rawAfter : undefined;
-  const rawBefore = first("before")?.trim();
-  const before = !after && rawBefore && isValidUuid(rawBefore) ? rawBefore : undefined;
-
-  return { qualityStatus, locationType, zoneId, unplacedOnly, search, after, before };
-}
 
 export interface StockListClientProps {
   readonly locale: string;

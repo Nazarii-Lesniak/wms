@@ -44,12 +44,18 @@ vi.mock("@radix-ui/react-dialog", () => ({
 }));
 
 import { ErrorAlert, PageSkeleton } from "@/shared/ui";
-import { LedgerListClient, parseLedgerSearchParams } from "./ledger-list-client";
-import { parsePutawayRulesSearchParams } from "./putaway-rules-client";
-import { parseStockSearchParams, StockListClient } from "./stock-list-client";
+import { MOVEMENT_KINDS, REASON_CODES } from "../domain/errors";
+import { LedgerListClient } from "./ledger-list-client";
+import {
+  parseLedgerSearchParams,
+  parsePutawayRulesSearchParams,
+  parseStockSearchParams,
+} from "./search-params";
+import { StockListClient } from "./stock-list-client";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 const enMessages = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"));
+const ukMessages = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/uk.json"), "utf8"));
 
 describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", () => {
   it("parses stock and ledger URL search params cleanly and ignores invalid UUIDs", () => {
@@ -368,6 +374,83 @@ describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", (
     ]) {
       const loadingSource = readFileSync(path.join(REPO_ROOT, relPath), "utf8");
       expect(loadingSource).toContain('loadingLabel={t("common.loading")}');
+    }
+  });
+
+  it("localizes every MOVEMENT_KINDS and REASON_CODES value in both uk and en with zero raw keys", () => {
+    for (const [localeLabel, messages] of [
+      ["en", enMessages],
+      ["uk", ukMessages],
+    ] as const) {
+      for (const movementKind of MOVEMENT_KINDS) {
+        const label = messages.inventory?.movementKinds?.[movementKind];
+        expect(
+          typeof label === "string" && label.trim().length > 0,
+          `Missing ${localeLabel} translation for inventory.movementKinds.${movementKind}`,
+        ).toBe(true);
+      }
+      for (const reasonCode of REASON_CODES) {
+        const label = messages.inventory?.reasonCodes?.[reasonCode];
+        expect(
+          typeof label === "string" && label.trim().length > 0,
+          `Missing ${localeLabel} translation for inventory.reasonCodes.${reasonCode}`,
+        ).toBe(true);
+      }
+    }
+
+    const conversionEntry = {
+      id: "l-2",
+      warehouseId: "wh-1",
+      skuId: "sku-1",
+      batchId: null,
+      qualityStatus: "good" as const,
+      quantity: 4,
+      fromLocationType: "bin" as const,
+      fromLocationId: "bin-q",
+      toLocationType: "bin" as const,
+      toLocationId: "bin-s",
+      movementKind: "quality_conversion" as const,
+      reasonCode: "quarantine_release_to_good" as const,
+      reasonExplanation: null,
+      putawayRuleId: null,
+      operationReference: "QRN-01",
+      actorUserId: "u-1",
+      createdAt: new Date("2026-12-14T10:15:00Z"),
+      skuCode: "SKU-001",
+      skuName: "Steel Bolt",
+      baseUom: "piece",
+      batchNumber: null,
+      fromBinCanonicalAddress: "QRN-01-01-1-A",
+      toBinCanonicalAddress: "STOR-01-01-1-A",
+      actorDisplayName: "Manager One",
+    };
+
+    for (const [locale, messages] of [
+      ["en", enMessages],
+      ["uk", ukMessages],
+    ] as const) {
+      const html = renderToStaticMarkup(
+        <NextIntlClientProvider locale={locale} timeZone="Europe/Kyiv" messages={messages}>
+          <LedgerListClient
+            locale={locale}
+            warehouseId="wh-1"
+            entries={[conversionEntry]}
+            boundaryTotals={{
+              externalSupplierNet: 0,
+              lostAndFoundNet: 0,
+              shippedNet: 0,
+              netBoundaryOffset: 0,
+            }}
+            activeFilters={{}}
+            hasNext={false}
+            nextCursor={null}
+            hasPrev={false}
+            prevCursor={null}
+          />
+        </NextIntlClientProvider>,
+      );
+      expect(html).not.toContain("inventory.movementKinds.");
+      expect(html).not.toContain("inventory.reasonCodes.");
     }
   });
 });

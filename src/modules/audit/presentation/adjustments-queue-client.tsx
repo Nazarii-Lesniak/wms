@@ -25,18 +25,6 @@ export function isAdjustmentRedactedForRole(activeRole: string): boolean {
   return activeRole === "inventory_auditor";
 }
 
-export function parseAdjustmentsSearchParams(raw: {
-  readonly status?: string;
-  readonly binId?: string;
-  readonly after?: string;
-}) {
-  return {
-    status: raw.status || undefined,
-    binId: raw.binId || undefined,
-    after: raw.after || undefined,
-  };
-}
-
 export interface AdjustmentsQueueClientProps {
   readonly warehouseId: string;
   readonly locale: string;
@@ -175,7 +163,14 @@ export function AdjustmentsQueueClient({
           {
             key: "countedAt",
             header: t("audit.adjustments.columnCounted"),
-            renderCell: (row) => new Date(row.countedAt).toLocaleString(),
+            renderCell: (row) => {
+              const parsed =
+                row.countedAt instanceof Date ? row.countedAt : new Date(row.countedAt);
+              // Fixed UTC format prevents SSR/client hydration mismatch (#418) across server and browser timezones.
+              return Number.isNaN(parsed.getTime())
+                ? "—"
+                : parsed.toISOString().slice(0, 16).replace("T", " ");
+            },
           },
         ]}
         renderMobileCard={(row) => (

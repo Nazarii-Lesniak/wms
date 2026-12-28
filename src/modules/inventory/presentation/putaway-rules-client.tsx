@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { isValidUuid } from "@/shared/ids";
 import {
   Button,
   DataTable,
@@ -22,32 +21,6 @@ import {
   PutawayRuleLifecycleDialog,
 } from "./putaway-rule-lifecycle-dialog";
 import type { InventorySelectItem } from "./types";
-
-export function parsePutawayRulesSearchParams(
-  raw: Record<string, string | string[] | undefined>,
-): Omit<PutawayRuleListFilters, "limit"> {
-  const first = (key: string): string | undefined => {
-    const value = raw[key];
-    return typeof value === "string" ? value : Array.isArray(value) ? value[0] : undefined;
-  };
-
-  const rawKind = first("rule_kind");
-  const ruleKind: PutawayRuleKind | undefined =
-    rawKind === "static_bin" || rawKind === "dynamic" ? rawKind : undefined;
-  const rawActive = first("is_active");
-  const isActive = rawActive === "true" ? true : rawActive === "false" ? false : undefined;
-  const rawSkuId = first("sku_id")?.trim();
-  const skuId = rawSkuId && isValidUuid(rawSkuId) ? rawSkuId : undefined;
-  const rawCategoryId = first("sku_category_id")?.trim();
-  const skuCategoryId = rawCategoryId && isValidUuid(rawCategoryId) ? rawCategoryId : undefined;
-  const rawStaticBinId = first("static_bin_id")?.trim();
-  const staticBinId = rawStaticBinId && isValidUuid(rawStaticBinId) ? rawStaticBinId : undefined;
-  const search = first("search")?.trim() || undefined;
-  const after = first("after")?.trim() || undefined;
-  const before = !after ? first("before")?.trim() || undefined : undefined;
-
-  return { ruleKind, isActive, skuId, skuCategoryId, staticBinId, search, after, before };
-}
 
 export interface PutawayRulesClientProps {
   readonly locale: string;

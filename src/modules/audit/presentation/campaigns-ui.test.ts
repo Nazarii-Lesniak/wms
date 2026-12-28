@@ -1,13 +1,21 @@
 import { describe, expect, it } from "vitest";
+import { parseCampaignsSearchParams as facadeParseCampaignsSearchParams } from "../index";
 import { canCancelCampaignBinRow } from "./campaign-detail-client";
-import { canLaunchCampaignForRole, parseCampaignsSearchParams } from "./campaigns-directory-client";
+import { canLaunchCampaignForRole } from "./campaigns-directory-client";
 import { buildLaunchCampaignPayload } from "./launch-campaign-dialog";
+import { parseCampaignsSearchParams } from "./search-params";
 
 describe("campaigns-ui (T15)", () => {
-  it("parses search params and drops skuId filter for inventory_auditor", () => {
+  it("parses search params with string[] and trimming, drops skuId for auditor, and exports from facade", () => {
+    expect(facadeParseCampaignsSearchParams).toBe(parseCampaignsSearchParams);
     expect(
       parseCampaignsSearchParams(
-        { status: "in_progress", skuId: "sku-1", search: "Zone A" },
+        {
+          status: [" in_progress ", "completed"],
+          skuId: ["sku-1"],
+          search: ["  Zone A  "],
+          after: "   ",
+        },
         "inventory_auditor",
       ),
     ).toEqual({

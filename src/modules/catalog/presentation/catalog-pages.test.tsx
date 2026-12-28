@@ -43,7 +43,8 @@ vi.mock("@radix-ui/react-dialog", () => ({
   Close: ({ children }: { readonly children?: ReactNode }) => <>{children}</>,
 }));
 
-import { CatalogListClient, parseCatalogSearchParams } from "./catalog-list-client";
+import { CatalogListClient } from "./catalog-list-client";
+import { parseCatalogSearchParams } from "./search-params";
 import { SkuDetailClient } from "./sku-detail-client";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");

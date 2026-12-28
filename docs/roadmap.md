@@ -1,6 +1,6 @@
 ---
 status: living
-updated_at: "2026-12-26"
+updated_at: "2026-12-28"
 ---
 
 # Roadmap — wms
@@ -99,7 +99,7 @@ flowchart LR
 | Step | Shipped | Link |
 |---|---|---|
 | 1 · Project scaffold & engineering foundation (`_scaffold`) | 2026-12-08 | [changelog](features/_scaffold/changelog.md) |
-| 2 · Auth, multi-tenant warehouses & 9-role workspace shell (`auth-warehouses-shell`) | 2026-12-09 | [changelog](features/auth-warehouses-shell/changelog.md) |
+| 2 · Auth, multi-tenant warehouses & 9-role workspace shell (`auth-warehouses-shell`) | 2026-12-09 (updated 2026-12-28) | [changelog](features/auth-warehouses-shell/changelog.md) |
 | 3 · Warehouse topology & 5-level bin addressing (`warehouse-topology`) | 2026-12-09 | [changelog](features/warehouse-topology/changelog.md) |
 | 4 · SKU catalog, packaging conversions, batches & partners (`sku-catalog-partners`) | 2026-12-14 | [changelog](features/sku-catalog-partners/changelog.md) |
 | 5 · ACID three-counter inventory ledger & movement engine (`inventory-ledger`) | 2026-12-15 | [changelog](features/inventory-ledger/changelog.md) |

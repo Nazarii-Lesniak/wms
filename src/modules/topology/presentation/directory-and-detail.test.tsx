@@ -14,10 +14,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { BinDetailClient, buildDeletedBinRedirectHref } from "./bin-detail-client";
-import {
-  parseTopologyDirectorySearchParams,
-  TopologyDirectoryClient,
-} from "./topology-directory-client";
+import { parseTopologyDirectorySearchParams } from "./search-params";
+import { TopologyDirectoryClient } from "./topology-directory-client";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 const enMessages = JSON.parse(

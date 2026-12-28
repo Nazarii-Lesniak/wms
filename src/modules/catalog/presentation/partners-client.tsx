@@ -18,37 +18,9 @@ import { type CatalogCapabilities, PARTNER_ROLE_TYPES, type PartnerRoleType } fr
 import type { PartnerDto } from "../service";
 import { deactivatePartnerAction, deletePartnerAction, reactivatePartnerAction } from "./actions";
 import { PartnerFormDialog } from "./partner-form-dialog";
+import type { PartnersFiltersState } from "./search-params";
 
-export interface PartnersFiltersState {
-  readonly roleType?: PartnerRoleType;
-  readonly isActive?: boolean;
-  readonly search?: string;
-  readonly after?: string;
-}
-
-export function parsePartnersSearchParams(raw: Record<string, string | string[] | undefined>): {
-  readonly filters: PartnersFiltersState;
-} {
-  const firstValue = (key: string): string | undefined => {
-    const val = raw[key];
-    return typeof val === "string" ? val : Array.isArray(val) ? val[0] : undefined;
-  };
-
-  const rawRole = firstValue("role_type");
-  const roleType = (PARTNER_ROLE_TYPES as readonly string[]).includes(rawRole ?? "")
-    ? (rawRole as PartnerRoleType)
-    : undefined;
-
-  const rawActive = firstValue("is_active");
-  const isActive = rawActive === "true" ? true : rawActive === "false" ? false : undefined;
-
-  const search = firstValue("search")?.trim() || undefined;
-  const after = firstValue("after")?.trim() || undefined;
-
-  return {
-    filters: { roleType, isActive, search, after },
-  };
-}
+export type { PartnersFiltersState };
 
 export interface PartnersClientProps {
   readonly locale: string;
