@@ -17,6 +17,7 @@ import {
   users,
   zones,
 } from "@/shared/db/schema";
+import { withTransaction } from "@/shared/db/transaction";
 import { generateUuidV7 } from "@/shared/ids";
 import { getAnalyticalDashboard, getOperationalOverview } from "./index";
 import { buildAnalyticsBenchmarkShape } from "./infrastructure/analytics-benchmark.fixture";
@@ -56,10 +57,11 @@ describe.skipIf(!hasDatabase)(
       registerWorkspaceCrossModuleProviders();
       const db = getDatabase();
       ownerId = generateUuidV7();
+      const ownerSuffix = ownerId.slice(-12);
       await db.insert(users).values({
         id: ownerId,
-        email: `analytics-int-${ownerId.slice(0, 8)}@sandbox.example.test`,
-        username: `ana_int_${ownerId.slice(0, 8)}`,
+        email: `analytics-int-${ownerSuffix}@sandbox.example.test`,
+        username: `ana_int_${ownerSuffix}`,
         displayName: "Analytics Int Owner",
         emailVerified: true,
       });
@@ -297,19 +299,26 @@ describe.skipIf(!hasDatabase)(
       expect(concurrentDashboards.every((result) => result.ok)).toBe(true);
       expect(dashElapsedMs).toBeLessThanOrEqual(6_000);
 
-      // EXPLAIN (ANALYZE, FORMAT JSON) verifying migration 0053 composite index on 10k ledger rows
+      // EXPLAIN (ANALYZE, FORMAT JSON) verifying migration 0053 composite index on 10k ledger rows.
+      // Because ~98% of stock_ledger_entries in a fresh CI database belong to this single benchmark
+      // warehouse, PostgreSQL legitimately prefers Seq Scan once AUTOANALYZE completes; scoping
+      // enable_seqscan=off inside a local transaction deterministically verifies index eligibility.
+      await db.execute(sql`ANALYZE stock_ledger_entries`);
       const fromUtc = new Date(Date.now() - 90 * 86_400_000);
       const toUtc = new Date();
-      const explainLedger = await db.execute<{ "QUERY PLAN": readonly { Plan?: unknown }[] }>(sql`
-        EXPLAIN (ANALYZE, FORMAT JSON)
-        SELECT sku_id, SUM(quantity)
-        FROM stock_ledger_entries
-        WHERE warehouse_id = ${benchmarkWarehouseId}
-          AND movement_kind = 'dispatch'
-          AND created_at >= ${fromUtc}
-          AND created_at <= ${toUtc}
-        GROUP BY sku_id
-      `);
+      const explainLedger = await withTransaction(async (transaction) => {
+        await transaction.execute(sql`SET LOCAL enable_seqscan = off`);
+        return transaction.execute<{ "QUERY PLAN": readonly { Plan?: unknown }[] }>(sql`
+          EXPLAIN (ANALYZE, FORMAT JSON)
+          SELECT sku_id, SUM(quantity)
+          FROM stock_ledger_entries
+          WHERE warehouse_id = ${benchmarkWarehouseId}
+            AND movement_kind = 'dispatch'
+            AND created_at >= ${fromUtc}
+            AND created_at <= ${toUtc}
+          GROUP BY sku_id
+        `);
+      });
       const ledgerIndexes = collectPlanIndexNames(explainLedger.rows[0]?.["QUERY PLAN"]?.[0]?.Plan);
       expect(ledgerIndexes).toContain("idx_stock_ledger_entries_warehouse_movement_created");
 

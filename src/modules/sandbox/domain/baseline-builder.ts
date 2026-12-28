@@ -272,12 +272,29 @@ function mustAt<T>(items: readonly T[], index: number): T {
   return item;
 }
 
+function fnv1a32(input: string, seed: number): number {
+  let hash = seed >>> 0;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash >>> 0;
+}
+
 function createDeterministicUuidFactory(warehouseId: string) {
-  const prefix = warehouseId.replaceAll("-", "").slice(0, 12);
+  const normalized = warehouseId.replaceAll("-", "").toLowerCase();
+  const prefix = normalized.slice(0, 12).padEnd(12, "0");
+  // Mix the full warehouseId (not just the 48-bit UUIDv7 timestamp prefix) so concurrent
+  // sandboxes provisioned in the same millisecond never collide on deterministic entity PKs.
+  const hashA = fnv1a32(normalized, 0x811c9dc5);
+  const hashB = fnv1a32(`${normalized}:sandbox`, 0x01000193);
+  const randA = (hashA & 0x0fff).toString(16).padStart(3, "0");
+  const randB = ((hashA >>> 12) & 0x0fff).toString(16).padStart(3, "0");
+  const nodePrefix = hashB.toString(16).padStart(8, "0");
   let sequence = 1;
   return (): string => {
-    const hex = (sequence++).toString(16).padStart(12, "0");
-    return `${prefix.slice(0, 8)}-${prefix.slice(8, 12)}-7000-8000-${hex}`;
+    const sequenceHex = (sequence++).toString(16).padStart(4, "0");
+    return `${prefix.slice(0, 8)}-${prefix.slice(8, 12)}-7${randA}-8${randB}-${nodePrefix}${sequenceHex}`;
   };
 }
 
