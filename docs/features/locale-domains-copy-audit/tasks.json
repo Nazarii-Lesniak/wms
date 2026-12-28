@@ -1,0 +1,107 @@
+{
+  "slug": "locale-domains-copy-audit",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Split monolithic locale catalogs into 12 domain files and add shared i18n loader",
+      "layer": "wiring",
+      "deps": [],
+      "acs": ["AC-05", "AC-06", "AC-08"],
+      "dod": "Shared src/shared/i18n/load-messages.ts merges 12 domain JSON files per locale with duplicate-namespace guard; monolithic messages/{en,uk}.json are deleted; src/shared/i18n/request.ts and all 31 locale-reading test files use the shared loader; messages-parity.test.ts and messages.test.ts pass verifying 100% key, placeholder, and 12-domain parity.",
+      "files_hint": [
+        "src/shared/i18n/load-messages.ts",
+        "src/shared/i18n/request.ts",
+        "src/shared/i18n/messages-parity.test.ts",
+        "src/shared/i18n/messages.test.ts",
+        "messages/en/",
+        "messages/uk/",
+        "messages/en.json",
+        "messages/uk.json"
+      ],
+      "file": "docs/features/locale-domains-copy-audit/tasks/split-locale-catalogs-and-add-shared-loader.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Remove decorative public/dialog badges and rewrite public bilingual copy",
+      "layer": "ui",
+      "deps": ["T1"],
+      "acs": ["AC-01", "AC-05", "AC-07"],
+      "dod": "Decorative StatusBadge elements are removed from src/app/[locale]/features/page.tsx, src/app/[locale]/pricing/page.tsx (Paid card), and src/shared/ui/simulated-upgrade-dialog.tsx while preserving pricing.freeCurrentBadge and honest zero-charge/zero-card demo disclosure; messages/{uk,en}/public.json is rewritten in natural SaaS copy fixing features.pillars.auditBody; messages-parity.test.ts, typecheck, and lint pass.",
+      "files_hint": [
+        "src/app/[locale]/features/page.tsx",
+        "src/app/[locale]/pricing/page.tsx",
+        "src/shared/ui/simulated-upgrade-dialog.tsx",
+        "messages/uk/public.json",
+        "messages/en/public.json"
+      ],
+      "file": "docs/features/locale-domains-copy-audit/tasks/remove-decorative-badges-and-rewrite-public-copy.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Audit and rewrite workspace domain locale catalogs with canonical WMS terms",
+      "layer": "ui",
+      "deps": ["T1"],
+      "acs": ["AC-02", "AC-03", "AC-04", "AC-05", "AC-08", "AC-09"],
+      "dod": "All 11 workspace/shared domain catalogs (common, auth, workspace, topology, catalog, inventory, inbound, outbound, tasks, audit, analytics) are rewritten in uk and en using locked canonical WMS terms (including «Поставка» without (ASN) in UK UI), unused app.status is removed, commandPalette bilingual aliases are synced preserving RBAC and Auditor redaction, and messages-parity.test.ts, typecheck, and lint pass.",
+      "files_hint": [
+        "messages/uk/common.json",
+        "messages/en/common.json",
+        "messages/uk/auth.json",
+        "messages/en/auth.json",
+        "messages/uk/workspace.json",
+        "messages/en/workspace.json",
+        "messages/uk/topology.json",
+        "messages/en/topology.json",
+        "messages/uk/catalog.json",
+        "messages/en/catalog.json",
+        "messages/uk/inventory.json",
+        "messages/en/inventory.json",
+        "messages/uk/inbound.json",
+        "messages/en/inbound.json",
+        "messages/uk/outbound.json",
+        "messages/en/outbound.json",
+        "messages/uk/tasks.json",
+        "messages/en/tasks.json",
+        "messages/uk/audit.json",
+        "messages/en/audit.json",
+        "messages/uk/analytics.json",
+        "messages/en/analytics.json"
+      ],
+      "file": "docs/features/locale-domains-copy-audit/tasks/rewrite-workspace-and-domain-locale-catalogs.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Align root CONTEXT.md glossary with canonical UK and EN display labels",
+      "layer": "docs",
+      "deps": [],
+      "acs": ["AC-10"],
+      "dod": "Every UI-facing term in root CONTEXT.md includes its locked canonical UK and EN display labels with historical technical names retained in parentheses for backward readability; docs/idea-brief.md and prior feature specs remain untouched.",
+      "files_hint": [
+        "CONTEXT.md"
+      ],
+      "file": "docs/features/locale-domains-copy-audit/tasks/align-project-glossary-with-canonical-labels.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Sync text-coupled unit and Playwright E2E tests and run full verification",
+      "layer": "tests",
+      "deps": ["T2", "T3", "T4"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-09", "AC-10"],
+      "dod": "All text-coupled unit tests and Playwright E2E specs (including tests/e2e/landing-pricing-brand.spec.ts and workspace specs) are updated to assert the canonical bilingual copy, removed decorative badges, commandPalette aliases, and Auditor redaction; pnpm typecheck, pnpm lint, pnpm test:unit, pnpm build, and pnpm test:e2e pass 100%.",
+      "files_hint": [
+        "src/shared/i18n/messages.test.ts",
+        "src/shared/i18n/messages-parity.test.ts",
+        "src/shared/ui/public-header.test.ts",
+        "tests/e2e/landing-pricing-brand.spec.ts",
+        "tests/e2e/smoke.spec.ts",
+        "tests/e2e/"
+      ],
+      "file": "docs/features/locale-domains-copy-audit/tasks/sync-text-coupled-tests-and-verify-full-suite.md",
+      "status": "todo"
+    }
+  ]
+}
