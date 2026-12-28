@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => undefined, refresh: () => undefined }),
@@ -54,8 +55,8 @@ import {
 import { StockListClient } from "./stock-list-client";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
-const enMessages = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"));
-const ukMessages = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/uk.json"), "utf8"));
+const enMessages = loadLocaleMessages("en");
+const ukMessages = loadLocaleMessages("uk");
 
 describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", () => {
   it("parses stock and ledger URL search params cleanly and ignores invalid UUIDs", () => {
@@ -382,15 +383,19 @@ describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", (
       ["en", enMessages],
       ["uk", ukMessages],
     ] as const) {
+      const inventoryMessages = messages.inventory as {
+        movementKinds?: Record<string, string>;
+        reasonCodes?: Record<string, string>;
+      };
       for (const movementKind of MOVEMENT_KINDS) {
-        const label = messages.inventory?.movementKinds?.[movementKind];
+        const label = inventoryMessages?.movementKinds?.[movementKind];
         expect(
           typeof label === "string" && label.trim().length > 0,
           `Missing ${localeLabel} translation for inventory.movementKinds.${movementKind}`,
         ).toBe(true);
       }
       for (const reasonCode of REASON_CODES) {
-        const label = messages.inventory?.reasonCodes?.[reasonCode];
+        const label = inventoryMessages?.reasonCodes?.[reasonCode];
         expect(
           typeof label === "string" && label.trim().length > 0,
           `Missing ${localeLabel} translation for inventory.reasonCodes.${reasonCode}`,

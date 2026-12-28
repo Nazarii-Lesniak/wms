@@ -1,9 +1,8 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 
 const useIdleVisibilityGateMock = vi.fn(() => ({
   isPollingActive: true,
@@ -24,10 +23,7 @@ import {
   resolveOverviewRefetchInterval,
 } from "../index";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
-const enMessages = JSON.parse(
-  readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"),
-) as Record<string, unknown>;
+const enMessages = loadLocaleMessages("en") as Record<string, unknown>;
 
 function renderOverview(
   initialData: OperationalOverviewResponse,

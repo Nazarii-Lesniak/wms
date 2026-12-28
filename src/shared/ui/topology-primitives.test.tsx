@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 import { FilterBar, FormDialog, SelectField, TextAreaField } from "./index";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -92,14 +93,8 @@ describe("T4: 4 topology shared UI primitives, design-system registration, and u
   });
 
   it("defines topology namespaces and error reasons in messages/uk.json and messages/en.json", () => {
-    const uk = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/uk.json"), "utf8")) as Record<
-      string,
-      unknown
-    >;
-    const en = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8")) as Record<
-      string,
-      unknown
-    >;
+    const uk = loadLocaleMessages("uk") as Record<string, unknown>;
+    const en = loadLocaleMessages("en") as Record<string, unknown>;
 
     expect(uk.topology).toBeDefined();
     expect(en.topology).toBeDefined();

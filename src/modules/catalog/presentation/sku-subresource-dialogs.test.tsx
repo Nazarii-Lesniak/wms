@@ -1,9 +1,8 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 
 vi.mock("@radix-ui/react-dialog", () => ({
   Root: ({ open, children }: { readonly open?: boolean; readonly children?: ReactNode }) =>
@@ -42,8 +41,7 @@ import { BatchFormDialog } from "./batch-form-dialog";
 import { BatchHoldDialog } from "./batch-hold-dialog";
 import { PackagingFormDialog } from "./packaging-form-dialog";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
-const enMessages = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"));
+const enMessages = loadLocaleMessages("en");
 
 describe("T14: SCR-05 (Packaging), SCR-06 (Batch), and SCR-07 (Batch Hold) dialogs", () => {
   it("renders SCR-05 Packaging form with multiplier >= 2 and post-use lock", () => {

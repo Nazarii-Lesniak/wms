@@ -1,20 +1,15 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 import { PollingQueryProvider } from "@/shared/polling";
 import { PutawayExecutionClient } from "./putaway-execution-client";
 import { PutawayQueueClient } from "./putaway-queue-client";
 import { ReclaimTaskDialog } from "./reclaim-task-dialog";
 
-const enMessages = JSON.parse(
-  readFileSync(path.resolve(import.meta.dirname, "../../../../messages/en.json"), "utf8"),
-) as Record<string, unknown>;
-const ukMessages = JSON.parse(
-  readFileSync(path.resolve(import.meta.dirname, "../../../../messages/uk.json"), "utf8"),
-) as Record<string, unknown>;
+const enMessages = loadLocaleMessages("en") as Record<string, unknown>;
+const ukMessages = loadLocaleMessages("uk") as Record<string, unknown>;
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({

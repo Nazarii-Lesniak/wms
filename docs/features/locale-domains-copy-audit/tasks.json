@@ -19,7 +19,7 @@
         "messages/uk.json"
       ],
       "file": "docs/features/locale-domains-copy-audit/tasks/split-locale-catalogs-and-add-shared-loader.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T2",

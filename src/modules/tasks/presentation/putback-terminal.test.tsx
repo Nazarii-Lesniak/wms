@@ -1,16 +1,13 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 import type { WarehouseTaskDirectoryItem } from "../application/ports";
 import { PutawayQueueClient } from "./putaway-queue-client";
 import { PutbackTerminal } from "./putback-terminal";
 
-const ukMessages = JSON.parse(
-  readFileSync(path.resolve(import.meta.dirname, "../../../../messages/uk.json"), "utf8"),
-) as Record<string, unknown>;
+const ukMessages = loadLocaleMessages("uk") as Record<string, unknown>;
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),

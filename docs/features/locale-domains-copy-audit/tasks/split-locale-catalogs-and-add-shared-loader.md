@@ -18,8 +18,8 @@ files_hint: [
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T1 — Split monolithic locale catalogs into 12 domain files and add shared i18n loader

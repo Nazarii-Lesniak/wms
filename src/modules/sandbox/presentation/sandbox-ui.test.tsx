@@ -3,6 +3,7 @@ import path from "node:path";
 import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -11,9 +12,7 @@ vi.mock("next/navigation", () => ({
 import { SandboxLaunchCard, SandboxResetDialog } from "../index";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
-const enMessages = JSON.parse(
-  readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"),
-) as Record<string, unknown>;
+const enMessages = loadLocaleMessages("en") as Record<string, unknown>;
 
 describe("T16: SCR-01 Onboarding, SCR-02 Switcher cache clear, and SCR-03 Sandbox Reset dialog", () => {
   it("renders SandboxLaunchCard in default and existing-sandbox states", () => {

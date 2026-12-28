@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => undefined, refresh: () => undefined }),
@@ -47,8 +48,7 @@ import { FefoPreviewDrawer } from "./fefo-preview-drawer";
 import { LostAndFoundDialog } from "./lost-and-found-dialog";
 import { ManualMoveDialog } from "./manual-move-dialog";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
-const enMessages = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"));
+const enMessages = loadLocaleMessages("en");
 
 const sampleBins = [
   { id: "01940000-0000-7000-8000-000000000101", label: "STOR-01-01-1-A" },

@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 import {
   getAdjustmentStatusBadgeVariant,
   getCampaignStatusBadgeVariant,
@@ -107,12 +106,8 @@ describe("audit-client-helpers (T14)", () => {
   });
 
   it("maintains exact uk/en translation key parity under audit.*", () => {
-    const ukMessages = JSON.parse(
-      readFileSync(resolve(process.cwd(), "messages/uk.json"), "utf8"),
-    ) as Record<string, unknown>;
-    const enMessages = JSON.parse(
-      readFileSync(resolve(process.cwd(), "messages/en.json"), "utf8"),
-    ) as Record<string, unknown>;
+    const ukMessages = loadLocaleMessages("uk");
+    const enMessages = loadLocaleMessages("en");
     const ukAudit = ukMessages.audit as Record<string, unknown> | undefined;
     const enAudit = enMessages.audit as Record<string, unknown> | undefined;
     expect(ukAudit).toBeDefined();

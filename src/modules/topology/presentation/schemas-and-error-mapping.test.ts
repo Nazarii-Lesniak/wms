@@ -1,7 +1,6 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createAppError } from "@/shared/errors";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 import { TOPOLOGY_ERROR_REASONS } from "../domain";
 import * as topologyFacade from "../index";
 import { resolveTopologyError, translateTopologyFieldError } from "./error-mapping";
@@ -124,13 +123,12 @@ describe("T8: topology service facade, Zod 4 schemas, and error mapping", () => 
     ).toBe(true);
 
     // F-16: all bulkGenerateBinsSchema & binCreateSchema validation failures emit valid topology.validation.* i18n keys
-    const repoRoot = path.resolve(import.meta.dirname, "../../../..");
-    const enMessages = JSON.parse(
-      readFileSync(path.join(repoRoot, "messages/en.json"), "utf8"),
-    ) as { topology: { validation: Record<string, string> } };
-    const ukMessages = JSON.parse(
-      readFileSync(path.join(repoRoot, "messages/uk.json"), "utf8"),
-    ) as { topology: { validation: Record<string, string> } };
+    const enMessages = loadLocaleMessages("en") as {
+      topology: { validation: Record<string, string> };
+    };
+    const ukMessages = loadLocaleMessages("uk") as {
+      topology: { validation: Record<string, string> };
+    };
 
     const invalidBulk = bulkGenerateBinsSchema.safeParse({
       zoneId: "not-a-uuid",
@@ -231,9 +229,8 @@ describe("T8: topology service facade, Zod 4 schemas, and error mapping", () => 
     );
     expect(quotaCustom.errorParams).toEqual({ remaining: 3 });
 
-    const repoRoot = path.resolve(import.meta.dirname, "../../../..");
-    for (const localeFile of ["messages/en.json", "messages/uk.json"]) {
-      const messages = JSON.parse(readFileSync(path.join(repoRoot, localeFile), "utf8")) as {
+    for (const locale of ["en", "uk"] as const) {
+      const messages = loadLocaleMessages(locale) as {
         errors: { reasons: Record<string, string> };
       };
       expect(messages.errors.reasons.topology_bin_address_duplicate).toContain("{address}");

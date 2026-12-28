@@ -1,8 +1,7 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 import type { BinFreezeEventDto, BinSummaryDto, ZoneSummaryDto } from "../service";
 
 vi.mock("next/navigation", () => ({
@@ -17,13 +16,8 @@ import { BinDetailClient, buildDeletedBinRedirectHref } from "./bin-detail-clien
 import { parseTopologyDirectorySearchParams } from "./search-params";
 import { TopologyDirectoryClient } from "./topology-directory-client";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
-const enMessages = JSON.parse(
-  readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"),
-) as Record<string, unknown>;
-const ukMessages = JSON.parse(
-  readFileSync(path.join(REPO_ROOT, "messages/uk.json"), "utf8"),
-) as Record<string, unknown>;
+const enMessages = loadLocaleMessages("en") as Record<string, unknown>;
+const ukMessages = loadLocaleMessages("uk") as Record<string, unknown>;
 
 const now = new Date("2026-12-09T10:00:00.000Z");
 
