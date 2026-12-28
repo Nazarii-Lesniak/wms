@@ -65,7 +65,7 @@ export async function PublicFooter({ locale }: PublicFooterProps) {
             </li>
             <li>
               <a
-                href="https://github.com"
+                href="https://github.com/Nazarii-Lesniak/wms"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex min-h-11 items-center text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]"

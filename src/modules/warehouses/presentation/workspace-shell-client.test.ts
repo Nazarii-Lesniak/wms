@@ -33,5 +33,7 @@ describe("SCR-07 WorkspaceShellClient brand, WCAG active-nav, and CommandPalette
     expect(shellClient).toContain("CommandPalette");
     expect(shellClient).toContain("getVisibleCommandPaletteItems");
     expect(shellClient).toContain("RackLoopLogo");
+    expect(shellClient).toContain("handleLogoLinkClick");
+    expect(shellClient).toContain("collapsedSidebarBrand");
   });
 });

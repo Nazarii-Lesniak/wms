@@ -24,8 +24,8 @@ updated_at: "2026-12-25"
 
 | State | Trigger / condition | Components (from the inventory) | Source-ref |
 |---|---|---|---|
-| default (desktop `>= 1024 px`, motion allowed) | Guest opens `/uk` or `/en` with `prefers-reduced-motion: no-preference` (`AC-01`, `AC-02`) | `LocaleLayout`, `BaseCursorSurface`, `NEW: PublicHeader`, `NEW: RackLoopLogo` (animated `200×200`), `Button`, `StatusBadge`, `NEW: PublicFooter` | wireframe `SCR-01 default` below |
-| default-static (`< 1024 px` or reduced motion) | Mobile/tablet viewport or `prefers-reduced-motion: reduce` (`AC-02`) | `LocaleLayout`, `BaseCursorSurface`, `NEW: PublicHeader`, `NEW: RackLoopLogo` (static `160×160` mobile / `200×200` tablet), `Button`, `StatusBadge`, `NEW: PublicFooter` | wireframe `SCR-01 mobile` below |
+| default (desktop `>= 1024 px`, motion allowed) | Guest opens `/uk` or `/en` with `prefers-reduced-motion: no-preference` (`AC-01`, `AC-02`) | `LocaleLayout`, `BaseCursorSurface`, `NEW: PublicHeader`, `NEW: RackLoopLogo` (animated `250×250`), `Button`, `NEW: PublicFooter` | wireframe `SCR-01 default` below |
+| default-static (`< 1024 px` or reduced motion) | Mobile/tablet viewport or `prefers-reduced-motion: reduce` (`AC-02`) | `LocaleLayout`, `BaseCursorSurface`, `NEW: PublicHeader`, `NEW: RackLoopLogo` (static `200×200` mobile / `250×250` tablet), `Button`, `NEW: PublicFooter` | wireframe `SCR-01 mobile` below |
 | mobile-menu-open (`< 768 px`) | Visitor taps menu toggle on mobile header (`AC-01`) | `NEW: PublicHeader` (sheet/drawer with `min-h-11` targets: Overview, Pricing, Theme, Sign in, Start free), `NEW: RackLoopLogo` (static `32×32`), `Button` | wireframe `SCR-01 mobile-menu` below |
 | expired-cookie-guest | Stale/invalid session cookie on `/uk` or `/en` (`AC-06`, `sad.md §6` Critical flow 1) | Same guest composition as `default`; zero error banner, zero redirect loop | wireframe `SCR-01 default` below |
 | loading | `N/A: SSR Server Component renders full hero & sections on initial response with reserved logo square (CLS <= 0.1)` | — | — |
@@ -39,10 +39,9 @@ SCR-01 default (desktop >= 1024 px)
 +-------------------------------------------------------------------------+
 |                                                                         |
 |  H1: RackLoop (Manrope)                    +-------------------------+  |
-|  Bilingual value prop (Inter)              |  RackLoopLogo 200x200   |  |
+|  Bilingual value prop (Inter)              |  RackLoopLogo 250x250   |  |
 |  [Start free]  [Try Sandbox]               |  (3D box-loop animated) |  |
 |                                            +-------------------------+  |
-|  [Honest portfolio / $0 ceiling pill]                                   |
 +-------------------------------------------------------------------------+
 |  Alternating Workflow Loop & Operational Value Sections                 |
 |  1. Receiving -> Putaway -> Picking -> Packing -> Shipping              |
@@ -59,7 +58,7 @@ SCR-01 mobile (< 768 px) & mobile-menu-open
 +----------------------------------+    +----------------------------------+
 |  +--------------------+          |    |  Product overview  (>= 44 px)    |
 |  | RackLoopLogo       |          |    |  Pricing           (>= 44 px)    |
-|  | 160x160 (static)   |          |    |  Theme: Light/Dark (>= 44 px)    |
+|  | 200x200 (static)   |          |    |  Theme: Light/Dark (>= 44 px)    |
 |  +--------------------+          |    |  [Sign in]         (>= 44 px)    |
 |  H1: RackLoop                    |    |  [Start free]      (>= 44 px)    |
 |  Value prop                      |    +----------------------------------+
@@ -74,12 +73,12 @@ SCR-01 mobile (< 768 px) & mobile-menu-open
 
 ### SCR-02 — Public Product Overview Page
 
-**Route:** `/[locale]/features` (`uk`, `en`) — open to both `Public Visitor` and `Account Holder` (`AC-03b`, `AC-05`, `AC-06`, `AC-07`, `AC-14`). Header `RackLoopLogo` links to `/[locale]/features` for signed-in users so clicking it never unexpectedly bounces them out (`AC-05`).
+**Route:** `/[locale]/features` (`uk`, `en`) — open to both `Public Visitor` and `Account Holder` (`AC-03b`, `AC-05`, `AC-06`, `AC-07`, `AC-14`). Header `RackLoopLogo` links to `/[locale]/w/[warehouseId]` (or `/[locale]/onboarding`) for signed-in users and `/[locale]` for guests (`AC-05`).
 
 | State | Trigger / condition | Components (from the inventory) | Source-ref |
 |---|---|---|---|
 | default (guest) | Unauthenticated visitor or expired cookie opens `/[locale]/features` (`AC-03b`, `AC-06`) | `LocaleLayout`, `BaseCursorSurface`, `NEW: PublicHeader` (Sign in + Start free; logo → `SCR-01`), `NEW: RackLoopLogo` (static `32×32`), `StatusBadge`, `Button`, `NEW: PublicFooter` | wireframe `SCR-02 default` below |
-| default (signed-in) | Active session visits `/[locale]/features` (`AC-05`) | Same layout; `NEW: PublicHeader` + bottom CTA band switch primary action to `Return to workspace` and logo links to `SCR-02` | wireframe `SCR-02 default` below |
+| default (signed-in) | Active session visits `/[locale]/features` (`AC-05`) | Same layout; `NEW: PublicHeader` + bottom CTA band switch primary action to `Return to workspace` and logo links to active warehouse overview (`SCR-07` / `SCR-05`) | wireframe `SCR-02 default` below |
 | loading | `N/A: SSR Server Component reads session once and renders static pillar catalog immediately (CLS <= 0.1)` | — | — |
 | empty | `N/A: Five product pillars and exclusion list are static bilingual catalog content` | — | — |
 | error | Unexpected runtime failure bubbles to `SCR-10` (`AC-12`) | See `SCR-10` | `SCR-10` |

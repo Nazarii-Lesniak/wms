@@ -4,10 +4,11 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Menu, Moon, Sun, X } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
-import { RackLoopLogo } from "./rackloop-logo";
+import { handleLogoLinkClick, RackLoopLogo } from "./rackloop-logo";
 
 export interface PublicHeaderProps {
   readonly locale: string;
@@ -17,10 +18,13 @@ export interface PublicHeaderProps {
 
 export function resolvePublicLogoHref(params: {
   readonly locale: string;
-  readonly hasWorkspace: boolean;
+  readonly workspaceHref?: string | null;
 }): string {
+  if (params.workspaceHref) {
+    return params.workspaceHref;
+  }
   const safeLocale = params.locale === "en" ? "en" : "uk";
-  return params.hasWorkspace ? `/${safeLocale}/features` : `/${safeLocale}`;
+  return `/${safeLocale}`;
 }
 
 export function resolveSwitchLocalePath(params: {
@@ -33,6 +37,7 @@ export function resolveSwitchLocalePath(params: {
 
 export function PublicHeader({ locale, currentPath, workspaceHref }: PublicHeaderProps) {
   const t = useTranslations();
+  const pathname = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -41,8 +46,7 @@ export function PublicHeader({ locale, currentPath, workspaceHref }: PublicHeade
     setMounted(true);
   }, []);
 
-  const hasWorkspace = Boolean(workspaceHref);
-  const logoHref = resolvePublicLogoHref({ locale, hasWorkspace });
+  const logoHref = resolvePublicLogoHref({ locale, workspaceHref });
   const switchLocaleHref = resolveSwitchLocalePath({ locale, currentPath });
   const nextLocaleLabel = locale === "uk" ? "EN" : "UK";
   const isDark = mounted && resolvedTheme === "dark";
@@ -53,6 +57,13 @@ export function PublicHeader({ locale, currentPath, workspaceHref }: PublicHeade
         <div className="flex items-center gap-6">
           <Link
             href={logoHref as Route}
+            onClick={(event) => {
+              handleLogoLinkClick({
+                event,
+                currentPathname: pathname,
+                targetHref: logoHref,
+              });
+            }}
             className="inline-flex min-h-11 items-center rounded-[var(--radius-md)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
           >
             <RackLoopLogo variant="static" size="sm" showWordmark />

@@ -279,7 +279,7 @@ sequenceDiagram
     else Valid session on pricing or overview
         DB-->>Auth: Active session
         Auth-->>Page: Session context
-        Page-->>Visitor: Render public page with Return to workspace CTA (logo -> SCR-02)
+        Page-->>Visitor: Render public page with Return to workspace CTA (logo -> SCR-07 / SCR-05)
     else No cookie or expired/invalid cookie
         DB-->>Auth: No valid session
         Auth-->>Page: Unauthenticated

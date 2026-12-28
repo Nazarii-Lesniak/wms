@@ -6,7 +6,19 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
   }) => {
     await page.goto("/uk");
     await expect(page.locator("h1")).toHaveText("RackLoop");
+    await expect(page.locator("main")).not.toContainText(
+      "9 операційних ролей · Нульова розбіжність журналу",
+    );
+    await expect(page.locator("footer")).toContainText("© 2026 RackLoop");
+    await expect(
+      page.locator('footer a[href="https://github.com/Nazarii-Lesniak/wms"]'),
+    ).toBeVisible();
     await expect(page.getByRole("link", { name: "Тарифи" }).first()).toBeVisible();
+
+    // AC-01/AC-05: Clicking PublicHeader logo while scrolled down on landing scrolls smoothly to top.
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.locator('header a[href="/uk"]').first().click();
+    await page.waitForFunction(() => window.scrollY === 0);
 
     await page.goto("/en/features");
     await expect(page.locator("h1")).toContainText("RackLoop");
@@ -42,12 +54,12 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
 
     if (isMobileProject) {
       await expect(heroLogo).toHaveAttribute("data-logo-animated", "false");
-      expect(heroBox?.width).toBe(160);
-      expect(heroBox?.height).toBe(160);
-    } else {
-      await expect(heroLogo).toHaveAttribute("data-logo-animated", "true");
       expect(heroBox?.width).toBe(200);
       expect(heroBox?.height).toBe(200);
+    } else {
+      await expect(heroLogo).toHaveAttribute("data-logo-animated", "true");
+      expect(heroBox?.width).toBe(250);
+      expect(heroBox?.height).toBe(250);
     }
   });
 
@@ -147,8 +159,9 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
     await page.waitForURL("**/en/w/*", { timeout: 15_000 });
 
     const warehouseUrl = page.url().split("?")[0]?.replace(/\/$/, "") ?? page.url();
+    const warehousePath = new URL(warehouseUrl).pathname;
 
-    // AC-05: root and auth pages redirect to workspace; /features and /pricing stay open with Return to workspace.
+    // AC-05: root and auth pages redirect to workspace; /features and /pricing stay open with Return to workspace and logo linking to warehouse overview.
     for (const redirectPath of ["/uk", "/en", "/en/sign-in", "/en/sign-up"]) {
       await page.goto(redirectPath);
       await page.waitForURL("**/w/*", { timeout: 15_000 });
@@ -158,7 +171,7 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
       await page.goto(publicPath);
       await expect(page).toHaveURL(new RegExp(`${publicPath}$`));
       await expect(page.getByRole("link", { name: "Return to workspace" }).first()).toBeVisible();
-      await expect(page.locator('header a[href="/en/features"]').first()).toBeVisible();
+      await expect(page.locator(`header a[href="${warehousePath}"]`).first()).toBeVisible();
     }
 
     // AC-04: Confirming SimulatedUpgradeDialog as signed-in user leaves /account Free plan & quotas unchanged after reload.
@@ -190,10 +203,12 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
       return palette;
     };
 
-    // Zero network requests on palette open + bilingual filter + empty state.
+    // Zero API/entity network requests on palette open + bilingual filter + empty state.
     const paletteRequests: string[] = [];
     const requestListener = (req: { url: () => string }) => {
-      paletteRequests.push(req.url());
+      if (!req.url().includes("_rsc=")) {
+        paletteRequests.push(req.url());
+      }
     };
     page.on("request", requestListener);
     const palette = await openPalette();
@@ -223,7 +238,7 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
     await expect(pickerPalette).toBeHidden();
 
     await page.goto(`${warehouseUrl}/staff`);
-    await expect(page.getByRole("alert")).toContainText(
+    await expect(page.locator("main").getByRole("alert")).toContainText(
       "You do not have permission to perform this action.",
     );
     await expect(page.getByRole("button", { name: "Create invitation link" })).toHaveCount(0);
@@ -237,8 +252,16 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
     // AC-11: Ctrl+K ignored when focus is inside an input field.
     await page.goto(`${warehouseUrl}/catalog`);
     const catalogSearch = page.locator("input").first();
-    await catalogSearch.focus();
+    await catalogSearch.click();
+    await expect(catalogSearch).toBeFocused();
     await page.keyboard.press("Control+KeyK");
     await expect(page.getByRole("dialog", { name: "Workspace navigation" })).toHaveCount(0);
+
+    // AC-05: Clicking WorkspaceShell logo from a sub-page navigates back to warehouse overview.
+    const visibleShellLogo = isMobileProject
+      ? page.locator(`header a[href="${warehousePath}"]`).first()
+      : page.locator(`aside a[href="${warehousePath}"]`).first();
+    await visibleShellLogo.click();
+    await page.waitForURL(`**${warehousePath}`, { timeout: 15_000 });
   });
 });

@@ -25,7 +25,7 @@ updated_at: "2026-12-25"
 | ID | Screen | Purpose | Entry | Exit |
 |---|---|---|---|---|
 | SCR-01 | Public Landing Page | Present `RackLoop` hero, workflow loop, value sections, Sandbox CTA, and uncluttered footer in `uk`/`en` | Site root for `Public Visitor` (or expired session), footer links, logo click for guest | `SCR-02`, `SCR-03`, `SCR-05`, `SCR-09` |
-| SCR-02 | Public Product Overview Page | Present the five core product pillars, honest MVP exclusions, and dual CTAs without duplicating the landing hero | Header/footer link from `SCR-01`/`SCR-03`, brand logo click for `Account Holder`, command palette `SCR-08` | `SCR-01` (guest logo), `SCR-03`, `SCR-05` (guest CTA), `SCR-07` (signed-in return), `SCR-09` |
+| SCR-02 | Public Product Overview Page | Present the five core product pillars, honest MVP exclusions, and dual CTAs without duplicating the landing hero | Header/footer link from `SCR-01`/`SCR-03`, command palette `SCR-08` | `SCR-01` (guest logo), `SCR-03`, `SCR-05` (guest CTA / onboarding logo), `SCR-07` (signed-in logo / return), `SCR-09` |
 | SCR-03 | Public Pricing Page | Display accessible 10-row Free (`$0/month`) vs. Paid (`$19.99/month` concept simulation) comparison matrix | Header/footer from `SCR-01`/`SCR-02`, `SCR-06` plans link, command palette `SCR-08` | `SCR-04`, `SCR-01`/`SCR-02`, `SCR-05` (guest CTA), `SCR-07` (signed-in return) |
 | SCR-04 | Simulated Upgrade Dialog | Two-step honest simulation dialog (disclose zero charges / no card fields → confirm notice + contextual next step) | Paid CTA on `SCR-03` | `SCR-03` (cancel/close, repeatable), `SCR-05` (guest sign-up), `SCR-07` (signed-in return) |
 | SCR-05 | Auth & Onboarding Entry | Existing sign-in, sign-up, and onboarding screens updated with `RackLoop` brand mark and tokens | Start-free / Sign-in / Sandbox CTAs from `SCR-01`–`SCR-04` | `SCR-07` (after auth / Sandbox launch), `SCR-01`/`SCR-03` |
@@ -86,14 +86,12 @@ A `Public Visitor` or `Account Holder` reaches `SCR-03` from `SCR-01`/`SCR-02` o
 flowchart TD
     A{"Session state on navigation"} -->|"Valid active session -> root / sign-in / sign-up"| B["SCR-07 Workspace Shell & Screens"]
     A -->|"Valid active session -> pricing or overview"| C["SCR-02 Public Product Overview Page / SCR-03 Public Pricing Page"]
-    C -->|"Click RackLoop logo"| D["SCR-02 Public Product Overview Page"]
-    C -->|"Click Return to workspace"| B
-    D -->|"Click Return to workspace"| B
+    C -->|"Click RackLoop logo or Return to workspace"| B
     A -->|"Expired or invalid cookie -> public page"| E["SCR-01 / SCR-02 / SCR-03 (Guest mode)"]
     E -->|"No error, no redirect loop"| F["SCR-05 Auth & Onboarding Entry"]
 ```
 
-An `Account Holder` with a valid active session who hits the site root, sign-in, or sign-up routes is redirected straight to their active warehouse (`SCR-07`) or onboarding (`SCR-05`) without seeing guest marketing or login forms. Visiting `SCR-02` or `SCR-03` directly renders the public page with a primary `"Return to workspace"` action and keeps the `RackLoop` header logo pointed at `SCR-02` so clicking it never bounces the user unexpectedly into a warehouse. A visitor carrying an expired or invalid session cookie is treated cleanly as a guest on `SCR-01`, `SCR-02`, and `SCR-03` with zero errors and zero redirect loops.
+An `Account Holder` with a valid active session who hits the site root, sign-in, or sign-up routes is redirected straight to their active warehouse (`SCR-07`) or onboarding (`SCR-05`) without seeing guest marketing or login forms. Visiting `SCR-02` or `SCR-03` directly renders the public page with a primary `"Return to workspace"` action, and clicking the `RackLoop` logo in `PublicHeader` or `WorkspaceShell` navigates directly to the active warehouse overview (`SCR-07`, or `SCR-05` onboarding if none exists)—smoothly scrolling to top when already on that target page and scrolled down. A visitor carrying an expired or invalid session cookie is treated cleanly as a guest on `SCR-01`, `SCR-02`, and `SCR-03` with zero errors and zero redirect loops.
 
 ### Flow: US-04 — Experience Unified RackLoop Brand Across Workspace
 

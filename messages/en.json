@@ -1879,10 +1879,9 @@
     "signIn": "Sign in",
     "startFree": "Start free",
     "github": "GitHub repository",
-    "copyright": "RackLoop · $0 Vercel + Neon PostgreSQL 18 portfolio build"
+    "copyright": "© 2026 RackLoop"
   },
   "landing": {
-    "heroBadge": "9 operational roles · Zero-discrepancy stock ledger",
     "heroTitle": "RackLoop",
     "heroLead": "End-to-end manual-rack warehouse operations: ASN receiving, rule-guided putaway, FEFO snake-route picking, packing, shipping, and blind cycle counts.",
     "startFreeCta": "Start free",
