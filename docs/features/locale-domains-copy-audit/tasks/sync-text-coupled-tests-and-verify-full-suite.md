@@ -16,8 +16,8 @@ files_hint: [
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T5 — Sync text-coupled unit and Playwright E2E tests and run full verification

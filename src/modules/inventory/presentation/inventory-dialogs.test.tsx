@@ -123,7 +123,7 @@ describe("T13: SCR-03, SCR-04, SCR-08 stock operation dialogs", () => {
       </NextIntlClientProvider>,
     );
 
-    expect(html).toContain("Lost &amp; Found Stock Adjustment");
+    expect(html).toContain("Stock Adjustment (Write-Off / Surplus)");
     expect(html).toContain("Opening Balance");
     expect(html).toContain("Reason Explanation");
 
@@ -203,7 +203,7 @@ describe("T13: SCR-03, SCR-04, SCR-08 stock operation dialogs", () => {
     expect(successHtml).toContain("2026-12-20");
     expect(successHtml).toContain("Good");
     expect(successHtml).toContain("Quantity must be a positive integer.");
-    expect(successHtml).toContain("Soft Freeze");
+    expect(successHtml).toContain("Bin Hold");
     expect(successHtml).not.toContain("location_frozen");
     expect(successHtml).not.toContain("Release Allocation");
 

@@ -65,7 +65,7 @@ describe("SCR-04 LabelPrintDialog component", () => {
     );
 
     expect(html).toContain("SKU-01");
-    expect(html).toContain("Виберіть SKU або комірки");
+    expect(html).toContain("Оберіть SKU або комірки");
     expect(html).not.toContain("bg-white");
     expect(html).not.toContain("Printer Layout");
   });
@@ -76,6 +76,6 @@ describe("SCR-04 LabelPrintDialog component", () => {
         <LabelPrintDialog open={true} onOpenChange={vi.fn()} items={[]} />
       </NextIntlClientProvider>,
     );
-    expect(html).toContain("Не вибрано жодної етикетки для перегляду.");
+    expect(html).toContain("Не обрано жодної етикетки для перегляду.");
   });
 });

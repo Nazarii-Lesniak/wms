@@ -166,23 +166,23 @@ test.describe("warehouse-topology E2E (desktop + mobile Pixel 7, uk & en)", () =
     }
 
     await expect(page.getByRole("button", { name: "Create Zone" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Soft Freeze" }).first().click();
-    const freezeDialog = page.getByRole("dialog", { name: "Place Soft Freeze" });
+    await page.getByRole("button", { name: "Place Bin Hold" }).first().click();
+    const freezeDialog = page.getByRole("dialog", { name: "Place Bin Hold" });
     await expect(freezeDialog.locator('option[value="short_pick_discrepancy"]')).toHaveCount(0);
-    await freezeDialog.getByRole("button", { name: "Soft Freeze" }).click();
-    await expect(page.getByText("Soft Freeze placed on Bin.")).toBeVisible({ timeout: 10_000 });
+    await freezeDialog.getByRole("button", { name: "Place Bin Hold" }).click();
+    await expect(page.getByText("Bin Hold placed.")).toBeVisible({ timeout: 10_000 });
 
     // Inspect Bin Detail (SCR-03) and unblock.
     await page.getByRole("link", { name: "STG-01-01-1-A" }).first().click();
     await page.waitForURL("**/topology/bins/*", { timeout: 15_000 });
-    await expect(page.getByText("Soft Freeze History")).toBeVisible();
+    await expect(page.getByText("Bin Hold History")).toBeVisible();
     await expect(page.getByText("Damaged Rack / Safety Hazard").first()).toBeVisible();
     await assertLayoutAndTouchTargets();
 
     await page.getByRole("button", { name: "Unblock" }).click();
-    const unblockDialog = page.getByRole("dialog", { name: "Lift Soft Freeze" });
+    const unblockDialog = page.getByRole("dialog", { name: "Lift Bin Hold" });
     await unblockDialog.getByRole("button", { name: "Unblock" }).click();
-    await expect(page.getByText("Soft Freeze lifted.")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("Bin Hold lifted.")).toBeVisible({ timeout: 10_000 });
 
     // Switch Role to Picker (read-only) -> verify zero config or freeze controls.
     if (isMobileProject) {
@@ -193,7 +193,7 @@ test.describe("warehouse-topology E2E (desktop + mobile Pixel 7, uk & en)", () =
     if (isMobileProject) {
       await page.getByRole("button", { name: "Close" }).click();
     }
-    await expect(page.getByRole("button", { name: "Soft Freeze" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Place Bin Hold" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Deactivate" })).toHaveCount(0);
 
     await page.getByRole("link", { name: "Back to Topology" }).click();

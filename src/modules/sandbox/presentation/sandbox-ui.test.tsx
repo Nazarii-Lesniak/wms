@@ -21,14 +21,14 @@ describe("T16: SCR-01 Onboarding, SCR-02 Switcher cache clear, and SCR-03 Sandbo
         <SandboxLaunchCard locale="en" existingSandboxWarehouseId={null} />
       </NextIntlClientProvider>,
     );
-    expect(htmlNew).toContain("Launch Sandbox Warehouse");
+    expect(htmlNew).toContain("Launch Demo Warehouse");
 
     const htmlExisting = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" messages={enMessages} timeZone="Europe/Kyiv">
         <SandboxLaunchCard locale="en" existingSandboxWarehouseId="wh-sbx-1" />
       </NextIntlClientProvider>,
     );
-    expect(htmlExisting).toContain("Open Sandbox Warehouse");
+    expect(htmlExisting).toContain("Open Demo Warehouse");
   });
 
   it("exports SandboxResetDialog without verbatim name input (AC-04)", () => {

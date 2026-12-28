@@ -110,7 +110,7 @@ test.describe("T20 / R4: cycle-counts-audit desktop & mobile E2E", () => {
 
     // 2. Verify SCR-01 in Ukrainian (default) and switch to English
     await page.goto(`${warehouseBaseUk}/audit`);
-    await expect(page.locator("h1")).toContainText("Кампанії циклічного переобліку");
+    await expect(page.locator("h1")).toContainText("Кампанії циклічної інвентаризації");
     await assertLayoutAndTouchTargets();
 
     await page.click('a[aria-label="Мова"]');
@@ -155,10 +155,10 @@ test.describe("T20 / R4: cycle-counts-audit desktop & mobile E2E", () => {
     // Open campaign detail and verify SCR-07 FreezeHoldDialog trigger
     await page.getByRole("link", { name: "E2E Full-Bin Sweep" }).first().click();
     await page.waitForURL("**/en/w/*/audit/campaigns/*", { timeout: 15_000 });
-    await page.getByRole("button", { name: "Manage Freeze Holds" }).first().click();
-    const holdDialog = page.getByRole("dialog", { name: /Bin Freeze Holds/i });
+    await page.getByRole("button", { name: "Manage Bin Holds" }).first().click();
+    const holdDialog = page.getByRole("dialog", { name: /Bin Holds/i });
     await expect(holdDialog.getByText("Cycle Count Hold")).toBeVisible();
-    await holdDialog.getByRole("button", { name: "Layer Manual Hold" }).click();
+    await holdDialog.getByRole("button", { name: "Add Manual Hold" }).click();
     await expect(holdDialog).toBeHidden({ timeout: 10_000 });
 
     // 4. Switch to Inventory Auditor: verify SCR-03 queue secrecy + SCR-04 blind count submit with unmatched finding

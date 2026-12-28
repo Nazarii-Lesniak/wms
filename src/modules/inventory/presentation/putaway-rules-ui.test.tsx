@@ -183,7 +183,7 @@ describe("T14: SCR-05, SCR-06, SCR-07 putaway rules directory and dialogs", () =
       </NextIntlClientProvider>,
     );
     expect(lifecycleFallbackHtml).toContain("Delete Putaway Rule");
-    expect(lifecycleFallbackHtml).toContain("softly deactivate");
+    expect(lifecycleFallbackHtml).toContain("deactivate it instead");
     expect(lifecycleFallbackHtml).toContain("Deactivate");
 
     // SCR-05 Toast success + SCR-06 dynamic/edit/error/validation states + Number() parsing check

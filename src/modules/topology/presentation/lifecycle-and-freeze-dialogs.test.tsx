@@ -135,7 +135,7 @@ describe("T10: SCR-06 TopologyConfirmDialog and SCR-07 SoftFreezeDialog", () => 
         />
       </NextIntlClientProvider>,
     );
-    expect(freezeHtml).toContain("Place Soft Freeze");
+    expect(freezeHtml).toContain("Place Bin Hold");
     expect(freezeHtml).toContain("STG-01-01-1-A");
     expect(freezeHtml).toContain("Damaged Rack / Safety Hazard");
     expect(freezeHtml).toContain("0 / 500");
@@ -152,7 +152,7 @@ describe("T10: SCR-06 TopologyConfirmDialog and SCR-07 SoftFreezeDialog", () => 
         />
       </NextIntlClientProvider>,
     );
-    expect(unblockHtml).toContain("Lift Soft Freeze");
+    expect(unblockHtml).toContain("Lift Bin Hold");
     expect(unblockHtml).toContain("Issue Resolved / Repaired");
   });
 });

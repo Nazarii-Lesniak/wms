@@ -105,10 +105,10 @@ describe("T10 & RF5: SCR-01 ASN Directory and SCR-02 ASN Form", () => {
       </NextIntlClientProvider>,
     );
 
-    expect(receiverHtml).toContain("Вхідні ASN");
+    expect(receiverHtml).toContain("Вхідні поставки");
     expect(receiverHtml).toContain("Друк етикеток");
-    expect(receiverHtml).not.toContain("Створити ASN");
-    expect(receiverHtml).not.toContain("Редагувати ASN");
+    expect(receiverHtml).not.toContain("Створити поставку");
+    expect(receiverHtml).not.toContain("Редагувати поставку");
 
     // Unauthorized role (checker) does not see Print Labels button (AC-13, S1-09)
     const checkerHtml = renderToStaticMarkup(

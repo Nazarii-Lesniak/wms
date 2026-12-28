@@ -156,14 +156,14 @@ describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", (
     );
 
     expect(pickerHtml).toContain("Stock Balances &amp; Reconciliation");
-    expect(pickerHtml).toContain("Unplaced Expected Commitments (2)");
+    expect(pickerHtml).toContain("Unplaced Expected Stock (2)");
     expect(pickerHtml).toContain("Unplaced Only");
     expect(pickerHtml).toContain("Unplaced");
     expect(pickerHtml).toContain("Previous");
     expect(pickerHtml).toContain("Next");
     expect(pickerHtml).toContain("STOR-01-01-1-A");
     expect(pickerHtml).toContain("Manual Move");
-    expect(pickerHtml).not.toContain("Lost &amp; Found Adjustment");
+    expect(pickerHtml).not.toContain("Stock Adjustment");
 
     const emptyStockHtml = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" timeZone="Europe/Kyiv" messages={enMessages}>
@@ -243,7 +243,7 @@ describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", (
         />
       </NextIntlClientProvider>,
     );
-    expect(html).toContain("Stock Ledger History");
+    expect(html).toContain("Stock Movement Ledger");
     expect(html).toContain("STOR-01-01-1-A");
     expect(html).toContain("+12");
     expect(html).toContain("Receiver One");
@@ -274,7 +274,7 @@ describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", (
         />
       </NextIntlClientProvider>,
     );
-    expect(emptyLedgerHtml).toContain("No stock ledger entries yet");
+    expect(emptyLedgerHtml).toContain("No movement ledger entries yet");
     expect(emptyLedgerHtml).toContain("Reset");
 
     const parsedRules = parsePutawayRulesSearchParams({

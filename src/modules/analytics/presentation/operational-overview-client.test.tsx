@@ -125,7 +125,7 @@ describe("T18: SCR-04 Operational Overview UI and 9s/90s idle-gated polling", ()
     expect(html).toContain("Live (9s)");
     expect(html).toContain("Stocked active SKUs");
     expect(html).toContain("24");
-    expect(html).toContain("Sandbox data is 16 days old");
+    expect(html).toContain("Demo data is 16 days old");
     expect(html).toContain("Reset Action");
     expect(html).toContain("Document Progress");
     expect(html).not.toContain("review_adjustments");

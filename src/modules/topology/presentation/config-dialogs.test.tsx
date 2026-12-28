@@ -107,7 +107,7 @@ describe("T9: SCR-02 ZoneFormDialog, SCR-04 BinFormDialog, SCR-05 BulkBinGenerat
       </NextIntlClientProvider>,
     );
     expect(createHtml).toContain("Create Zone");
-    expect(createHtml).toContain("Zone code (2–8 ASCII alphanumeric)");
+    expect(createHtml).toContain("Zone code (2–8 letters/digits)");
     expect(createHtml).toContain('placeholder="Main Storage"');
 
     const ukCreateHtml = renderToStaticMarkup(

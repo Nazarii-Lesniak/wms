@@ -98,9 +98,9 @@ describe("T15 & T17: staff invitations, solo Sandbox settings, and Danger Zone p
       </NextIntlClientProvider>,
     );
 
-    expect(html).toContain("Solo Sandbox");
-    expect(html).toContain("Invitations and member additions are disabled in Sandbox Warehouses.");
-    expect(html).toContain("Legacy extra members remain intact; new invitations are blocked.");
+    expect(html).toContain("Demo Warehouse");
+    expect(html).toContain("Invitations and member additions are disabled in Demo Warehouses.");
+    expect(html).toContain("Existing extra members remain intact; new invitations are blocked.");
     expect(html).toContain("Legacy Extra");
     expect(html).not.toContain("2 / 5");
   });

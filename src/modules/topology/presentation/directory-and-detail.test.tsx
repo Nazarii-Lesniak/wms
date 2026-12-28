@@ -240,7 +240,7 @@ describe("T11: SCR-01 TopologyDirectoryClient and SCR-03 BinDetailClient", () =>
       </NextIntlClientProvider>,
     );
 
-    expect(emptyHistoryHtml).toContain("No Soft Freeze events recorded");
+    expect(emptyHistoryHtml).toContain("No Bin Hold events recorded");
 
     const ukDetailHtml = renderToStaticMarkup(
       <NextIntlClientProvider locale="uk" messages={ukMessages} timeZone="Europe/Kyiv">
@@ -291,6 +291,6 @@ describe("T11: SCR-01 TopologyDirectoryClient and SCR-03 BinDetailClient", () =>
       </NextIntlClientProvider>,
     );
     expect(afterDeleteHtml).toContain("Bin permanently deleted.");
-    expect(afterDeleteHtml).toContain("0 active unfrozen Bins remain in Storage Zones");
+    expect(afterDeleteHtml).toContain("0 active available Bins remain in Storage Zones");
   });
 });

@@ -218,9 +218,9 @@ describe("T19: SCR-07 Analytical Dashboard UI", () => {
     expect(html).toContain("Dead Stock");
     expect(html).toContain("SBX-002");
     expect(html).toContain("SBX-003");
-    expect(html).toContain("Daily Boundary Flows");
+    expect(html).toContain("Daily Stock Flows");
     expect(html).toContain("Quality Exceptions &amp; Cycle-Count Accuracy");
-    expect(html).toContain("Shrinkage &amp; Surplus (Un-netted)");
+    expect(html).toContain("Write-Offs &amp; Surplus (Un-netted)");
     expect(html).toContain("Only 12 days of recorded history exist");
     expect(html).toContain("Self-approved");
     expect(html).toContain("/en/w/wh-1/audit/adjustments/adj-1");

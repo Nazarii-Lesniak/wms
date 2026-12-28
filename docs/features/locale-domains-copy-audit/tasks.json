@@ -101,7 +101,7 @@
         "tests/e2e/"
       ],
       "file": "docs/features/locale-domains-copy-audit/tasks/sync-text-coupled-tests-and-verify-full-suite.md",
-      "status": "todo"
+      "status": "done"
     }
   ]
 }

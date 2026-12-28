@@ -25,14 +25,14 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
 
     await page.goto("/en/pricing");
     await expect(page.locator("table tbody tr")).toHaveCount(10);
-    await expect(page.getByRole("button", { name: "Preview Paid upgrade" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Preview Paid plan" })).toBeVisible();
 
-    await page.getByRole("button", { name: "Preview Paid upgrade" }).click();
+    await page.getByRole("button", { name: "Preview Paid plan" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog.locator("input")).toHaveCount(0);
-    await dialog.getByRole("button", { name: "Confirm demo upgrade" }).click();
-    await expect(dialog).toContainText("Demo upgrade preview complete");
+    await dialog.getByRole("button", { name: "Continue preview" }).click();
+    await expect(dialog).toContainText("Demo preview complete");
     await dialog.getByRole("button", { name: "Close" }).first().click();
     await expect(dialog).toBeHidden();
   });
@@ -170,16 +170,16 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
     for (const publicPath of ["/en/features", "/en/pricing"]) {
       await page.goto(publicPath);
       await expect(page).toHaveURL(new RegExp(`${publicPath}$`));
-      await expect(page.getByRole("link", { name: "Return to workspace" }).first()).toBeVisible();
+      await expect(page.getByRole("link", { name: "Go to workspace" }).first()).toBeVisible();
       await expect(page.locator(`header a[href="${warehousePath}"]`).first()).toBeVisible();
     }
 
     // AC-04: Confirming SimulatedUpgradeDialog as signed-in user leaves /account Free plan & quotas unchanged after reload.
-    await page.getByRole("button", { name: "Preview Paid upgrade" }).click();
+    await page.getByRole("button", { name: "Preview Paid plan" }).click();
     const upgradeDialog = page.getByRole("dialog");
     await expect(upgradeDialog).toBeVisible();
-    await upgradeDialog.getByRole("button", { name: "Confirm demo upgrade" }).click();
-    await expect(upgradeDialog).toContainText("Demo upgrade preview complete");
+    await upgradeDialog.getByRole("button", { name: "Continue preview" }).click();
+    await expect(upgradeDialog).toContainText("Demo preview complete");
     await upgradeDialog.getByRole("button", { name: "Close" }).first().click();
 
     await page.goto("/en/account");
@@ -213,8 +213,8 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
     page.on("request", requestListener);
     const palette = await openPalette();
     const searchInput = palette.getByPlaceholder("Type a page, action, or role...");
-    await searchInput.fill("журнал");
-    await expect(palette.getByRole("button", { name: "Stock ledger" })).toBeVisible();
+    await searchInput.fill("журнал руху товарів");
+    await expect(palette.getByRole("button", { name: "Stock Movement Ledger" })).toBeVisible();
     await searchInput.fill("zzz_no_match_zzz");
     await expect(palette).toContainText("No matching commands for this role");
     expect(paletteRequests).toEqual([]);

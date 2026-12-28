@@ -190,7 +190,7 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
     }
     await adjustDialog.getByLabel(/Quantity/i).fill("20");
     await adjustDialog.getByRole("button", { name: /^Confirm$/i }).click();
-    await expect(page.getByText("Lost & Found adjustment saved.")).toBeVisible({
+    await expect(page.getByText("Stock adjustment saved.")).toBeVisible({
       timeout: 10_000,
     });
 

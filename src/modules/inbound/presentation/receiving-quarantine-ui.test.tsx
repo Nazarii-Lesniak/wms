@@ -117,7 +117,7 @@ describe("T11 & RF5: SCR-03 Dock Receiving, SCR-05 Discrepancy Review, SCR-06 Qu
         />
       </NextIntlClientProvider>,
     );
-    expect(lockedHtml).toContain("заблоковано");
+    expect(lockedHtml).toContain("закрита для нових надходжень");
   });
 
   it("renders SCR-05 discrepancy review with variance breakdown, receipt audit, spawned tasks, and SCR-06 quarantine quants", () => {
@@ -217,7 +217,7 @@ describe("T11 & RF5: SCR-03 Dock Receiving, SCR-05 Discrepancy Review, SCR-06 Qu
     expect(quarHtml).toContain("Quarantine Dispositions");
     expect(quarHtml).toContain("Batch Hold");
     expect(quarHtml).toContain("Expired");
-    expect(quarHtml).toContain("Soft Freeze");
+    expect(quarHtml).toContain("Bin Hold");
   });
 
   it("shows discrepancy reason selector on SCR-03 when offsetting per-line variances sum to zero (AC-04, S1-07)", () => {
