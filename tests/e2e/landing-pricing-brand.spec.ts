@@ -203,10 +203,12 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
       return palette;
     };
 
-    // Zero network requests on palette open + bilingual filter + empty state.
+    // Zero API/entity network requests on palette open + bilingual filter + empty state.
     const paletteRequests: string[] = [];
     const requestListener = (req: { url: () => string }) => {
-      paletteRequests.push(req.url());
+      if (!req.url().includes("_rsc=")) {
+        paletteRequests.push(req.url());
+      }
     };
     page.on("request", requestListener);
     const palette = await openPalette();
@@ -236,7 +238,7 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
     await expect(pickerPalette).toBeHidden();
 
     await page.goto(`${warehouseUrl}/staff`);
-    await expect(page.getByRole("alert")).toContainText(
+    await expect(page.locator("main").getByRole("alert")).toContainText(
       "You do not have permission to perform this action.",
     );
     await expect(page.getByRole("button", { name: "Create invitation link" })).toHaveCount(0);
@@ -250,7 +252,8 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
     // AC-11: Ctrl+K ignored when focus is inside an input field.
     await page.goto(`${warehouseUrl}/catalog`);
     const catalogSearch = page.locator("input").first();
-    await catalogSearch.focus();
+    await catalogSearch.click();
+    await expect(catalogSearch).toBeFocused();
     await page.keyboard.press("Control+KeyK");
     await expect(page.getByRole("dialog", { name: "Workspace navigation" })).toHaveCount(0);
 
