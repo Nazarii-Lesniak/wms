@@ -2,7 +2,7 @@
 status: Draft
 owner: "Nazarii Lesniak"
 reviewers: ["Tech Lead", "Security Lead"]
-updated_at: "2026-12-25"
+updated_at: "2026-12-28"
 feature_size: "M"
 ---
 
@@ -78,12 +78,12 @@ Traceability: reuses owner-accepted constraints from `docs/idea-brief.md` (`§2`
 ### AC-01 (US-01) — happy path
 **Given** a `Public Visitor` has no active session
 **When** the visitor opens the public landing page in the Ukrainian default locale or switches to the English locale
-**Then** the system displays the `RackLoop` sticky header (logo linking to the public landing page, product overview link, pricing link, language switcher, theme switcher, sign-in action, and start-free action on desktop; logo, language switcher, and menu toggle collapsing navigation, theme, sign-in, and start-free controls into a touch-safe mobile menu below tablet width), the hero with the 3D isometric box-loop mark, alternating operational-value and workflow-loop sections covering receiving, putaway, picking, packing, shipping, blind counting, and the resettable `Sandbox Warehouse` (whose call-to-action sends the visitor to standard account registration and existing one-click onboarding launch), and an uncluttered footer linking to service navigation, pricing, and project contacts in the selected language with zero leftover skeleton or generic "WMS" placeholder copy.
+**Then** the system displays the `RackLoop` sticky header (logo linking to the public landing page and smoothly scrolling to top if already on it and scrolled down, product overview link, pricing link, language switcher, theme switcher, sign-in action, and start-free action on desktop; logo, language switcher, and menu toggle collapsing navigation, theme, sign-in, and start-free controls into a touch-safe mobile menu below tablet width), the hero heading and 3D isometric box-loop mark (without an eyebrow badge block above the heading), alternating operational-value and workflow-loop sections covering receiving, putaway, picking, packing, shipping, blind counting, and the resettable `Sandbox Warehouse` (whose call-to-action sends the visitor to standard account registration and existing one-click onboarding launch), and an uncluttered footer with brand, product, and links columns (GitHub repository linking to `https://github.com/Nazarii-Lesniak/wms`) above a `"© 2026 RackLoop"` copyright bar in the selected language with zero leftover skeleton or generic "WMS" placeholder copy.
 
 ### AC-02 (US-01) — happy path
 **Given** a `Public Visitor` opens the public landing page on a desktop viewport (`>= 1024 px`) without reduced-motion preference enabled
 **When** the page finishes loading
-**Then** the 3D isometric three-box loop logo animates smoothly inside a fixed reserved square (`200 × 200 px` on tablet and desktop, `160 × 160 px` on mobile, `32 × 32 px` for compact header and sidebar marks) with zero layout shift; when viewed on mobile or tablet viewports (`< 1024 px`) or when reduced motion is enabled, the system renders a static isometric three-box mark inside that same reserved breakpoint box.
+**Then** the 3D isometric three-box loop logo animates smoothly inside a fixed reserved square (`250 × 250 px` on tablet and desktop, `200 × 200 px` on mobile, `32 × 32 px` for compact header and sidebar marks) with zero layout shift; when viewed on mobile or tablet viewports (`< 1024 px`) or when reduced motion is enabled, the system renders a static isometric three-box mark inside that same reserved breakpoint box.
 
 ### AC-03 (US-02) — happy path
 **Given** a `Public Visitor` or `Account Holder` opens the public pricing page from the landing page, footer, or account settings screen
@@ -103,7 +103,7 @@ Traceability: reuses owner-accepted constraints from `docs/idea-brief.md` (`§2`
 ### AC-05 (US-03) — cross-context
 **Given** an `Account Holder` holds an active valid session and visits the site root, the sign-in screen, or the sign-up screen
 **When** the request resolves
-**Then** the system redirects the `Account Holder` directly to their last active warehouse or the onboarding screen without showing guest landing or authentication forms; when the same `Account Holder` opens the public pricing page or the public product overview page, the system renders those pages normally with a primary action to return to their workspace, links the `RackLoop` header logo to the public product overview page (so clicking it never unexpectedly bounces them out of overview/pricing), and causes zero redirect loops.
+**Then** the system redirects the `Account Holder` directly to their last active warehouse or the onboarding screen without showing guest landing or authentication forms; when the same `Account Holder` opens the public pricing page or the public product overview page, the system renders those pages normally with a primary action to return to their workspace and zero redirect loops; clicking the `RackLoop` logo in `PublicHeader` or `WorkspaceShell` (desktop sidebar, mobile drawer, or mobile top bar) navigates authenticated users to their active warehouse overview (`/[locale]/w/[warehouseId]`, or `/[locale]/onboarding` if no warehouse exists yet) and guests to `/[locale]`, smoothly scrolling to the top (respecting `prefers-reduced-motion`) if already on that target page and scrolled down.
 
 ### AC-06 (US-03) — error
 **Given** a `Public Visitor` carries an expired or invalid session cookie and visits the public landing page, public product overview page, or public pricing page
@@ -188,5 +188,5 @@ Traceability: reuses owner-accepted constraints from `docs/idea-brief.md` (`§2`
 ## 8. Open questions
 
 - [ ] **Open Decision D4 (final verbatim copy approval):** Review and approve the final Ukrainian (`uk`) and English (`en`) copy catalog batch (landing Hero/sections/workflow/footer, product overview, 10-row Free vs. Paid matrix, simulated upgrade dialog, command palette aliases, SEO descriptions, and 404/error recovery messages) before UI implementation. Default now: engineering-operational portfolio tone and honest 10-row quota matrix defined in this spec; exact strings drafted in `messages/uk.json` + `messages/en.json` for owner sign-off. — owner: Nazarii Lesniak, due: before `sdd:implement` UI copy task.
-- [ ] Footer contact & external links: Which real links should appear under the uncluttered Footer "Contacts / Links" column (e.g. GitHub repository URL, owner portfolio/LinkedIn URL, contact email, or internal-only links with no external URL)? Default now: GitHub repository link + internal navigation links only (no fabricated emails or dead links). — owner: Nazarii Lesniak, due: before `sdd:screens`.
+- [x] Footer contact & external links: Resolved (`2026-12-28`) — keep the 3-column upper section (Brand, Product, Links), point the GitHub repository link to `https://github.com/Nazarii-Lesniak/wms`, and keep only `"© 2026 RackLoop"` in the bottom copyright line. — owner: Nazarii Lesniak.
 - [ ] Canonical public site origin for SEO metadata / sitemap / OpenGraph: Confirm the production domain (e.g. Vercel deployment URL or custom domain environment variable) used to generate absolute canonical, `hreflang`, and OpenGraph URLs. Default now: read from a configured public site URL environment variable with localhost fallback in local dev/CI. — owner: Nazarii Lesniak, due: before `sdd:design`.
