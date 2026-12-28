@@ -15,6 +15,11 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
     ).toBeVisible();
     await expect(page.getByRole("link", { name: "Тарифи" }).first()).toBeVisible();
 
+    // AC-01/AC-05: Clicking PublicHeader logo while scrolled down on landing scrolls smoothly to top.
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.locator('header a[href="/uk"]').first().click();
+    await page.waitForFunction(() => window.scrollY === 0);
+
     await page.goto("/en/features");
     await expect(page.locator("h1")).toContainText("RackLoop");
 
@@ -248,5 +253,12 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
     await catalogSearch.focus();
     await page.keyboard.press("Control+KeyK");
     await expect(page.getByRole("dialog", { name: "Workspace navigation" })).toHaveCount(0);
+
+    // AC-05: Clicking WorkspaceShell logo from a sub-page navigates back to warehouse overview.
+    const visibleShellLogo = isMobileProject
+      ? page.locator(`header a[href="${warehousePath}"]`).first()
+      : page.locator(`aside a[href="${warehousePath}"]`).first();
+    await visibleShellLogo.click();
+    await page.waitForURL(`**${warehousePath}`, { timeout: 15_000 });
   });
 });

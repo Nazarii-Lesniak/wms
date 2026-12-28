@@ -102,6 +102,46 @@ describe("RackLoopLogo layout reservation & motion gating (AC-02, AC-07)", () =>
       expect(onSamePage).toHaveBeenCalledTimes(1);
       expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
 
+      scrollTo.mockClear();
+      Object.defineProperty(globalThis, "window", {
+        value: {
+          scrollY: 240,
+          scrollTo,
+          matchMedia: () => ({ matches: true }),
+        },
+        configurable: true,
+      });
+      const reducedPreventDefault = vi.fn();
+      expect(
+        handleLogoLinkClick({
+          event: { preventDefault: reducedPreventDefault, button: 0 },
+          currentPathname: "/en/w/wh-1",
+          targetHref: "/en/w/wh-1",
+        }),
+      ).toBe(true);
+      expect(reducedPreventDefault).toHaveBeenCalledTimes(1);
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "auto" });
+
+      scrollTo.mockClear();
+      Object.defineProperty(globalThis, "window", {
+        value: {
+          scrollY: 0,
+          scrollTo,
+          matchMedia: () => ({ matches: false }),
+        },
+        configurable: true,
+      });
+      const zeroScrollPreventDefault = vi.fn();
+      expect(
+        handleLogoLinkClick({
+          event: { preventDefault: zeroScrollPreventDefault, button: 0 },
+          currentPathname: "/en/w/wh-1",
+          targetHref: "/en/w/wh-1",
+        }),
+      ).toBe(true);
+      expect(zeroScrollPreventDefault).toHaveBeenCalledTimes(1);
+      expect(scrollTo).not.toHaveBeenCalled();
+
       const modifierPreventDefault = vi.fn();
       expect(
         handleLogoLinkClick({

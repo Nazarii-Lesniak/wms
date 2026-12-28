@@ -33,6 +33,7 @@ export interface WorkspaceShellProps {
   readonly navAriaLabel?: string;
   readonly railAriaLabel?: string;
   readonly resizeAriaLabel?: string;
+  readonly collapsedSidebarBrand?: ReactNode;
   readonly mobileHeaderBrand?: ReactNode;
   readonly mobileOpen?: boolean;
   readonly onMobileOpenChange?: (open: boolean) => void;
@@ -58,6 +59,7 @@ export function WorkspaceShell({
   navAriaLabel = "Workspace navigation",
   railAriaLabel = "Workspace icon rail navigation",
   resizeAriaLabel = "Resize sidebar",
+  collapsedSidebarBrand,
   mobileHeaderBrand,
   mobileOpen: controlledMobileOpen,
   onMobileOpenChange,
@@ -186,8 +188,18 @@ export function WorkspaceShell({
         style={{ width: collapsed ? 68 : sidebarWidth }}
         className="relative hidden shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-surface-elevated)] lg:flex"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--color-border)] p-3">
-          {!collapsed ? <div className="min-w-0 flex-1">{sidebarHeader}</div> : null}
+        <div
+          className={`flex border-b border-[var(--color-border)] p-3 ${
+            collapsed ? "flex-col items-center gap-2" : "items-center justify-between gap-2"
+          }`}
+        >
+          {collapsed ? (
+            collapsedSidebarBrand ? (
+              <div>{collapsedSidebarBrand}</div>
+            ) : null
+          ) : (
+            <div className="min-w-0 flex-1">{sidebarHeader}</div>
+          )}
           <button
             type="button"
             onClick={() => setCollapsed((previous) => !previous)}

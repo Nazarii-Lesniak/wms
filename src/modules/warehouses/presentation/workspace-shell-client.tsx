@@ -571,6 +571,22 @@ export function WorkspaceShellClient({
         navAriaLabel={t("shell.navAriaLabel")}
         railAriaLabel={t("shell.railAriaLabel")}
         resizeAriaLabel={t("shell.resizeAriaLabel")}
+        collapsedSidebarBrand={
+          <Link
+            href={workspaceOverviewHref}
+            onClick={(event) => {
+              handleLogoLinkClick({
+                event,
+                currentPathname: pathname,
+                targetHref: workspaceOverviewHref,
+              });
+            }}
+            aria-label="RackLoop"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-md)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+          >
+            <RackLoopLogo variant="static" size="sm" />
+          </Link>
+        }
         mobileHeaderBrand={
           <Link
             href={workspaceOverviewHref}
