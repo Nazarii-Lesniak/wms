@@ -32,8 +32,8 @@ files_hint: [
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "L"   # justified: covers 6 ACs across 11 domain locale catalogs so canonical terminology stays consistent in one atomic pass
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T3 — Audit and rewrite workspace domain locale catalogs with canonical WMS terms

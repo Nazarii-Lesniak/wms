@@ -138,4 +138,25 @@ describe("Domain-scoped bilingual locale catalogs & shared loader (AC-05, AC-06,
       expect(simulatedUpgrade.badgeConfirmed).toBeUndefined();
     }
   });
+
+  it("removes unused app.status key and syncs commandPalette canonical aliases (AC-04, AC-06)", () => {
+    for (const locale of ["uk", "en"] as const) {
+      const messages = loadLocaleMessages(locale);
+      const app = messages.app as Record<string, unknown>;
+      const commandPalette = messages.commandPalette as {
+        aliases: Record<string, string>;
+      };
+
+      expect(app.status).toBeUndefined();
+      expect((commandPalette.aliases.partners ?? "").toLowerCase()).toContain("контрагенти");
+      expect((commandPalette.aliases.outbound ?? "").toLowerCase()).toContain("відбір");
+      expect((commandPalette.aliases.inbound ?? "").toLowerCase()).toContain("поставка");
+      expect((commandPalette.aliases.inventoryLedger ?? "").toLowerCase()).toContain(
+        "журнал руху товарів",
+      );
+      expect((commandPalette.aliases.auditAdjustments ?? "").toLowerCase()).toContain(
+        "коригування залишків",
+      );
+    }
+  });
 });

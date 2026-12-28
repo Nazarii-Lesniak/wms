@@ -25,7 +25,7 @@
     "reclaim": "Reclaim",
     "backToQueue": "Back to Queue",
     "executionTitle": "Putaway Task",
-    "needsTargetBinWarning": "No storage bin is currently assigned (Soft Freeze or capacity limit). Select a target storage bin via Manual Override before completing placement.",
+    "needsTargetBinWarning": "No storage bin is currently assigned (Bin Hold or capacity limit). Select a target storage bin via Manual Override before completing placement.",
     "sourceBinLabel": "Source Bin",
     "targetBinLabel": "Target Storage Bin",
     "unassignedTarget": "Unassigned (Override Required)",
@@ -75,7 +75,7 @@
     },
     "vipOnly": "VIP only",
     "reassign": "Reassign Cart",
-    "reassignTargetLabel": "Target Picker / Storekeeper",
+    "reassignTargetLabel": "Target Picker",
     "reassignConfirmLabel": "I confirm physical cart handoff to the target worker.",
     "needsTargetBinBadge": "Needs Target Bin",
     "reasons": {
@@ -95,7 +95,7 @@
       "NOT_FOUND": "Putaway task was not found.",
       "CONFLICT": "Task or bin state prevents this action.",
       "TASK_ALREADY_CLAIMED": "This task was already claimed by another worker.",
-      "LOCATION_FROZEN": "Target bin is under Soft Freeze. Refreshing task target...",
+      "LOCATION_FROZEN": "Target bin is on Bin Hold. Refreshing task target...",
       "RATE_LIMITED": "Too many requests. Please retry shortly.",
       "VALIDATION_ERROR": "Please fix the highlighted validation errors.",
       "GENERIC": "Task operation failed. Please try again."

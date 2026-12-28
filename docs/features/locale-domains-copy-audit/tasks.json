@@ -70,7 +70,7 @@
         "messages/en/analytics.json"
       ],
       "file": "docs/features/locale-domains-copy-audit/tasks/rewrite-workspace-and-domain-locale-catalogs.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T4",

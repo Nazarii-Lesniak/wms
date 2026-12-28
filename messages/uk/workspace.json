@@ -18,8 +18,8 @@
     "overviewActiveRole": "Поточна роль",
     "overviewSeats": "Зайнято місць",
     "overviewQuickLinks": "Швидкі переходи",
-    "placeholderTitle": "Модуль у розробці",
-    "placeholderDescription": "Цей розділ з'явиться на наступних етапах розробки WMS. Ваша поточна роль і контекст складу вже активні.",
+    "placeholderTitle": "Розділ у розробці",
+    "placeholderDescription": "Цей розділ з'явиться в наступних оновленнях. Ваша поточна роль і контекст складу вже активні.",
     "nav": {
       "groups": {
         "workspace": "Робочий простір",
@@ -59,7 +59,7 @@
     "removeMemberConfirm": "Видалити {name} зі складу? Місце звільниться одразу.",
     "revokeInvite": "Відкликати",
     "copyInviteLink": "Скопіювати посилання",
-    "inviteCreatedNotice": "Посилання-запрошення створено. Скопіюйте його зараз — токен більше не показуватиметься.",
+    "inviteCreatedNotice": "Посилання-запрошення створено. Скопіюйте його зараз — воно більше не показуватиметься.",
     "noInvitations": "Ще немає жодного запрошення.",
     "statusColumn": "Статус",
     "statusPending": "Очікує",
@@ -104,33 +104,33 @@
     "actionSwitchLocale": "Перемкнути мову (EN)",
     "actionLightTheme": "Увімкнути світлу тему",
     "actionDarkTheme": "Увімкнути темну тему",
-    "actionFeatures": "Огляд продукту",
+    "actionFeatures": "Можливості",
     "actionPricing": "Тарифи",
     "switchToRole": "Перемкнути на: {role}",
     "items": {
-      "inventoryLedger": "Журнал руху запасів",
+      "inventoryLedger": "Журнал руху товарів",
       "putawayRules": "Правила розміщення",
       "auditRecounts": "Сліпі перерахунки",
-      "auditAdjustments": "Коригування розбіжностей"
+      "auditAdjustments": "Коригування залишків"
     },
     "aliases": {
-      "overview": "огляд головна дашборд overview home dashboard",
-      "inbound": "приймання asn постачання inbound receiving",
+      "overview": "огляд головна дашборд демо-склад overview home dashboard demo warehouse",
+      "inbound": "приймання поставка накладна приймання asn inbound receiving",
       "quarantine": "карантин брак дефект quarantine defect",
-      "outbound": "відвантаження замовлення комплектація outbound orders",
-      "tasks": "завдання черга putaway pick putback tasks queue",
-      "topology": "топологія зони комірки стелажі topology bins zones",
-      "catalog": "каталог товари sku пакування catalog",
-      "partners": "партнери постачальники клієнти partners",
-      "inventory": "запаси залишки склад inventory stock",
-      "inventoryLedger": "журнал рух залишків транзакції ledger",
+      "outbound": "відвантаження замовлення відбір пакування outbound orders picking",
+      "tasks": "завдання черга розміщення відбір повернення на полицю putaway pick putback tasks queue",
+      "topology": "топологія зони комірки стелажі блокування комірки topology bins zones bin hold",
+      "catalog": "каталог товари sku пакування партії блокування партії catalog batch hold",
+      "partners": "контрагенти постачальники клієнти partners suppliers customers",
+      "inventory": "залишки товари склад inventory stock balances",
+      "inventoryLedger": "журнал руху товарів історія переміщень stock movement ledger",
       "putawayRules": "правила розміщення putaway rules",
-      "audit": "інвентаризація аудит цикл audit cycle",
-      "auditRecounts": "сліпий перерахунок recount blind",
-      "auditAdjustments": "коригування розбіжності списання adjustment",
-      "analytics": "аналітика звіти abc dead stock analytics",
-      "staff": "персонал команда запрошення ролі staff",
-      "settings": "налаштування вийти зі складу видалити settings leave"
+      "audit": "інвентаризація циклічна інвентаризація перерахунок аудит audit cycle count",
+      "auditRecounts": "сліпий перерахунок нестача при відборі recount blind short-pick",
+      "auditAdjustments": "коригування залишків списання та надлишки розбіжності discrepancy adjustment",
+      "analytics": "аналітика звіти abc неліквідні залишки заповненість analytics dead stock fill rate",
+      "staff": "персонал команда запрошення ролі учасники staff members",
+      "settings": "налаштування вийти зі складу видалити власний склад settings leave custom warehouse"
     }
   }
 }

@@ -15,7 +15,7 @@
       "allStatuses": "All statuses",
       "allPartners": "All partners",
       "allSkus": "All SKUs",
-      "holdLabel": "Supervisor Hold",
+      "holdLabel": "Hold Status",
       "allHolds": "All holds",
       "vipOnly": "VIP only",
       "shortShippedOnly": "Short-Shipped only",
@@ -37,7 +37,7 @@
       "cancelled": "Cancelled"
     },
     "holds": {
-      "soft_freeze": "Soft Freeze Hold",
+      "soft_freeze": "Bin Hold",
       "batch_hold": "Batch Hold",
       "expired_batch": "Expired Batch Hold",
       "checker_discrepancy": "Checker Discrepancy Hold"
@@ -60,7 +60,7 @@
       "delete": "Delete",
       "toggleVip": "Toggle VIP",
       "cancel": "Cancel",
-      "resolveHold": "Supervisor Action",
+      "resolveHold": "Manager Action",
       "reprintLabels": "Re-print Labels",
       "pick": "Pick",
       "verify": "Verify",
@@ -75,7 +75,7 @@
       "partnerLabel": "Partner",
       "notesLabel": "Notes",
       "channelLabel": "Channel",
-      "priorityLabel": "Priority (1-100)",
+      "priorityLabel": "Priority (1–100)",
       "carrierLabel": "Carrier Name",
       "vipLabel": "Mark as VIP priority",
       "linesHeading": "Order Lines",
@@ -84,15 +84,15 @@
       "removeLine": "Remove",
       "skuLabel": "SKU",
       "packagingLabel": "SKU Packaging (optional)",
-      "baseUnitOption": "Base UoM (1x)",
-      "quantityLabel": "Quantity (base units)",
+      "baseUnitOption": "Base UoM (×1)",
+      "quantityLabel": "Quantity (Base UoM)",
       "createSubmit": "Create Order",
       "saveSubmit": "Save Changes",
       "saveChanges": "Save Changes",
       "cancel": "Cancel"
     },
     "supervisor": {
-      "title": "Supervisor Exception Resolution",
+      "title": "Manager Exception Resolution",
       "description": "Resolve holds, cancel post-pick orders, reclaim stalled pick tasks, or reassign cart putback.",
       "modeLabel": "Resolution Mode",
       "modes": {
@@ -134,11 +134,11 @@
       "out_of_stock_unresolvable": "Out of stock (unresolvable)",
       "damaged_or_expired_lot": "Damaged or expired lot",
       "order_entry_error": "Order entry error",
-      "bin_unfrozen_resumed": "Bin unfrozen & resumed",
+      "bin_unfrozen_resumed": "Bin hold lifted & resumed",
       "batch_hold_lifted": "Batch hold lifted",
       "replenished_reallocated": "Replenished & reallocated",
       "approved_short_ship": "Approved short-ship",
-      "cancelled_by_supervisor": "Cancelled by supervisor",
+      "cancelled_by_supervisor": "Cancelled by manager",
       "other": "Other"
     },
     "errors": {
@@ -149,7 +149,7 @@
       "invalidOrderNumber": "Order number must be 1..40 uppercase alphanumeric, _ or - characters.",
       "invalidQuantity": "Quantity must be a positive integer.",
       "duplicateSku": "Each SKU may appear only once per order.",
-      "holdEscalated": "Order was placed on Supervisor Hold due to a live Batch Hold or Expiry block."
+      "holdEscalated": "Order was placed on hold due to a Batch Hold or expired lot."
     },
     "picking": {
       "title": "Picking Terminal",
@@ -162,20 +162,20 @@
       "simulateScan": "Simulate Scan",
       "quantityLabel": "Picked Quantity",
       "confirmPick": "Confirm Pick",
-      "reportShortPick": "Report Short Pick",
+      "reportShortPick": "Report Short-Pick",
       "shortShipConfirm": "Confirm Short-Ship / Auto-Cancel",
       "dropoffPacking": "Drop Off at Packing Zone",
       "packingBinLabel": "Target Packing Bin",
       "shortPickReasonLabel": "Short-Ship Reason",
       "shortPickExplanationLabel": "Reason Explanation",
       "actualPickedLabel": "Actual Found Quantity",
-      "pickedSuccess": "Units transferred to your virtual cart.",
+      "pickedSuccess": "Units transferred to your cart.",
       "allStopsPicked": "All allocated stops processed. Drop off cart at a packing bin."
     },
     "checking": {
       "title": "Checker Verification Terminal",
       "subtitle": "Scan picked items to verify 100% match or flag a discrepancy.",
-      "localBufferNote": "Verification counts are buffered locally until you confirm verification.",
+      "localBufferNote": "Verification counts are stored locally until you confirm verification.",
       "scanItemLabel": "Scan SKU / Batch Barcode",
       "verifiedQtyLabel": "Verified Quantity",
       "discrepancyLineLabel": "Order Line / SKU",
@@ -210,7 +210,7 @@
     "shipping": {
       "title": "Loader Shipment Confirmation",
       "subtitle": "Scan every shipping parcel barcode to confirm carrier handoff.",
-      "localBufferNote": "Parcel scans are buffered locally until all 1/N..N/N parcels are verified.",
+      "localBufferNote": "Parcel scans are stored locally until all 1/N..N/N parcels are verified.",
       "scanParcelLabel": "Scan Parcel Barcode",
       "wrongOrderParcel": "Scanned barcode does not belong to this order's active parcels.",
       "pendingStatus": "Pending",
@@ -220,7 +220,7 @@
       "confirmShipment": "Confirm Shipment"
     },
     "putback": {
-      "title": "Putback Recovery Terminal",
+      "title": "Putback Terminal",
       "subtitle": "Return cancelled or orphaned cart items back to storage.",
       "pickupCart": "Confirm Staging Pickup",
       "completePutback": "Confirm Putback to Storage",

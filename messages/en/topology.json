@@ -2,7 +2,7 @@
   "topology": {
     "title": "Warehouse Topology",
     "quotaBadge": "Active Bins: {active} / {cap}",
-    "readOnlyHint": "View-only access: System Administrators configure Zones and Bins; Warehouse Managers control Soft Freeze.",
+    "readOnlyHint": "View-only access: System Administrators configure Zones and Bins; Warehouse Managers control Bin Holds.",
     "zonesSectionTitle": "Warehouse Zones",
     "zonesBinSummary": "{total} Bins ({active} active)",
     "binsSectionTitle": "Storage Bins",
@@ -16,10 +16,10 @@
     "createBinTitle": "Create 5-level Bin",
     "bulkGenerateCta": "Bulk Generate",
     "bulkGenerateTitle": "Bulk Bin Generator (Snake-Route)",
-    "freezeCta": "Soft Freeze",
+    "freezeCta": "Place Bin Hold",
     "unblockCta": "Unblock",
-    "freezeTitle": "Place Soft Freeze",
-    "unblockTitle": "Lift Soft Freeze",
+    "freezeTitle": "Place Bin Hold",
+    "unblockTitle": "Lift Bin Hold",
     "deactivateCta": "Deactivate",
     "reactivateCta": "Reactivate",
     "deleteBinCta": "Delete permanently",
@@ -33,11 +33,11 @@
     "resetFilters": "Reset filters",
     "applyFilters": "Apply",
     "filtersButton": "Filters",
-    "searchPlaceholder": "Search canonical barcode address...",
-    "readinessWarning": "Warning: 0 active unfrozen Bins remain in {zoneType} Zones across this warehouse.",
+    "searchPlaceholder": "Search barcode address...",
+    "readinessWarning": "Warning: 0 active available Bins remain in {zoneType} Zones across this warehouse.",
     "bulkRateLimitWait": "Bulk Bin Generator rate limit reached (10 attempts / 60s). Wait {seconds}s before retrying.",
     "fields": {
-      "zoneCode": "Zone code (2–8 ASCII alphanumeric)",
+      "zoneCode": "Zone code (2–8 letters/digits)",
       "zoneDisplayName": "Display name",
       "zoneType": "Operational type",
       "targetZone": "Target Zone",
@@ -45,7 +45,7 @@
       "rack": "Rack",
       "tier": "Tier (1–99)",
       "slot": "Slot",
-      "canonicalAddress": "Canonical barcode address",
+      "canonicalAddress": "Barcode address",
       "tierLevel": "Tier Level (immutable)",
       "storageMode": "Storage mode",
       "pickSequence": "Pick Sequence",
@@ -77,11 +77,11 @@
       "allZoneTypes": "All Zone types",
       "allModes": "All modes",
       "allActiveStates": "All activity states",
-      "allFreezeStates": "All freeze states",
+      "allFreezeStates": "All hold states",
       "activeOnly": "Active",
       "inactiveOnly": "Inactive",
-      "frozenOnly": "Soft Frozen",
-      "unfrozenOnly": "Unfrozen"
+      "frozenOnly": "Bin Hold",
+      "unfrozenOnly": "Available"
     },
     "zoneTypes": {
       "receiving": "Receiving",
@@ -101,9 +101,9 @@
     "badges": {
       "active": "Active",
       "inactive": "Inactive",
-      "frozen": "Soft Frozen",
-      "unfrozen": "Unfrozen",
-      "freezeAction": "Freeze",
+      "frozen": "Bin Hold",
+      "unfrozen": "Available",
+      "freezeAction": "Bin Hold",
       "unblockAction": "Unblock",
       "deletedActor": "Deleted account"
     },
@@ -118,12 +118,12 @@
     "unblockReasons": {
       "issue_resolved_repaired": "Issue Resolved / Repaired",
       "count_audit_verified": "Count / Audit Verified",
-      "freeze_placed_in_error": "Freeze Placed in Error",
+      "freeze_placed_in_error": "Hold Placed in Error",
       "other": "Other"
     },
     "hints": {
       "populatedZoneLocked": "Code and operational type are locked while this Zone contains Bins.",
-      "addressPreview": "Canonical barcode preview: {address} · Tier Level: {tierLevel}",
+      "addressPreview": "Barcode address preview: {address} · Tier Level: {tierLevel}",
       "bulkPreview": "Batch size: {count} Bins · Quota after: {after} / {cap}",
       "snakeRouteOrder": "Pick Sequence: snake-route (+10 from warehouse max).",
       "noteRequiredForOther": "Mandatory explanation when Other is chosen (1–500 characters)."
@@ -136,13 +136,13 @@
       "reactivateBinTitle": "Reactivate Bin {address}?",
       "reactivateBinDescription": "This Bin will become active again and occupy 1 active-Bin quota slot.",
       "deleteBinTitle": "Delete Bin {address} permanently?",
-      "deleteBinDescription": "This unused Bin will be permanently deleted. Softly deactivate instead if you want to preserve it."
+      "deleteBinDescription": "This unused Bin will be permanently deleted. Deactivate it instead if you want to preserve history."
     },
     "detail": {
       "metadataTitle": "Bin Metadata",
-      "historyTitle": "Soft Freeze History",
-      "emptyHistoryTitle": "No Soft Freeze events recorded",
-      "emptyHistoryDescription": "This Bin has no recorded freeze or unblock events yet.",
+      "historyTitle": "Bin Hold History",
+      "emptyHistoryTitle": "No Bin Hold events recorded",
+      "emptyHistoryDescription": "This Bin has no recorded hold or unblock events yet.",
       "notFoundTitle": "Bin not found",
       "notFoundDescription": "The requested Bin does not exist in this warehouse or you lack access."
     },
@@ -153,17 +153,17 @@
       "binCreated": "Bin created.",
       "binUpdated": "Bin attributes updated.",
       "bulkCreated": "Generated {count} Bins in snake-route order.",
-      "binDeactivated": "Bin softly deactivated.",
+      "binDeactivated": "Bin deactivated.",
       "binReactivated": "Bin reactivated.",
       "binDeleted": "Bin permanently deleted.",
-      "binFrozen": "Soft Freeze placed on Bin.",
-      "binUnblocked": "Soft Freeze lifted."
+      "binFrozen": "Bin Hold placed.",
+      "binUnblocked": "Bin Hold lifted."
     },
     "validation": {
-      "zoneCodeInvalid": "Zone code must be 2–8 ASCII alphanumeric characters with no spaces or hyphens.",
+      "zoneCodeInvalid": "Zone code must be 2–8 letters or digits with no spaces or hyphens.",
       "zoneDisplayNameInvalid": "Display name must be between 1 and 80 characters.",
       "zoneTypeInvalid": "Select a valid operational Zone type.",
-      "segmentInvalid": "Segment must be 1–4 ASCII alphanumeric characters.",
+      "segmentInvalid": "Segment must be 1–4 letters or digits.",
       "tierRange": "Tier must be a whole number between 1 and 99.",
       "pickSequencePositive": "Pick Sequence must be a positive integer (>= 1) or blank.",
       "metricPositive": "Capacity limit must be greater than zero (up to 2 decimal places).",
