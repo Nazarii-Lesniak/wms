@@ -44,3 +44,35 @@
 - `AC-07`–`AC-09`: 5-`Seat` Free quota locking active members + pending invites, rate-limited non-enumerating direct-add, admin/owner role guards, and one-shot `role_clamped_notice_pending` clamping notice.
 - `AC-10`–`AC-11`: Deterministic per-`(user, warehouse)` `active_role` persistence, cross-tenant denial, and IoC `Active Task/Cart Banner` slot with resume/switch-back action.
 - `AC-12`–`AC-14`: 100% desktop and `360px` mobile shell parity in `uk`/`en` with Light/Dark themes and localized skeletons, Owner-only verbatim `Danger Zone` deletion with displaced-member redirects, and non-owner voluntary warehouse leave.
+
+---
+
+## 2026-12-28 — RSC Search-Param Parser Fix, i18n/Hydration Remediation & OpenAPI Reconciliation
+
+**What:** Eliminated the Next.js 16 React Server Components runtime crash (`Attempted to call parse*SearchParams() from the server`) across six authenticated workspace routes (`/topology`, `/catalog`, `/partners`, `/inventory`, `/inventory/ledger`, and `/inventory/putaway-rules`), added 12 missing `uk`/`en` inventory movement/reason translations, fixed deterministic UTC timestamp rendering on `/audit/adjustments` (eliminating React hydration error `#418`), hardened deterministic Sandbox baseline UUIDv7 generation against same-millisecond parallel collisions, reconciled `contracts/openapi.yaml` warehouse error `details.reason` strings with live domain invariants, and pinned all 17 static plus 10 seeded dynamic workspace routes with a live PostgreSQL 18 Playwright E2E regression suite.
+
+**Why:** Restores zero-crash server rendering and query-filter deep linking across the hybrid SSR workspace shell (`spec.md` §5 `AC-12`, [`ADR-0001`](adr/0001-use-hybrid-ssr-shell-with-client-interactive-islands.md)) and closes all 10 findings (`R5-01`..`R5-10`) raised during post-fix independent code review.
+- Fix record: [`docs/features/auth-warehouses-shell/_fixes/2026-12-28-rsc-client-search-params.md`](_fixes/2026-12-28-rsc-client-search-params.md)
+- Review (`PASS`, Round 6): [`docs/features/auth-warehouses-shell/_review/review-2026-12-28-r2.md`](_review/review-2026-12-28-r2.md) (supersedes [`review-2026-12-28.md`](_review/review-2026-12-28.md))
+
+**How to use:**
+- Deep-link any filtered workspace route in `en` or default `uk` locale — e.g. `/[locale]/w/[warehouseId]/topology?status=frozen&mode=dynamic`, `/[locale]/w/[warehouseId]/catalog?status=active`, `/[locale]/w/[warehouseId]/partners?type=supplier`, `/[locale]/w/[warehouseId]/inventory?search=SKU&status=active`, `/[locale]/w/[warehouseId]/inventory/ledger?movementKind=quality_conversion&reasonCode=quarantine_release_to_good`, and `/[locale]/w/[warehouseId]/inventory/putaway-rules?status=active` — without triggering RSC client-reference errors.
+- Updated API error contract: [`docs/features/auth-warehouses-shell/contracts/openapi.yaml`](contracts/openapi.yaml) (`owned_warehouse_limit_reached`, `seat_limit_reached`, `danger_zone_name_mismatch`, `cannot_edit_owner`, `cannot_remove_owner`).
+
+**Operational notes:**
+- **Migration:** `<!-- none -->` — no schema changes.
+- **Feature flag / config:** Clarified `.env.example` that Better Auth requires `NEXT_PUBLIC_APP_URL` explicitly in production (falling back to `http://localhost:3000`), whereas only SEO metadata falls back to `VERCEL_PROJECT_PRODUCTION_URL`.
+- **Rollback:** Revert the branch merge/deploy cleanly with no database rollback required.
+
+**Verification summary (live PostgreSQL 18, 2026-12-28):**
+- `pnpm typecheck` — passed (`tsc --noEmit`: 0 errors)
+- `pnpm lint` — passed (`biome check .`: 671 files, 0 errors, 0 warnings)
+- `pnpm exec vitest run --project unit --maxWorkers=4` — passed (`139/139` files, `508/508` tests)
+- Live PostgreSQL 18 integration suites (`warehouses`, `sandbox`, `inventory`, `audit`) — passed (`4/4` files, `11/11` tests)
+- `pnpm build` — passed (Next.js 16.5.0 Turbopack)
+- Live runtime E2E spot-checks (`next start` on `127.0.0.1:3100` + live PostgreSQL 18, `tests/e2e/workspace-route-render.spec.ts`, `desktop-chromium` + `mobile-chromium`) — passed (`2/2` in `36.6s`):
+  - `auth-warehouses-shell:AC-01` & `AC-10`: Fresh user sign-up, Sandbox Warehouse launch, and live per-warehouse `active_role` switching across 7 roles (`warehouse_manager`, `system_administrator`, `inventory_auditor`, `receiver`, `picker`, `packer`, `loader`).
+  - `auth-warehouses-shell:AC-12`: HTTP 200, visible non-error `<h1>`, zero uncaught `pageerror`/React `#418` hydration mismatches, and `<= 1px` mobile horizontal overflow across all 17 static and 10 seeded dynamic routes in `/en` and default `/uk`.
+  - `warehouse-topology:AC-13`, `sku-catalog-partners:AC-12`, `inventory-ledger:AC-01`, `inventory-ledger:AC-10`: All 6 previously crashing routes rendered HTTP 200 with server-parsed URL `<select>` filter values bound, `"New Putaway Rule"` visible under `system_administrator`, and zero raw `inventory.movementKinds.*` / `inventory.reasonCodes.*` keys in `/en` and `/uk`.
+
+**Acceptance criteria re-verified:** `auth-warehouses-shell` `AC-01`, `AC-06`, `AC-08`, `AC-09`, `AC-10`, `AC-12`, `AC-13`; cross-feature `warehouse-topology:AC-13`, `sku-catalog-partners:AC-12`, `inventory-ledger:AC-01`, `inventory-ledger:AC-10`.
