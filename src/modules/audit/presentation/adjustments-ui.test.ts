@@ -3,10 +3,8 @@ import {
   buildApproveAdjustmentPayload,
   buildRejectAdjustmentPayload,
 } from "./adjustment-review-client";
-import {
-  isAdjustmentRedactedForRole,
-  parseAdjustmentsSearchParams,
-} from "./adjustments-queue-client";
+import { isAdjustmentRedactedForRole } from "./adjustments-queue-client";
+import { parseAdjustmentsSearchParams } from "./search-params";
 
 describe("adjustments-ui (T17)", () => {
   it("parses adjustment queue search params and detects auditor redaction", () => {

@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
-import { isValidUuid } from "@/shared/ids";
 import { Button, DataTable, EmptyState, FilterBar, SelectField, StatusBadge } from "@/shared/ui";
 import {
   LEDGER_LOCATION_TYPES,
@@ -21,67 +20,6 @@ import type {
   StockLedgerDirectoryItem,
   StockLedgerListFilters,
 } from "../service";
-
-export function parseLedgerSearchParams(
-  raw: Record<string, string | string[] | undefined>,
-): Omit<StockLedgerListFilters, "limit"> {
-  const first = (key: string): string | undefined => {
-    const value = raw[key];
-    return typeof value === "string" ? value : Array.isArray(value) ? value[0] : undefined;
-  };
-
-  const rawMovement = first("movement_kind");
-  const movementKind: MovementKind | undefined = MOVEMENT_KINDS.includes(
-    rawMovement as MovementKind,
-  )
-    ? (rawMovement as MovementKind)
-    : undefined;
-
-  const rawQuality = first("quality_status");
-  const qualityStatus: QualityStatus | undefined = QUALITY_STATUSES.includes(
-    rawQuality as QualityStatus,
-  )
-    ? (rawQuality as QualityStatus)
-    : undefined;
-
-  const rawLocationType = first("location_type");
-  const locationType: LedgerLocationType | undefined = LEDGER_LOCATION_TYPES.includes(
-    rawLocationType as LedgerLocationType,
-  )
-    ? (rawLocationType as LedgerLocationType)
-    : undefined;
-
-  const rawReasonCode = first("reason_code");
-  const reasonCode: ReasonCode | undefined = REASON_CODES.includes(rawReasonCode as ReasonCode)
-    ? (rawReasonCode as ReasonCode)
-    : undefined;
-
-  const rawSkuId = first("sku_id")?.trim();
-  const skuId = rawSkuId && isValidUuid(rawSkuId) ? rawSkuId : undefined;
-
-  const rawBatchId = first("batch_id")?.trim();
-  const batchId = rawBatchId && isValidUuid(rawBatchId) ? rawBatchId : undefined;
-
-  const rawLocationId = first("location_id")?.trim();
-  const locationId = rawLocationId && isValidUuid(rawLocationId) ? rawLocationId : undefined;
-
-  const search = first("search")?.trim() || undefined;
-  const after = first("after")?.trim() || undefined;
-  const before = !after ? first("before")?.trim() || undefined : undefined;
-
-  return {
-    skuId,
-    batchId,
-    locationId,
-    locationType,
-    movementKind,
-    qualityStatus,
-    reasonCode,
-    search,
-    after,
-    before,
-  };
-}
 
 function formatSignedOffset(value: number): string {
   if (value > 0) return `+${value}`;

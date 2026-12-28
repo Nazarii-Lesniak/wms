@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { canCancelCampaignBinRow } from "./campaign-detail-client";
-import { canLaunchCampaignForRole, parseCampaignsSearchParams } from "./campaigns-directory-client";
+import { canLaunchCampaignForRole } from "./campaigns-directory-client";
 import { buildLaunchCampaignPayload } from "./launch-campaign-dialog";
+import { parseCampaignsSearchParams } from "./search-params";
 
 describe("campaigns-ui (T15)", () => {
   it("parses search params and drops skuId filter for inventory_auditor", () => {

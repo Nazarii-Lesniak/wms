@@ -44,9 +44,13 @@ vi.mock("@radix-ui/react-dialog", () => ({
 }));
 
 import { ErrorAlert, PageSkeleton } from "@/shared/ui";
-import { LedgerListClient, parseLedgerSearchParams } from "./ledger-list-client";
-import { parsePutawayRulesSearchParams } from "./putaway-rules-client";
-import { parseStockSearchParams, StockListClient } from "./stock-list-client";
+import { LedgerListClient } from "./ledger-list-client";
+import {
+  parseLedgerSearchParams,
+  parsePutawayRulesSearchParams,
+  parseStockSearchParams,
+} from "./search-params";
+import { StockListClient } from "./stock-list-client";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 const enMessages = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"));

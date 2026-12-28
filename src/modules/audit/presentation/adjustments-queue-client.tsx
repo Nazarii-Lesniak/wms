@@ -25,18 +25,6 @@ export function isAdjustmentRedactedForRole(activeRole: string): boolean {
   return activeRole === "inventory_auditor";
 }
 
-export function parseAdjustmentsSearchParams(raw: {
-  readonly status?: string;
-  readonly binId?: string;
-  readonly after?: string;
-}) {
-  return {
-    status: raw.status || undefined,
-    binId: raw.binId || undefined,
-    after: raw.after || undefined,
-  };
-}
-
 export interface AdjustmentsQueueClientProps {
   readonly warehouseId: string;
   readonly locale: string;

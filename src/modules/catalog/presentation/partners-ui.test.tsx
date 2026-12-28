@@ -44,7 +44,8 @@ vi.mock("@radix-ui/react-dialog", () => ({
 }));
 
 import { PartnerFormDialog } from "./partner-form-dialog";
-import { PartnersClient, parsePartnersSearchParams } from "./partners-client";
+import { PartnersClient } from "./partners-client";
+import { parsePartnersSearchParams } from "./search-params";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 const enMessages = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"));
