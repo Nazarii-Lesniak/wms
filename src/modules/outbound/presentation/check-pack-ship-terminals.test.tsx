@@ -1,16 +1,13 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 import type { OutboundOrderDetailDto } from "../application/types";
 import { CheckerTerminal } from "./checker-terminal";
 import { LoaderTerminal } from "./loader-terminal";
 import { PackerTerminal } from "./packer-terminal";
 
-const ukMessages = JSON.parse(
-  readFileSync(path.resolve(import.meta.dirname, "../../../../messages/uk.json"), "utf8"),
-) as Record<string, unknown>;
+const ukMessages = loadLocaleMessages("uk") as Record<string, unknown>;
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),

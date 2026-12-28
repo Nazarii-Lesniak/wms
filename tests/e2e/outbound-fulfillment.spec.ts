@@ -109,7 +109,7 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
 
     // 2. Visit SCR-01 Outbound Directory in Ukrainian (default), then switch to English
     await page.goto(`${warehouseBaseUk}/outbound`);
-    await expect(page.locator("h1")).toContainText("Вихідні замовлення");
+    await expect(page.locator("h1")).toContainText("Замовлення на відвантаження");
     await assertLayoutAndTouchTargets();
 
     await page.click('a[aria-label="Мова"]');
@@ -190,7 +190,7 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
     }
     await adjustDialog.getByLabel(/Quantity/i).fill("20");
     await adjustDialog.getByRole("button", { name: /^Confirm$/i }).click();
-    await expect(page.getByText("Lost & Found adjustment saved.")).toBeVisible({
+    await expect(page.getByText("Stock adjustment saved.")).toBeVisible({
       timeout: 10_000,
     });
 
@@ -242,7 +242,7 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
     expect(orderId.length).toBeGreaterThan(10);
 
     await page.getByTestId("confirm-pick-button").click();
-    await expect(page.getByText("Units transferred to your virtual cart.")).toBeVisible({
+    await expect(page.getByText("Units transferred to your cart.")).toBeVisible({
       timeout: 10_000,
     });
     await page.getByRole("button", { name: /Drop Off/i }).click();
@@ -311,14 +311,14 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
     await page.getByRole("button", { name: /Claim/i }).first().click();
     await page.waitForURL("**/outbound/*/pick", { timeout: 15_000 });
     await page.getByTestId("confirm-pick-button").click();
-    await expect(page.getByText("Units transferred to your virtual cart.")).toBeVisible({
+    await expect(page.getByText("Units transferred to your cart.")).toBeVisible({
       timeout: 10_000,
     });
 
     await switchRole("warehouse_manager");
     await page.goto(`${warehouseBaseEn}/outbound`);
     await page
-      .getByRole("button", { name: /Supervisor|Exception/i })
+      .getByRole("button", { name: /Manager Action/i })
       .first()
       .click();
     const supDialog = page.getByRole("dialog");

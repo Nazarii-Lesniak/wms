@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 import { resolvePublicLogoHref, resolveSwitchLocalePath } from "./public-header";
 
 describe("PublicHeader routing helpers (AC-01, AC-05)", () => {
@@ -34,12 +35,14 @@ describe("PublicHeader routing helpers (AC-01, AC-05)", () => {
     expect(footerSource).toContain('href="https://github.com/Nazarii-Lesniak/wms"');
     expect(footerSource).not.toContain('href="https://github.com"');
 
-    const uk = JSON.parse(
-      fs.readFileSync(path.resolve(process.cwd(), "messages/uk.json"), "utf8"),
-    ) as { footer: { copyright: string }; landing: Record<string, unknown> };
-    const en = JSON.parse(
-      fs.readFileSync(path.resolve(process.cwd(), "messages/en.json"), "utf8"),
-    ) as { footer: { copyright: string }; landing: Record<string, unknown> };
+    const uk = loadLocaleMessages("uk") as {
+      footer: { copyright: string };
+      landing: Record<string, unknown>;
+    };
+    const en = loadLocaleMessages("en") as {
+      footer: { copyright: string };
+      landing: Record<string, unknown>;
+    };
 
     expect(uk.footer.copyright).toBe("© 2026 RackLoop");
     expect(en.footer.copyright).toBe("© 2026 RackLoop");

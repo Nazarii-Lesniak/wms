@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => undefined, refresh: () => undefined }),
@@ -54,8 +55,8 @@ import {
 import { StockListClient } from "./stock-list-client";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
-const enMessages = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"));
-const ukMessages = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/uk.json"), "utf8"));
+const enMessages = loadLocaleMessages("en");
+const ukMessages = loadLocaleMessages("uk");
 
 describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", () => {
   it("parses stock and ledger URL search params cleanly and ignores invalid UUIDs", () => {
@@ -155,14 +156,14 @@ describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", (
     );
 
     expect(pickerHtml).toContain("Stock Balances &amp; Reconciliation");
-    expect(pickerHtml).toContain("Unplaced Expected Commitments (2)");
+    expect(pickerHtml).toContain("Unplaced Expected Stock (2)");
     expect(pickerHtml).toContain("Unplaced Only");
     expect(pickerHtml).toContain("Unplaced");
     expect(pickerHtml).toContain("Previous");
     expect(pickerHtml).toContain("Next");
     expect(pickerHtml).toContain("STOR-01-01-1-A");
     expect(pickerHtml).toContain("Manual Move");
-    expect(pickerHtml).not.toContain("Lost &amp; Found Adjustment");
+    expect(pickerHtml).not.toContain("Stock Adjustment");
 
     const emptyStockHtml = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" timeZone="Europe/Kyiv" messages={enMessages}>
@@ -242,7 +243,7 @@ describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", (
         />
       </NextIntlClientProvider>,
     );
-    expect(html).toContain("Stock Ledger History");
+    expect(html).toContain("Stock Movement Ledger");
     expect(html).toContain("STOR-01-01-1-A");
     expect(html).toContain("+12");
     expect(html).toContain("Receiver One");
@@ -273,7 +274,7 @@ describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", (
         />
       </NextIntlClientProvider>,
     );
-    expect(emptyLedgerHtml).toContain("No stock ledger entries yet");
+    expect(emptyLedgerHtml).toContain("No movement ledger entries yet");
     expect(emptyLedgerHtml).toContain("Reset");
 
     const parsedRules = parsePutawayRulesSearchParams({
@@ -382,15 +383,19 @@ describe("T12: SCR-01 Stock & Reconciliation and SCR-02 Stock Ledger History", (
       ["en", enMessages],
       ["uk", ukMessages],
     ] as const) {
+      const inventoryMessages = messages.inventory as {
+        movementKinds?: Record<string, string>;
+        reasonCodes?: Record<string, string>;
+      };
       for (const movementKind of MOVEMENT_KINDS) {
-        const label = messages.inventory?.movementKinds?.[movementKind];
+        const label = inventoryMessages?.movementKinds?.[movementKind];
         expect(
           typeof label === "string" && label.trim().length > 0,
           `Missing ${localeLabel} translation for inventory.movementKinds.${movementKind}`,
         ).toBe(true);
       }
       for (const reasonCode of REASON_CODES) {
-        const label = messages.inventory?.reasonCodes?.[reasonCode];
+        const label = inventoryMessages?.reasonCodes?.[reasonCode];
         expect(
           typeof label === "string" && label.trim().length > 0,
           `Missing ${localeLabel} translation for inventory.reasonCodes.${reasonCode}`,

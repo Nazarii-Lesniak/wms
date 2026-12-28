@@ -165,7 +165,7 @@ test.describe("workspace RSC route-render regression suite (live PG)", () => {
     await page.click('button[type="submit"]');
 
     await page.waitForURL("**/en/onboarding", { timeout: 15_000 });
-    await page.getByRole("button", { name: /launch sandbox warehouse/i }).click();
+    await page.getByRole("button", { name: /launch demo warehouse/i }).click();
     await page.waitForURL("**/en/w/*", { timeout: 30_000 });
     await page.waitForLoadState("load");
 

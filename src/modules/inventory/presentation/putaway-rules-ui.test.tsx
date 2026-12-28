@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => undefined, refresh: () => undefined }),
@@ -47,8 +48,7 @@ import { PutawayRuleFormDialog } from "./putaway-rule-form-dialog";
 import { PutawayRuleLifecycleDialog } from "./putaway-rule-lifecycle-dialog";
 import { PutawayRulesClient } from "./putaway-rules-client";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
-const enMessages = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"));
+const enMessages = loadLocaleMessages("en");
 
 const sampleRule = {
   id: "01940000-0000-7000-8000-000000000901",
@@ -183,7 +183,7 @@ describe("T14: SCR-05, SCR-06, SCR-07 putaway rules directory and dialogs", () =
       </NextIntlClientProvider>,
     );
     expect(lifecycleFallbackHtml).toContain("Delete Putaway Rule");
-    expect(lifecycleFallbackHtml).toContain("softly deactivate");
+    expect(lifecycleFallbackHtml).toContain("deactivate it instead");
     expect(lifecycleFallbackHtml).toContain("Deactivate");
 
     // SCR-05 Toast success + SCR-06 dynamic/edit/error/validation states + Number() parsing check

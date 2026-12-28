@@ -1,9 +1,8 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 
 vi.mock("@radix-ui/react-dialog", () => ({
   Root: ({ open, children }: { readonly open?: boolean; readonly children?: ReactNode }) =>
@@ -46,10 +45,7 @@ import {
 } from "./soft-freeze-dialog";
 import { resolveTopologyConfirmModeConfig, TopologyConfirmDialog } from "./topology-confirm-dialog";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
-const enMessages = JSON.parse(
-  readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"),
-) as Record<string, unknown>;
+const enMessages = loadLocaleMessages("en") as Record<string, unknown>;
 
 describe("T10: SCR-06 TopologyConfirmDialog and SCR-07 SoftFreezeDialog", () => {
   it("renders all 4 open confirmation modes for SCR-06", () => {
@@ -139,7 +135,7 @@ describe("T10: SCR-06 TopologyConfirmDialog and SCR-07 SoftFreezeDialog", () => 
         />
       </NextIntlClientProvider>,
     );
-    expect(freezeHtml).toContain("Place Soft Freeze");
+    expect(freezeHtml).toContain("Place Bin Hold");
     expect(freezeHtml).toContain("STG-01-01-1-A");
     expect(freezeHtml).toContain("Damaged Rack / Safety Hazard");
     expect(freezeHtml).toContain("0 / 500");
@@ -156,7 +152,7 @@ describe("T10: SCR-06 TopologyConfirmDialog and SCR-07 SoftFreezeDialog", () => 
         />
       </NextIntlClientProvider>,
     );
-    expect(unblockHtml).toContain("Lift Soft Freeze");
+    expect(unblockHtml).toContain("Lift Bin Hold");
     expect(unblockHtml).toContain("Issue Resolved / Repaired");
   });
 });

@@ -116,13 +116,13 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
 
     // 2. Open Inventory Stock Balances (SCR-01) in Ukrainian -> switch to English.
     await page.goto(`${warehouseBaseUk}/inventory`);
-    await expect(page.locator("h1")).toContainText("Залишки товару");
+    await expect(page.locator("h1")).toContainText("Залишки товарів та звірка");
     await assertLayoutAndTouchTargets();
 
     await page.click('a[aria-label="Мова"]');
     await page.waitForURL("**/en/w/*/inventory", { timeout: 15_000 });
     await expect(page.locator("h1")).toContainText("Stock Balances & Reconciliation");
-    await expect(page.getByText("Zero-Sum Ledger Reconciliation")).toBeVisible();
+    await expect(page.getByText("Balance Reconciliation")).toBeVisible();
     await assertLayoutAndTouchTargets();
 
     const warehouseBaseEn = page.url().split("/inventory")[0] ?? "";
@@ -187,7 +187,7 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
     await page.getByRole("button", { name: "Deactivate" }).first().click();
     const deactivateDialog = page.getByRole("dialog", { name: "Deactivate Putaway Rule" });
     await deactivateDialog.getByRole("button", { name: "Deactivate" }).click();
-    await expect(page.getByText("Putaway rule softly deactivated.")).toBeVisible({
+    await expect(page.getByText("Putaway rule deactivated.")).toBeVisible({
       timeout: 10_000,
     });
 
@@ -218,16 +218,18 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
     await expect(page.locator("h1")).toContainText("Stock Balances & Reconciliation");
     await expect(page.getByRole("button", { name: "Manual Move" })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Lost & Found Adjustment" }).first().click();
-    const adjustmentDialog = page.getByRole("dialog", { name: "Lost & Found Stock Adjustment" });
+    await page.getByRole("button", { name: "Stock Adjustment" }).first().click();
+    const adjustmentDialog = page.getByRole("dialog", {
+      name: "Stock Adjustment (Write-Off / Surplus)",
+    });
     await adjustmentDialog.getByLabel(/Quantity Delta/i).fill("15");
     await adjustmentDialog.getByRole("button", { name: "Confirm" }).click();
-    await expect(page.getByText("Lost & Found adjustment saved.")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("Stock adjustment saved.")).toBeVisible({ timeout: 10_000 });
     await assertLayoutAndTouchTargets();
 
     // 6b. Switch to Picker -> execute Manual Bin-to-Bin Move (SCR-03).
     await switchRole("picker");
-    await expect(page.getByRole("button", { name: "Lost & Found Adjustment" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Stock Adjustment" })).toHaveCount(0);
     await page.getByRole("button", { name: "Manual Move" }).first().click();
     const manualMoveDialog = page.getByRole("dialog", { name: "Manual Bin-to-Bin Move" });
     await manualMoveDialog.getByLabel(/Quantity \(Base UoM\)/i).fill("5");
@@ -242,14 +244,14 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
     await page.getByRole("button", { name: "FEFO / FIFO Preview" }).first().click();
     const previewDialog = page.getByRole("dialog", { name: "FEFO / FIFO Allocation Preview" });
     await previewDialog.getByLabel(/Quantity \(Base UoM\)/i).fill("8");
-    await previewDialog.getByRole("button", { name: "Simulate Allocation" }).click();
+    await previewDialog.getByRole("button", { name: "Preview Allocation" }).click();
     await expect(previewDialog).toContainText("8");
     await previewDialog.getByRole("button", { name: "Close" }).first().click();
 
-    // 8. Verify Stock Ledger History (SCR-02) entries & zero-sum reconciliation.
-    await page.getByRole("link", { name: "Ledger History" }).first().click();
+    // 8. Verify Stock Movement Ledger (SCR-02) entries & reconciliation.
+    await page.getByRole("link", { name: "Movement Ledger" }).first().click();
     await page.waitForURL("**/inventory/ledger", { timeout: 15_000 });
-    await expect(page.locator("h1")).toContainText("Stock Ledger History");
+    await expect(page.locator("h1")).toContainText("Stock Movement Ledger");
     const ledgerScope = isMobileProject ? page.locator("div.md\\:hidden") : page.locator("table");
     await expect(ledgerScope.getByText("Manual Move").first()).toBeVisible();
     await expect(ledgerScope.getByText("Adjustment").first()).toBeVisible();
@@ -259,7 +261,7 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
     await page.goto(`${warehouseBaseEn}/inventory`);
     await switchRole("inventory_auditor");
     await expect(page.getByRole("button", { name: "Manual Move" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Lost & Found Adjustment" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Stock Adjustment" })).toHaveCount(0);
     await assertLayoutAndTouchTargets();
 
     // 10. Verify foreign warehouse hides existence via workspace-guard redirect with access_removed notice (AC-11).

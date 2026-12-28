@@ -1,9 +1,8 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 import { DiscrepancyReviewClient } from "./discrepancy-review-client";
 import {
   DockReceivingClient,
@@ -12,12 +11,8 @@ import {
 } from "./dock-receiving-client";
 import { QuarantineDispositionClient } from "./quarantine-disposition-client";
 
-const enMessages = JSON.parse(
-  readFileSync(path.resolve(import.meta.dirname, "../../../../messages/en.json"), "utf8"),
-) as Record<string, unknown>;
-const ukMessages = JSON.parse(
-  readFileSync(path.resolve(import.meta.dirname, "../../../../messages/uk.json"), "utf8"),
-) as Record<string, unknown>;
+const enMessages = loadLocaleMessages("en") as Record<string, unknown>;
+const ukMessages = loadLocaleMessages("uk") as Record<string, unknown>;
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -122,7 +117,7 @@ describe("T11 & RF5: SCR-03 Dock Receiving, SCR-05 Discrepancy Review, SCR-06 Qu
         />
       </NextIntlClientProvider>,
     );
-    expect(lockedHtml).toContain("заблоковано");
+    expect(lockedHtml).toContain("закрита для нових надходжень");
   });
 
   it("renders SCR-05 discrepancy review with variance breakdown, receipt audit, spawned tasks, and SCR-06 quarantine quants", () => {
@@ -222,7 +217,7 @@ describe("T11 & RF5: SCR-03 Dock Receiving, SCR-05 Discrepancy Review, SCR-06 Qu
     expect(quarHtml).toContain("Quarantine Dispositions");
     expect(quarHtml).toContain("Batch Hold");
     expect(quarHtml).toContain("Expired");
-    expect(quarHtml).toContain("Soft Freeze");
+    expect(quarHtml).toContain("Bin Hold");
   });
 
   it("shows discrepancy reason selector on SCR-03 when offsetting per-line variances sum to zero (AC-04, S1-07)", () => {

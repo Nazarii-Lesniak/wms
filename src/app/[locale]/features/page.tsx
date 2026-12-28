@@ -4,7 +4,6 @@ import { getTranslations } from "next-intl/server";
 import { getSession } from "@/modules/auth";
 import { resolvePostLoginLanding } from "@/modules/warehouses";
 import { buildPublicPageMetadata } from "@/shared/seo/metadata";
-import { StatusBadge } from "@/shared/ui";
 import { PublicFooter } from "@/shared/ui/public-footer";
 import { PublicHeader } from "@/shared/ui/public-header";
 
@@ -107,12 +106,9 @@ export default async function FeaturesPage({ params }: { params: Promise<{ local
         </section>
 
         <section className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] p-6 sm:p-8">
-          <div className="mb-4 flex flex-wrap items-center gap-3">
-            <h2 className="font-display text-xl font-bold text-[var(--color-ink)]">
-              {t("features.exclusionsTitle")}
-            </h2>
-            <StatusBadge variant="neutral">{t("features.exclusionsBadge")}</StatusBadge>
-          </div>
+          <h2 className="mb-4 font-display text-xl font-bold text-[var(--color-ink)]">
+            {t("features.exclusionsTitle")}
+          </h2>
           <ul className="space-y-2 text-sm text-[var(--color-ink-muted)]">
             {exclusions.map((item) => (
               <li key={item} className="flex items-start gap-2">

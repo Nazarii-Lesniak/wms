@@ -1,33 +1,102 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+  extractMessagePlaceholders,
+  LOCALE_DOMAINS,
+  loadLocaleDomainCatalogs,
+  loadLocaleMessages,
+  mergeLocaleDomainCatalogs,
+} from "./load-messages";
 
-function collectLeafKeys(record: Record<string, unknown>, prefix = ""): string[] {
-  const keys: string[] = [];
+const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
+
+function collectLeafEntries(record: Record<string, unknown>, prefix = ""): Map<string, string> {
+  const entries = new Map<string, string>();
   for (const [key, value] of Object.entries(record)) {
     const nextPath = prefix ? `${prefix}.${key}` : key;
     if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-      keys.push(...collectLeafKeys(value as Record<string, unknown>, nextPath));
-    } else {
-      keys.push(nextPath);
+      for (const [childKey, childValue] of collectLeafEntries(
+        value as Record<string, unknown>,
+        nextPath,
+      )) {
+        entries.set(childKey, childValue);
+      }
+    } else if (typeof value === "string") {
+      entries.set(nextPath, value);
     }
   }
-  return keys.sort();
+  return entries;
 }
 
-describe("Bilingual messages/uk.json and messages/en.json parity (AC-14)", () => {
-  const uk = JSON.parse(
-    fs.readFileSync(path.resolve(process.cwd(), "messages/uk.json"), "utf8"),
-  ) as Record<string, unknown>;
-  const en = JSON.parse(
-    fs.readFileSync(path.resolve(process.cwd(), "messages/en.json"), "utf8"),
-  ) as Record<string, unknown>;
+describe("Domain-scoped bilingual locale catalogs & shared loader (AC-05, AC-06, AC-08)", () => {
+  it("stores exactly 12 paired domain JSON files per language and removes monolithic catalogs", () => {
+    expect(fs.existsSync(path.join(REPO_ROOT, "messages/en.json"))).toBe(false);
+    expect(fs.existsSync(path.join(REPO_ROOT, "messages/uk.json"))).toBe(false);
 
-  it("has 100% recursive key parity between uk and en", () => {
-    expect(collectLeafKeys(uk)).toEqual(collectLeafKeys(en));
+    const expectedFiles = [...LOCALE_DOMAINS].map((domain) => `${domain}.json`).sort();
+    const enFiles = fs
+      .readdirSync(path.join(REPO_ROOT, "messages/en"))
+      .filter((name) => name.endsWith(".json"))
+      .sort();
+    const ukFiles = fs
+      .readdirSync(path.join(REPO_ROOT, "messages/uk"))
+      .filter((name) => name.endsWith(".json"))
+      .sort();
+
+    expect(enFiles).toEqual(expectedFiles);
+    expect(ukFiles).toEqual(expectedFiles);
   });
 
-  it("removes stale WMS/coming-soon labels and includes RackLoop landing/pricing/palette/recovery keys", () => {
+  it("maintains 100% leaf-key and placeholder parity per domain and across merged catalogs", () => {
+    const ukDomains = loadLocaleDomainCatalogs("uk");
+    const enDomains = loadLocaleDomainCatalogs("en");
+
+    for (const domain of LOCALE_DOMAINS) {
+      const ukEntries = collectLeafEntries(ukDomains[domain]);
+      const enEntries = collectLeafEntries(enDomains[domain]);
+
+      expect(
+        Array.from(ukEntries.keys()).sort(),
+        `Leaf key mismatch in domain "${domain}"`,
+      ).toEqual(Array.from(enEntries.keys()).sort());
+
+      for (const [keyPath, ukValue] of ukEntries) {
+        const enValue = enEntries.get(keyPath) ?? "";
+        expect(
+          extractMessagePlaceholders(ukValue),
+          `Placeholder mismatch in domain "${domain}" at "${keyPath}"`,
+        ).toEqual(extractMessagePlaceholders(enValue));
+      }
+    }
+
+    const ukMerged = loadLocaleMessages("uk");
+    const enMerged = loadLocaleMessages("en");
+    expect(Array.from(collectLeafEntries(ukMerged).keys()).sort()).toEqual(
+      Array.from(collectLeafEntries(enMerged).keys()).sort(),
+    );
+  });
+
+  it("fails immediately with a descriptive error when two domain catalogs define a duplicate top-level namespace", () => {
+    expect(() =>
+      mergeLocaleDomainCatalogs([
+        { domain: "common", messages: { shared: { title: "One" } } },
+        { domain: "public", messages: { shared: { title: "Two" } } },
+      ]),
+    ).toThrow(/Duplicate top-level locale namespace "shared".*common.*public/i);
+  });
+
+  it("extracts sorted unique dynamic interpolation placeholders accurately", () => {
+    expect(
+      extractMessagePlaceholders("Moved {quantity} units of {sku} to {location} ({quantity})"),
+    ).toEqual(["location", "quantity", "sku"]);
+    expect(extractMessagePlaceholders("Plain label without placeholders")).toEqual([]);
+  });
+
+  it("keeps core RackLoop public and workspace namespaces present after domain merge", () => {
+    const uk = loadLocaleMessages("uk");
+    const en = loadLocaleMessages("en");
+
     const ukAccount = uk.account as Record<string, string>;
     const enAccount = en.account as Record<string, string>;
     expect(ukAccount.pricingLink).toBeDefined();
@@ -40,7 +109,7 @@ describe("Bilingual messages/uk.json and messages/en.json parity (AC-14)", () =>
     expect(ukApp.title).toContain("RackLoop");
     expect(enApp.title).toContain("RackLoop");
 
-    for (const ns of [
+    for (const namespace of [
       "landing",
       "features",
       "pricing",
@@ -50,8 +119,44 @@ describe("Bilingual messages/uk.json and messages/en.json parity (AC-14)", () =>
       "seo",
       "footer",
     ]) {
-      expect(uk[ns]).toBeDefined();
-      expect(en[ns]).toBeDefined();
+      expect(uk[namespace]).toBeDefined();
+      expect(en[namespace]).toBeDefined();
+    }
+  });
+
+  it("removes redundant decorative public and upgrade-dialog badge keys while keeping freeCurrentBadge (AC-01, AC-07)", () => {
+    for (const locale of ["uk", "en"] as const) {
+      const messages = loadLocaleMessages(locale);
+      const features = messages.features as Record<string, unknown>;
+      const pricing = messages.pricing as Record<string, unknown>;
+      const simulatedUpgrade = messages.simulatedUpgrade as Record<string, unknown>;
+
+      expect(features.exclusionsBadge).toBeUndefined();
+      expect(pricing.paidBadge).toBeUndefined();
+      expect(pricing.freeCurrentBadge).toBeDefined();
+      expect(simulatedUpgrade.badgeDisclose).toBeUndefined();
+      expect(simulatedUpgrade.badgeConfirmed).toBeUndefined();
+    }
+  });
+
+  it("removes unused app.status key and syncs commandPalette canonical aliases (AC-04, AC-06)", () => {
+    for (const locale of ["uk", "en"] as const) {
+      const messages = loadLocaleMessages(locale);
+      const app = messages.app as Record<string, unknown>;
+      const commandPalette = messages.commandPalette as {
+        aliases: Record<string, string>;
+      };
+
+      expect(app.status).toBeUndefined();
+      expect((commandPalette.aliases.partners ?? "").toLowerCase()).toContain("контрагенти");
+      expect((commandPalette.aliases.outbound ?? "").toLowerCase()).toContain("відбір");
+      expect((commandPalette.aliases.inbound ?? "").toLowerCase()).toContain("поставка");
+      expect((commandPalette.aliases.inventoryLedger ?? "").toLowerCase()).toContain(
+        "журнал руху товарів",
+      );
+      expect((commandPalette.aliases.auditAdjustments ?? "").toLowerCase()).toContain(
+        "коригування залишків",
+      );
     }
   });
 });

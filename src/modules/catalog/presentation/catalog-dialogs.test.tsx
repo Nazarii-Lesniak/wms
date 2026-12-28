@@ -1,9 +1,8 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 
 vi.mock("@radix-ui/react-dialog", () => ({
   Root: ({ open, children }: { readonly open?: boolean; readonly children?: ReactNode }) =>
@@ -41,8 +40,7 @@ vi.mock("@radix-ui/react-dialog", () => ({
 import { CategoriesManagerDialog } from "./categories-manager-dialog";
 import { SkuFormDialog } from "./sku-form-dialog";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
-const enMessages = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"));
+const enMessages = loadLocaleMessages("en");
 
 describe("T13: SCR-03 (SKU Form) and SCR-04 (Categories Manager) dialogs", () => {
   it("renders SCR-03 create form with all 9 Base UoM options, batch/expiry checkboxes, and thumbnail upload field", () => {

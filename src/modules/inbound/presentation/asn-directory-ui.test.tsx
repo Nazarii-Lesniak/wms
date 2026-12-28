@@ -1,19 +1,14 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 import { PollingQueryProvider } from "@/shared/polling";
 import { AsnDirectoryClient, parseAsnDetailToEditingData } from "./asn-directory-client";
 import { AsnFormDialog } from "./asn-form-dialog";
 
-const enMessages = JSON.parse(
-  readFileSync(path.resolve(import.meta.dirname, "../../../../messages/en.json"), "utf8"),
-) as Record<string, unknown>;
-const ukMessages = JSON.parse(
-  readFileSync(path.resolve(import.meta.dirname, "../../../../messages/uk.json"), "utf8"),
-) as Record<string, unknown>;
+const enMessages = loadLocaleMessages("en") as Record<string, unknown>;
+const ukMessages = loadLocaleMessages("uk") as Record<string, unknown>;
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -110,10 +105,10 @@ describe("T10 & RF5: SCR-01 ASN Directory and SCR-02 ASN Form", () => {
       </NextIntlClientProvider>,
     );
 
-    expect(receiverHtml).toContain("Вхідні ASN");
+    expect(receiverHtml).toContain("Вхідні поставки");
     expect(receiverHtml).toContain("Друк етикеток");
-    expect(receiverHtml).not.toContain("Створити ASN");
-    expect(receiverHtml).not.toContain("Редагувати ASN");
+    expect(receiverHtml).not.toContain("Створити поставку");
+    expect(receiverHtml).not.toContain("Редагувати поставку");
 
     // Unauthorized role (checker) does not see Print Labels button (AC-13, S1-09)
     const checkerHtml = renderToStaticMarkup(

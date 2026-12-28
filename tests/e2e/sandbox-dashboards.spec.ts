@@ -58,11 +58,11 @@ test.describe("T20: sandbox-dashboards desktop & mobile E2E", () => {
 
     // SCR-01 / SCR-02: Launch or open Sandbox Warehouse
     if (page.url().includes("/onboarding")) {
-      const launchButton = page.getByRole("button", { name: /launch sandbox warehouse/i });
+      const launchButton = page.getByRole("button", { name: /launch demo warehouse/i });
       if (await launchButton.isVisible()) {
         await launchButton.click();
       } else {
-        await page.getByRole("link", { name: /open sandbox warehouse/i }).click();
+        await page.getByRole("link", { name: /open demo warehouse/i }).click();
       }
       await page.waitForURL(/\/en\/w\/[^/]+$/);
     }
@@ -103,7 +103,7 @@ test.describe("T20: sandbox-dashboards desktop & mobile E2E", () => {
     await expect(warehouseSwitcher).toBeVisible();
     await warehouseSwitcher.click();
     const sandboxMenuItem = page
-      .getByRole("menuitem", { name: /open sandbox warehouse|launch sandbox warehouse/i })
+      .getByRole("menuitem", { name: /open demo warehouse|launch demo warehouse/i })
       .first();
     await expect(sandboxMenuItem).toBeVisible();
     await sandboxMenuItem.click();
@@ -143,7 +143,7 @@ test.describe("T20: sandbox-dashboards desktop & mobile E2E", () => {
     await expect(page.getByText(/invitations and member additions are disabled/i)).toBeVisible();
 
     await page.goto(`${warehouseBasePath}/settings`);
-    const resetButton = page.getByRole("button", { name: /sandbox reset/i });
+    const resetButton = page.getByRole("button", { name: /reset demo/i });
     await expect(resetButton).toBeVisible();
     const preflightResponsePromise = page.waitForResponse((response) =>
       response.url().includes("/sandbox/reset-preflight"),
@@ -167,7 +167,7 @@ test.describe("T20: sandbox-dashboards desktop & mobile E2E", () => {
       await expect(confirmResetButton).toBeEnabled();
       await confirmResetButton.click();
       await page.waitForURL(/notice=sandbox_reset/);
-      await expect(page.getByText(/reset to a fresh baseline/i)).toBeVisible();
+      await expect(page.getByText(/reset to its fresh sample dataset/i)).toBeVisible();
     } else {
       await expect(confirmResetButton).toBeDisabled();
       await resetDialog

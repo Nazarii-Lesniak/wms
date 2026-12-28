@@ -1,9 +1,8 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 
 const useIdleVisibilityGateMock = vi.fn(() => ({
   isPollingActive: true,
@@ -24,10 +23,7 @@ import {
   resolveOverviewRefetchInterval,
 } from "../index";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
-const enMessages = JSON.parse(
-  readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"),
-) as Record<string, unknown>;
+const enMessages = loadLocaleMessages("en") as Record<string, unknown>;
 
 function renderOverview(
   initialData: OperationalOverviewResponse,
@@ -129,7 +125,7 @@ describe("T18: SCR-04 Operational Overview UI and 9s/90s idle-gated polling", ()
     expect(html).toContain("Live (9s)");
     expect(html).toContain("Stocked active SKUs");
     expect(html).toContain("24");
-    expect(html).toContain("Sandbox data is 16 days old");
+    expect(html).toContain("Demo data is 16 days old");
     expect(html).toContain("Reset Action");
     expect(html).toContain("Document Progress");
     expect(html).not.toContain("review_adjustments");
@@ -191,7 +187,7 @@ describe("T18: SCR-04 Operational Overview UI and 9s/90s idle-gated polling", ()
     expect(html).toContain("Resume Blind Recount");
     expect(html).not.toContain("Stocked active SKUs");
     expect(html).not.toContain("Pending Adjustments");
-    expect(html).not.toContain("Short-Pick Freezes");
-    expect(html).not.toContain("Sandbox data is");
+    expect(html).not.toContain("Short-Pick Holds");
+    expect(html).not.toContain("Demo data is");
   });
 });

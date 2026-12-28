@@ -6,6 +6,7 @@ import {
   isValidUpcomingModule,
   OPERATIONAL_ROLES,
 } from "@/modules/warehouses";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
 
@@ -43,14 +44,8 @@ describe("T14: instrumentation hook, lifted PollingQueryProvider, nav access, an
   });
 
   it("contains sandbox, overview, analytics, and error reason keys in uk.json and en.json", () => {
-    const uk = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/uk.json"), "utf8")) as Record<
-      string,
-      unknown
-    >;
-    const en = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8")) as Record<
-      string,
-      unknown
-    >;
+    const uk = loadLocaleMessages("uk") as Record<string, unknown>;
+    const en = loadLocaleMessages("en") as Record<string, unknown>;
 
     for (const ns of ["sandbox", "overview", "analytics"]) {
       expect(uk[ns]).toBeDefined();

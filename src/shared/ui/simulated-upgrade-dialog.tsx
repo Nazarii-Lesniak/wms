@@ -8,7 +8,6 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Button } from "./button";
 import { ErrorAlert } from "./error-alert";
-import { StatusBadge } from "./status-badge";
 
 export type SimulatedUpgradeStep = "disclose" | "confirmed";
 
@@ -47,28 +46,22 @@ export function SimulatedUpgradeDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <Dialog.Content className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-6 shadow-xl">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <StatusBadge variant={step === "disclose" ? "info" : "success"}>
+          <div className="flex items-start justify-between gap-3">
+            <Dialog.Title className="font-display text-lg font-semibold text-[var(--color-ink)]">
               {step === "disclose"
-                ? t("simulatedUpgrade.badgeDisclose")
-                : t("simulatedUpgrade.badgeConfirmed")}
-            </StatusBadge>
+                ? t("simulatedUpgrade.titleDisclose")
+                : t("simulatedUpgrade.titleConfirmed")}
+            </Dialog.Title>
             <Dialog.Close asChild>
               <button
                 type="button"
                 aria-label={t("common.close")}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-md)] text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]"
+                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]"
               >
                 <X className="h-4 w-4" />
               </button>
             </Dialog.Close>
           </div>
-
-          <Dialog.Title className="font-display text-lg font-semibold text-[var(--color-ink)]">
-            {step === "disclose"
-              ? t("simulatedUpgrade.titleDisclose")
-              : t("simulatedUpgrade.titleConfirmed")}
-          </Dialog.Title>
 
           <div className="mt-4">
             <ErrorAlert

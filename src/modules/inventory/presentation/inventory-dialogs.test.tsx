@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: () => undefined, refresh: () => undefined }),
@@ -47,8 +48,7 @@ import { FefoPreviewDrawer } from "./fefo-preview-drawer";
 import { LostAndFoundDialog } from "./lost-and-found-dialog";
 import { ManualMoveDialog } from "./manual-move-dialog";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
-const enMessages = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"));
+const enMessages = loadLocaleMessages("en");
 
 const sampleBins = [
   { id: "01940000-0000-7000-8000-000000000101", label: "STOR-01-01-1-A" },
@@ -123,7 +123,7 @@ describe("T13: SCR-03, SCR-04, SCR-08 stock operation dialogs", () => {
       </NextIntlClientProvider>,
     );
 
-    expect(html).toContain("Lost &amp; Found Stock Adjustment");
+    expect(html).toContain("Stock Adjustment (Write-Off / Surplus)");
     expect(html).toContain("Opening Balance");
     expect(html).toContain("Reason Explanation");
 
@@ -203,7 +203,7 @@ describe("T13: SCR-03, SCR-04, SCR-08 stock operation dialogs", () => {
     expect(successHtml).toContain("2026-12-20");
     expect(successHtml).toContain("Good");
     expect(successHtml).toContain("Quantity must be a positive integer.");
-    expect(successHtml).toContain("Soft Freeze");
+    expect(successHtml).toContain("Bin Hold");
     expect(successHtml).not.toContain("location_frozen");
     expect(successHtml).not.toContain("Release Allocation");
 

@@ -177,12 +177,9 @@ export default async function PricingPage({ params }: { params: Promise<{ locale
 
           <article className="flex flex-col justify-between rounded-[var(--radius-lg)] border border-[var(--color-accent)] bg-[var(--color-surface-elevated)] p-6 shadow-xs">
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-xl font-bold text-[var(--color-ink)]">
-                  {t("pricing.paidName")}
-                </h2>
-                <StatusBadge variant="info">{t("pricing.paidBadge")}</StatusBadge>
-              </div>
+              <h2 className="font-display text-xl font-bold text-[var(--color-ink)]">
+                {t("pricing.paidName")}
+              </h2>
               <p className="font-display text-3xl font-extrabold tabular-nums text-[var(--color-ink)]">
                 {t("pricing.paidPrice")}
               </p>

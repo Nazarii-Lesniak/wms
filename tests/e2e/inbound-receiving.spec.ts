@@ -226,7 +226,7 @@ test.describe("T13: inbound-receiving desktop & mobile (Pixel 7) E2E", () => {
     // Receive 6 good units into RCV bin
     await page.getByLabel(/Quantity/i).fill("6");
     await page.getByRole("button", { name: /Confirm Receipt Batch/i }).click();
-    await expect(page.getByText(/Receipt batch posted/i)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/Receipt batch confirmed/i)).toBeVisible({ timeout: 10_000 });
 
     // Receive 2 quarantine units into QRT bin
     await page.getByLabel(/Quality Status/i).selectOption("quarantine");
@@ -236,7 +236,7 @@ test.describe("T13: inbound-receiving desktop & mobile (Pixel 7) E2E", () => {
       .first()
       .selectOption("quality_defect");
     await page.getByRole("button", { name: /Confirm Receipt Batch/i }).click();
-    await expect(page.getByText(/Receipt batch posted/i)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/Receipt batch confirmed/i)).toBeVisible({ timeout: 10_000 });
 
     // Finish Receiving with shortage (8 received vs 10 expected) -> Discrepancy
     await page.getByLabel(/Discrepancy Reason/i).selectOption("supplier_shortage");
@@ -251,7 +251,7 @@ test.describe("T13: inbound-receiving desktop & mobile (Pixel 7) E2E", () => {
       .click();
     await page.waitForURL("**/inbound/*/discrepancy", { timeout: 15_000 });
     await assertLayoutAndTouchTargets();
-    await page.getByLabel(/Closure Reason Code/i).selectOption("approved_shortage");
+    await page.getByLabel(/Manager Closure Reason/i).selectOption("approved_shortage");
     await page.getByRole("button", { name: /Close Discrepancy/i }).click();
     await page.waitForURL("**/inbound", { timeout: 15_000 });
 

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { loadLocaleMessages } from "./load-messages";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 
@@ -23,12 +24,8 @@ function flattenKeys(record: Record<string, unknown>, prefix = ""): Map<string, 
 }
 
 describe("T5: bilingual uk/en microcopy catalogs and Light/Dark @theme tokens", () => {
-  const ukMessages = JSON.parse(
-    readFileSync(path.join(REPO_ROOT, "messages/uk.json"), "utf8"),
-  ) as Record<string, unknown>;
-  const enMessages = JSON.parse(
-    readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"),
-  ) as Record<string, unknown>;
+  const ukMessages = loadLocaleMessages("uk") as Record<string, unknown>;
+  const enMessages = loadLocaleMessages("en") as Record<string, unknown>;
 
   it("maintains 100% recursive key parity and non-empty strings across uk.json and en.json", () => {
     const ukFlat = flattenKeys(ukMessages);

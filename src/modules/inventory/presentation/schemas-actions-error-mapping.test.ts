@@ -1,7 +1,6 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createAppError } from "@/shared/errors";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 import { INVENTORY_ERROR_REASONS } from "../domain";
 import {
   createLostAndFoundAdjustmentAction,
@@ -19,8 +18,6 @@ import {
   putawayRuleCreateSchema,
   putawayRuleUpdateSchema,
 } from "./schemas";
-
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 
 describe("T11: inventory Zod schemas, error mapping, Server Actions, and uk/en i18n", () => {
   it("validates putaway rule, lost_and_found, manual move, and FEFO preview Zod schemas", () => {
@@ -173,10 +170,10 @@ describe("T11: inventory Zod schemas, error mapping, Server Actions, and uk/en i
     expect(typeof createManualStockMoveAction).toBe("function");
     expect(typeof previewFefoFifoAllocationAction).toBe("function");
 
-    const uk = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/uk.json"), "utf8")) as {
+    const uk = loadLocaleMessages("uk") as {
       inventory?: Record<string, Record<string, unknown>>;
     };
-    const en = JSON.parse(readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8")) as {
+    const en = loadLocaleMessages("en") as {
       inventory?: Record<string, Record<string, unknown>>;
     };
     expect(uk.inventory).toBeDefined();

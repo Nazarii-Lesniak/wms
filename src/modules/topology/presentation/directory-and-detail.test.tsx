@@ -1,8 +1,7 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { loadLocaleMessages } from "@/shared/i18n/load-messages";
 import type { BinFreezeEventDto, BinSummaryDto, ZoneSummaryDto } from "../service";
 
 vi.mock("next/navigation", () => ({
@@ -17,13 +16,8 @@ import { BinDetailClient, buildDeletedBinRedirectHref } from "./bin-detail-clien
 import { parseTopologyDirectorySearchParams } from "./search-params";
 import { TopologyDirectoryClient } from "./topology-directory-client";
 
-const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
-const enMessages = JSON.parse(
-  readFileSync(path.join(REPO_ROOT, "messages/en.json"), "utf8"),
-) as Record<string, unknown>;
-const ukMessages = JSON.parse(
-  readFileSync(path.join(REPO_ROOT, "messages/uk.json"), "utf8"),
-) as Record<string, unknown>;
+const enMessages = loadLocaleMessages("en") as Record<string, unknown>;
+const ukMessages = loadLocaleMessages("uk") as Record<string, unknown>;
 
 const now = new Date("2026-12-09T10:00:00.000Z");
 
@@ -159,7 +153,8 @@ describe("T11: SCR-01 TopologyDirectoryClient and SCR-03 BinDetailClient", () =>
     expect(pickerHtml).toContain("inline-flex min-h-11 items-center font-mono text-base");
     expect(pickerHtml).not.toContain("Create Zone");
     expect(pickerHtml).not.toContain("Bulk Generate");
-    expect(pickerHtml).not.toContain("Soft Freeze</button>");
+    expect(pickerHtml).not.toContain("Place Bin Hold</button>");
+    expect(pickerHtml).not.toContain("Lift Bin Hold</button>");
 
     const ukHtml = renderToStaticMarkup(
       <NextIntlClientProvider locale="uk" messages={ukMessages} timeZone="Europe/Kyiv">
@@ -246,7 +241,7 @@ describe("T11: SCR-01 TopologyDirectoryClient and SCR-03 BinDetailClient", () =>
       </NextIntlClientProvider>,
     );
 
-    expect(emptyHistoryHtml).toContain("No Soft Freeze events recorded");
+    expect(emptyHistoryHtml).toContain("No Bin Hold events recorded");
 
     const ukDetailHtml = renderToStaticMarkup(
       <NextIntlClientProvider locale="uk" messages={ukMessages} timeZone="Europe/Kyiv">
@@ -297,6 +292,6 @@ describe("T11: SCR-01 TopologyDirectoryClient and SCR-03 BinDetailClient", () =>
       </NextIntlClientProvider>,
     );
     expect(afterDeleteHtml).toContain("Bin permanently deleted.");
-    expect(afterDeleteHtml).toContain("0 active unfrozen Bins remain in Storage Zones");
+    expect(afterDeleteHtml).toContain("0 active available Bins remain in Storage Zones");
   });
 });
