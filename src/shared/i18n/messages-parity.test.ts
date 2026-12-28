@@ -123,4 +123,19 @@ describe("Domain-scoped bilingual locale catalogs & shared loader (AC-05, AC-06,
       expect(en[namespace]).toBeDefined();
     }
   });
+
+  it("removes redundant decorative public and upgrade-dialog badge keys while keeping freeCurrentBadge (AC-01, AC-07)", () => {
+    for (const locale of ["uk", "en"] as const) {
+      const messages = loadLocaleMessages(locale);
+      const features = messages.features as Record<string, unknown>;
+      const pricing = messages.pricing as Record<string, unknown>;
+      const simulatedUpgrade = messages.simulatedUpgrade as Record<string, unknown>;
+
+      expect(features.exclusionsBadge).toBeUndefined();
+      expect(pricing.paidBadge).toBeUndefined();
+      expect(pricing.freeCurrentBadge).toBeDefined();
+      expect(simulatedUpgrade.badgeDisclose).toBeUndefined();
+      expect(simulatedUpgrade.badgeConfirmed).toBeUndefined();
+    }
+  });
 });

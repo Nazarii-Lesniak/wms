@@ -15,8 +15,8 @@ files_hint: [
 owner: "Nazarii Lesniak"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T2 — Remove decorative public/dialog badges and rewrite public bilingual copy

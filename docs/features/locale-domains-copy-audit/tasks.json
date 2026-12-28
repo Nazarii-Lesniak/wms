@@ -36,7 +36,7 @@
         "messages/en/public.json"
       ],
       "file": "docs/features/locale-domains-copy-audit/tasks/remove-decorative-badges-and-rewrite-public-copy.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T3",
