@@ -15,6 +15,14 @@ describe("T6: auth infrastructure unit invariants", () => {
     const now = new Date("2026-12-08T10:17:42.500Z");
     const windowStart = computeRateLimitWindowStart(now, 900);
     expect(windowStart.toISOString()).toBe("2026-12-08T10:15:00.000Z");
+
+    const beforeMinuteRollover = computeRateLimitWindowStart(
+      new Date("2026-12-26T08:24:59.999Z"),
+      60,
+    );
+    const atMinuteRollover = computeRateLimitWindowStart(new Date("2026-12-26T08:25:00.000Z"), 60);
+    expect(beforeMinuteRollover.toISOString()).toBe("2026-12-26T08:24:00.000Z");
+    expect(atMinuteRollover.toISOString()).toBe("2026-12-26T08:25:00.000Z");
   });
 
   it("enables explicit account linking while disabling implicit linking and fail-closes missing secret in production", () => {

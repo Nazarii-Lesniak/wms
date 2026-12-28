@@ -2,6 +2,7 @@ import "dotenv/config";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { registerWorkspaceCrossModuleProviders } from "@/instrumentation";
+import { RATE_LIMIT_POLICIES } from "@/modules/auth";
 import { createBatch, createPartner, createSku, placeBatchHold } from "@/modules/catalog";
 import { createLostAndFoundAdjustment, createManualStockMove } from "@/modules/inventory";
 import { claimOutboundTask, completePutbackTask, listWarehouseTasks } from "@/modules/tasks";
@@ -888,9 +889,13 @@ describe.skipIf(!hasDatabase)(
         .where(and(eq(bins.warehouseId, warehouseId), eq(bins.id, spAlloc1.locationId)));
       expect(frozenBin?.isFrozen).toBe(true);
 
-      // 60 req/min outbound_write rate limit proof (AC-15)
+      // 60 req/min outbound_write rate limit proof (AC-15).
+      // auth_rate_limits uses fixed 60s UTC clock buckets (ADR-0005), so a burst straddling a :00
+      // minute boundary can allow up to 60 attempts in each adjacent bucket; 2 * maxAttempts + 1
+      // guarantees exceeding the limit in at least one bucket within < 60s by pigeonhole principle.
+      const maxAttemptsAcrossBoundary = RATE_LIMIT_POLICIES.outbound_write.maxAttempts * 2 + 1;
       let hitRateLimit = false;
-      for (let attempt = 0; attempt < 65; attempt += 1) {
+      for (let attempt = 0; attempt < maxAttemptsAcrossBoundary; attempt += 1) {
         const res = await createOutboundOrder(owner.id, warehouseId, {
           orderNumber: `ORD-RL-${attempt}`,
           partnerId: partner.value.id,
@@ -900,6 +905,7 @@ describe.skipIf(!hasDatabase)(
           hitRateLimit = true;
           break;
         }
+        expect(res.ok).toBe(true);
       }
       expect(hitRateLimit).toBe(true);
 

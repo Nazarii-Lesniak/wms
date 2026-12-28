@@ -49,18 +49,20 @@ describe.skipIf(!hasDatabase)(
       const ownerId = generateUuidV7();
       const otherId = generateUuidV7();
       userIds.push(ownerId, otherId);
+      const ownerSuffix = ownerId.slice(-12);
+      const otherSuffix = otherId.slice(-12);
       await db.insert(users).values([
         {
           id: ownerId,
-          email: `sandbox-int-owner-${ownerId.slice(0, 8)}@sandbox.example.test`,
-          username: `sbx_owner_${ownerId.slice(0, 8)}`,
+          email: `sandbox-int-owner-${ownerSuffix}@sandbox.example.test`,
+          username: `sbx_owner_${ownerSuffix}`,
           displayName: "Sandbox Int Owner",
           emailVerified: true,
         },
         {
           id: otherId,
-          email: `sandbox-int-other-${otherId.slice(0, 8)}@sandbox.example.test`,
-          username: `sbx_other_${otherId.slice(0, 8)}`,
+          email: `sandbox-int-other-${otherSuffix}@sandbox.example.test`,
+          username: `sbx_other_${otherSuffix}`,
           displayName: "Sandbox Int Other",
           emailVerified: true,
         },
@@ -178,7 +180,7 @@ describe.skipIf(!hasDatabase)(
       }
 
       const directAddBlocked = await directAddWarehouseMember(ownerId, sandboxId, {
-        identifier: `sbx_other_${otherId.slice(0, 8)}`,
+        identifier: `sbx_other_${otherId.slice(-12)}`,
         grantedRoles: ["picker"],
       });
       expect(directAddBlocked.ok).toBe(false);

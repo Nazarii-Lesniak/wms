@@ -47,6 +47,38 @@ describe("T4: sandbox deterministic ~95-day baseline builder, constants, and err
     expect(first.stockLedgerEntries.length).toBe(second.stockLedgerEntries.length);
   });
 
+  it("generates disjoint deterministic entity UUIDs for distinct UUIDv7 warehouses created in the same millisecond", () => {
+    const warehouseA = "01a2bbf5-79c0-773d-a53b-6681d8b990a0";
+    const warehouseB = "01a2bbf5-79c0-7b4d-b59c-0ec13dd83d18";
+
+    const baselineA = buildDeterministicSandboxBaseline(warehouseA, ownerUserId, now);
+    const baselineB = buildDeterministicSandboxBaseline(warehouseB, ownerUserId, now);
+
+    const collectIds = (baseline: ReturnType<typeof buildDeterministicSandboxBaseline>) => [
+      ...baseline.zones.map((item) => item.id),
+      ...baseline.bins.map((item) => item.id),
+      ...baseline.categories.map((item) => item.id),
+      ...baseline.skus.map((item) => item.id),
+      ...baseline.skuPackaging.map((item) => item.id),
+      ...baseline.batches.map((item) => item.id),
+      ...baseline.partners.map((item) => item.id),
+      ...baseline.putawayRules.map((item) => item.id),
+      ...baseline.asns.map((item) => item.id),
+      ...baseline.outboundOrders.map((item) => item.id),
+      ...baseline.checkerDiscrepancies.map((item) => item.id),
+      ...baseline.cycleCountCampaigns.map((item) => item.id),
+      ...baseline.recountRecords.map((item) => item.id),
+      ...baseline.binFreezeHolds.map((item) => item.id),
+      ...baseline.tasks.map((item) => item.id),
+      ...baseline.stockLedgerEntries.map((item) => item.id),
+      ...baseline.stockQuants.map((item) => item.id),
+    ];
+
+    const idsA = new Set(collectIds(baselineA));
+    const overlappingIds = collectIds(baselineB).filter((id) => idsA.has(id));
+    expect(overlappingIds).toEqual([]);
+  });
+
   it("satisfies AC-01 entity counts, UoM families, 0 external images, and <= 500 KB footprint", () => {
     const baseline = buildDeterministicSandboxBaseline(warehouseId, ownerUserId, now);
 
