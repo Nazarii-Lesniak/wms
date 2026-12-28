@@ -163,7 +163,14 @@ export function AdjustmentsQueueClient({
           {
             key: "countedAt",
             header: t("audit.adjustments.columnCounted"),
-            renderCell: (row) => new Date(row.countedAt).toLocaleString(),
+            renderCell: (row) => {
+              const parsed =
+                row.countedAt instanceof Date ? row.countedAt : new Date(row.countedAt);
+              // Fixed UTC format prevents SSR/client hydration mismatch (#418) across server and browser timezones.
+              return Number.isNaN(parsed.getTime())
+                ? "—"
+                : parsed.toISOString().slice(0, 16).replace("T", " ");
+            },
           },
         ]}
         renderMobileCard={(row) => (

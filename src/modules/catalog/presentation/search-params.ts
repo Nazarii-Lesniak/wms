@@ -1,5 +1,13 @@
 import { PARTNER_ROLE_TYPES, type PartnerRoleType } from "../domain";
 
+function firstValue(
+  raw: Record<string, string | string[] | undefined>,
+  key: string,
+): string | undefined {
+  const value = raw[key];
+  return typeof value === "string" ? value : Array.isArray(value) ? value[0] : undefined;
+}
+
 export interface CatalogFiltersState {
   readonly categoryId?: string;
   readonly isActive?: boolean;
@@ -13,20 +21,15 @@ export function parseCatalogSearchParams(raw: Record<string, string | string[] |
   readonly filters: CatalogFiltersState;
   readonly normalizedQueryString: string;
 } {
-  const firstValue = (key: string): string | undefined => {
-    const val = raw[key];
-    return typeof val === "string" ? val : Array.isArray(val) ? val[0] : undefined;
-  };
-
-  const categoryId = firstValue("category_id")?.trim() || undefined;
-  const rawActive = firstValue("is_active");
+  const categoryId = firstValue(raw, "category_id")?.trim() || undefined;
+  const rawActive = firstValue(raw, "is_active");
   const isActive = rawActive === "true" ? true : rawActive === "false" ? false : undefined;
-  const rawTrack = firstValue("track_batches");
+  const rawTrack = firstValue(raw, "track_batches");
   const trackBatches = rawTrack === "true" ? true : rawTrack === "false" ? false : undefined;
-  const rawHeld = firstValue("is_held");
+  const rawHeld = firstValue(raw, "is_held");
   const isHeld = rawHeld === "true" ? true : rawHeld === "false" ? false : undefined;
-  const search = firstValue("search")?.trim() || undefined;
-  const after = firstValue("after")?.trim() || undefined;
+  const search = firstValue(raw, "search")?.trim() || undefined;
+  const after = firstValue(raw, "after")?.trim() || undefined;
 
   const params = new URLSearchParams();
   if (categoryId) params.set("category_id", categoryId);
@@ -52,21 +55,16 @@ export interface PartnersFiltersState {
 export function parsePartnersSearchParams(raw: Record<string, string | string[] | undefined>): {
   readonly filters: PartnersFiltersState;
 } {
-  const firstValue = (key: string): string | undefined => {
-    const val = raw[key];
-    return typeof val === "string" ? val : Array.isArray(val) ? val[0] : undefined;
-  };
-
-  const rawRole = firstValue("role_type");
+  const rawRole = firstValue(raw, "role_type");
   const roleType = (PARTNER_ROLE_TYPES as readonly string[]).includes(rawRole ?? "")
     ? (rawRole as PartnerRoleType)
     : undefined;
 
-  const rawActive = firstValue("is_active");
+  const rawActive = firstValue(raw, "is_active");
   const isActive = rawActive === "true" ? true : rawActive === "false" ? false : undefined;
 
-  const search = firstValue("search")?.trim() || undefined;
-  const after = firstValue("after")?.trim() || undefined;
+  const search = firstValue(raw, "search")?.trim() || undefined;
+  const after = firstValue(raw, "after")?.trim() || undefined;
 
   return {
     filters: { roleType, isActive, search, after },

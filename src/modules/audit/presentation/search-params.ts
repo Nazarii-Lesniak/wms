@@ -1,28 +1,29 @@
-export function parseAdjustmentsSearchParams(raw: {
-  readonly status?: string;
-  readonly binId?: string;
-  readonly after?: string;
-}) {
+function firstTrimmedValue(
+  raw: Record<string, string | string[] | undefined>,
+  key: string,
+): string | undefined {
+  const value = raw[key];
+  const candidate = typeof value === "string" ? value : Array.isArray(value) ? value[0] : undefined;
+  const trimmed = candidate?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : undefined;
+}
+
+export function parseAdjustmentsSearchParams(raw: Record<string, string | string[] | undefined>) {
   return {
-    status: raw.status || undefined,
-    binId: raw.binId || undefined,
-    after: raw.after || undefined,
+    status: firstTrimmedValue(raw, "status"),
+    binId: firstTrimmedValue(raw, "binId"),
+    after: firstTrimmedValue(raw, "after"),
   };
 }
 
 export function parseCampaignsSearchParams(
-  raw: {
-    readonly status?: string;
-    readonly skuId?: string;
-    readonly search?: string;
-    readonly after?: string;
-  },
+  raw: Record<string, string | string[] | undefined>,
   activeRole: string,
 ) {
   return {
-    status: raw.status || undefined,
-    skuId: activeRole === "inventory_auditor" ? undefined : raw.skuId || undefined,
-    search: raw.search || undefined,
-    after: raw.after || undefined,
+    status: firstTrimmedValue(raw, "status"),
+    skuId: activeRole === "inventory_auditor" ? undefined : firstTrimmedValue(raw, "skuId"),
+    search: firstTrimmedValue(raw, "search"),
+    after: firstTrimmedValue(raw, "after"),
   };
 }

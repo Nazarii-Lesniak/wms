@@ -774,6 +774,17 @@
       "damage_write_off": "Списання пошкодження",
       "missing_write_off": "Списання нестачі",
       "cycle_count_variance": "Розбіжність інвентаризації",
+      "quarantine_release_to_good": "Випуск із карантину в придатний",
+      "quarantine_scrap": "Утилізація з карантину",
+      "quarantine_return_to_supplier": "Повернення постачальнику з карантину",
+      "putaway_reclaim": "Перехоплення завдання розміщення",
+      "putaway_override": "Зміна цільової комірки розміщення",
+      "outbound_shortage_write_off": "Списання нестачі при відборі",
+      "outbound_damaged_quarantine": "Пошкодження при відборі (Карантин)",
+      "outbound_hold_quarantine": "Утримання при відборі (Карантин)",
+      "outbound_pick_reclaim": "Перехоплення завдання відбору",
+      "outbound_cart_handoff": "Передача візка відбору",
+      "outbound_putback_override": "Зміна комірки повернення",
       "other": "Інше (потрібне пояснення)"
     },
     "movementKinds": {
@@ -782,7 +793,8 @@
       "receipt": "Приймання",
       "pick": "Відбір",
       "putback": "Повернення",
-      "dispatch": "Відвантаження"
+      "dispatch": "Відвантаження",
+      "quality_conversion": "Зміна статусу якості"
     },
     "locationTypes": {
       "bin": "Комірка",
