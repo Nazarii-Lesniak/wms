@@ -4,6 +4,7 @@ import { type AppError, createAppError, err, ok, type Result } from "@/shared/er
 import {
   type CurrentAccountView,
   createAccountSettingsUseCases,
+  wrapAuthHttpHandler,
 } from "./application/account-settings";
 import {
   createAuthSessionUseCases,
@@ -260,5 +261,5 @@ export async function updateLastVisitedWarehouse(
 }
 
 export function getAuthHttpHandler() {
-  return toNextJsHandler(getBetterAuth());
+  return wrapAuthHttpHandler(toNextJsHandler(getBetterAuth()));
 }
