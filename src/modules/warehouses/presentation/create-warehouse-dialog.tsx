@@ -42,6 +42,7 @@ export function CreateWarehouseDialog({
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
+      hideCancel
       title={t("onboarding.createDialogTitle")}
       confirmLabel={t("onboarding.createWarehouseCta")}
       cancelLabel={t("common.cancel")}

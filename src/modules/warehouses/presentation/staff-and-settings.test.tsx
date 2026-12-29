@@ -123,5 +123,30 @@ describe("T15 & T17: staff invitations, solo Sandbox settings, and Danger Zone p
 
     expect(html).toContain("Reset Trigger");
     expect(html).not.toContain("Leave Warehouse");
+    expect(html).toContain("Warehouse switcher");
+
+    // Non-owner floor role (picker) sees Warehouse Switcher unconditionally with read-only metadata and Leave Warehouse (AC-09).
+    const pickerHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="UTC">
+        <WarehouseSettingsClient
+          locale="en"
+          warehouseId="wh-custom-1"
+          initialName="Kyiv Hub"
+          initialAddress="1 Warehouse St"
+          isOwner={false}
+          isSandbox={false}
+          activeRole="picker"
+          accessibleWarehouses={[
+            { id: "wh-custom-1", name: "Kyiv Hub", isOwner: false, isSandbox: false },
+          ]}
+          ownedCustomWarehouseCount={0}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(pickerHtml).toContain("Warehouse switcher");
+    expect(pickerHtml).toContain("Kyiv Hub");
+    expect(pickerHtml).toContain("Leave warehouse");
+    expect(pickerHtml).not.toContain("Danger Zone");
+    expect(pickerHtml).not.toContain("Timezone");
   });
 });

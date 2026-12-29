@@ -179,7 +179,7 @@
         "src/modules/sandbox/presentation/sandbox-reset-dialog.tsx"
       ],
       "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t09-redesign-warehouse-settings-and-onboarding.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T10",

@@ -17,8 +17,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T9 — Redesign Warehouse Settings with 9-role Switcher and timezone-free Onboarding

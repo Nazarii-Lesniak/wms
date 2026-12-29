@@ -141,6 +141,7 @@ export function SandboxResetDialog({
       open={open}
       onOpenChange={onOpenChange}
       mobileSheet
+      hideCancel
       title={t("sandbox.resetDialogTitle")}
       description={t("sandbox.resetDialogDescription")}
       confirmLabel={
