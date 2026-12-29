@@ -140,8 +140,8 @@ describe("BarcodeScanInput scanner guard marker (F1, AC-11)", () => {
 });
 
 describe("reduceSimulatedUpgradeStep (AC-04)", () => {
-  it("transitions disclose -> confirmed and resets cleanly on close", () => {
-    expect(reduceSimulatedUpgradeStep("disclose", "confirm")).toBe("confirmed");
-    expect(reduceSimulatedUpgradeStep("confirmed", "reset")).toBe("disclose");
+  it("stays in single-step disclose mode without a second confirmation step", () => {
+    expect(reduceSimulatedUpgradeStep("disclose", "confirm")).toBe("disclose");
+    expect(reduceSimulatedUpgradeStep("disclose", "reset")).toBe("disclose");
   });
 });

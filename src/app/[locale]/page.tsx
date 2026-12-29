@@ -78,15 +78,15 @@ export default async function LocaleHomePage({ params }: { params: Promise<{ loc
             <div className="flex flex-wrap gap-3 pt-1">
               <Link
                 href={`/${locale}/sign-up` as Route}
-                className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-accent)] px-5 text-sm font-medium text-[var(--color-accent-ink)] hover:bg-[var(--color-accent-hover)]"
+                className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-accent)] px-5 text-sm font-medium text-[var(--color-accent-ink)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-accent-hover)]"
               >
                 {t("landing.startFreeCta")}
               </Link>
               <Link
-                href={`/${locale}/sign-up` as Route}
-                className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] px-5 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+                href={`/${locale}/features` as Route}
+                className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] px-5 text-sm font-medium text-[var(--color-ink)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface-muted)]"
               >
-                {t("landing.trySandboxCta")}
+                {t("landing.exploreFeaturesCta")}
               </Link>
             </div>
           </div>
@@ -111,7 +111,7 @@ export default async function LocaleHomePage({ params }: { params: Promise<{ loc
               {workflowSteps.map((step) => (
                 <article
                   key={step.title}
-                  className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-6 shadow-xs"
+                  className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-6 shadow-xs transition-all duration-200 motion-reduce:transition-none hover:border-[var(--color-accent)]/40 hover:shadow-sm"
                 >
                   <h3 className="font-display text-lg font-semibold text-[var(--color-ink)]">
                     {step.title}
@@ -135,22 +135,10 @@ export default async function LocaleHomePage({ params }: { params: Promise<{ loc
                 {t("landing.sandboxBandBody")}
               </p>
             </div>
-            <div className="flex flex-wrap gap-3">
-              <Link
-                href={`/${locale}/features` as Route}
-                className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-4 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
-              >
-                {t("landing.exploreFeaturesCta")}
-              </Link>
-              <Link
-                href={`/${locale}/pricing` as Route}
-                className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-4 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
-              >
-                {t("landing.viewPricingCta")}
-              </Link>
+            <div className="flex shrink-0 flex-wrap gap-3">
               <Link
                 href={`/${locale}/sign-up` as Route}
-                className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-accent)] px-5 text-sm font-medium text-[var(--color-accent-ink)] hover:bg-[var(--color-accent-hover)]"
+                className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-accent)] px-5 text-sm font-medium text-[var(--color-accent-ink)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-accent-hover)]"
               >
                 {t("landing.startFreeCta")}
               </Link>

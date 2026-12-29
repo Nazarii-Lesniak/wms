@@ -204,4 +204,18 @@ describe("T11: 13 shared UI primitives and design-system registration", () => {
     );
     expect(dangerCardHtml).toContain("text-[var(--color-danger)]");
   });
+
+  it("renders compact AuthCard with optional back-to-landing arrow and removes (auth) loading skeletons (AC-01)", () => {
+    const html = renderToStaticMarkup(
+      <AuthCard title="Sign in" backHref="/uk" backLabel="Back to home">
+        <p>Form</p>
+      </AuthCard>,
+    );
+    expect(html).toContain('href="/uk"');
+    expect(html).toContain('aria-label="Back to home"');
+    expect(html).toContain("max-w-sm");
+    expect(
+      readFileSync(path.join(REPO_ROOT, "src/shared/ui/simulated-upgrade-dialog.tsx"), "utf8"),
+    ).not.toContain('step === "confirmed"');
+  });
 });

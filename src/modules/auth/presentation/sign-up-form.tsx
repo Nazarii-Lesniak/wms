@@ -75,10 +75,12 @@ export function SignUpForm({ locale, inviteToken }: SignUpFormProps) {
   return (
     <AuthCard
       title={t("auth.signUpTitle")}
+      backHref={`/${locale}`}
+      backLabel={t("auth.backToHome")}
       headerAction={
         <Link
           href={`/${otherLocale}/sign-up${querySuffix}`}
-          className="inline-flex min-h-9 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+          className="inline-flex min-h-9 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs font-medium text-[var(--color-ink)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface-muted)]"
         >
           {otherLocale.toUpperCase()}
         </Link>
@@ -110,12 +112,13 @@ export function SignUpForm({ locale, inviteToken }: SignUpFormProps) {
         />
       ) : null}
 
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      <form onSubmit={handleSubmit} className="space-y-3" noValidate>
         <TextField
           label={t("auth.emailLabel")}
           name="email"
           type="email"
           autoComplete="email"
+          placeholder={t("auth.emailPlaceholder")}
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           error={emailError ? t(emailError) : undefined}
@@ -125,6 +128,7 @@ export function SignUpForm({ locale, inviteToken }: SignUpFormProps) {
           name="password"
           type="password"
           autoComplete="new-password"
+          placeholder={t("auth.passwordPlaceholder")}
           hint={t("auth.passwordHint")}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
@@ -136,6 +140,7 @@ export function SignUpForm({ locale, inviteToken }: SignUpFormProps) {
           name="confirmPassword"
           type="password"
           autoComplete="new-password"
+          placeholder={t("auth.confirmPasswordPlaceholder")}
           value={confirmPassword}
           onChange={(event) => setConfirmPassword(event.target.value)}
           error={confirmPasswordError ? t(confirmPasswordError) : undefined}

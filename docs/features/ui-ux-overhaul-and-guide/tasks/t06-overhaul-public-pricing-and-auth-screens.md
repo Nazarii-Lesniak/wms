@@ -23,8 +23,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T6 — Overhaul public pages, 1-step pricing modal, and compact skeleton-free auth screens
