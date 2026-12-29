@@ -1,0 +1,237 @@
+{
+  "slug": "ui-ux-overhaul-and-guide",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Promote migration 0054 dropping warehouses.timezone and update warehouses schema and CRUD",
+      "layer": "migration",
+      "deps": [],
+      "acs": ["AC-07", "AC-08"],
+      "dod": "Staged migration docs/features/ui-ux-overhaul-and-guide/migrations/01_drop_warehouses_timezone.{up,down}.sql is promoted to live migrations/0054_drop_warehouses_timezone.{up,down}.sql; pnpm db:migrate -> pnpm db:rollback -> pnpm db:migrate passes 100%; timezone is removed from src/shared/db/schema/warehouses.ts and src/modules/warehouses/{domain,application,infrastructure,service.ts}; unit and integration tests for warehouses pass.",
+      "files_hint": [
+        "docs/features/ui-ux-overhaul-and-guide/migrations/01_drop_warehouses_timezone.up.sql",
+        "docs/features/ui-ux-overhaul-and-guide/migrations/01_drop_warehouses_timezone.down.sql",
+        "src/shared/db/schema/warehouses.ts",
+        "src/modules/warehouses/domain/validation.ts",
+        "src/modules/warehouses/application/ports.ts",
+        "src/modules/warehouses/application/warehouse-lifecycle.ts",
+        "src/modules/warehouses/infrastructure/warehouse-repository.ts",
+        "src/modules/warehouses/service.ts"
+      ],
+      "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t01-drop-warehouses-timezone-migration.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Refactor auth sign-up to 3 fields with pre-Better-Auth auto-username and OAuth allowlist",
+      "layer": "app",
+      "deps": [],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-05", "AC-06"],
+      "dod": "signUpSchema validates strictly email, password (>=8), and matching confirmPassword; signUpWithPassword generates deterministic collision-retried lowercase username (3-30 chars, fallback user, numeric suffix on collision) and displayName (<=32 chars) before calling Better Auth preserving bidirectional Google/credential email isolation; same-origin OAuth callback URL and canonical ?error= allowlists are enforced and covered by auth unit and integration tests.",
+      "files_hint": [
+        "src/modules/auth/domain/validation.ts",
+        "src/modules/auth/domain/username.ts",
+        "src/modules/auth/application/auth-session.ts",
+        "src/modules/auth/application/account-settings.ts",
+        "src/modules/auth/presentation/actions.ts",
+        "src/modules/auth/index.ts"
+      ],
+      "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t02-auth-three-field-signup-and-oauth-allowlist.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Extend shared UI primitives and add SettingsSectionCard",
+      "layer": "ui",
+      "deps": [],
+      "acs": ["AC-04", "AC-05", "AC-07", "AC-08", "AC-12"],
+      "dod": "ErrorAlert vertically centers its icon; ConfirmDialog supports opt-in hideCancel (default false) and >=44x44px pending-disabled X close button; FormDialog pins action footer to bottom and aligns multi-column wrapped-label inputs; SelectField avoids premature desktop text truncation with 0px mobile overflow; SettingsSectionCard is added, exported in src/shared/ui/index.ts, registered in docs/design-system.md, and verified by unit/contrast tests.",
+      "files_hint": [
+        "src/shared/ui/error-alert.tsx",
+        "src/shared/ui/confirm-dialog.tsx",
+        "src/shared/ui/form-dialog.tsx",
+        "src/shared/ui/select-field.tsx",
+        "src/shared/ui/settings-section-card.tsx",
+        "src/shared/ui/index.ts",
+        "docs/design-system.md"
+      ],
+      "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t03-extend-shared-ui-primitives-and-settings-card.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Standardize 6 operational modules to UTC and clean Sandbox Reset copy",
+      "layer": "app",
+      "deps": ["T1"],
+      "acs": ["AC-07", "AC-08"],
+      "dod": "Zero timezone references remain across inbound, inventory, outbound, audit, analytics, sandbox, and ~50 test fixtures; all calendar-day analytics and YYYY-MM-DD batch-expiry cutoffs evaluate deterministically in UTC with explicit UTC indicators; Sandbox Reset descriptions in messages/{uk,en}/analytics.json remove 95-day and timezone mentions; pnpm typecheck, unit, and integration suites pass.",
+      "files_hint": [
+        "src/shared/db/schema/warehouses.ts",
+        "src/modules/inbound/",
+        "src/modules/inventory/",
+        "src/modules/outbound/",
+        "src/modules/audit/",
+        "src/modules/analytics/",
+        "src/modules/sandbox/",
+        "messages/uk/analytics.json",
+        "messages/en/analytics.json"
+      ],
+      "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t04-standardize-six-modules-to-utc-and-clean-copy.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Register 13th guide i18n catalog, rename Recount Queue copy, and add guide domain filter",
+      "layer": "wiring",
+      "deps": ["T3"],
+      "acs": ["AC-13", "AC-14", "AC-15", "AC-16"],
+      "dod": "messages/{uk,en}/guide.json is registered as the 13th LOCALE_DOMAINS entry in src/shared/i18n/load-messages.ts with 100% uk/en key and placeholder parity passing messages-parity.test.ts; recount labels are renamed to Черга перерахунків / Контрольний перерахунок (Recount Queue / Stock Recount) across locale catalogs; src/modules/warehouses/domain/guide.ts filters System Guide chapters strictly by activeRole for all 9 roles; WORKSPACE_NAVIGATION_GROUPS exposes glossary in sidebar (ALL_ROLES) and guide in CommandPalette only (showInSidebar: false).",
+      "files_hint": [
+        "src/shared/i18n/load-messages.ts",
+        "src/shared/i18n/messages-parity.test.ts",
+        "messages/uk/guide.json",
+        "messages/en/guide.json",
+        "messages/uk/audit.json",
+        "messages/en/audit.json",
+        "messages/uk/tasks.json",
+        "messages/en/tasks.json",
+        "messages/uk/workspace.json",
+        "messages/en/workspace.json",
+        "src/modules/warehouses/domain/guide.ts",
+        "src/modules/warehouses/domain/roles.ts"
+      ],
+      "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t05-register-guide-i18n-recount-copy-and-role-filter.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Overhaul public pages, 1-step pricing modal, and compact skeleton-free auth screens",
+      "layer": "ui",
+      "deps": ["T2", "T3"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04"],
+      "dod": "SCR-01..SCR-03 deduplicate guest vs signed-in CTAs with hover/transition polish and 1-step SimulatedUpgradeDialog (no Cancel, centered icon, full-width primary CTA); SCR-04/SCR-05 render ~20% tighter AuthCard with hover back-arrow to landing, localized placeholders, 3-field SignUpForm, and removed (auth) loading.tsx files so uk/en switching has zero skeleton flash; unit/component tests pass.",
+      "files_hint": [
+        "src/shared/ui/auth-card.tsx",
+        "src/shared/ui/public-header.tsx",
+        "src/shared/ui/simulated-upgrade-dialog.tsx",
+        "src/app/[locale]/page.tsx",
+        "src/app/[locale]/features/page.tsx",
+        "src/app/[locale]/pricing/page.tsx",
+        "src/app/[locale]/(auth)/sign-in/loading.tsx",
+        "src/app/[locale]/(auth)/sign-up/loading.tsx",
+        "src/modules/auth/presentation/sign-in-form.tsx",
+        "src/modules/auth/presentation/sign-up-form.tsx",
+        "messages/uk/auth.json",
+        "messages/en/auth.json",
+        "messages/uk/public.json",
+        "messages/en/public.json"
+      ],
+      "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t06-overhaul-public-pricing-and-auth-screens.md",
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Upgrade viewport-locked WorkspaceShell, localStorage sidebar, and centered CommandPalette",
+      "layer": "ui",
+      "deps": ["T3", "T5"],
+      "acs": ["AC-10", "AC-11"],
+      "dod": "SCR-07 renders independent desktop sidebar/main scrolling, bottom-pinned user footer with Owner/active-role badge beneath name, hidden scrollbar with overflow fades, collapse/expand gestures (opposite logo, logo hover, resize single-click, empty-rail click), icon-only collapsed Account Settings, localStorage-persisted default-collapsed nav groups with active-route auto-expand, auto-closing collapsed rail popovers, right-aligned header Role Switcher, Online/Offline polling badge in both locales, and viewport-centered CommandPalette with Up/Down scrollIntoView; unit tests pass.",
+      "files_hint": [
+        "src/shared/ui/workspace-shell.tsx",
+        "src/shared/ui/command-palette.tsx",
+        "src/modules/warehouses/presentation/workspace-shell-client.tsx",
+        "src/modules/analytics/presentation/operational-overview-client.tsx"
+      ],
+      "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t07-upgrade-workspace-shell-and-command-palette.md",
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "Embed Account Settings in workspace shell with deterministic /account resolver and 0-warehouse fallback",
+      "layer": "ui",
+      "deps": ["T2", "T3", "T7"],
+      "acs": ["AC-05", "AC-06"],
+      "dod": "SCR-08 renders at src/app/[locale]/w/[warehouseId]/account/page.tsx inside WorkspaceShell using SettingsSectionCard with relocated Theme and Language switchers (removed from workspace header), zero Go-to-workspace button, route-aware Google link callbacks, and immediate sidebar footer name refresh; /[locale]/account deterministically resolves last active -> owned Custom -> first Seat -> Sandbox and falls back to SCR-09 standalone with Back-to-onboarding link strictly for 0-warehouse accounts preserving canonical error notices.",
+      "files_hint": [
+        "src/app/[locale]/w/[warehouseId]/account/page.tsx",
+        "src/app/[locale]/account/page.tsx",
+        "src/modules/auth/presentation/account-settings-client.tsx",
+        "src/modules/auth/presentation/actions.ts"
+      ],
+      "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t08-embed-account-settings-and-resolver.md",
+      "status": "todo"
+    },
+    {
+      "id": "T9",
+      "title": "Redesign Warehouse Settings with 9-role Switcher and timezone-free Onboarding",
+      "layer": "ui",
+      "deps": ["T1", "T3", "T4", "T7"],
+      "acs": ["AC-07", "AC-09"],
+      "dod": "SCR-06 Onboarding and SCR-10 Warehouse Settings have zero timezone inputs; SCR-10 uses SettingsSectionCard for Name and optional Address (System Administrator editable, read-only for other 8 roles), renders relocated Warehouse Switcher unconditionally for all 9 roles, restricts Sandbox Reset and Danger Zone visibility/execution strictly to Warehouse Owner using ConfirmDialog with hideCancel and >=44px pending-safe X, and retains Leave Warehouse for non-owners.",
+      "files_hint": [
+        "src/app/[locale]/w/[warehouseId]/settings/page.tsx",
+        "src/modules/warehouses/presentation/warehouse-settings-client.tsx",
+        "src/modules/warehouses/presentation/settings-posture.ts",
+        "src/modules/warehouses/presentation/onboarding-form.tsx",
+        "src/modules/warehouses/presentation/create-warehouse-dialog.tsx",
+        "src/modules/warehouses/presentation/onboarding-actions.ts",
+        "src/modules/warehouses/presentation/staff-actions.ts",
+        "src/modules/sandbox/presentation/sandbox-reset-dialog.tsx"
+      ],
+      "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t09-redesign-warehouse-settings-and-onboarding.md",
+      "status": "todo"
+    },
+    {
+      "id": "T10",
+      "title": "Fix Topology alphabetical 2-col Zone cards, left-aligned Bin table, and Inventory toolbar/filter",
+      "layer": "ui",
+      "deps": ["T3", "T4"],
+      "acs": ["AC-08", "AC-12", "AC-13"],
+      "dod": "SCR-11 renders Zones sorted alphabetically by code in 2 equal-width columns (>=768px) with click-to-filter synced to Zone selector, left-aligned Bin table headers/cells, and icon-only row actions with aria-label/tooltip; SCR-12 moves Ledger/Putaway/Allocation actions below page description, fixes Unplaced only text wrapping, and displays UTC indicator; SCR-13 renders renamed Recount Queue / Stock Recount labels; unit tests pass.",
+      "files_hint": [
+        "src/modules/topology/infrastructure/zone-repository.ts",
+        "src/modules/topology/presentation/topology-directory-client.tsx",
+        "src/modules/inventory/presentation/stock-list-client.tsx",
+        "src/modules/audit/presentation/recount-queue-client.tsx",
+        "src/modules/audit/presentation/blind-count-terminal-client.tsx"
+      ],
+      "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t10-fix-topology-inventory-and-recount-ui.md",
+      "status": "todo"
+    },
+    {
+      "id": "T11",
+      "title": "Build searchable 2-column WMS Glossary and role-scoped A-to-Z System Guide pages",
+      "layer": "ui",
+      "deps": ["T5", "T7"],
+      "acs": ["AC-13", "AC-14", "AC-15", "AC-16"],
+      "dod": "SCR-14 renders at /[locale]/w/[warehouseId]/glossary for all 9 roles with 2-col layout (>=768px), <=50ms zero-query case-insensitive search across titles/definitions/acronyms, zero-match empty state with 1-click reset, and Guide button; SCR-15 renders at .../glossary/guide dynamically filtered by live activeRole (full A-to-Z for Admin/Manager/Dispatcher; role-only chapters for 6 floor roles preserving Auditor secrecy); non-member warehouses return 404; unit/component tests pass.",
+      "files_hint": [
+        "src/app/[locale]/w/[warehouseId]/glossary/page.tsx",
+        "src/app/[locale]/w/[warehouseId]/glossary/guide/page.tsx",
+        "src/modules/warehouses/presentation/glossary-client.tsx",
+        "src/modules/warehouses/presentation/guide-client.tsx",
+        "src/modules/warehouses/index.ts"
+      ],
+      "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t11-build-wms-glossary-and-system-guide-pages.md",
+      "status": "todo"
+    },
+    {
+      "id": "T12",
+      "title": "Add desktop+mobile Playwright E2E coverage and run full CI verification gate",
+      "layer": "tests",
+      "deps": ["T4", "T6", "T7", "T8", "T9", "T10", "T11"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12", "AC-13", "AC-14", "AC-15", "AC-16"],
+      "dod": "New tests/e2e/ui-ux-overhaul-and-guide.spec.ts and updated existing E2E specs verify all 16 ACs in uk and en on desktop (1280x800) and mobile (390x844) including CLS <= 0.1, 0px horizontal overflow, touch targets >=44px / >=32px, <=50ms glossary filter with 0 network requests, and WCAG AA contrast; pnpm typecheck, pnpm lint, pnpm test:unit, db:migrate -> db:rollback -> db:migrate, pnpm test:integration, pnpm build, and pnpm test:e2e all pass 100%.",
+      "files_hint": [
+        "tests/e2e/ui-ux-overhaul-and-guide.spec.ts",
+        "tests/e2e/landing-pricing-brand.spec.ts",
+        "tests/e2e/workspace-route-render.spec.ts",
+        "tests/e2e/warehouse-topology.spec.ts",
+        "tests/e2e/cycle-counts-audit.spec.ts",
+        "src/shared/ui/contrast.test.ts"
+      ],
+      "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t12-e2e-verification-and-full-ci-gate.md",
+      "status": "todo"
+    }
+  ]
+}
