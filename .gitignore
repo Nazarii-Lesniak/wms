@@ -27,3 +27,8 @@ test-results/
 # Misc
 *.tsbuildinfo
 .DS_Store
+
+# Vercel
+.vercel
+.env*
+!.env.example
