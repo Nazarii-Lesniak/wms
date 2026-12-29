@@ -1,7 +1,19 @@
 {
   "name": "wms",
   "version": "0.1.0",
+  "description": "Bilingual (UK/EN) warehouse management system for small rack warehouses — from receiving to shipping.",
   "private": true,
+  "license": "MIT",
+  "author": {
+    "name": "Nazarii Lesniak",
+    "email": "nazarii.lesniak@gmail.com",
+    "url": "https://nazarii-lesniak-dev.vercel.app/en"
+  },
+  "homepage": "https://rackloop.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nazarii-Lesniak/wms.git"
+  },
   "type": "module",
   "engines": {
     "node": "26.x",
