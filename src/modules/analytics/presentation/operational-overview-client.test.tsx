@@ -183,8 +183,8 @@ describe("T18: SCR-04 Operational Overview UI and 9s/90s idle-gated polling", ()
       shortcuts: [{ key: "open_recount_queue", href: "/w/wh-1/audit?tab=recounts" }],
     });
 
-    expect(html).toContain("Blind Recount Queue");
-    expect(html).toContain("Resume Blind Recount");
+    expect(html).toContain("Recount Queue");
+    expect(html).toContain("Resume Stock Recount");
     expect(html).not.toContain("Stocked active SKUs");
     expect(html).not.toContain("Pending Adjustments");
     expect(html).not.toContain("Short-Pick Holds");

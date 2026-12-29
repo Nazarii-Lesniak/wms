@@ -23,7 +23,7 @@
     },
     "nav": {
       "campaigns": "Count Campaigns",
-      "recounts": "Blind Recount Queue",
+      "recounts": "Recount Queue",
       "adjustments": "Discrepancy Adjustments"
     },
     "campaigns": {
@@ -69,13 +69,13 @@
       }
     },
     "recounts": {
-      "title": "Blind Recount Queue",
+      "title": "Recount Queue",
       "claimButton": "Claim Task",
       "resumeButton": "Resume Count",
       "reclaimButton": "Reclaim Task",
       "reclaimDescription": "Reclaiming returns the task to Open, clears unsubmitted drafts, and keeps the Bin Hold active.",
-      "reclaimedToast": "Blind recount task reclaimed.",
-      "emptyDescription": "No blind recount tasks in queue.",
+      "reclaimedToast": "Stock recount task reclaimed.",
+      "emptyDescription": "No stock recount tasks in queue.",
       "columnTask": "Recount Task",
       "scanBinPrompt": "Confirm Bin Address",
       "scanSkuPrompt": "Scan SKU / Packaging / Batch QR",

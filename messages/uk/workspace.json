@@ -40,7 +40,8 @@
         "audit": "Інвентаризація",
         "analytics": "Аналітика",
         "staff": "Персонал і запрошення",
-        "settings": "Налаштування складу"
+        "settings": "Налаштування складу",
+        "glossary": "Довідник"
       }
     }
   },
@@ -110,8 +111,9 @@
     "items": {
       "inventoryLedger": "Журнал руху товарів",
       "putawayRules": "Правила розміщення",
-      "auditRecounts": "Сліпі перерахунки",
-      "auditAdjustments": "Коригування залишків"
+      "auditRecounts": "Черга перерахунків",
+      "auditAdjustments": "Коригування залишків",
+      "systemGuide": "Посібник системи"
     },
     "aliases": {
       "overview": "огляд головна дашборд демо-склад overview home dashboard demo warehouse",
@@ -126,11 +128,13 @@
       "inventoryLedger": "журнал руху товарів історія переміщень stock movement ledger",
       "putawayRules": "правила розміщення putaway rules",
       "audit": "інвентаризація циклічна інвентаризація перерахунок аудит audit cycle count",
-      "auditRecounts": "сліпий перерахунок нестача при відборі recount blind short-pick",
+      "auditRecounts": "черга перерахунків контрольний перерахунок нестача при відборі recount stock recount short-pick",
       "auditAdjustments": "коригування залишків списання та надлишки розбіжності discrepancy adjustment",
       "analytics": "аналітика звіти abc неліквідні залишки заповненість analytics dead stock fill rate",
       "staff": "персонал команда запрошення ролі учасники staff members",
-      "settings": "налаштування вийти зі складу видалити власний склад settings leave custom warehouse"
+      "settings": "налаштування вийти зі складу видалити власний склад settings leave custom warehouse",
+      "glossary": "довідник терміни глосарій wms glossary sku asn fefo fifo",
+      "systemGuide": "посібник системи інструкція довідка system guide workflow"
     }
   }
 }

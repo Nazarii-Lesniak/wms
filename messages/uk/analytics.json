@@ -45,16 +45,16 @@
     "myActiveWork": "Моє активне завдання / візок",
     "cartItemsSummary": "{count} од. у візку",
     "noActiveWork": "Немає активного завдання чи товару у візку",
-    "auditorTitle": "Черга сліпих перерахунків",
+    "auditorTitle": "Черга перерахунків",
     "auditorQueued": "У черзі на перерахунок",
     "auditorInProgress": "У моїй роботі",
     "auditorActiveBin": "Активна комірка перерахунку: {barcode}",
-    "resumeRecount": "Продовжити сліпий перерахунок",
+    "resumeRecount": "Продовжити контрольний перерахунок",
     "taskTypes": {
       "putaway": "Розміщення",
       "pick": "Відбір",
       "putback": "Повернення на полицю",
-      "blind_recount": "Сліпий перерахунок"
+      "blind_recount": "Контрольний перерахунок"
     },
     "taskStatuses": {
       "open": "Відкрите",
@@ -79,7 +79,7 @@
       "check_orders": "Перевірка замовлень",
       "pack_orders": "Пакування замовлень",
       "load_orders": "Відвантаження замовлень",
-      "open_recount_queue": "Черга сліпих перерахунків"
+      "open_recount_queue": "Черга перерахунків"
     },
     "queueLabels": {
       "draftAsnCount": "Чернетки поставок",

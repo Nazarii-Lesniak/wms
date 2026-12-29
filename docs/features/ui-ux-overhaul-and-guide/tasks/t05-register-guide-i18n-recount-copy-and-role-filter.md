@@ -21,8 +21,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T5 — Register 13th guide i18n catalog, rename Recount Queue copy, and add guide domain filter

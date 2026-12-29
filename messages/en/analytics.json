@@ -45,16 +45,16 @@
     "myActiveWork": "My Active Task / Cart",
     "cartItemsSummary": "{count} item(s) in cart",
     "noActiveWork": "No active task or cart items",
-    "auditorTitle": "Blind Recount Queue",
-    "auditorQueued": "Queued Blind Recounts",
+    "auditorTitle": "Recount Queue",
+    "auditorQueued": "Queued Stock Recounts",
     "auditorInProgress": "In Progress by Me",
     "auditorActiveBin": "Active Recount Bin: {barcode}",
-    "resumeRecount": "Resume Blind Recount",
+    "resumeRecount": "Resume Stock Recount",
     "taskTypes": {
       "putaway": "Putaway",
       "pick": "Pick",
       "putback": "Putback",
-      "blind_recount": "Blind Recount"
+      "blind_recount": "Stock Recount"
     },
     "taskStatuses": {
       "open": "Open",

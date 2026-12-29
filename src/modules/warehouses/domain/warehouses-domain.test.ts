@@ -5,6 +5,14 @@ import {
   resolveActiveWorkBanner,
 } from "./active-work-port";
 import {
+  FULL_GUIDE_CHAPTER_IDS,
+  filterGlossaryEntries,
+  GLOSSARY_TERM_ACRONYMS,
+  GLOSSARY_TERM_IDS,
+  getVisibleGuideChapterIds,
+  resolveSystemGuideScope,
+} from "./guide";
+import {
   canCreateOwnedWarehouse,
   canLeaveWarehouse,
   canModifyMemberRoles,
@@ -16,6 +24,7 @@ import {
 import {
   canActivateRole,
   clampActiveRole,
+  getVisibleCommandPaletteItems,
   getVisibleNavigationGroups,
   OPERATIONAL_ROLES,
   resolveHighestPriorityRole,
@@ -81,7 +90,12 @@ describe("T4: warehouses domain roles, quotas, invariants, and ActiveWorkProvide
     expect(pickerGroups.map((g) => g.key)).toContain("operations");
     const pickerAdminItems =
       pickerGroups.find((g) => g.key === "administration")?.items.map((item) => item.key) ?? [];
-    expect(pickerAdminItems).toEqual(["settings"]);
+    expect(pickerAdminItems).toEqual(["settings", "glossary"]);
+    expect(pickerAdminItems).not.toContain("guide");
+
+    const pickerPaletteKeys = getVisibleCommandPaletteItems("picker").map((item) => item.key);
+    expect(pickerPaletteKeys).toContain("glossary");
+    expect(pickerPaletteKeys).toContain("guide");
 
     for (const role of OPERATIONAL_ROLES) {
       const inventoryGroup = getVisibleNavigationGroups(role).find((g) => g.key === "inventory");
@@ -196,5 +210,39 @@ describe("T4: warehouses domain roles, quotas, invariants, and ActiveWorkProvide
     const auditItem = inventoryGroup?.items.find((i) => i.key === "audit");
     expect(auditItem?.availableInStep2).toBe(true);
     expect(auditItem?.allowedRoles).toEqual(OPERATIONAL_ROLES);
+  });
+
+  it("scopes System Guide chapters strictly by live activeRole for all 9 roles and filters Glossary entries case-insensitively", () => {
+    for (const fullRole of ["system_administrator", "warehouse_manager", "wms_operator"] as const) {
+      expect(resolveSystemGuideScope(fullRole)).toBe("full_a_to_z");
+      expect(getVisibleGuideChapterIds(fullRole)).toEqual(FULL_GUIDE_CHAPTER_IDS);
+    }
+
+    const floorExpectations = [
+      ["receiver", "role_receiver"],
+      ["picker", "role_picker"],
+      ["checker", "role_checker"],
+      ["packer", "role_packer"],
+      ["loader", "role_loader"],
+      ["inventory_auditor", "role_inventory_auditor"],
+    ] as const;
+
+    for (const [role, expectedChapter] of floorExpectations) {
+      expect(resolveSystemGuideScope(role)).toBe("role_specific");
+      expect(getVisibleGuideChapterIds(role)).toEqual([expectedChapter]);
+    }
+
+    const entries = GLOSSARY_TERM_IDS.map((id) => ({
+      id,
+      term: id === "fefo" ? "FEFO" : id,
+      definition: id === "asn" ? "Вхідна поставка від постачальника" : `Definition of ${id}`,
+      acronyms: GLOSSARY_TERM_ACRONYMS[id],
+    }));
+
+    expect(filterGlossaryEntries(entries, "").length).toBe(GLOSSARY_TERM_IDS.length);
+    expect(filterGlossaryEntries(entries, "fefo").some((e) => e.id === "fefo")).toBe(true);
+    expect(filterGlossaryEntries(entries, "ASN").some((e) => e.id === "asn")).toBe(true);
+    expect(filterGlossaryEntries(entries, "постачальника").some((e) => e.id === "asn")).toBe(true);
+    expect(filterGlossaryEntries(entries, "zzz_no_match_zzz")).toHaveLength(0);
   });
 });

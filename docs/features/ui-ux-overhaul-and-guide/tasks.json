@@ -101,7 +101,7 @@
         "src/modules/warehouses/domain/roles.ts"
       ],
       "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t05-register-guide-i18n-recount-copy-and-role-filter.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T6",

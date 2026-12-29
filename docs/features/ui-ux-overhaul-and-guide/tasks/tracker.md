@@ -11,7 +11,7 @@
 | T2 | Refactor auth sign-up to 3 fields with pre-Better-Auth auto-username and OAuth allowlist | app | Nazarii Lesniak | M | — | done | COMMIT |
 | T3 | Extend shared UI primitives and add SettingsSectionCard | ui | Nazarii Lesniak | M | — | done | COMMIT |
 | T4 | Standardize 6 operational modules to UTC and clean Sandbox Reset copy | app | Nazarii Lesniak | L | T1 | done | COMMIT |
-| T5 | Register 13th guide i18n catalog, rename Recount Queue copy, and add guide domain filter | wiring | Nazarii Lesniak | M | T3 | todo | — |
+| T5 | Register 13th guide i18n catalog, rename Recount Queue copy, and add guide domain filter | wiring | Nazarii Lesniak | M | T3 | done | COMMIT |
 | T6 | Overhaul public pages, 1-step pricing modal, and compact skeleton-free auth screens | ui | Nazarii Lesniak | M | T2, T3 | todo | — |
 | T7 | Upgrade viewport-locked WorkspaceShell, localStorage sidebar, and centered CommandPalette | ui | Nazarii Lesniak | L | T3, T5 | todo | — |
 | T8 | Embed Account Settings in workspace shell with deterministic /account resolver and 0-warehouse fallback | ui | Nazarii Lesniak | M | T2, T3, T7 | todo | — |
