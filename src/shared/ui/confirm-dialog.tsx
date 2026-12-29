@@ -24,6 +24,7 @@ export interface ConfirmDialogProps {
   readonly pending?: boolean;
   readonly confirmDisabled?: boolean;
   readonly mobileSheet?: boolean;
+  readonly hideCancel?: boolean;
   readonly onConfirm?: (typedConfirmation: string) => void;
 }
 
@@ -41,6 +42,7 @@ export function ConfirmDialog({
   pending = false,
   confirmDisabled = false,
   mobileSheet = false,
+  hideCancel = false,
   onConfirm,
 }: ConfirmDialogProps) {
   const [typedValue, setTypedValue] = useState("");
@@ -49,6 +51,9 @@ export function ConfirmDialog({
     requiredText === undefined ? true : isConfirmationNameMatched(requiredText, typedValue);
 
   function handleOpenChange(nextOpen: boolean) {
+    if (pending && !nextOpen) {
+      return;
+    }
     if (!nextOpen) {
       setTypedValue("");
     }
@@ -66,15 +71,16 @@ export function ConfirmDialog({
               : "fixed top-1/2 left-1/2 z-50 max-h-[90vh] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-6 shadow-xl focus:outline-none"
           }
         >
-          <div className="mb-4 flex items-start justify-between gap-3">
+          <div className="mb-4 flex items-center justify-between gap-3">
             <Dialog.Title className="text-lg font-semibold text-[var(--color-ink)]">
               {title}
             </Dialog.Title>
             <Dialog.Close asChild>
               <button
                 type="button"
+                disabled={pending}
                 aria-label={cancelLabel}
-                className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-muted)]"
+                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-ink-muted)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)] disabled:pointer-events-none disabled:opacity-50"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -102,17 +108,20 @@ export function ConfirmDialog({
 
           {onConfirm ? (
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button
-                variant="secondary"
-                onClick={() => handleOpenChange(false)}
-                disabled={pending}
-              >
-                {cancelLabel}
-              </Button>
+              {!hideCancel ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => handleOpenChange(false)}
+                  disabled={pending}
+                >
+                  {cancelLabel}
+                </Button>
+              ) : null}
               <Button
                 variant={confirmVariant}
                 pending={pending}
                 disabled={!canConfirm || confirmDisabled}
+                fullWidth={hideCancel}
                 onClick={() => onConfirm(typedValue)}
               >
                 {confirmLabel}

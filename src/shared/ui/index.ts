@@ -74,6 +74,11 @@ export {
 } from "./role-checkbox-group";
 export { SelectField, type SelectFieldProps, type SelectOption } from "./select-field";
 export {
+  SettingsSectionCard,
+  type SettingsSectionCardProps,
+  type SettingsSectionCardVariant,
+} from "./settings-section-card";
+export {
   reduceSimulatedUpgradeStep,
   SimulatedUpgradeDialog,
   type SimulatedUpgradeDialogProps,

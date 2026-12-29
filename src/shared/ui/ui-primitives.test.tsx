@@ -17,6 +17,8 @@ import {
   PageSkeleton,
   pickSimulateScanCandidate,
   RoleCheckboxGroup,
+  SelectField,
+  SettingsSectionCard,
   StatusBadge,
   TextField,
   Toast,
@@ -57,6 +59,8 @@ describe("T11: 13 shared UI primitives and design-system registration", () => {
     );
     expect(alertHtml).toContain('role="alert"');
     expect(alertHtml).toContain("Invalid credentials");
+    expect(alertHtml).toContain("items-center");
+    expect(alertHtml).not.toContain("mt-0.5 h-4 w-4");
   });
 
   it("enforces case-sensitive verbatim confirmation matching for ConfirmDialog", () => {
@@ -134,6 +138,7 @@ describe("T11: 13 shared UI primitives and design-system registration", () => {
       "RoleCheckboxGroup",
       "ConfirmDialog",
       "Toast",
+      "SettingsSectionCard",
     ];
     for (const name of required) {
       expect(designSystem, `Missing ${name} in docs/design-system.md`).toContain(`\`${name}\``);
@@ -172,5 +177,31 @@ describe("T11: 13 shared UI primitives and design-system registration", () => {
     expect(matchBarcodeScanOption(options, "01-1-b")?.id).toBe("bin-2");
     expect(matchBarcodeScanOption(options, "UNKNOWN-BIN")).toBeNull();
     expect(pickSimulateScanCandidate(options, "bin-1")?.id).toBe("bin-2");
+  });
+
+  it("renders SettingsSectionCard with footer guidance/action and SelectField with mobile overflow protection", () => {
+    const cardHtml = renderToStaticMarkup(
+      <SettingsSectionCard
+        title="Warehouse Profile"
+        description="Update warehouse name and address."
+        footerGuidance="Visible to all warehouse members."
+        footerAction={<Button>Save</Button>}
+      >
+        <SelectField
+          label="Zone"
+          options={[{ value: "z1", label: "Very Long Ukrainian Zone Name — Storage A" }]}
+        />
+      </SettingsSectionCard>,
+    );
+    expect(cardHtml).toContain("Warehouse Profile");
+    expect(cardHtml).toContain("Visible to all warehouse members.");
+    expect(cardHtml).toContain("max-w-full");
+
+    const dangerCardHtml = renderToStaticMarkup(
+      <SettingsSectionCard title="Danger Zone" variant="danger">
+        <p>Irreversible action</p>
+      </SettingsSectionCard>,
+    );
+    expect(dangerCardHtml).toContain("text-[var(--color-danger)]");
   });
 });

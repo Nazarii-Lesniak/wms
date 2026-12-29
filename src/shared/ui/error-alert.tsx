@@ -26,8 +26,8 @@ export function ErrorAlert({ variant = "error", title, message, action }: ErrorA
       role="alert"
       className={`flex flex-col gap-2 rounded-[var(--radius-md)] border px-3.5 py-3 text-sm ${STYLES[variant]}`}
     >
-      <div className="flex items-start gap-2.5">
-        <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <div className="flex items-center gap-2.5">
+        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
         <div className="min-w-0 flex-1 space-y-1">
           {title ? <p className="font-semibold">{title}</p> : null}
           <p className="break-words leading-snug">{message}</p>
