@@ -61,11 +61,21 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
       await page.getByRole("button", { name: "Розгорнути меню" }).click();
     }
 
-    // Switch language to English and verify theme toggle + 0px overflow.
-    await page.click('a[aria-label="Мова"]');
-    await page.waitForURL("**/en/w/*", { timeout: 15_000 });
+    const currentUkUrl = page.url();
+    const warehouseBaseUk = currentUkUrl.split("?")[0]?.replace(/\/$/, "") ?? currentUkUrl;
+
+    // Switch language to English and verify theme toggle via embedded Account Settings (SCR-08, AC-05).
+    await page.goto(`${warehouseBaseUk}/account`);
+    await page.getByRole("link", { name: "EN" }).click();
+    await page.waitForURL("**/en/w/*/account", { timeout: 15_000 });
     await assertNoOverflow();
-    await page.click('button[aria-label="Theme"]');
+    await page
+      .getByRole("button", { name: /Dark|Light|Theme/i })
+      .first()
+      .click();
+
+    const warehouseBase = page.url().replace(/\/account(?:\?.*)?$/, "");
+    await page.goto(warehouseBase);
 
     // Switch active role via Role Switcher to Picker and back to System Administrator (AC-10).
     const roleSelect = page.locator("#role-switcher-select");
@@ -74,32 +84,24 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
     await roleSelect.selectOption("system_administrator");
     await expect(roleSelect).toHaveValue("system_administrator");
 
-    const currentUrl = page.url();
-    const warehouseBase = currentUrl.split("?")[0]?.replace(/\/$/, "") ?? currentUrl;
-
     // SCR-01 authenticated redirect away from /en/sign-in (AC-01).
     await page.goto("/en/sign-in");
     await page.waitForURL("**/en/w/*", { timeout: 15_000 });
 
-    // SCR-10 Create Warehouse dialog displays 1-warehouse Free-tier cap (AC-06).
-    if (isMobileProject) {
-      await page.getByRole("button", { name: "Open menu" }).click();
-    }
+    // SCR-10 Create Warehouse dialog inside Warehouse Settings displays 1-warehouse Free-tier cap (AC-07, AC-09).
+    await page.goto(`${warehouseBase}/settings`);
     await page.locator('button[aria-label="Warehouse switcher"]:visible').click();
     await page.getByRole("menuitem", { name: "Create Custom Warehouse" }).click();
     const createDialog = page.getByRole("dialog", { name: "Create Custom Warehouse" });
     await expect(createDialog).toContainText("1 owned Custom Warehouse");
-    await createDialog.getByRole("button", { name: "Cancel" }).click();
-    if (isMobileProject) {
-      await page.getByRole("button", { name: "Close" }).click();
-    }
+    await createDialog.getByRole("button", { name: "Close" }).click();
 
-    // SCR-06 Module placeholder + SCR-09 Account Settings (Pricing link, profile edit, password change).
+    // SCR-06 Module placeholder + SCR-08 embedded Account Settings (Pricing link, profile edit, password change).
     await page.goto(`${warehouseBase}/inbound`);
     await expect(page.locator("h1")).toContainText("Inbound");
     await page.goto("/en/account");
     await expect(page.locator('a[href="/en/pricing"]')).toBeVisible();
-    await page.locator('input[value="Олена Тест"]').fill("Olena Updated");
+    await page.getByLabel("Display name").fill("Olena Updated");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Profile updated.")).toBeVisible();
     await page.getByLabel("Current password").fill("Password123!");

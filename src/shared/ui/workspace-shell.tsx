@@ -61,7 +61,9 @@ function findActiveGroupKeys(navGroups: readonly ShellNavGroup[]): readonly stri
     .map((group) => group.key);
 }
 
-function buildInitialExpandedGroups(navGroups: readonly ShellNavGroup[]): Record<string, boolean> {
+export function buildInitialExpandedGroups(
+  navGroups: readonly ShellNavGroup[],
+): Record<string, boolean> {
   const activeKeys = new Set(findActiveGroupKeys(navGroups));
   return Object.fromEntries(navGroups.map((group) => [group.key, activeKeys.has(group.key)]));
 }

@@ -70,8 +70,44 @@ test.describe("UI/UX Overhaul, Timezone Retirement, Glossary & System Guide (AC-
     await page.waitForURL(/\/en\/w\/[0-9a-f-]+$/, { timeout: 20_000 });
     const warehousePath = new URL(page.url()).pathname;
 
-    // AC-10: Online/Offline polling indicator
+    // AC-10: Online/Offline polling indicator + desktop shell persistence & collapse/expand
     await expect(page.locator("main")).toContainText(/Online|Offline/);
+    if (!isMobile) {
+      const aside = page.locator("aside").first();
+      await expect(aside).toContainText("Owner");
+      await page.getByRole("button", { name: "Collapse sidebar" }).click();
+      await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+      const storedAfterCollapse = await page.evaluate(() =>
+        window.localStorage.getItem("rackloop.sidebar.v1"),
+      );
+      expect(storedAfterCollapse).toContain('"collapsed":true');
+      await page.reload();
+      await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+      await page.getByRole("button", { name: "Expand sidebar" }).click();
+      await expect(page.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
+    }
+
+    // AC-11: Centered CommandPalette, keyboard ArrowDown scrollIntoView, and Glossary/Guide/Recount entries
+    await page.keyboard.press("Control+k");
+    const paletteDialog = page.getByRole("dialog", { name: /Command Palette/i });
+    await expect(paletteDialog).toBeVisible();
+    const viewport = page.viewportSize();
+    const paletteBox = await paletteDialog.boundingBox();
+    if (viewport && paletteBox) {
+      const paletteCenterY = paletteBox.y + paletteBox.height / 2;
+      expect(Math.abs(paletteCenterY - viewport.height / 2)).toBeLessThan(viewport.height * 0.2);
+    }
+    const paletteInput = paletteDialog.locator("input").first();
+    await paletteInput.press("ArrowDown");
+    await paletteInput.press("ArrowDown");
+    await paletteInput.fill("Glossary");
+    await expect(paletteDialog).toContainText("WMS Glossary");
+    await paletteInput.fill("System Guide");
+    await expect(paletteDialog).toContainText("System Guide");
+    await paletteInput.fill("Recount Queue");
+    await expect(paletteDialog).toContainText("Recount Queue");
+    await page.keyboard.press("Escape");
+    await expect(paletteDialog).toHaveCount(0);
 
     // AC-05: Deterministic /en/account redirects into embedded workspace shell without Go to workspace button
     await page.goto("/en/account");
