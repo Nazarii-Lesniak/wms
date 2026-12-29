@@ -157,12 +157,10 @@ export function wrapAuthHttpHandler(innerHandler: AuthHttpHandler): AuthHttpHand
 
         if (typeof callbackUrl !== "string" || !isAllowedAccountCallbackPath(callbackUrl)) {
           return Response.json(
-            {
-              error: createAppError(
-                "VALIDATION_ERROR",
-                "Callback URL must be an in-app Account Settings path.",
-              ),
-            },
+            createAppError(
+              "VALIDATION_ERROR",
+              "Callback URL must be an in-app Account Settings path.",
+            ),
             { status: 400 },
           );
         }
@@ -172,12 +170,10 @@ export function wrapAuthHttpHandler(innerHandler: AuthHttpHandler): AuthHttpHand
           (typeof errorCallbackUrl !== "string" || !isAllowedAccountCallbackPath(errorCallbackUrl))
         ) {
           return Response.json(
-            {
-              error: createAppError(
-                "VALIDATION_ERROR",
-                "Error callback URL must be an in-app Account Settings path.",
-              ),
-            },
+            createAppError(
+              "VALIDATION_ERROR",
+              "Error callback URL must be an in-app Account Settings path.",
+            ),
             { status: 400 },
           );
         }

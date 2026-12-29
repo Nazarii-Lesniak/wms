@@ -335,6 +335,9 @@ describe("T7: auth application use cases", () => {
       }),
     );
     expect(badCallbackResponse.status).toBe(400);
+    const badCallbackBody = (await badCallbackResponse.json()) as Record<string, unknown>;
+    expect(badCallbackBody).toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(badCallbackBody).not.toHaveProperty("error");
     expect(innerPost).not.toHaveBeenCalled();
 
     const badErrorCallbackResponse = await handler.POST(
@@ -349,6 +352,9 @@ describe("T7: auth application use cases", () => {
       }),
     );
     expect(badErrorCallbackResponse.status).toBe(400);
+    const badErrorCallbackBody = (await badErrorCallbackResponse.json()) as Record<string, unknown>;
+    expect(badErrorCallbackBody).toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(badErrorCallbackBody).not.toHaveProperty("error");
     expect(innerPost).not.toHaveBeenCalled();
 
     const validResponse = await handler.POST(
