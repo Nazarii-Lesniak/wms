@@ -118,6 +118,7 @@ export async function updateProfileAction(input: {
     };
   }
   revalidatePath("/[locale]/account", "page");
+  revalidatePath("/[locale]/w/[warehouseId]", "layout");
   return { ok: true, saved: true };
 }
 
@@ -141,5 +142,6 @@ export async function updatePasswordAction(input: {
     };
   }
   revalidatePath("/[locale]/account", "page");
+  revalidatePath("/[locale]/w/[warehouseId]", "layout");
   return { ok: true, saved: true };
 }

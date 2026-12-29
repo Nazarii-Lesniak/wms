@@ -43,7 +43,12 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
     if (ownedCustom) {
       return ownedCustom.warehouse.id;
     }
-    return accessible.items[0]?.warehouse.id ?? null;
+    const firstActiveSeat = accessible.items.find((item) => !item.warehouse.isSandbox);
+    if (firstActiveSeat) {
+      return firstActiveSeat.warehouse.id;
+    }
+    const sandbox = accessible.items.find((item) => item.warehouse.isSandbox);
+    return sandbox?.warehouse.id ?? null;
   }
 
   return {

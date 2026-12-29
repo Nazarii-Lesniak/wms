@@ -159,7 +159,7 @@
         "src/modules/auth/presentation/actions.ts"
       ],
       "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t08-embed-account-settings-and-resolver.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T9",

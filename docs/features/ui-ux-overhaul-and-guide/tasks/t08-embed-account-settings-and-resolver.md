@@ -13,8 +13,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T8 — Embed Account Settings in workspace shell with deterministic /account resolver and 0-warehouse fallback

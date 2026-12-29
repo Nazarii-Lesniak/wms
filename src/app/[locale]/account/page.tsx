@@ -5,6 +5,7 @@ import {
   getCurrentAccount,
   getSession,
   resolveAccountOAuthErrorKey,
+  sanitizeCanonicalAccountError,
 } from "@/modules/auth";
 import {
   countOwnedCustomWarehouses,
@@ -29,23 +30,30 @@ export default async function AccountSettingsPage({
     redirect(`/${locale}/sign-in`);
   }
 
-  const [accountOutcome, ownedCount, landing] = await Promise.all([
+  const landing = await resolvePostLoginLanding(
+    session.user.id,
+    session.user.lastVisitedWarehouseId,
+  );
+  const canonicalError = sanitizeCanonicalAccountError(query.error);
+
+  if (landing.nextWarehouseId) {
+    const errorSuffix = canonicalError ? `?error=${encodeURIComponent(canonicalError)}` : "";
+    redirect(`/${locale}/w/${landing.nextWarehouseId}/account${errorSuffix}`);
+  }
+
+  const [accountOutcome, ownedCount] = await Promise.all([
     getCurrentAccount(session.user.id),
     countOwnedCustomWarehouses(session.user.id),
-    resolvePostLoginLanding(session.user.id, session.user.lastVisitedWarehouseId),
   ]);
 
   if (!accountOutcome.ok) {
     redirect(`/${locale}/sign-in`);
   }
 
-  const backHref = landing.nextWarehouseId
-    ? `/${locale}/w/${landing.nextWarehouseId}`
-    : `/${locale}/onboarding`;
-
   return (
     <AccountSettingsClient
       locale={locale}
+      mode="standalone"
       email={accountOutcome.value.user.email}
       initialDisplayName={accountOutcome.value.user.displayName}
       initialUsername={accountOutcome.value.user.username}
@@ -53,8 +61,8 @@ export default async function AccountSettingsPage({
       hasGoogleProvider={accountOutcome.value.linkedProviders.includes("google")}
       ownedWarehousesCount={ownedCount}
       ownedWarehousesLimit={FREE_TIER_QUOTAS.maxOwnedCustomWarehouses}
-      backHref={backHref}
-      initialOAuthErrorKey={resolveAccountOAuthErrorKey(query.error)}
+      backHref={`/${locale}/onboarding`}
+      initialOAuthErrorKey={resolveAccountOAuthErrorKey(canonicalError)}
     />
   );
 }

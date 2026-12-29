@@ -260,9 +260,26 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
       nextWarehouseId: W1_ID,
     });
 
-    // Branch 4: invited-only user -> returns earliest accessible warehouse.
+    // Branch 4: active invited Seat takes priority over Sandbox Warehouse (AC-05).
     vi.mocked(ports.warehouses.listAccessibleWarehouses).mockResolvedValueOnce({
       items: [
+        {
+          warehouse: {
+            id: W1_ID,
+            ownerId: U1_ID,
+            name: "Sandbox Warehouse",
+            address: null,
+            isSandbox: true,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+          membership: {
+            id: M1_ID,
+            isOwner: true,
+            grantedRoles: ["system_administrator"],
+            activeRole: "warehouse_manager",
+          },
+        },
         {
           warehouse: {
             id: W2_ID,
