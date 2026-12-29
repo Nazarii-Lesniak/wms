@@ -233,6 +233,391 @@ sequenceDiagram
     end
 ```
 
+### US-01: Register, Sign In, and Switch Locale on Auth Screens
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+    participant X as <external-system>
+
+    Note over U,UI: Precondition: Public Visitor opens SCR-04 Sign-In or SCR-05 Registration in uk or en
+    opt Back to home or locale switch
+        U->>UI: Click back-to-home arrow or switch locale uk/en
+        UI-->>U: Return to SCR-01 Landing or re-render compact auth screen without skeleton flash
+    end
+    alt Three-field credential registration on SCR-05
+        U->>UI: Submit email, password, and confirm password
+        UI->>S: Submit credential registration request
+        S->>S: Validate email format, password length, and confirmation match
+        alt Validation error
+            S-->>UI: Return localized field validation errors
+            UI-->>U: Show plain-language inline errors without raw internal codes
+        else Valid registration payload
+            S->>D: Check existing email identity and candidate normalized username prefix
+            D-->>S: Identity lookup and availability result
+            alt Email owned by Google sign-in or existing account
+                S-->>UI: Reject registration with identity-isolation or duplicate-email notice
+                UI-->>U: Guide user to sign in via Google or existing credentials
+            else New eligible email
+                S->>S: Retry normalized prefix with numeric suffix on username collision and derive display name
+                S->>D: Create credential account and authenticated session
+                Note over S,D: persists users, accounts, sessions (informs data-model unique email and username indexes)
+                D-->>S: Persisted user and session
+                S-->>UI: Return authenticated session for zero-warehouse onboarding
+                UI-->>U: Navigate to SCR-06 Warehouse Onboarding
+            end
+        end
+    else Sign-in with email or username and password or Google on SCR-04
+        U->>UI: Submit email or username with password, or trigger Google sign-in
+        alt Google external sign-in
+            UI->>S: Start external sign-in
+            S->>X: Exchange external identity grant
+            X-->>S: Verified external email profile
+            S->>D: Look up account by email and linked provider
+            D-->>S: Account lookup result
+            alt Unlinked unverified password account exists
+                S-->>UI: Block silent merge with guidance to sign in with password and link in SCR-08
+                UI-->>U: Show identity-isolation guidance
+            else Allowed new or linked external account
+                S->>D: Upsert external user and create session
+                Note over S,D: persists users, accounts, sessions (informs data-model unique email and provider indexes)
+                D-->>S: Persisted session and active warehouse memberships
+                S-->>UI: Route to SCR-07 if memberships exist else SCR-06
+                UI-->>U: Render target workspace or onboarding screen
+            end
+        else Password sign-in
+            UI->>S: Verify case-insensitive email or username and password
+            S->>D: Look up user credentials and active memberships
+            D-->>S: Verification and membership result
+            alt Invalid credentials
+                S-->>UI: Return localized authentication failure without raw codes
+                UI-->>U: Display inline sign-in error
+            else Valid credentials
+                S->>D: Create authenticated session
+                Note over S,D: persists sessions (informs data-model user_id and token indexes)
+                D-->>S: Session created
+                S-->>UI: Route to SCR-07 if memberships exist else SCR-06
+                UI-->>U: Render target workspace or onboarding screen
+            end
+        end
+    end
+    Note over U,UI: Postcondition: Authenticated session active with bidirectional email isolation preserved
+```
+
+### US-02: Browse Public Pages and Single-Step Upgrade Preview
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Public Visitor or Account Holder visits SCR-01 Landing, SCR-02 Features, or SCR-03 Pricing
+    U->>UI: Open public page
+    UI->>S: Resolve optional authenticated session and active warehouse count
+    S->>D: Read session and active warehouse memberships when signed in
+    D-->>S: Guest state or Account Holder warehouse count
+    S-->>UI: Render deduplicated CTAs (guest Sign in and Start for free, or single signed-in workspace entry)
+    UI-->>U: Display public page with hover transitions
+    opt Open simulated paid-plan upgrade preview on SCR-03
+        U->>UI: Click paid-tier upgrade preview action
+        UI-->>U: Open single-step modal (centered info icon, no Cancel button, close X, full-width primary CTA)
+        alt Dismiss modal via close X or backdrop
+            U->>UI: Close dialog
+            UI-->>U: Return to SCR-03 Pricing with zero quota mutation
+        else Click full-width primary CTA
+            U->>UI: Click full-width primary CTA
+            alt Guest visitor
+                UI-->>U: Navigate to SCR-05 Registration without mutating quotas
+            else Signed-in Account Holder with active warehouse
+                UI-->>U: Navigate to SCR-07 Workspace Shell without mutating quotas
+            else Signed-in Account Holder with zero warehouses
+                UI-->>U: Navigate to SCR-06 Warehouse Onboarding without mutating quotas
+            end
+        end
+    end
+    Note over U,UI: Postcondition: Actor navigated cleanly with honest no-charge disclosure and unchanged Free-tier quotas
+```
+
+### US-03a: Resolve Account Settings and Link Google OAuth
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+    participant X as <external-system>
+
+    Note over U,UI: Precondition: Authenticated Account Holder opens Account Settings from SCR-07 footer or direct /account route
+    U->>UI: Navigate to Account Settings
+    UI->>S: Request Account Settings with optional error notice
+    S->>S: Validate error parameter against canonical error allowlist
+    S->>D: Resolve target warehouse (last active, owned Custom, first active Seat, Sandbox)
+    D-->>S: Resolved warehouse membership or zero warehouses
+    alt Zero warehouse memberships
+        S-->>UI: Render SCR-09 Standalone Account Settings Fallback with preserved error notice and SCR-06 onboarding link
+        UI-->>U: Display standalone profile and onboarding return action without redirect loop
+    else Active warehouse found
+        S-->>UI: Render SCR-08 Embedded Account Settings inside workspace shell (no Go to workspace button)
+        UI-->>U: Display sectioned cards for profile, username, password, Google link, theme, and language
+        alt Update display name, username, or password
+            U->>UI: Save sectioned card edits
+            UI->>S: Submit account update action
+            S->>D: Validate uniqueness and update user or credentials
+            Note over S,D: persists users, accounts (informs data-model unique username index)
+            D-->>S: Updated account record
+            S-->>UI: Revalidate workspace layout and confirm save
+            UI-->>U: Refresh sidebar footer display name immediately
+        else Link Google sign-in via external OAuth callback
+            U->>UI: Click Link Google account
+            UI->>S: Initiate social linking with same-origin allowlisted callback targets
+            S->>X: Redirect actor to external identity provider
+            X-->>S: Deliver verified OAuth callback
+            S->>S: Check state nonce and link idempotency (skip if provider already linked to this user)
+            Note over S,X: retry 0 times on user-interactive OAuth callback and reject untrusted callback URLs
+            alt Callback valid and email unclaimed by another user
+                S->>D: Persist linked external provider account
+                Note over S,D: persists accounts (informs data-model provider and account_id unique index)
+                D-->>S: Linked account saved
+                S-->>UI: Redirect cleanly to SCR-08 (or SCR-09 if zero warehouses)
+                UI-->>U: Display linked Google status
+            else Callback failed, untrusted target, or email conflict
+                S-->>UI: Redirect to validated SCR-08 or SCR-09 with canonical error identifier
+                UI-->>U: Display plain-language failure banner without leaking tokens
+            end
+        end
+    end
+    Note over U,UI: Postcondition: Account changes reflected in workspace shell and zero-warehouse users avoid redirect loops
+```
+
+### US-03b: Manage Warehouse Settings, Warehouse Switcher, and UTC Operations
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated member opens SCR-06 Onboarding, SCR-10 Warehouse Settings, or UTC operational view
+    U->>UI: Open SCR-10 Warehouse Settings from Administration
+    UI->>S: Load warehouse settings context and accessible warehouses
+    S->>D: Verify active Seat, live activeRole, owner status, and list member warehouses plus Sandbox
+    D-->>S: Membership, role posture, and warehouse list
+    alt Non-member warehouse requested
+        S-->>UI: Hide warehouse existence completely
+        UI-->>U: Display not-found screen
+    else Active member (any of 9 operational roles)
+        S-->>UI: Render SCR-10 with unconditional Warehouse Switcher card and zero timezone fields
+        UI-->>U: Show Switcher to all 9 roles, Name and optional Address cards, owner-only sections when owner
+        alt Switch warehouse, open or launch Sandbox, or create Custom Warehouse
+            U->>UI: Select warehouse or create Custom Warehouse (Name and optional Address, no timezone)
+            UI->>S: Switch active warehouse or create warehouse without timezone column
+            S->>D: Update active warehouse context or insert warehouse and owner membership
+            Note over S,D: persists warehouses, warehouse_memberships (informs data-model removal of warehouses.timezone)
+            D-->>S: Updated context or new warehouse
+            S-->>UI: Navigate to target SCR-07 workspace
+            UI-->>U: Render selected workspace
+        else Edit warehouse Name or optional Address
+            U->>UI: Submit Name or Address sectioned card
+            UI->>S: Request metadata update
+            alt Active role is System Administrator
+                S->>D: Update warehouse name and optional address
+                Note over S,D: persists warehouses (without timezone column)
+                D-->>S: Updated warehouse metadata
+                S-->>UI: Confirm save
+                UI-->>U: Render updated warehouse details
+            else Non-admin role attempts mutation
+                S-->>UI: Deny update server-side
+                UI-->>U: Show read-only state or authorization error
+            end
+        else Trigger Sandbox Reset or Danger Zone Delete
+            U->>UI: Open Settings confirm modal (centered warning icon, no Cancel, touch-safe pending-disabled X)
+            UI->>S: Submit Sandbox Reset or permanent Danger Zone deletion
+            alt Caller is Warehouse Owner of target warehouse
+                S->>D: Atomically re-seed UTC Sandbox baseline or cascade-delete Custom Warehouse
+                Note over S,D: persists warehouses, memberships, operational tables (UTC baseline dates, zero timezone)
+                D-->>S: Reset or deletion committed
+                S-->>UI: Route to SCR-07 (after reset) or SCR-06 (after delete)
+                UI-->>U: Display updated workspace or onboarding
+            else Non-owner attempts reset or delete
+                S-->>UI: Deny destructive action server-side
+                UI-->>U: Block mutation (non-owners retain Leave Warehouse action only)
+            end
+        else Evaluate UTC calendar-day analytics or batch-expiry stock safety
+            U->>UI: Open daily analytics or expiry-tracked operational screen (SCR-12 and sibling modules)
+            UI->>S: Request daily flow or batch-expiry evaluation
+            S->>D: Query stock quants, batches, and ledger entries using deterministic UTC date boundaries
+            D-->>S: UTC-evaluated stock and analytics projection
+            S-->>UI: Return data with explicit UTC indicator (operational floor confirm modals retain Cancel)
+            UI-->>U: Display UTC indicator and browser-local event timestamps
+        end
+    end
+    Note over U,UI: Postcondition: All 9 roles can switch warehouses, destructive authority stays owner-locked, and UTC cutoffs hold across 7 modules
+```
+
+### US-04: Navigate Viewport-Locked Workspace Shell and Command Palette
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated member loads SCR-07 Workspace Shell on desktop or mobile
+    U->>UI: Open workspace route
+    UI->>S: Load workspace shell context (user name, owner flag, activeRole, permitted navigation)
+    S->>D: Verify active membership and role grants
+    D-->>S: Verified workspace context
+    S-->>UI: Stream SSR shell with right-aligned Role Switcher and Online or Offline polling badge
+    UI->>UI: Hydrate browser-local sidebar width, collapse state, and default-collapsed nav groups
+    UI->>UI: Auto-expand parent group containing active route without scrolling main pane
+    UI-->>U: Render independent-scroll sidebar (hidden scrollbar with overflow fades) and bottom-pinned user footer with Owner or role badge
+    opt Collapse, expand, or pick route from collapsed icon rail
+        U->>UI: Click collapse icon, single-click resize border, hover logo to expand, click empty rail, or select collapsed popover item
+        UI->>UI: Persist updated sidebar state in browser storage and close collapsed popover immediately on route selection
+        UI-->>U: Update sidebar layout cleanly without layout shift
+    end
+    opt Open Command Palette via keyboard shortcut or trigger
+        U->>UI: Open viewport-centered Command Palette and type query or press Up and Down arrows
+        UI->>UI: Filter role-permitted entries (including SCR-13, SCR-14, SCR-15) in memory with zero extra requests and scroll active item into view
+        UI-->>U: Highlight visible entry and navigate on Enter while preserving scanner-input safety and auditor secrecy
+    end
+    Note over U,UI: Postcondition: Sidebar state persisted locally, zero extra DB queries on shell interaction, and active palette item always visible
+```
+
+### US-05: Filter Topology Zones, Inspect Inventory, and Submit Aligned Modals
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authorized warehouse member opens SCR-11 Topology or SCR-12 Inventory in uk or en
+    alt Browse and filter Topology on SCR-11
+        U->>UI: Open SCR-11 Warehouse Topology
+        UI->>S: Request zones sorted alphabetically by code and filtered bins
+        S->>D: Query zones ordered by code ASC and matching bins
+        D-->>S: Alphabetical zones and bin list
+        S-->>UI: Render 2-col equal-width Zone cards (>=768px) and left-aligned Bin table with icon-only actions
+        UI-->>U: Display Zone cards, non-truncating filter dropdowns, and accessible icon actions
+        opt Click a Zone card to filter Bins
+            U->>UI: Click unselected Zone card (or click active card again to clear)
+            UI->>S: Sync selected zone filter parameter and reload filtered Bins
+            S->>D: Query Bins scoped to selected zone (or all zones when cleared)
+            D-->>S: Filtered Bin rows
+            S-->>UI: Update Bin table and synced Zone dropdown
+            UI-->>U: Show filtered Bins with zero horizontal overflow
+        end
+        opt Open aligned entity create or edit modal (Zone, Bin, or SKU)
+            U->>UI: Open modal and submit form with wrapped multi-column labels
+            UI->>S: Submit validated entity payload
+            alt Validation error
+                S-->>UI: Return localized field errors
+                UI-->>U: Render errors inline while keeping modal action footer pinned to bottom
+            else Valid submission
+                S->>D: Persist entity changes
+                Note over S,D: persists zones, bins, or skus (existing warehouse_id and code indexes unchanged)
+                D-->>S: Saved entity
+                S-->>UI: Close modal and refresh table
+                UI-->>U: Display updated directory
+            end
+        end
+    else Inspect Inventory and toggle Unplaced only filter on SCR-12
+        U->>UI: Open SCR-12 Inventory and Stock Balances
+        UI->>S: Request stock balances with UTC expiry context and active filters
+        S->>D: Query stock quants and batches with UTC expiry evaluation
+        D-->>S: Stock balance rows
+        S-->>UI: Render action buttons below page description, non-wrapping Unplaced only filter, and non-truncating dropdowns
+        UI-->>U: Display aligned Inventory toolbar and stock table
+    end
+    Note over U,UI: Postcondition: Dense forms, dropdowns, Topology cards, and Inventory controls render cleanly with 0 px horizontal overflow
+```
+
+### US-06 & US-07: Search WMS Glossary and Read Role-Scoped System Guide
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as <user>
+    participant UI as <ui>
+    participant S as <service>
+    participant D as <data-store>
+
+    Note over U,UI: Precondition: Authenticated member opens SCR-13 Recount Queue, SCR-14 WMS Glossary, or SCR-15 System Guide
+    U->>UI: Open SCR-14 WMS Glossary under Administration (or navigate to SCR-15 System Guide via Glossary CTA or Command Palette)
+    UI->>S: Request documentation screen for target warehouse
+    S->>D: Verify active Seat membership and live activeRole in target warehouse
+    D-->>S: Active membership and live activeRole (or none)
+    alt Non-member warehouse requested
+        S-->>UI: Hide warehouse existence completely
+        UI-->>U: Render not-found screen
+    else Active member opens SCR-14 WMS Glossary (all 9 roles)
+        S-->>UI: Stream static bilingual Glossary entries from dedicated guide catalog (with renamed Recount Queue explanation and zero live stock data)
+        UI-->>U: Render 2-column directory (>=768px) with top search input and Open System Guide button
+        opt Search glossary terms, definitions, or acronyms (ASN, FEFO, FIFO, SKU)
+            U->>UI: Type search query
+            UI->>UI: Filter glossary entries case-insensitively in memory (<=50 ms, 0 network or DB queries)
+            alt Matching terms found
+                UI-->>U: Display matching term-definition rows instantaneously
+            else Zero matches
+                UI-->>U: Display localized empty state with one-click Reset search action
+            end
+        end
+    else Active member opens SCR-15 System Guide
+        S->>S: Filter Guide chapters strictly by live activeRole (full A-to-Z for Admin, Manager, Dispatcher and role-only chapters for floor roles)
+        S-->>UI: Stream role-scoped bilingual System Guide (preserving Inventory Auditor blind-count secrecy and zero live stock data)
+        UI-->>U: Render role-scoped operational manual with Back to Glossary and workspace navigation links
+        opt Switch activeRole in header Role Switcher
+            U->>UI: Select another permitted role in Role Switcher
+            UI->>S: Update activeRole and re-render SCR-15
+            S->>D: Persist updated activeRole for member and warehouse
+            Note over S,D: persists warehouse_memberships (existing warehouse_id and user_id unique index)
+            D-->>S: Updated activeRole
+            S-->>UI: Stream chapters matching new activeRole immediately
+            UI-->>U: Display updated role-scoped Guide
+        end
+    end
+    Note over U,UI: Postcondition: All 9 roles can search WMS Glossary offline-fast and read strictly role-scoped System Guide chapters
+```
+
+### Runtime Flow Coverage (Use Cases & Acceptance Criteria)
+
+| Spec Ref | Covered By | Branch / Notes |
+|---|---|---|
+| `US-01` / `AC-01` | `US-01: Register, Sign In, and Switch Locale on Auth Screens` | Back-arrow, flicker-free locale switch, 3-field signup, collision-retried auto-username & display name, email/username/Google sign-in |
+| `US-01` / `AC-02` | `US-01` (`alt Validation error`, `alt Invalid credentials`) | Localized inline field and sign-in errors without raw internal codes |
+| `US-01` / `AC-03` | `US-01` (`alt Email owned by Google sign-in`, `alt Unlinked unverified password account exists`) | Collision-free credential auto-username + bidirectional unverified-email / Google identity isolation |
+| `US-02` / `AC-04` | `US-02: Browse Public Pages and Single-Step Upgrade Preview` | Deduplicated guest/signed-in CTAs, hover transitions, 1-step pricing dialog routing guests/members/0-warehouse users with zero quota mutation |
+| `US-03` / `AC-05` | `US-03a: Resolve Account Settings and Link Google OAuth` | Deterministic warehouse resolution, embedded `SCR-08` sectioned cards, sidebar footer refresh, validated Google OAuth callback |
+| `US-03` / `AC-06` | `US-03a` (`alt Zero warehouse memberships`) | `SCR-09` standalone fallback with preserved canonical error notice and `SCR-06` onboarding link, zero redirect loop |
+| `US-03` / `AC-07` | `US-03b: Manage Warehouse Settings, Warehouse Switcher, and UTC Operations` | Zero timezone inputs/column, sectioned Name/Address cards, relocated Switcher, cleaned `Sandbox Reset` copy, Settings/Danger `hideCancel` confirm modals with `>= 44 px` pending-safe `X` |
+| `US-03` / `AC-08` | `US-03b` (`else Evaluate UTC calendar-day analytics or batch-expiry stock safety`) | Uniform UTC calendar-day and batch-expiry cutoffs across 7 modules with UTC indicator; operational floor confirm modals retain `Cancel` |
+| `US-03` / `AC-09` | `US-03b` (`alt Switch warehouse`, `alt Edit`, `alt Trigger Sandbox Reset or Danger Zone Delete`) | All 9 roles see Switcher; `System Administrator`-only edits; `Warehouse Owner`-only `Sandbox Reset` & `Danger Zone`; non-owners retain Leave Warehouse |
+| `US-04` / `AC-10` | `US-04: Navigate Viewport-Locked Workspace Shell and Command Palette` | Independent desktop scrolling, pinned footer with Owner/role badge, hidden scrollbar + fades, collapse/expand gestures, persisted default-collapsed groups + active auto-expand, auto-closing rail popovers, right `Role Switcher`, `Online`/`Offline` badge |
+| `US-04` / `AC-11` | `US-04` (`opt Open Command Palette`) | Viewport-centered palette, Up/Down `scrollIntoView`, role-filtered indexing of `SCR-13`/`SCR-14`/`SCR-15`, scanner safety & auditor secrecy |
+| `US-05` / `AC-12` | `US-05: Filter Topology Zones, Inspect Inventory, and Submit Aligned Modals` | Alphabetical 2-col clickable `Zone` cards, left-aligned `Bin` table + icon-only actions, bottom-pinned aligned modals, non-truncating dropdowns, Inventory actions below description & non-wrapping `Unplaced only` filter |
+| `US-06` / `AC-13` | `US-06 & US-07: Search WMS Glossary and Read Role-Scoped System Guide` | Renamed `Recount Queue` / `Stock Recount` labels preserving blind-count secrecy; searchable 2-col `WMS Glossary` under Administration for all 9 roles (`<= 50 ms`, `0` queries) with Guide button |
+| `US-06` / `AC-14` | `US-06 & US-07` (`else Zero matches`) + **non-runtime CI check** | Runtime zero-match empty state with 1-click reset shown in `US-06 & US-07`; automated `uk`/`en` 13-catalog key/placeholder parity verification (`messages-parity.test.ts`) is explicitly a **build/CI-time static check (non-runtime N/A)** |
+| `US-07` / `AC-15` | `US-06 & US-07` (`else Active member opens SCR-15 System Guide`) | Full A-to-Z bilingual operational manual for active `System Administrator`, `Warehouse Manager / Supervisor`, and `WMS Operator / Dispatcher` via Glossary button or Command Palette (no separate sidebar link) |
+| `US-07` / `AC-16` | `US-06 & US-07` (`alt Non-member warehouse requested`, `opt Switch activeRole`) | Role-only chapters for all 6 floor roles updating live on `Role Switcher` change (preserving `Inventory Auditor` secrecy); non-member warehouse existence hidden |
+
+> **Flagged for downstream (`data-model`):** No new participants beyond §5 were required. Key persistence/index hints surfaced by these flows: `users` (unique email & unique normalized username), `accounts` (unique provider + account_id), `warehouses` (paired migration `0054` dropping `timezone` column), and `warehouse_memberships` (existing `(warehouse_id, user_id)` lookup for deterministic `/account` resolution and live `activeRole` updates).
+
 ## 7. Deployment view
 
 `ui-ux-overhaul-and-guide` introduces **zero new deployable units, background workers, or paid cloud services**: both `web-frontend` and `backend-service` continue running inside the existing Vercel Free Next.js 16 deployment backed by Neon Free PostgreSQL 18 (`@neondatabase/serverless` WebSocket `Pool`) and UploadThing Free (`$0/month` ceiling). Schema migration `0054_drop_warehouses_timezone.{up,down}.sql` runs transactionally via `pnpm db:migrate` prior to production traffic cutover and is verified via `db:migrate -> db:rollback -> db:migrate` in GitHub Actions CI.
