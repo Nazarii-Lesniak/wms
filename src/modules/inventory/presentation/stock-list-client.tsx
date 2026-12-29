@@ -125,11 +125,16 @@ export function StockListClient({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-[var(--color-ink)]">
-            {t("inventory.pages.stockTitle")}
-          </h1>
+      <div className="space-y-3">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-semibold text-[var(--color-ink)]">
+              {t("inventory.pages.stockTitle")}
+            </h1>
+            <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--color-ink-muted)]">
+              UTC
+            </span>
+          </div>
           <p className="text-sm text-[var(--color-ink-muted)]">
             {t("inventory.pages.stockSubtitle")}
           </p>
@@ -138,13 +143,13 @@ export function StockListClient({
         <div className="flex flex-wrap gap-2">
           <Link
             href={`/${locale}/w/${warehouseId}/inventory/ledger`}
-            className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+            className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface-muted)]"
           >
             {t("inventory.actions.viewLedger")}
           </Link>
           <Link
             href={`/${locale}/w/${warehouseId}/inventory/putaway-rules`}
-            className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+            className="inline-flex min-h-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface-muted)]"
           >
             {t("inventory.actions.viewPutawayRules")}
           </Link>
@@ -228,7 +233,7 @@ export function StockListClient({
           pushFilters({});
         }}
         filters={
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className="flex flex-wrap items-end gap-3">
             <SelectField
               label={t("inventory.fields.qualityStatus")}
               value={activeFilters.qualityStatus ?? ""}
@@ -277,18 +282,20 @@ export function StockListClient({
               placeholderOption={t("inventory.statusLabels.all")}
               options={zones.map((z) => ({ value: z.id, label: z.label }))}
             />
-            <CheckboxField
-              label={t("inventory.fields.unplacedOnly")}
-              checked={Boolean(activeFilters.unplacedOnly)}
-              onCheckedChange={(checked) =>
-                pushFilters({
-                  ...activeFilters,
-                  unplacedOnly: checked ? true : undefined,
-                  after: undefined,
-                  before: undefined,
-                })
-              }
-            />
+            <div className="shrink-0 whitespace-nowrap">
+              <CheckboxField
+                label={t("inventory.fields.unplacedOnly")}
+                checked={Boolean(activeFilters.unplacedOnly)}
+                onCheckedChange={(checked) =>
+                  pushFilters({
+                    ...activeFilters,
+                    unplacedOnly: checked ? true : undefined,
+                    after: undefined,
+                    before: undefined,
+                  })
+                }
+              />
+            </div>
           </div>
         }
       />

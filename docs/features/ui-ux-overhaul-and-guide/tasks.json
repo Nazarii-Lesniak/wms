@@ -196,7 +196,7 @@
         "src/modules/audit/presentation/blind-count-terminal-client.tsx"
       ],
       "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t10-fix-topology-inventory-and-recount-ui.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T11",
