@@ -337,7 +337,7 @@ export function AccountSettingsClient({
         footerAction={
           <Link
             href={`/${locale}/pricing`}
-            className="inline-flex min-h-10 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs font-medium text-[var(--color-ink)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface-muted)]"
+            className="inline-flex min-h-10 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs font-medium text-[var(--color-accent-text)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface-muted)]"
           >
             {t("account.pricingLink")}
           </Link>

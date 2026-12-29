@@ -12,7 +12,6 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
 
     const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
     const email = `e2e_${suffix}@example.test`;
-    const username = `e2e_${suffix.slice(-10)}`;
     const warehouseName = `Kyiv Hub ${suffix.slice(-4)}`;
 
     const assertNoOverflow = async () => {
@@ -28,13 +27,13 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
 
     await page.fill('input[name="email"]', "not-an-email");
     await page.fill('input[name="password"]', "short");
+    await page.fill('input[name="confirmPassword"]', "short");
     await page.click('button[type="submit"]');
     await expect(page.locator('[role="alert"]').first()).toBeVisible();
 
     await page.fill('input[name="email"]', email);
-    await page.fill('input[name="username"]', username);
-    await page.fill('input[name="displayName"]', "Олена Тест");
     await page.fill('input[name="password"]', "Password123!");
+    await page.fill('input[name="confirmPassword"]', "Password123!");
     await page.click('button[type="submit"]');
 
     // SCR-04 Onboarding: verify locale toggle + sign-out control presence (AC-12, F-12).
@@ -140,9 +139,8 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
       await joinerPage.waitForURL("**/sign-up?invite=*", { timeout: 15_000 });
 
       await joinerPage.fill('input[name="email"]', `joiner_${joinerSuffix}@example.test`);
-      await joinerPage.fill('input[name="username"]', joinerUsername);
-      await joinerPage.fill('input[name="displayName"]', "Joiner Test");
       await joinerPage.fill('input[name="password"]', "Password123!");
+      await joinerPage.fill('input[name="confirmPassword"]', "Password123!");
       await joinerPage.click('button[type="submit"]');
 
       await joinerPage.waitForURL("**/invite/*", { timeout: 15_000 });
@@ -223,7 +221,7 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
     // Sign out -> SCR-01 Sign-in wrong password error -> valid sign-in (AC-01, AC-02).
     await page.getByRole("button", { name: "Sign out" }).click();
     await page.waitForURL("**/en/sign-in", { timeout: 15_000 });
-    await page.fill('input[name="identifier"]', username);
+    await page.fill('input[name="identifier"]', email);
     await page.fill('input[name="password"]', "WrongPass123!");
     await page.click('button[type="submit"]');
     await expect(page.locator('[role="alert"]').first()).toBeVisible();

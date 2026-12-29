@@ -155,13 +155,11 @@ test.describe("workspace RSC route-render regression suite (live PG)", () => {
 
     const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
     const email = `route_render_${suffix}@example.test`;
-    const username = `rr_${suffix.slice(-10)}`;
 
     await page.goto("/en/sign-up", { waitUntil: "load" });
     await page.fill('input[name="email"]', email);
-    await page.fill('input[name="username"]', username);
-    await page.fill('input[name="displayName"]', "Route Render Verifier");
     await page.fill('input[name="password"]', "Password123!");
+    await page.fill('input[name="confirmPassword"]', "Password123!");
     await page.click('button[type="submit"]');
 
     await page.waitForURL("**/en/onboarding", { timeout: 15_000 });

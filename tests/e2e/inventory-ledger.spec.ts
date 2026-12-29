@@ -38,7 +38,6 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
 
     const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
     const email = `inv_${suffix}@example.test`;
-    const username = `iv_${suffix.slice(-10)}`;
     const warehouseName = `Inventory Hub ${suffix.slice(-4)}`;
 
     await page.addInitScript(() => {
@@ -102,9 +101,8 @@ test.describe("T16: inventory-ledger desktop & mobile (Pixel 7) E2E", () => {
     // 1. Sign up in Ukrainian (default locale) and create workspace.
     await page.goto("/uk/sign-up");
     await page.fill('input[name="email"]', email);
-    await page.fill('input[name="username"]', username);
-    await page.fill('input[name="displayName"]', "Менеджер Залишків");
     await page.fill('input[name="password"]', "Password123!");
+    await page.fill('input[name="confirmPassword"]', "Password123!");
     await page.click('button[type="submit"]');
 
     await page.waitForURL("**/uk/onboarding", { timeout: 15_000 });

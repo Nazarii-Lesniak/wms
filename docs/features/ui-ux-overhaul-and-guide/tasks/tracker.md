@@ -18,6 +18,6 @@
 | T9 | Redesign Warehouse Settings with 9-role Switcher and timezone-free Onboarding | ui | Nazarii Lesniak | M | T1, T3, T4, T7 | done | COMMIT |
 | T10 | Fix Topology alphabetical 2-col Zone cards, left-aligned Bin table, and Inventory toolbar/filter | ui | Nazarii Lesniak | M | T3, T4 | done | COMMIT |
 | T11 | Build searchable 2-column WMS Glossary and role-scoped A-to-Z System Guide pages | ui | Nazarii Lesniak | M | T5, T7 | done | COMMIT |
-| T12 | Add desktop+mobile Playwright E2E coverage and run full CI verification gate | tests | Nazarii Lesniak | M | T4, T6, T7, T8, T9, T10, T11 | todo | — |
+| T12 | Add desktop+mobile Playwright E2E coverage and run full CI verification gate | tests | Nazarii Lesniak | M | T4, T6, T7, T8, T9, T10, T11 | done | COMMIT |
 
 **Total:** 12 tasks, ~8 person-days.

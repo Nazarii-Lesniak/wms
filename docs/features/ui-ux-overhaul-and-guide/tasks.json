@@ -231,7 +231,7 @@
         "src/shared/ui/contrast.test.ts"
       ],
       "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t12-e2e-verification-and-full-ci-gate.md",
-      "status": "todo"
+      "status": "done"
     }
   ]
 }
