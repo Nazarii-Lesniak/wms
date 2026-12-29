@@ -213,7 +213,7 @@
         "src/modules/warehouses/index.ts"
       ],
       "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t11-build-wms-glossary-and-system-guide-pages.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T12",

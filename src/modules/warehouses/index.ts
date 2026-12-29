@@ -6,6 +6,8 @@ export {
 } from "./infrastructure/sandbox-lock";
 export { CreateWarehouseDialog } from "./presentation/create-warehouse-dialog";
 export { resolveWorkspaceNoticeKey } from "./presentation/error-mapping";
+export { GlossaryClient } from "./presentation/glossary-client";
+export { GuideClient } from "./presentation/guide-client";
 export { InviteRedemptionClient } from "./presentation/invite-redemption";
 export {
   isUpcomingModuleAllowedForRole,
