@@ -25,12 +25,46 @@ export const passwordSchema = z
   .min(8, "auth.validation.passwordMinLength")
   .max(128, "auth.validation.passwordMaxLength");
 
-export const signUpSchema = z.object({
-  email: emailSchema,
-  username: usernameSchema,
-  displayName: displayNameSchema,
-  password: passwordSchema,
-});
+export const signUpSchema = z
+  .object({
+    email: emailSchema,
+    password: passwordSchema,
+    confirmPassword: z.string().min(1, "auth.validation.confirmPasswordRequired").max(128),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "auth.validation.passwordsDoNotMatch",
+    path: ["confirmPassword"],
+  });
+
+const ACCOUNT_CALLBACK_PATH_PATTERN = /^\/(uk|en)\/(account|w\/[0-9a-fA-F-]{36}\/account)$/;
+
+export function isAllowedAccountCallbackPath(rawPath: string): boolean {
+  return ACCOUNT_CALLBACK_PATH_PATTERN.test(rawPath);
+}
+
+export const CANONICAL_ACCOUNT_ERROR_CODES = [
+  "account_already_linked_to_different_user",
+  "access_denied",
+  "unverified_email_collision",
+  "account_not_linked",
+  "state_mismatch",
+  "email_doesn't_match",
+  "oauth_failed",
+] as const;
+
+export type CanonicalAccountErrorCode = (typeof CANONICAL_ACCOUNT_ERROR_CODES)[number];
+
+const CANONICAL_ACCOUNT_ERROR_SET: ReadonlySet<string> = new Set(CANONICAL_ACCOUNT_ERROR_CODES);
+
+export function sanitizeCanonicalAccountError(
+  rawError?: string | null,
+): CanonicalAccountErrorCode | null {
+  const normalized = rawError?.trim();
+  if (!normalized || !CANONICAL_ACCOUNT_ERROR_SET.has(normalized)) {
+    return null;
+  }
+  return normalized as CanonicalAccountErrorCode;
+}
 
 export const signInSchema = z.object({
   identifier: z.string().trim().min(1, "auth.validation.identifierRequired").max(255),

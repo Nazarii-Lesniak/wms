@@ -2,6 +2,7 @@ import { type AppError, createAppError, err, ok, type Result } from "@/shared/er
 import {
   AUTH_ERROR_REASONS,
   type AuthProviderId,
+  isAllowedAccountCallbackPath,
   setOrChangePasswordSchema,
   updateProfileSchema,
 } from "../domain";
@@ -106,6 +107,14 @@ export function createAccountSettingsUseCases(ports: AuthPorts) {
     },
 
     async linkGoogleAccount(userId: string, callbackURL: string): Promise<Result<void, AppError>> {
+      if (!isAllowedAccountCallbackPath(callbackURL)) {
+        return err(
+          createAppError(
+            "VALIDATION_ERROR",
+            "Callback URL must be an in-app Account Settings path.",
+          ),
+        );
+      }
       const providers = await ports.users.listProviderIds(userId);
       if (providers.includes("google")) {
         return ok(undefined);

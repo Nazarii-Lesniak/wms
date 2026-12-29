@@ -37,7 +37,7 @@
         "src/modules/auth/index.ts"
       ],
       "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t02-auth-three-field-signup-and-oauth-allowlist.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T3",

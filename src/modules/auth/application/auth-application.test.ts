@@ -72,9 +72,8 @@ describe("T7: auth application use cases", () => {
     const rateLimitedUseCases = createAuthSessionUseCases(rateLimitedPorts);
     const rateLimited = await rateLimitedUseCases.signUpWithPassword({
       email: "new@warehouse.ua",
-      username: "new_user",
-      displayName: "New User",
       password: "Password123!",
+      confirmPassword: "Password123!",
       sourceIp: "203.0.113.10",
     });
     expect(rateLimited.ok).toBe(false);
@@ -97,9 +96,8 @@ describe("T7: auth application use cases", () => {
     const collisionUseCases = createAuthSessionUseCases(googleCollisionPorts);
     const collision = await collisionUseCases.signUpWithPassword({
       email: "google@warehouse.ua",
-      username: "other_user",
-      displayName: "Other User",
       password: "Password123!",
+      confirmPassword: "Password123!",
       sourceIp: "203.0.113.10",
     });
     expect(collision.ok).toBe(false);
@@ -107,6 +105,34 @@ describe("T7: auth application use cases", () => {
       expect(collision.error.code).toBe("CONFLICT");
       expect(collision.error.details?.reason).toBe(AUTH_ERROR_REASONS.GOOGLE_EMAIL_COLLISION);
     }
+
+    // Deterministic pre-Better-Auth auto-username retries on prefix collision (AC-03, ADR-0004).
+    const retryPorts = buildMockPorts();
+    vi.mocked(retryPorts.users.findByUsername)
+      .mockResolvedValueOnce({
+        id: "0194f6a0-0000-7000-8000-000000000010",
+        email: "olena@first.ua",
+        emailVerified: false,
+        username: "olena",
+        displayName: "Olena",
+        image: null,
+        lastVisitedWarehouseId: null,
+      })
+      .mockResolvedValueOnce(null);
+
+    const retryOutcome = await createAuthSessionUseCases(retryPorts).signUpWithPassword({
+      email: "olena@second.ua",
+      password: "Password123!",
+      confirmPassword: "Password123!",
+      sourceIp: "203.0.113.10",
+    });
+    expect(retryOutcome.ok).toBe(true);
+    expect(retryPorts.provider.signUpEmail).toHaveBeenCalledWith({
+      email: "olena@second.ua",
+      username: "olena_2",
+      displayName: "olena",
+      password: "Password123!",
+    });
   });
 
   it("signs in case-insensitively by username and rejects already-rate-limited buckets before checking credentials", async () => {
@@ -222,6 +248,16 @@ describe("T7: auth application use cases", () => {
     if (!raceTaken.ok) {
       expect(raceTaken.error.code).toBe("CONFLICT");
       expect(raceTaken.error.details?.reason).toBe(AUTH_ERROR_REASONS.USERNAME_TAKEN);
+    }
+
+    // Reject untrusted external OAuth callback URLs (spec §6.1).
+    const badCallback = await settings.linkGoogleAccount(
+      "0194f6a0-0000-7000-8000-000000000001",
+      "https://evil.test/steal",
+    );
+    expect(badCallback.ok).toBe(false);
+    if (!badCallback.ok) {
+      expect(badCallback.error.code).toBe("VALIDATION_ERROR");
     }
   });
 });

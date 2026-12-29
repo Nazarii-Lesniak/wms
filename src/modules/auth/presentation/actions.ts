@@ -63,17 +63,15 @@ export async function signInAction(input: {
 export async function signUpAction(input: {
   readonly locale: string;
   readonly email: string;
-  readonly username: string;
-  readonly displayName: string;
   readonly password: string;
+  readonly confirmPassword: string;
   readonly inviteToken?: string | null;
 }): Promise<AuthActionState> {
   const sourceIp = await resolveClientIp();
   const outcome = await signUpWithPassword({
     email: input.email,
-    username: input.username,
-    displayName: input.displayName,
     password: input.password,
+    confirmPassword: input.confirmPassword,
     sourceIp,
   });
 

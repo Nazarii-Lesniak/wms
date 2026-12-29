@@ -8,7 +8,7 @@
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
 | T1 | Promote migration 0054 dropping warehouses.timezone and update warehouses schema and CRUD | migration | Nazarii Lesniak | M | — | done | COMMIT |
-| T2 | Refactor auth sign-up to 3 fields with pre-Better-Auth auto-username and OAuth allowlist | app | Nazarii Lesniak | M | — | todo | — |
+| T2 | Refactor auth sign-up to 3 fields with pre-Better-Auth auto-username and OAuth allowlist | app | Nazarii Lesniak | M | — | done | COMMIT |
 | T3 | Extend shared UI primitives and add SettingsSectionCard | ui | Nazarii Lesniak | M | — | todo | — |
 | T4 | Standardize 6 operational modules to UTC and clean Sandbox Reset copy | app | Nazarii Lesniak | L | T1 | done | COMMIT |
 | T5 | Register 13th guide i18n catalog, rename Recount Queue copy, and add guide domain filter | wiring | Nazarii Lesniak | M | T3 | todo | — |

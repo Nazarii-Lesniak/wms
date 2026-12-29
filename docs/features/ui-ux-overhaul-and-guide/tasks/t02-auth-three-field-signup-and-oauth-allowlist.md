@@ -15,8 +15,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T2 — Refactor auth sign-up to 3 fields with pre-Better-Auth auto-username and OAuth allowlist
