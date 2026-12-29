@@ -122,7 +122,7 @@ describe("T18: SCR-04 Operational Overview UI and 9s/90s idle-gated polling", ()
       <span data-testid="nudge-reset">Reset Action</span>,
     );
 
-    expect(html).toContain("Live (9s)");
+    expect(html).toContain("Online");
     expect(html).toContain("Stocked active SKUs");
     expect(html).toContain("24");
     expect(html).toContain("Demo data is 16 days old");
@@ -157,7 +157,7 @@ describe("T18: SCR-04 Operational Overview UI and 9s/90s idle-gated polling", ()
       shortcuts: [{ key: "open_tasks_queue", href: "/w/wh-1/tasks" }],
     });
 
-    expect(html).toContain("Paused (idle/hidden)");
+    expect(html).toContain("Offline");
     expect(html).toContain("No active task or cart items");
     expect(html).not.toContain("Stocked active SKUs");
     expect(html).not.toContain("Pending Adjustments");
@@ -183,8 +183,8 @@ describe("T18: SCR-04 Operational Overview UI and 9s/90s idle-gated polling", ()
       shortcuts: [{ key: "open_recount_queue", href: "/w/wh-1/audit?tab=recounts" }],
     });
 
-    expect(html).toContain("Blind Recount Queue");
-    expect(html).toContain("Resume Blind Recount");
+    expect(html).toContain("Recount Queue");
+    expect(html).toContain("Resume Stock Recount");
     expect(html).not.toContain("Stocked active SKUs");
     expect(html).not.toContain("Pending Adjustments");
     expect(html).not.toContain("Short-Pick Holds");

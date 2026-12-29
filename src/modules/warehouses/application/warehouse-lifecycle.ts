@@ -43,7 +43,12 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
     if (ownedCustom) {
       return ownedCustom.warehouse.id;
     }
-    return accessible.items[0]?.warehouse.id ?? null;
+    const firstActiveSeat = accessible.items.find((item) => !item.warehouse.isSandbox);
+    if (firstActiveSeat) {
+      return firstActiveSeat.warehouse.id;
+    }
+    const sandbox = accessible.items.find((item) => item.warehouse.isSandbox);
+    return sandbox?.warehouse.id ?? null;
   }
 
   return {
@@ -75,7 +80,6 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
       input: {
         readonly name: string;
         readonly address?: string | null;
-        readonly timezone?: string;
       },
     ): Promise<Result<WarehouseEntity, AppError>> {
       const parsed = createWarehouseSchema.safeParse(input);
@@ -99,7 +103,6 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
           ownerId: userId,
           name: parsed.data.name,
           address: parsed.data.address,
-          timezone: parsed.data.timezone,
         });
         return ok(created.warehouse);
       });
@@ -116,7 +119,6 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
       input: {
         readonly name: string;
         readonly address?: string | null;
-        readonly timezone?: string;
       },
     ): Promise<Result<WarehouseEntity, AppError>> {
       if (!isValidUuid(warehouseId)) {

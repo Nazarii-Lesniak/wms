@@ -22,18 +22,14 @@ export const warehouseAddressSchema = z
   .optional()
   .transform((value) => (value && value.length > 0 ? value : null));
 
-export const warehouseTimezoneSchema = z.string().trim().min(1).max(64).default("Europe/Kyiv");
-
 export const createWarehouseSchema = z.object({
   name: warehouseNameSchema,
   address: warehouseAddressSchema,
-  timezone: warehouseTimezoneSchema,
 });
 
 export const updateWarehouseSchema = z.object({
   name: warehouseNameSchema,
   address: warehouseAddressSchema,
-  timezone: warehouseTimezoneSchema,
 });
 
 export const createInvitationSchema = z.object({

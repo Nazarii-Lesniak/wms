@@ -18,7 +18,6 @@ export interface InventoryWarehouseMemberContext {
   readonly warehouseId: string;
   readonly activeRole: string;
   readonly isSandbox: boolean;
-  readonly timezone: string;
 }
 
 export interface InventoryZoneRef {
@@ -210,7 +209,6 @@ export interface InventoryAppPorts {
     warehouseId: string,
   ): Promise<{
     readonly id: string;
-    readonly timezone: string;
     readonly isSandbox: boolean;
   } | null>;
   readonly writeRateLimit: {

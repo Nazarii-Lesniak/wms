@@ -239,7 +239,6 @@ export interface DailyFlowPoint {
 
 export interface DailyFlowSeriesResult {
   readonly baseUom: string | null;
-  readonly timezone: string;
   readonly totals: {
     readonly inboundSupplierReceiptQuantity: number;
     readonly outboundDispatchQuantity: number;
@@ -293,7 +292,6 @@ export interface SelfApprovalsSummary {
 
 export interface AnalyticalDashboardResponse {
   readonly warehouseId: string;
-  readonly timezone: string;
   readonly generatedAt: string;
   readonly polling: DashboardPollingConfig;
   readonly filters: {

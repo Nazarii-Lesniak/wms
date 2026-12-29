@@ -84,7 +84,6 @@ describe.skipIf(!hasDatabase)(
       const warehouseName = `Audit Warehouse ${suffix.slice(-4)}`;
       const whRes = await createCustomWarehouse(managerId, {
         name: warehouseName,
-        timezone: "Europe/Kyiv",
       });
       if (!whRes.ok) {
         throw new Error(whRes.error.message);

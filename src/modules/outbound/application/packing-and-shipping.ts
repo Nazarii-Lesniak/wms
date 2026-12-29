@@ -96,7 +96,6 @@ export async function packAndStageOrderUseCase(
       ports,
       transaction,
       warehouseId,
-      warehouse.timezone,
       packingAllocations,
     );
     const now = ports.now();
@@ -312,7 +311,6 @@ export async function confirmOrderShipmentUseCase(
       ports,
       transaction,
       warehouseId,
-      warehouse.timezone,
       expeditionAllocations,
     );
     const now = ports.now();

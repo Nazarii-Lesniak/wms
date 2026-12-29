@@ -46,9 +46,8 @@ function buildMockPorts(overrides?: {
       ok({
         warehouseId: "wh-1",
         activeRole: overrides?.activeRole ?? "wms_operator",
-        timezone: "Europe/Kyiv",
       }),
-    lockWarehouseForUpdate: async () => ({ id: "wh-1", timezone: "Europe/Kyiv" }),
+    lockWarehouseForUpdate: async () => ({ id: "wh-1" }),
     consumeWriteRateLimit: async () => ({ allowed: true, retryAfterSeconds: 0 }),
     catalog: {
       findActiveSupplierPartnerInTx: async () => ({
@@ -232,7 +231,7 @@ describe("T6: inbound application use cases", () => {
       expect(dedup.value.spawnedTaskId).toBeNull();
     }
 
-    // Expired batch on 2026-12-15 in Europe/Kyiv auto-quarantines and requires quarantine bin
+    // Expired batch on 2026-12-14 in UTC auto-quarantines and requires quarantine bin
     const expiredResult = await confirmReceiptBatchUseCase(
       buildMockPorts({ activeRole: "receiver", asnStatus: "in_receiving" }),
       {
@@ -242,7 +241,7 @@ describe("T6: inbound application use cases", () => {
         asnLineId: "line-1",
         idempotencyKey: "idem-2",
         batchCode: "LOT-EXP",
-        expiryDate: "2026-12-15",
+        expiryDate: "2026-12-14",
         qualityStatus: "good",
         targetBinId: "bin-quarantine",
         quantity: 4,
@@ -462,7 +461,6 @@ describe("T6: inbound application use cases", () => {
       return ok({
         warehouseId: "wh-1",
         activeRole: roleCall === 1 ? "wms_operator" : "picker",
-        timezone: "Europe/Kyiv",
       });
     };
     const toctouRes = await releaseAsnUseCase(toctouPorts, {

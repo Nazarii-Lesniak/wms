@@ -1,8 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { APP_ERROR_CODES } from "@/shared/errors";
 import { AUTH_ERROR_REASONS, evaluateEmailCollision, RATE_LIMIT_POLICIES } from "./policies";
-import { generateAutoUsername, normalizeIdentifier } from "./username";
-import { signInSchema, signUpSchema, USERNAME_PATTERN, updateProfileSchema } from "./validation";
+import {
+  deriveInitialDisplayName,
+  generateAutoUsername,
+  generateDeterministicUsername,
+  normalizeIdentifier,
+} from "./username";
+import {
+  isAllowedAccountCallbackPath,
+  sanitizeCanonicalAccountError,
+  signInSchema,
+  signUpSchema,
+  USERNAME_PATTERN,
+  updateProfileSchema,
+} from "./validation";
 
 describe("T3: auth domain invariants, rate-limit policies, and error codes", () => {
   it("exposes UNAUTHORIZED, CONFLICT, and RATE_LIMITED in APP_ERROR_CODES", () => {
@@ -11,25 +23,33 @@ describe("T3: auth domain invariants, rate-limit policies, and error codes", () 
     expect(APP_ERROR_CODES).toContain("RATE_LIMITED");
   });
 
-  it("validates sign-up fields and rejects invalid username/password/email/displayName", () => {
+  it("validates 3-field sign-up (email, password, confirmPassword) and rejects mismatch or short password", () => {
     const valid = signUpSchema.safeParse({
       email: "  Admin@Warehouse.UA ",
-      username: "Admin_01-ua",
-      displayName: "Олена Коваль",
       password: "Password123!",
+      confirmPassword: "Password123!",
     });
     expect(valid.success).toBe(true);
     if (valid.success) {
       expect(valid.data.email).toBe("admin@warehouse.ua");
-      expect(valid.data.username).toBe("Admin_01-ua");
+      expect("username" in valid.data).toBe(false);
+    }
+
+    const mismatch = signUpSchema.safeParse({
+      email: "admin@warehouse.ua",
+      password: "Password123!",
+      confirmPassword: "DifferentPassword!",
+    });
+    expect(mismatch.success).toBe(false);
+    if (!mismatch.success) {
+      expect(mismatch.error.flatten().fieldErrors.confirmPassword).toBeDefined();
     }
 
     expect(
       signUpSchema.safeParse({
         email: "bad-email",
-        username: "ab",
-        displayName: "   ",
         password: "short",
+        confirmPassword: "short",
       }).success,
     ).toBe(false);
 
@@ -66,6 +86,38 @@ describe("T3: auth domain invariants, rate-limit policies, and error codes", () 
     });
     expect(USERNAME_PATTERN.test(fromNonAscii)).toBe(true);
     expect(fromNonAscii.startsWith("user_")).toBe(true);
+
+    expect(generateDeterministicUsername("Olena.Koval+test@gmail.com", 0)).toBe("olena_koval_test");
+    expect(generateDeterministicUsername("Olena.Koval+test@gmail.com", 1)).toBe(
+      "olena_koval_test_2",
+    );
+    expect(generateDeterministicUsername("+++@example.test", 0)).toBe("user");
+    expect(generateDeterministicUsername("+++@example.test", 1)).toBe("user_2");
+    expect(
+      generateDeterministicUsername(`${"a".repeat(40)}@example.test`, 2).length,
+    ).toBeLessThanOrEqual(30);
+    expect(deriveInitialDisplayName("olena.koval+ops@example.test")).toBe("olena koval ops");
+    expect(deriveInitialDisplayName("+++@example.test")).toBe("User");
+    expect(deriveInitialDisplayName(`${"a".repeat(50)}@example.test`).length).toBeLessThanOrEqual(
+      32,
+    );
+  });
+
+  it("enforces same-origin Account Settings callback allowlist and canonical ?error= allowlist", () => {
+    expect(isAllowedAccountCallbackPath("/uk/account")).toBe(true);
+    expect(isAllowedAccountCallbackPath("/en/w/0194f6a0-0000-7000-8000-000000000001/account")).toBe(
+      true,
+    );
+    expect(isAllowedAccountCallbackPath("https://evil.test/uk/account")).toBe(false);
+    expect(isAllowedAccountCallbackPath("//evil.test/uk/account")).toBe(false);
+    expect(isAllowedAccountCallbackPath("/uk/w/not-a-uuid/account")).toBe(false);
+
+    expect(sanitizeCanonicalAccountError("access_denied")).toBe("access_denied");
+    expect(sanitizeCanonicalAccountError("account_already_linked_to_different_user")).toBe(
+      "account_already_linked_to_different_user",
+    );
+    expect(sanitizeCanonicalAccountError("<script>alert(1)</script>")).toBeNull();
+    expect(sanitizeCanonicalAccountError("")).toBeNull();
   });
 
   it("enforces bidirectional unverified-email vs Google OAuth collision rules", () => {

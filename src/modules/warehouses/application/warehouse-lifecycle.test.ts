@@ -16,7 +16,6 @@ function buildPorts(overrides: Partial<WarehousesPorts> = {}): WarehousesPorts {
     ownerId: U1_ID,
     name: "Kyiv Hub",
     address: "Kyiv",
-    timezone: "Europe/Kyiv",
     isSandbox: false,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -110,7 +109,6 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
     const created = await lifecycle.createCustomWarehouse(U1_ID, {
       name: "Kyiv Hub",
       address: "Kyiv",
-      timezone: "Europe/Kyiv",
     });
     expect(created.ok).toBe(true);
 
@@ -118,7 +116,6 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
     const blocked = await lifecycle.createCustomWarehouse(U1_ID, {
       name: "Second Hub",
       address: null,
-      timezone: "Europe/Kyiv",
     });
     expect(blocked.ok).toBe(false);
     if (!blocked.ok) {
@@ -168,7 +165,6 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
     const denied = await lifecycle.updateWarehouseMetadata(U1_ID, W1_ID, {
       name: "Renamed Hub",
       address: "Kyiv",
-      timezone: "Europe/Kyiv",
     });
     expect(denied.ok).toBe(false);
     if (!denied.ok) {
@@ -178,7 +174,6 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
     const badUuid = await lifecycle.updateWarehouseMetadata(U1_ID, "not-a-uuid", {
       name: "Renamed Hub",
       address: "Kyiv",
-      timezone: "Europe/Kyiv",
     });
     expect(badUuid.ok).toBe(false);
     if (!badUuid.ok) {
@@ -265,16 +260,32 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
       nextWarehouseId: W1_ID,
     });
 
-    // Branch 4: invited-only user -> returns earliest accessible warehouse.
+    // Branch 4: active invited Seat takes priority over Sandbox Warehouse (AC-05).
     vi.mocked(ports.warehouses.listAccessibleWarehouses).mockResolvedValueOnce({
       items: [
+        {
+          warehouse: {
+            id: W1_ID,
+            ownerId: U1_ID,
+            name: "Sandbox Warehouse",
+            address: null,
+            isSandbox: true,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+          membership: {
+            id: M1_ID,
+            isOwner: true,
+            grantedRoles: ["system_administrator"],
+            activeRole: "warehouse_manager",
+          },
+        },
         {
           warehouse: {
             id: W2_ID,
             ownerId: U2_ID,
             name: "Invited Hub",
             address: null,
-            timezone: "Europe/Kyiv",
             isSandbox: false,
             createdAt: new Date(),
             updatedAt: new Date(),

@@ -5,7 +5,7 @@ import {
   createInventoryNotFoundError,
   type FefoFifoSelectionOutcome,
   INVENTORY_ERROR_REASONS,
-  resolveWarehouseLocalDate,
+  resolveUtcDate,
   selectFefoFifoSlices,
   validatePositiveIntegerQuantity,
 } from "../domain";
@@ -47,7 +47,7 @@ export async function previewFefoFifoAllocationQuery(
       );
     }
 
-    const warehouseLocalToday = resolveWarehouseLocalDate(memberResult.value.timezone, ports.now());
+    const warehouseLocalToday = resolveUtcDate(ports.now());
     const candidates = await ports.stockQuants.listFefoCandidatesReadOnly(
       transaction,
       input.warehouseId,

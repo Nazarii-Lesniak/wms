@@ -40,14 +40,25 @@ import {
 import {
   type ActiveWorkBannerPayload,
   type ActiveWorkProviderPort,
+  FLOOR_GUIDE_CHAPTER_IDS,
   FREE_TIER_QUOTAS,
+  FULL_GUIDE_CHAPTER_IDS,
+  filterGlossaryEntries,
+  GLOSSARY_TERM_ACRONYMS,
+  GLOSSARY_TERM_IDS,
+  type GlossaryTermId,
+  type GuideChapterId,
   getVisibleCommandPaletteItems,
+  getVisibleGuideChapterIds,
   getVisibleNavigationGroups,
   type NavigationGroup,
   type NavigationItem,
   noopActiveWorkProvider,
   OPERATIONAL_ROLES,
   type OperationalRole,
+  resolveSystemGuideScope,
+  type SearchableGlossaryEntry,
+  type SystemGuideScope,
   WAREHOUSE_ERROR_REASONS,
 } from "./domain";
 import {
@@ -63,6 +74,8 @@ export type {
   AccessibleWarehouseItem,
   ActiveWorkBannerPayload,
   ActiveWorkProviderPort,
+  GlossaryTermId,
+  GuideChapterId,
   InvitationListItem,
   MemberListItem,
   NavigationGroup,
@@ -71,15 +84,24 @@ export type {
   OperationalRole,
   PageResult,
   PostLoginLandingResult,
+  SearchableGlossaryEntry,
+  SystemGuideScope,
   WarehouseEntity,
   WarehouseShellContext,
 };
 
 export {
+  FLOOR_GUIDE_CHAPTER_IDS,
   FREE_TIER_QUOTAS,
+  FULL_GUIDE_CHAPTER_IDS,
+  filterGlossaryEntries,
+  GLOSSARY_TERM_ACRONYMS,
+  GLOSSARY_TERM_IDS,
   getVisibleCommandPaletteItems,
+  getVisibleGuideChapterIds,
   getVisibleNavigationGroups,
   OPERATIONAL_ROLES,
+  resolveSystemGuideScope,
   WAREHOUSE_ERROR_REASONS,
 };
 
@@ -295,7 +317,7 @@ export async function resolvePostLoginLanding(
 
 export async function createCustomWarehouse(
   userId: string,
-  input: { readonly name: string; readonly address?: string | null; readonly timezone?: string },
+  input: { readonly name: string; readonly address?: string | null },
 ): Promise<Result<WarehouseEntity, AppError>> {
   return createWarehouseLifecycleUseCases(buildDefaultWarehousesPorts()).createCustomWarehouse(
     userId,
@@ -306,7 +328,7 @@ export async function createCustomWarehouse(
 export async function updateWarehouseMetadata(
   userId: string,
   warehouseId: string,
-  input: { readonly name: string; readonly address?: string | null; readonly timezone?: string },
+  input: { readonly name: string; readonly address?: string | null },
 ): Promise<Result<WarehouseEntity, AppError>> {
   return createWarehouseLifecycleUseCases(buildDefaultWarehousesPorts()).updateWarehouseMetadata(
     userId,

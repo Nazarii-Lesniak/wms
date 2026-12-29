@@ -12,7 +12,6 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
 
     const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
     const email = `e2e_${suffix}@example.test`;
-    const username = `e2e_${suffix.slice(-10)}`;
     const warehouseName = `Kyiv Hub ${suffix.slice(-4)}`;
 
     const assertNoOverflow = async () => {
@@ -28,13 +27,13 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
 
     await page.fill('input[name="email"]', "not-an-email");
     await page.fill('input[name="password"]', "short");
+    await page.fill('input[name="confirmPassword"]', "short");
     await page.click('button[type="submit"]');
     await expect(page.locator('[role="alert"]').first()).toBeVisible();
 
     await page.fill('input[name="email"]', email);
-    await page.fill('input[name="username"]', username);
-    await page.fill('input[name="displayName"]', "Олена Тест");
     await page.fill('input[name="password"]', "Password123!");
+    await page.fill('input[name="confirmPassword"]', "Password123!");
     await page.click('button[type="submit"]');
 
     // SCR-04 Onboarding: verify locale toggle + sign-out control presence (AC-12, F-12).
@@ -62,11 +61,21 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
       await page.getByRole("button", { name: "Розгорнути меню" }).click();
     }
 
-    // Switch language to English and verify theme toggle + 0px overflow.
-    await page.click('a[aria-label="Мова"]');
-    await page.waitForURL("**/en/w/*", { timeout: 15_000 });
+    const currentUkUrl = page.url();
+    const warehouseBaseUk = currentUkUrl.split("?")[0]?.replace(/\/$/, "") ?? currentUkUrl;
+
+    // Switch language to English and verify theme toggle via embedded Account Settings (SCR-08, AC-05).
+    await page.goto(`${warehouseBaseUk}/account`);
+    await page.getByRole("link", { name: "EN" }).click();
+    await page.waitForURL("**/en/w/*/account", { timeout: 15_000 });
     await assertNoOverflow();
-    await page.click('button[aria-label="Theme"]');
+    await page
+      .getByRole("button", { name: /Dark|Light|Theme/i })
+      .first()
+      .click();
+
+    const warehouseBase = page.url().replace(/\/account(?:\?.*)?$/, "");
+    await page.goto(warehouseBase);
 
     // Switch active role via Role Switcher to Picker and back to System Administrator (AC-10).
     const roleSelect = page.locator("#role-switcher-select");
@@ -75,32 +84,23 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
     await roleSelect.selectOption("system_administrator");
     await expect(roleSelect).toHaveValue("system_administrator");
 
-    const currentUrl = page.url();
-    const warehouseBase = currentUrl.split("?")[0]?.replace(/\/$/, "") ?? currentUrl;
-
     // SCR-01 authenticated redirect away from /en/sign-in (AC-01).
     await page.goto("/en/sign-in");
     await page.waitForURL("**/en/w/*", { timeout: 15_000 });
 
-    // SCR-10 Create Warehouse dialog displays 1-warehouse Free-tier cap (AC-06).
-    if (isMobileProject) {
-      await page.getByRole("button", { name: "Open menu" }).click();
-    }
-    await page.locator('button[aria-label="Warehouse switcher"]:visible').click();
-    await page.getByRole("menuitem", { name: "Create Custom Warehouse" }).click();
+    // SCR-10 Create Warehouse dialog inside Warehouse Settings displays 1-warehouse Free-tier cap (AC-07, AC-09).
+    await page.goto(`${warehouseBase}/settings`);
+    await page.getByRole("button", { name: "Create Custom Warehouse" }).click();
     const createDialog = page.getByRole("dialog", { name: "Create Custom Warehouse" });
     await expect(createDialog).toContainText("1 owned Custom Warehouse");
-    await createDialog.getByRole("button", { name: "Cancel" }).click();
-    if (isMobileProject) {
-      await page.getByRole("button", { name: "Close" }).click();
-    }
+    await createDialog.getByRole("button", { name: "Close" }).click();
 
-    // SCR-06 Module placeholder + SCR-09 Account Settings (Pricing link, profile edit, password change).
+    // SCR-06 Module placeholder + SCR-08 embedded Account Settings (Pricing link, profile edit, password change).
     await page.goto(`${warehouseBase}/inbound`);
     await expect(page.locator("h1")).toContainText("Inbound");
     await page.goto("/en/account");
     await expect(page.locator('a[href="/en/pricing"]')).toBeVisible();
-    await page.locator('input[value="Олена Тест"]').fill("Olena Updated");
+    await page.getByLabel("Display name").fill("Olena Updated");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Profile updated.")).toBeVisible();
     await page.getByLabel("Current password").fill("Password123!");
@@ -128,7 +128,7 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
 
     // SCR-03 Invite Redemption + Leave Warehouse + Direct-Add + Edit Roles + Remove Member (AC-04, AC-07, AC-09, AC-14).
     const joinerSuffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
-    const joinerUsername = `jn_${joinerSuffix.slice(-10)}`;
+    const joinerUsername = `joiner_${joinerSuffix}`;
     const joinerContext = await browser.newContext();
     const joinerPage = await joinerContext.newPage();
     try {
@@ -140,9 +140,8 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
       await joinerPage.waitForURL("**/sign-up?invite=*", { timeout: 15_000 });
 
       await joinerPage.fill('input[name="email"]', `joiner_${joinerSuffix}@example.test`);
-      await joinerPage.fill('input[name="username"]', joinerUsername);
-      await joinerPage.fill('input[name="displayName"]', "Joiner Test");
       await joinerPage.fill('input[name="password"]', "Password123!");
+      await joinerPage.fill('input[name="confirmPassword"]', "Password123!");
       await joinerPage.click('button[type="submit"]');
 
       await joinerPage.waitForURL("**/invite/*", { timeout: 15_000 });
@@ -223,7 +222,7 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
     // Sign out -> SCR-01 Sign-in wrong password error -> valid sign-in (AC-01, AC-02).
     await page.getByRole("button", { name: "Sign out" }).click();
     await page.waitForURL("**/en/sign-in", { timeout: 15_000 });
-    await page.fill('input[name="identifier"]', username);
+    await page.fill('input[name="identifier"]', email);
     await page.fill('input[name="password"]', "WrongPass123!");
     await page.click('button[type="submit"]');
     await expect(page.locator('[role="alert"]').first()).toBeVisible();

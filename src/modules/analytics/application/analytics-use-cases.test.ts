@@ -13,7 +13,6 @@ function makePorts(
     activeRole: "warehouse_manager",
     isOwner: true,
     isSandbox: true,
-    timezone: "Europe/Kyiv",
     sandboxSeededAt: new Date("2026-12-01T12:00:00.000Z"),
     createdAt: new Date("2026-12-01T12:00:00.000Z"),
     ...membershipOverride,

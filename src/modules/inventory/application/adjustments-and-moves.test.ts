@@ -142,11 +142,9 @@ function makeMoveAndAdjustPorts(overrides?: {
         warehouseId: "wh-1",
         activeRole: overrides?.activeRole ?? "picker",
         isSandbox: false,
-        timezone: "Europe/Kyiv",
       }),
     lockWarehouseForUpdate: async () => ({
       id: "wh-1",
-      timezone: "Europe/Kyiv",
       isSandbox: false,
     }),
     writeRateLimit: {

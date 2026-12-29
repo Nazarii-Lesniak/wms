@@ -7,7 +7,7 @@ import {
   createInventoryNotFoundError,
   type FefoFifoSelectionOutcome,
   INVENTORY_ERROR_REASONS,
-  resolveWarehouseLocalDate,
+  resolveUtcDate,
   type StockQuantLockKey,
   selectFefoFifoSlices,
   sortAndDeduplicateLockKeys,
@@ -80,7 +80,7 @@ export async function allocateStockFefoFifoInTx(
     );
   }
 
-  const warehouseLocalToday = resolveWarehouseLocalDate(warehouse.timezone, ports.now());
+  const warehouseLocalToday = resolveUtcDate(ports.now());
   const candidates = await ports.stockQuants.listFefoCandidatesInTxForUpdate(
     input.transaction,
     input.warehouseId,

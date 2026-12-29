@@ -20,7 +20,7 @@ import {
   type AllowedDeadStockDays,
   type AllowedPeriodDays,
   type BaseUomSkuCount,
-  startOfCalendarDayInTimezone,
+  startOfUtcCalendarDay,
 } from "../domain";
 
 export class AnalyticsReadRepository {
@@ -36,7 +36,6 @@ export class AnalyticsReadRepository {
         activeRole: warehouseMemberships.activeRole,
         isOwner: warehouseMemberships.isOwner,
         isSandbox: warehouses.isSandbox,
-        timezone: warehouses.timezone,
         sandboxSeededAt: warehouses.sandboxSeededAt,
         createdAt: warehouses.createdAt,
       })
@@ -69,14 +68,9 @@ export class AnalyticsReadRepository {
     }));
   }
 
-  async readOverviewData(
-    warehouseId: string,
-    userId: string,
-    timezone: string,
-    now: Date,
-  ): Promise<OverviewRawData> {
+  async readOverviewData(warehouseId: string, userId: string, now: Date): Promise<OverviewRawData> {
     const db = getDatabase();
-    const thirtyDaysAgo = startOfCalendarDayInTimezone(now, timezone, 29);
+    const thirtyDaysAgo = startOfUtcCalendarDay(now, 29);
 
     const [
       stockSummary,
@@ -314,19 +308,14 @@ export class AnalyticsReadRepository {
 
   async readDashboardData(input: {
     readonly warehouseId: string;
-    readonly timezone: string;
     readonly periodDays: AllowedPeriodDays;
     readonly deadStockDays: AllowedDeadStockDays;
     readonly baseUom: string;
     readonly now: Date;
   }): Promise<DashboardRawData> {
     const db = getDatabase();
-    const fromUtc = startOfCalendarDayInTimezone(input.now, input.timezone, input.periodDays - 1);
-    const deadStockFromUtc = startOfCalendarDayInTimezone(
-      input.now,
-      input.timezone,
-      input.deadStockDays,
-    );
+    const fromUtc = startOfUtcCalendarDay(input.now, input.periodDays - 1);
+    const deadStockFromUtc = startOfUtcCalendarDay(input.now, input.deadStockDays);
 
     const [
       availableUoms,
@@ -385,7 +374,6 @@ export class AnalyticsReadRepository {
       }),
       getDailyExternalFlowBuckets(input.warehouseId, {
         baseUom: input.baseUom,
-        timezone: input.timezone,
         fromUtc,
         toUtc: input.now,
       }),

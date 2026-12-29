@@ -14,9 +14,8 @@ export interface SignUpFormProps {
 export function SignUpForm({ locale, inviteToken }: SignUpFormProps) {
   const t = useTranslations();
   const [email, setEmail] = useState("");
-  const [username, setUsername] = useState("");
-  const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [state, setState] = useState<AuthActionState>({ ok: true });
   const [isPending, startTransition] = useTransition();
 
@@ -29,9 +28,8 @@ export function SignUpForm({ locale, inviteToken }: SignUpFormProps) {
       const result = await signUpAction({
         locale,
         email,
-        username,
-        displayName,
         password,
+        confirmPassword,
         inviteToken,
       });
       if (result) {
@@ -71,17 +69,18 @@ export function SignUpForm({ locale, inviteToken }: SignUpFormProps) {
   }
 
   const emailError = state.fieldErrors?.email?.[0];
-  const usernameError = state.fieldErrors?.username?.[0];
-  const displayNameError = state.fieldErrors?.displayName?.[0];
   const passwordError = state.fieldErrors?.password?.[0];
+  const confirmPasswordError = state.fieldErrors?.confirmPassword?.[0];
 
   return (
     <AuthCard
       title={t("auth.signUpTitle")}
+      backHref={`/${locale}`}
+      backLabel={t("auth.backToHome")}
       headerAction={
         <Link
           href={`/${otherLocale}/sign-up${querySuffix}`}
-          className="inline-flex min-h-9 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+          className="inline-flex min-h-9 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs font-medium text-[var(--color-ink)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface-muted)]"
         >
           {otherLocale.toUpperCase()}
         </Link>
@@ -113,41 +112,38 @@ export function SignUpForm({ locale, inviteToken }: SignUpFormProps) {
         />
       ) : null}
 
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      <form onSubmit={handleSubmit} className="space-y-3" noValidate>
         <TextField
           label={t("auth.emailLabel")}
           name="email"
           type="email"
           autoComplete="email"
+          placeholder={t("auth.emailPlaceholder")}
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           error={emailError ? t(emailError) : undefined}
-        />
-        <TextField
-          label={t("auth.usernameLabel")}
-          name="username"
-          autoComplete="username"
-          value={username}
-          onChange={(event) => setUsername(event.target.value)}
-          error={usernameError ? t(usernameError) : undefined}
-        />
-        <TextField
-          label={t("auth.displayNameLabel")}
-          name="displayName"
-          autoComplete="name"
-          value={displayName}
-          onChange={(event) => setDisplayName(event.target.value)}
-          error={displayNameError ? t(displayNameError) : undefined}
         />
         <TextField
           label={t("auth.passwordLabel")}
           name="password"
           type="password"
           autoComplete="new-password"
+          placeholder={t("auth.passwordPlaceholder")}
           hint={t("auth.passwordHint")}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           error={passwordError ? t(passwordError) : undefined}
+          passwordToggleLabels={{ show: t("common.show"), hide: t("common.hide") }}
+        />
+        <TextField
+          label={t("auth.confirmPasswordLabel")}
+          name="confirmPassword"
+          type="password"
+          autoComplete="new-password"
+          placeholder={t("auth.confirmPasswordPlaceholder")}
+          value={confirmPassword}
+          onChange={(event) => setConfirmPassword(event.target.value)}
+          error={confirmPasswordError ? t(confirmPasswordError) : undefined}
           passwordToggleLabels={{ show: t("common.show"), hide: t("common.hide") }}
         />
         <Button type="submit" fullWidth pending={isPending} pendingLabel={t("common.loading")}>

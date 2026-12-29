@@ -140,8 +140,49 @@ describe("BarcodeScanInput scanner guard marker (F1, AC-11)", () => {
 });
 
 describe("reduceSimulatedUpgradeStep (AC-04)", () => {
-  it("transitions disclose -> confirmed and resets cleanly on close", () => {
-    expect(reduceSimulatedUpgradeStep("disclose", "confirm")).toBe("confirmed");
-    expect(reduceSimulatedUpgradeStep("confirmed", "reset")).toBe("disclose");
+  it("stays in single-step disclose mode without a second confirmation step", () => {
+    expect(reduceSimulatedUpgradeStep("disclose", "confirm")).toBe("disclose");
+    expect(reduceSimulatedUpgradeStep("disclose", "reset")).toBe("disclose");
+  });
+});
+
+describe("CommandPalette Glossary, System Guide, and Recount Queue indexing (AC-11)", () => {
+  it("matches bilingual Glossary, System Guide, and Recount Queue entries in navigation order", () => {
+    const entries: CommandPaletteEntry[] = [
+      {
+        id: "nav:glossary",
+        group: "navigation",
+        label: "WMS Glossary",
+        keywords: "глосарій терміни asn fefo",
+        href: "/en/w/w1/glossary",
+      },
+      {
+        id: "nav:guide",
+        group: "navigation",
+        label: "System Guide",
+        keywords: "посібник інструкція",
+        href: "/en/w/w1/glossary/guide",
+      },
+      {
+        id: "nav:recounts",
+        group: "navigation",
+        label: "Recount Queue",
+        keywords: "черга перерахунку інвентаризація",
+        href: "/en/w/w1/audit/recounts",
+      },
+    ];
+
+    expect(filterCommandPaletteEntries(entries, "глосарій").map((e) => e.id)).toEqual([
+      "nav:glossary",
+    ]);
+    expect(filterCommandPaletteEntries(entries, "guide").map((e) => e.id)).toEqual(["nav:guide"]);
+    expect(filterCommandPaletteEntries(entries, "recount").map((e) => e.id)).toEqual([
+      "nav:recounts",
+    ]);
+    expect(orderCommandPaletteEntries(entries).map((e) => e.id)).toEqual([
+      "nav:glossary",
+      "nav:guide",
+      "nav:recounts",
+    ]);
   });
 });

@@ -9,7 +9,7 @@ import {
   createInventoryNotFoundError,
   INVENTORY_ERROR_REASONS,
   type QualityStatus,
-  resolveWarehouseLocalDate,
+  resolveUtcDate,
   type StockQuantLockKey,
   sortAndDeduplicateLockKeys,
   validatePositiveIntegerQuantity,
@@ -115,7 +115,7 @@ export async function convertQualityStatusInTx(
     );
   }
   if (batch?.expiryDate) {
-    const todayLocal = resolveWarehouseLocalDate(warehouse.timezone, ports.now());
+    const todayLocal = resolveUtcDate(ports.now());
     if (batch.expiryDate < todayLocal) {
       return err(
         createInventoryConflictError(

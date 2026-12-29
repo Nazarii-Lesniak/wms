@@ -69,6 +69,7 @@ updated_at: "2026-12-25"
 | `MediaThumbnail` | `src/shared/ui/media-thumbnail.tsx:16` | image / fallback placeholder / `sm` / `md` / `lg` | Fixed-dimension product thumbnail with non-blocking `onError` fallback placeholder (`CLS <= 0.1`). |
 | `ImageUploadField` | `src/shared/ui/image-upload-field.tsx:18` | empty / selected / existing / remove-toggled / error / disabled | Touch-safe (`min-h-11`) submit-time raster file picker (`JPEG`/`PNG`/`WebP`) with preview & Remove toggle. |
 | `CheckboxField` | `src/shared/ui/checkbox-field.tsx:11` | unchecked / checked / disabled / locked hint | Accessible Radix Checkbox row (`min-h-11`) with label, helper description, and post-use lock support. |
+| `SettingsSectionCard` | `src/shared/ui/settings-section-card.tsx:16` | default / danger / with-footer / without-footer | Structured sectioned card (heading, description, control body, muted footer guidance + right-aligned action) shared across Account Settings (`SCR-08`/`SCR-09`) and Warehouse Settings (`SCR-10`). |
 | `BarcodeScanInput` | `src/shared/ui/barcode-scan-input.tsx:26` | wedge enter / scan button / camera / simulate / matched / not-found | 3-way barcode scanner input (USB keyboard-wedge, camera trigger, and 1-tap Simulate Scan). |
 | `LabelPrintDialog` | `src/shared/labels/label-print-dialog.tsx:164` | default / metadata picker / `shipping_parcel` (`1/N..N/N`, Code128/QR, non-mutating `Packed` re-print) / custom mm / A4 <= 50 / validation error / PDF download | Browser-local vector Code128/QR SVG preview & `pdf-lib` PDF generator shared across `inbound`, `outbound`, and `tasks`. |
 | `MetricCard` | `src/shared/ui/metric-card.tsx:22` | default / tone (`neutral`/`info`/`success`/`warning`/`danger`) / linked (`min-h-11`) | KPI summary card with `tabular-nums`, semantic status dot, and optional navigation link. |
@@ -78,7 +79,7 @@ updated_at: "2026-12-25"
 | `RackLoopLogo` | `src/shared/ui/rackloop-logo.tsx:54` | static (`32×32`, `160×160` mobile) / hero animated (`200×200` desktop `>= 1024 px`, `reducedMotion="user"`) | Pure SVG + Motion 15 3-box isometric loop mark with optional `Manrope` wordmark and fixed layout boxes (`CLS = 0`). |
 | `PublicHeader` | `src/shared/ui/public-header.tsx:34` | guest / signed-in / mobile drawer (`< 768 px`) | Sticky bilingual public header with path-preserving locale switch, theme toggle, and touch-safe (`min-h-11`) mobile menu. |
 | `PublicFooter` | `src/shared/ui/public-footer.tsx:10` | default (`uk` / `en`) | Uncluttered bilingual footer linking to product overview, pricing, auth, and GitHub repo. |
-| `SimulatedUpgradeDialog` | `src/shared/ui/simulated-upgrade-dialog.tsx:29` | disclose (step 1) / confirmed (step 2) | Two-step portfolio concept-simulation Radix Dialog with zero payment inputs and repeatable reset on close. |
+| `SimulatedUpgradeDialog` | `src/shared/ui/simulated-upgrade-dialog.tsx:29` | disclose (1-step) | Single-step portfolio concept-simulation Radix Dialog with zero payment inputs, full-width primary CTA, no Cancel button, and `>= 44 px` close button. |
 | `CommandPalette` | `src/shared/ui/command-palette.tsx:86` | empty query / filtered / empty match / dismissed | In-memory role-filtered Radix Dialog (`event.code === "KeyK"`), bilingual aliases, scanner-safe guard, focus trap & trigger restore. |
 
 ## Interaction & writing conventions

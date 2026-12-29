@@ -3,6 +3,7 @@ import auditEn from "../../../messages/en/audit.json";
 import authEn from "../../../messages/en/auth.json";
 import catalogEn from "../../../messages/en/catalog.json";
 import commonEn from "../../../messages/en/common.json";
+import guideEn from "../../../messages/en/guide.json";
 import inboundEn from "../../../messages/en/inbound.json";
 import inventoryEn from "../../../messages/en/inventory.json";
 import outboundEn from "../../../messages/en/outbound.json";
@@ -15,6 +16,7 @@ import auditUk from "../../../messages/uk/audit.json";
 import authUk from "../../../messages/uk/auth.json";
 import catalogUk from "../../../messages/uk/catalog.json";
 import commonUk from "../../../messages/uk/common.json";
+import guideUk from "../../../messages/uk/guide.json";
 import inboundUk from "../../../messages/uk/inbound.json";
 import inventoryUk from "../../../messages/uk/inventory.json";
 import outboundUk from "../../../messages/uk/outbound.json";
@@ -37,6 +39,7 @@ export const LOCALE_DOMAINS = [
   "tasks",
   "audit",
   "analytics",
+  "guide",
 ] as const;
 
 export type LocaleDomain = (typeof LOCALE_DOMAINS)[number];
@@ -62,6 +65,7 @@ const DOMAIN_CATALOGS_BY_LOCALE: Record<AppLocale, Record<LocaleDomain, LocaleMe
     tasks: tasksEn,
     audit: auditEn,
     analytics: analyticsEn,
+    guide: guideEn,
   },
   uk: {
     common: commonUk,
@@ -76,6 +80,7 @@ const DOMAIN_CATALOGS_BY_LOCALE: Record<AppLocale, Record<LocaleDomain, LocaleMe
     tasks: tasksUk,
     audit: auditUk,
     analytics: analyticsUk,
+    guide: guideUk,
   },
 };
 

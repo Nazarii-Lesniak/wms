@@ -155,34 +155,40 @@ export function TopologyDirectoryClient({
   }
 
   function renderBinActionButtons(bin: BinSummaryDto) {
+    const iconBtnClass =
+      "inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-ink)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface-muted)] disabled:cursor-not-allowed disabled:opacity-50 md:min-h-8 md:min-w-8";
+
     return (
       <div className="flex flex-wrap items-center gap-1.5">
         <Link
           href={buildDetailHref(bin.id)}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+          aria-label={`${t("topology.detailsCta")} ${bin.canonicalAddress}`}
+          title={t("topology.detailsCta")}
+          className={iconBtnClass}
         >
-          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{t("topology.detailsCta")}</span>
+          <Eye className="h-4 w-4" aria-hidden="true" />
         </Link>
 
         {capabilities.canConfigureTopology ? (
           <>
-            <Button
+            <button
               type="button"
-              variant="ghost"
+              aria-label={`${t("topology.editBinCta")} ${bin.canonicalAddress}`}
+              title={t("topology.editBinCta")}
               disabled={!bin.isActive || bin.isFrozen}
               onClick={() => {
                 setEditingBin(bin);
                 setBinDialogOpen(true);
               }}
+              className={iconBtnClass}
             >
-              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t("topology.editBinCta")}</span>
-            </Button>
+              <Pencil className="h-4 w-4" aria-hidden="true" />
+            </button>
             {bin.isActive ? (
-              <Button
+              <button
                 type="button"
-                variant="ghost"
+                aria-label={`${t("topology.deactivateCta")} ${bin.canonicalAddress}`}
+                title={t("topology.deactivateCta")}
                 disabled={bin.isFrozen}
                 onClick={() =>
                   setConfirmTarget({
@@ -191,14 +197,15 @@ export function TopologyDirectoryClient({
                     canonicalAddress: bin.canonicalAddress,
                   })
                 }
+                className={iconBtnClass}
               >
-                <Power className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{t("topology.deactivateCta")}</span>
-              </Button>
+                <Power className="h-4 w-4" aria-hidden="true" />
+              </button>
             ) : (
-              <Button
+              <button
                 type="button"
-                variant="ghost"
+                aria-label={`${t("topology.reactivateCta")} ${bin.canonicalAddress}`}
+                title={t("topology.reactivateCta")}
                 onClick={() =>
                   setConfirmTarget({
                     kind: "reactivateBin",
@@ -206,19 +213,20 @@ export function TopologyDirectoryClient({
                     canonicalAddress: bin.canonicalAddress,
                   })
                 }
+                className={iconBtnClass}
               >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{t("topology.reactivateCta")}</span>
-              </Button>
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              </button>
             )}
           </>
         ) : null}
 
         {capabilities.canManageSoftFreeze && bin.isActive ? (
           bin.isFrozen ? (
-            <Button
+            <button
               type="button"
-              variant="secondary"
+              aria-label={`${t("topology.unblockCta")} ${bin.canonicalAddress}`}
+              title={t("topology.unblockCta")}
               onClick={() =>
                 setFreezeTarget({
                   mode: "unblock",
@@ -226,14 +234,15 @@ export function TopologyDirectoryClient({
                   canonicalAddress: bin.canonicalAddress,
                 })
               }
+              className={iconBtnClass}
             >
-              <LockOpen className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t("topology.unblockCta")}</span>
-            </Button>
+              <LockOpen className="h-4 w-4" aria-hidden="true" />
+            </button>
           ) : (
-            <Button
+            <button
               type="button"
-              variant="secondary"
+              aria-label={`${t("topology.freezeCta")} ${bin.canonicalAddress}`}
+              title={t("topology.freezeCta")}
               onClick={() =>
                 setFreezeTarget({
                   mode: "freeze",
@@ -241,10 +250,10 @@ export function TopologyDirectoryClient({
                   canonicalAddress: bin.canonicalAddress,
                 })
               }
+              className={iconBtnClass}
             >
-              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t("topology.freezeCta")}</span>
-            </Button>
+              <Lock className="h-4 w-4" aria-hidden="true" />
+            </button>
           )
         ) : null}
       </div>
@@ -281,7 +290,7 @@ export function TopologyDirectoryClient({
     {
       key: "pickSequence",
       header: t("topology.fields.pickSequence"),
-      align: "right",
+      align: "left",
       renderCell: (row) => <span className="tabular-nums">{row.pickSequence ?? "—"}</span>,
     },
     {
@@ -409,75 +418,76 @@ export function TopologyDirectoryClient({
           <h2 className="text-sm font-semibold text-[var(--color-ink-muted)]">
             {t("topology.zonesSectionTitle")}
           </h2>
-          <div className="flex flex-wrap gap-2">
-            {zones.map((zone) => {
-              const selected = activeFilters.zoneId === zone.id;
-              return (
-                <div
-                  key={zone.id}
-                  className={`flex items-center gap-2 rounded-[var(--radius-lg)] border px-3 py-1.5 ${
-                    selected
-                      ? "border-[var(--color-accent)] bg-[var(--color-surface-muted)]"
-                      : "border-[var(--color-border)] bg-[var(--color-surface-elevated)]"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      pushUpdatedFilters({
-                        ...activeFilters,
-                        zoneId: selected ? undefined : zone.id,
-                        after: undefined,
-                      })
-                    }
-                    className="min-h-11 text-left text-sm font-medium text-[var(--color-ink)]"
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {[...zones]
+              .sort((left, right) => left.code.localeCompare(right.code))
+              .map((zone) => {
+                const selected = activeFilters.zoneId === zone.id;
+                return (
+                  <div
+                    key={zone.id}
+                    className={`flex items-center justify-between gap-2 rounded-[var(--radius-lg)] border px-4 py-2.5 transition-colors motion-reduce:transition-none ${
+                      selected
+                        ? "border-[var(--color-accent)] bg-[var(--color-nav-active-surface)]"
+                        : "border-[var(--color-border)] bg-[var(--color-surface-elevated)] hover:border-[var(--color-accent)]/50 hover:bg-[var(--color-surface-muted)]"
+                    }`}
                   >
-                    <span className="font-mono font-semibold">{zone.code}</span> ·{" "}
-                    {zone.displayName}{" "}
-                    <span className="text-xs text-[var(--color-ink-muted)]">
-                      ({t(`topology.zoneTypes.${zone.zoneType}`)} ·{" "}
-                      {t("topology.zonesBinSummary", {
-                        total: zone.totalBinCount,
-                        active: zone.activeBinCount,
-                      })}
-                      )
-                    </span>
-                  </button>
-                  {capabilities.canConfigureTopology ? (
-                    <div className="flex items-center gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        aria-label={`${t("topology.editZoneTitle")} ${zone.code}`}
-                        onClick={() => {
-                          setEditingZone(zone);
-                          setZoneDialogOpen(true);
-                        }}
-                      >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        aria-label={`${t("topology.deleteZoneCta")} ${zone.code}`}
-                        onClick={() =>
-                          setConfirmTarget({
-                            kind: "deleteZone",
-                            zoneId: zone.id,
-                            zoneCode: zone.code,
-                          })
-                        }
-                      >
-                        <Trash2
-                          className="h-3.5 w-3.5 text-[var(--color-danger)]"
-                          aria-hidden="true"
-                        />
-                      </Button>
-                    </div>
-                  ) : null}
-                </div>
-              );
-            })}
+                    <button
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() =>
+                        pushUpdatedFilters({
+                          ...activeFilters,
+                          zoneId: selected ? undefined : zone.id,
+                          after: undefined,
+                        })
+                      }
+                      className="min-h-11 min-w-0 flex-1 text-left text-sm font-medium text-[var(--color-ink)]"
+                    >
+                      <span className="font-mono font-semibold">{zone.code}</span> ·{" "}
+                      <span>{zone.displayName}</span>
+                      <span className="block text-xs text-[var(--color-ink-muted)]">
+                        {t(`topology.zoneTypes.${zone.zoneType}`)} ·{" "}
+                        {t("topology.zonesBinSummary", {
+                          total: zone.totalBinCount,
+                          active: zone.activeBinCount,
+                        })}
+                      </span>
+                    </button>
+                    {capabilities.canConfigureTopology ? (
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={`${t("topology.editZoneTitle")} ${zone.code}`}
+                          title={t("topology.editZoneTitle")}
+                          onClick={() => {
+                            setEditingZone(zone);
+                            setZoneDialogOpen(true);
+                          }}
+                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-md)] text-[var(--color-ink-muted)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface)] hover:text-[var(--color-ink)] md:min-h-8 md:min-w-8"
+                        >
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`${t("topology.deleteZoneCta")} ${zone.code}`}
+                          title={t("topology.deleteZoneCta")}
+                          onClick={() =>
+                            setConfirmTarget({
+                              kind: "deleteZone",
+                              zoneId: zone.id,
+                              zoneCode: zone.code,
+                            })
+                          }
+                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-md)] text-[var(--color-danger)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-danger-surface)] md:min-h-8 md:min-w-8"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
           </div>
         </section>
       ) : null}

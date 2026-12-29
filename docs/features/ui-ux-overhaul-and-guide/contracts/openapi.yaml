@@ -1,0 +1,1021 @@
+openapi: 3.1.0
+
+info:
+  title: UI/UX Overhaul & In-App Guide API
+  version: 0.1.0
+  description: |
+    Interface contract for ui-ux-overhaul-and-guide (Step 13 on the RackLoop roadmap), covering
+    streamlined 3-field credential registration with pre-Better-Auth collision-retried auto-username
+    generation (ADR-0004), deduplicated public entry resolution, embedded workspace Account Settings
+    with deterministic warehouse resolution and allowlisted Google OAuth callbacks (ADR-0002),
+    timezone-free Warehouse Settings with unconditional 9-role Warehouse Switcher (ADR-0003, ADR-0006),
+    UTC-standardized inventory/topology reads, and bilingual WMS Glossary plus role-scoped System Guide
+    delivery (ADR-0005). Backed by Next.js 16 App Router RSC, Server Actions, and Route Handlers
+    (ADR-0001), derived directly from data-model.md, sad.md §6, and spec.md §4-§5.
+
+servers:
+  - url: https://wms.example.test
+    description: Production (Vercel Free)
+  - url: http://localhost:3000
+    description: Local development
+
+security:
+  - BearerAuth: []
+
+paths:
+  /api/v1/auth/sign-up:
+    post:
+      summary: Register a credential Account Holder with strictly 3 fields and auto-generated username/display name (US-01, AC-01..AC-03)
+      operationId: signUpWithPassword
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignUpThreeFieldRequest" }
+            example:
+              email: "example.manager@example.test"
+              password: "ExamplePassword123!"
+              confirm_password: "ExamplePassword123!"
+              locale: "uk"
+              invite_token: null
+      responses:
+        "201":
+          description: Credential account created with collision-free auto-generated username and display name
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSuccessResponse" }
+              example:
+                account:
+                  id: "0194f0a0-0000-7000-8000-000000000001"
+                  email: "example.manager@example.test"
+                  email_verified: false
+                  username: "example_manager"
+                  display_name: "example_manager"
+                  image: null
+                  last_visited_warehouse_id: null
+                  created_at: "2026-12-29T12:00:00Z"
+                redirect_target: "/uk/onboarding"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "409":
+          description: Duplicate email or Google-owned email identity-isolation block (AC-03)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "This email is already registered with Google sign-in."
+                details:
+                  reason: "auth.google_email_collision"
+        "429":
+          $ref: "#/components/responses/RateLimitedError"
+
+  /api/v1/auth/sign-in:
+    post:
+      summary: Sign in case-insensitively with email or username and password (US-01, AC-01..AC-03)
+      operationId: signInWithCredentials
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignInRequest" }
+            example:
+              identifier: "example_manager"
+              password: "ExamplePassword123!"
+              locale: "uk"
+              invite_token: null
+      responses:
+        "200":
+          description: Authenticated session established and routed to active workspace or onboarding
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSuccessResponse" }
+              example:
+                account:
+                  id: "0194f0a0-0000-7000-8000-000000000001"
+                  email: "example.manager@example.test"
+                  email_verified: false
+                  username: "example_manager"
+                  display_name: "example_manager"
+                  image: null
+                  last_visited_warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                  created_at: "2026-12-29T12:00:00Z"
+                redirect_target: "/uk/w/0194f0a0-0000-7000-8000-000000000010"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          description: Invalid credentials without exposing raw internal error codes (AC-02)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "UNAUTHORIZED"
+                message: "Invalid email, username, or password."
+                details:
+                  reason: "auth.invalid_credentials"
+        "429":
+          $ref: "#/components/responses/RateLimitedError"
+
+  /api/v1/public/entry-context:
+    get:
+      summary: Resolve deduplicated public CTA and 1-step simulated upgrade dialog target (US-02, AC-04)
+      operationId: getPublicEntryContext
+      security: []
+      parameters:
+        - in: query
+          name: locale
+          required: true
+          schema: { $ref: "#/components/schemas/LocaleCode" }
+      responses:
+        "200":
+          description: Public navigation posture with zero quota mutation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicEntryContext" }
+              example:
+                is_authenticated: false
+                active_warehouse_count: 0
+                primary_cta_target: "/uk/sign-up"
+
+  /api/v1/account/resolve:
+    get:
+      summary: Deterministically resolve embedded workspace Account Settings target or 0-warehouse standalone fallback (US-03, AC-05, AC-06)
+      operationId: resolveAccountSettingsRoute
+      parameters:
+        - in: query
+          name: locale
+          required: true
+          schema: { $ref: "#/components/schemas/LocaleCode" }
+        - in: query
+          name: error
+          required: false
+          description: Optional OAuth error code validated strictly against canonical allowlist (spec §6.1)
+          schema: { $ref: "#/components/schemas/CanonicalAccountErrorCode" }
+      responses:
+        "200":
+          description: Resolved embedded workspace Account Settings path or standalone fallback with validated error code
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountRouteResolution" }
+              example:
+                mode: "embedded"
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                redirect_target: "/uk/w/0194f0a0-0000-7000-8000-000000000010/account"
+                validated_error: null
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/v1/account/profile:
+    patch:
+      summary: Update Account Holder display name or username from embedded or standalone Account Settings (US-03, AC-05, AC-06)
+      operationId: updateAccountProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountProfileUpdateRequest" }
+            example:
+              display_name: "Test Manager"
+              username: "test_manager"
+      responses:
+        "200":
+          description: Profile updated and workspace sidebar footer display name revalidated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountProfile" }
+              example:
+                id: "0194f0a0-0000-7000-8000-000000000001"
+                email: "example.manager@example.test"
+                email_verified: false
+                username: "test_manager"
+                display_name: "Test Manager"
+                image: null
+                last_visited_warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                created_at: "2026-12-29T12:00:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "409":
+          description: Requested username is already taken
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "This username is already in use."
+                details:
+                  reason: "auth.username_taken"
+        "429":
+          $ref: "#/components/responses/RateLimitedError"
+
+  /api/v1/auth/link-social/google:
+    post:
+      summary: Initiate Google account linking with validated same-origin in-app callback URLs (US-03, AC-05, AC-06)
+      operationId: initiateGoogleAccountLink
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GoogleLinkRequest" }
+            example:
+              callback_url: "/uk/w/0194f0a0-0000-7000-8000-000000000010/account"
+              error_callback_url: "/uk/w/0194f0a0-0000-7000-8000-000000000010/account"
+      responses:
+        "200":
+          description: External Google OAuth authorization redirect URL generated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OAuthRedirectResponse" }
+              example:
+                authorization_url: "https://accounts.google.com/o/oauth2/v2/auth?state=example"
+        "400":
+          description: Untrusted external or malformed callback URL rejected (spec §6.1)
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "409":
+          description: Google account already linked to another user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "CONFLICT"
+                message: "This Google account is already linked to another user."
+                details:
+                  reason: "auth.social_account_conflict"
+
+  /api/v1/warehouses:
+    post:
+      summary: Create a Custom Warehouse with Name and optional Address and zero timezone field (US-03, AC-07)
+      operationId: createCustomWarehouse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WarehouseCreateRequest" }
+            example:
+              name: "Central Depot"
+              address: "10 Logistics Ave, Kyiv"
+      responses:
+        "201":
+          description: Custom Warehouse created without timezone column
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WarehouseSummary" }
+              example:
+                id: "0194f0a0-0000-7000-8000-000000000010"
+                owner_id: "0194f0a0-0000-7000-8000-000000000001"
+                name: "Central Depot"
+                address: "10 Logistics Ave, Kyiv"
+                is_sandbox: false
+                sandbox_seeded_at: null
+                created_at: "2026-12-29T12:00:00Z"
+                updated_at: "2026-12-29T12:00:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          description: Free-tier owned Custom Warehouse quota (1) reached
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                code: "QUOTA_EXCEEDED"
+                message: "Free tier allows at most 1 owned Custom Warehouse."
+                details:
+                  reason: "warehouses.custom_quota_exceeded"
+
+  /api/v1/warehouses/{warehouseId}/settings:
+    get:
+      summary: Read Warehouse Settings and unconditional Warehouse Switcher list for all 9 operational roles (US-03, AC-07, AC-09)
+      operationId: getWarehouseSettings
+      parameters:
+        - $ref: "#/components/parameters/WarehouseIdPath"
+      responses:
+        "200":
+          description: Warehouse metadata (no timezone), role posture flags, and accessible warehouses for switcher
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WarehouseSettingsView" }
+              example:
+                warehouse:
+                  id: "0194f0a0-0000-7000-8000-000000000010"
+                  owner_id: "0194f0a0-0000-7000-8000-000000000001"
+                  name: "Central Depot"
+                  address: "10 Logistics Ave, Kyiv"
+                  is_sandbox: false
+                  sandbox_seeded_at: null
+                  created_at: "2026-12-29T12:00:00Z"
+                  updated_at: "2026-12-29T12:00:00Z"
+                posture:
+                  is_owner: true
+                  active_role: "system_administrator"
+                  can_edit_metadata: true
+                  can_reset_sandbox: false
+                  can_delete_warehouse: true
+                  can_leave_warehouse: false
+                accessible_warehouses:
+                  - id: "0194f0a0-0000-7000-8000-000000000010"
+                    name: "Central Depot"
+                    is_sandbox: false
+                    is_owner: true
+                has_sandbox_warehouse: false
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+    patch:
+      summary: Update Warehouse Name and optional Address without timezone (System Administrator only, US-03, AC-07, AC-09)
+      operationId: updateWarehouseSettings
+      parameters:
+        - $ref: "#/components/parameters/WarehouseIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WarehouseSettingsUpdateRequest" }
+            example:
+              name: "Central Depot North"
+              address: "12 Logistics Ave, Kyiv"
+      responses:
+        "200":
+          description: Warehouse metadata updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WarehouseSummary" }
+              example:
+                id: "0194f0a0-0000-7000-8000-000000000010"
+                owner_id: "0194f0a0-0000-7000-8000-000000000001"
+                name: "Central Depot North"
+                address: "12 Logistics Ave, Kyiv"
+                is_sandbox: false
+                sandbox_seeded_at: null
+                created_at: "2026-12-29T12:00:00Z"
+                updated_at: "2026-12-29T12:05:00Z"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/v1/warehouses/{warehouseId}/sandbox/reset:
+    post:
+      summary: Atomically reset Sandbox Warehouse to UTC relative-dated baseline (Warehouse Owner only, US-03, AC-07, AC-09)
+      operationId: resetSandboxWarehouse
+      parameters:
+        - $ref: "#/components/parameters/WarehouseIdPath"
+      responses:
+        "200":
+          description: Sandbox Warehouse re-seeded with UTC baseline dates preserving warehouse identity
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SandboxResetResponse" }
+              example:
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000020"
+                sandbox_seeded_at: "2026-12-29T12:10:00Z"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "429":
+          $ref: "#/components/responses/RateLimitedError"
+
+  /api/v1/warehouses/{warehouseId}:
+    delete:
+      summary: Permanently delete a Custom Warehouse from Danger Zone with verbatim name confirmation (Warehouse Owner only, US-03, AC-07, AC-09)
+      operationId: deleteCustomWarehouse
+      parameters:
+        - $ref: "#/components/parameters/WarehouseIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WarehouseDeleteRequest" }
+            example:
+              confirmation_name: "Central Depot North"
+      responses:
+        "200":
+          description: Custom Warehouse permanently deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WarehouseDeleteResponse" }
+              example:
+                deleted_warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                redirect_target: "/uk/onboarding"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/v1/warehouses/{warehouseId}/active-role:
+    patch:
+      summary: Switch live active operational role in Role Switcher (US-04, US-07, AC-10, AC-16)
+      operationId: switchActiveRole
+      parameters:
+        - $ref: "#/components/parameters/WarehouseIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SwitchActiveRoleRequest" }
+            example:
+              active_role: "inventory_auditor"
+      responses:
+        "200":
+          description: Active role updated for member and warehouse
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SwitchActiveRoleResponse" }
+              example:
+                warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                active_role: "inventory_auditor"
+                is_owner: true
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/v1/warehouses/{warehouseId}/topology:
+    get:
+      summary: List alphabetical Zones and Zone-filtered Bins for Topology directory (US-05, AC-12)
+      operationId: listTopologyDirectory
+      parameters:
+        - $ref: "#/components/parameters/WarehouseIdPath"
+        - in: query
+          name: zone_id
+          required: false
+          schema: { type: [string, "null"], format: uuid }
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/PageLimit"
+      responses:
+        "200":
+          description: Alphabetically sorted Zones (code ASC) and cursor-paginated Bins
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TopologyDirectoryResponse" }
+              example:
+                zones:
+                  - id: "0194f0a0-0000-7000-8000-000000000101"
+                    warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                    code: "A1"
+                    display_name: "Main Storage"
+                    zone_type: "storage"
+                bins:
+                  items:
+                    - id: "0194f0a0-0000-7000-8000-000000000201"
+                      warehouse_id: "0194f0a0-0000-7000-8000-000000000010"
+                      zone_id: "0194f0a0-0000-7000-8000-000000000101"
+                      canonical_address: "A1-01-01-1-A"
+                      is_active: true
+                      is_frozen: false
+                  has_next: false
+                  has_prev: false
+                  next_cursor: null
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/v1/warehouses/{warehouseId}/inventory/stock:
+    get:
+      summary: List Inventory stock balances with deterministic UTC expiry cutoff and unplaced-only filter (US-03, US-05, AC-08, AC-12)
+      operationId: listInventoryStockBalances
+      parameters:
+        - $ref: "#/components/parameters/WarehouseIdPath"
+        - in: query
+          name: unplaced_only
+          required: false
+          schema: { type: boolean, default: false }
+        - $ref: "#/components/parameters/CursorAfter"
+        - $ref: "#/components/parameters/CursorBefore"
+        - $ref: "#/components/parameters/PageLimit"
+      responses:
+        "200":
+          description: Stock balances evaluated against UTC calendar day
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InventoryStockResponse" }
+              example:
+                utc_cutoff_date: "2026-12-29"
+                items: []
+                has_next: false
+                has_prev: false
+                next_cursor: null
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/v1/warehouses/{warehouseId}/glossary:
+    get:
+      summary: Fetch static bilingual WMS Glossary entries for any of the 9 active warehouse roles (US-06, AC-13, AC-14)
+      operationId: getWmsGlossary
+      parameters:
+        - $ref: "#/components/parameters/WarehouseIdPath"
+        - in: query
+          name: locale
+          required: true
+          schema: { $ref: "#/components/schemas/LocaleCode" }
+      responses:
+        "200":
+          description: Static bilingual WMS Glossary terms with zero live stock data
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WmsGlossaryResponse" }
+              example:
+                locale: "uk"
+                terms:
+                  - id: "recount_queue"
+                    term: "Черга перерахунків"
+                    acronyms: ["Recount Queue", "Stock Recount"]
+                    definition: "Черга завдань контрольного перерахунку комірок без показу очікуваних залишків."
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/v1/warehouses/{warehouseId}/glossary/guide:
+    get:
+      summary: Fetch bilingual System Guide chapters filtered strictly by the caller's live active operational role (US-07, AC-15, AC-16)
+      operationId: getRoleScopedSystemGuide
+      parameters:
+        - $ref: "#/components/parameters/WarehouseIdPath"
+        - in: query
+          name: locale
+          required: true
+          schema: { $ref: "#/components/schemas/LocaleCode" }
+      responses:
+        "200":
+          description: Role-scoped System Guide chapters (full A-to-Z for Admin/Manager/Dispatcher; role-only for floor roles)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SystemGuideResponse" }
+              example:
+                locale: "uk"
+                active_role: "receiver"
+                scope: "role_specific"
+                chapters:
+                  - id: "inbound_receiving"
+                    title: "Приймання поставок (ASN)"
+                    steps:
+                      - "Відкрийте розділ Поставки та оберіть очікувану накладну."
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    WarehouseIdPath:
+      in: path
+      name: warehouseId
+      required: true
+      schema: { type: string, format: uuid }
+    CursorAfter:
+      in: query
+      name: after
+      schema: { type: string, format: uuid }
+    CursorBefore:
+      in: query
+      name: before
+      schema: { type: string, format: uuid }
+    PageLimit:
+      in: query
+      name: limit
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  responses:
+    ValidationError:
+      description: Validation error on input payload
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "VALIDATION_ERROR"
+            message: "Please check the highlighted fields."
+            details:
+              reason: "validation.invalid_input"
+    UnauthorizedError:
+      description: Authentication required
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "UNAUTHORIZED"
+            message: "Sign in to continue."
+            details:
+              reason: "auth.session_required"
+    ForbiddenError:
+      description: Authenticated actor lacks required operational role or owner authority
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "FORBIDDEN"
+            message: "You do not have permission for this action."
+            details:
+              reason: "warehouses.insufficient_authority"
+    NotFoundError:
+      description: Resource not found or non-member warehouse existence hidden
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "NOT_FOUND"
+            message: "Warehouse not found."
+            details:
+              reason: "warehouses.not_found"
+    RateLimitedError:
+      description: Fixed-window rate limit exceeded
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: "RATE_LIMITED"
+            message: "Too many attempts. Please wait and try again."
+            details:
+              reason: "auth.rate_limited"
+
+  schemas:
+    LocaleCode:
+      type: string
+      enum: ["uk", "en"]
+
+    OperationalRole:
+      type: string
+      enum:
+        - "system_administrator"
+        - "warehouse_manager"
+        - "wms_operator"
+        - "receiver"
+        - "picker"
+        - "checker"
+        - "packer"
+        - "loader"
+        - "inventory_auditor"
+
+    CanonicalAccountErrorCode:
+      type: string
+      enum:
+        - "oauth_account_already_linked"
+        - "oauth_email_mismatch"
+        - "oauth_link_failed"
+        - "oauth_unverified_collision"
+
+    Error:
+      type: object
+      required: [code, message]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          enum:
+            - "INSUFFICIENT_STOCK"
+            - "LOCATION_FROZEN"
+            - "TASK_ALREADY_CLAIMED"
+            - "QUOTA_EXCEEDED"
+            - "VALIDATION_ERROR"
+            - "UNAUTHORIZED"
+            - "FORBIDDEN"
+            - "NOT_FOUND"
+            - "CONFLICT"
+            - "RATE_LIMITED"
+            - "INTERNAL_ERROR"
+        message: { type: string }
+        details:
+          type: object
+          properties:
+            reason:
+              type: string
+              pattern: "^[a-z_]+\\.[a-z_]+$"
+            fields:
+              type: object
+              additionalProperties: { type: string }
+
+    SignUpThreeFieldRequest:
+      type: object
+      required: [email, password, confirm_password, locale]
+      additionalProperties: false
+      properties:
+        email: { type: string, format: email, minLength: 3, maxLength: 255 }
+        password: { type: string, minLength: 8, maxLength: 128 }
+        confirm_password: { type: string, minLength: 8, maxLength: 128 }
+        locale: { $ref: "#/components/schemas/LocaleCode" }
+        invite_token: { type: [string, "null"], maxLength: 128 }
+
+    SignInRequest:
+      type: object
+      required: [identifier, password, locale]
+      additionalProperties: false
+      properties:
+        identifier: { type: string, minLength: 3, maxLength: 255 }
+        password: { type: string, minLength: 8, maxLength: 128 }
+        locale: { $ref: "#/components/schemas/LocaleCode" }
+        invite_token: { type: [string, "null"], maxLength: 128 }
+
+    AccountProfile:
+      type: object
+      required: [id, email, email_verified, username, display_name, created_at]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email, maxLength: 255 }
+        email_verified: { type: boolean }
+        username: { type: string, pattern: "^[A-Za-z0-9_-]{3,30}$", minLength: 3, maxLength: 30 }
+        display_name: { type: string, minLength: 1, maxLength: 80 }
+        image: { type: [string, "null"] }
+        last_visited_warehouse_id: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+
+    AuthSuccessResponse:
+      type: object
+      required: [account, redirect_target]
+      additionalProperties: false
+      properties:
+        account: { $ref: "#/components/schemas/AccountProfile" }
+        redirect_target: { type: string }
+
+    PublicEntryContext:
+      type: object
+      required: [is_authenticated, active_warehouse_count, primary_cta_target]
+      additionalProperties: false
+      properties:
+        is_authenticated: { type: boolean }
+        active_warehouse_count: { type: integer, minimum: 0 }
+        primary_cta_target: { type: string }
+
+    AccountRouteResolution:
+      type: object
+      required: [mode, warehouse_id, redirect_target, validated_error]
+      additionalProperties: false
+      properties:
+        mode: { type: string, enum: ["embedded", "standalone_fallback"] }
+        warehouse_id: { type: [string, "null"], format: uuid }
+        redirect_target: { type: string }
+        validated_error: { oneOf: [{ $ref: "#/components/schemas/CanonicalAccountErrorCode" }, { type: "null" }] }
+
+    AccountProfileUpdateRequest:
+      type: object
+      required: [display_name, username]
+      additionalProperties: false
+      properties:
+        display_name: { type: string, minLength: 1, maxLength: 80 }
+        username: { type: string, pattern: "^[A-Za-z0-9_-]{3,30}$", minLength: 3, maxLength: 30 }
+
+    GoogleLinkRequest:
+      type: object
+      required: [callback_url, error_callback_url]
+      additionalProperties: false
+      properties:
+        callback_url: { type: string, pattern: "^/(uk|en)/(account|w/[0-9a-f-]{36}/account)$" }
+        error_callback_url: { type: string, pattern: "^/(uk|en)/(account|w/[0-9a-f-]{36}/account)$" }
+
+    OAuthRedirectResponse:
+      type: object
+      required: [authorization_url]
+      additionalProperties: false
+      properties:
+        authorization_url: { type: string, format: uri }
+
+    WarehouseCreateRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 2, maxLength: 80 }
+        address: { type: [string, "null"], maxLength: 255 }
+
+    WarehouseSettingsUpdateRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 2, maxLength: 80 }
+        address: { type: [string, "null"], maxLength: 255 }
+
+    WarehouseSummary:
+      type: object
+      required: [id, owner_id, name, address, is_sandbox, sandbox_seeded_at, created_at, updated_at]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        owner_id: { type: string, format: uuid }
+        name: { type: string, minLength: 2, maxLength: 80 }
+        address: { type: [string, "null"], maxLength: 255 }
+        is_sandbox: { type: boolean }
+        sandbox_seeded_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    WarehouseSwitcherEntry:
+      type: object
+      required: [id, name, is_sandbox, is_owner]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 2, maxLength: 80 }
+        is_sandbox: { type: boolean }
+        is_owner: { type: boolean }
+
+    WarehouseSettingsPosture:
+      type: object
+      required: [is_owner, active_role, can_edit_metadata, can_reset_sandbox, can_delete_warehouse, can_leave_warehouse]
+      additionalProperties: false
+      properties:
+        is_owner: { type: boolean }
+        active_role: { $ref: "#/components/schemas/OperationalRole" }
+        can_edit_metadata: { type: boolean }
+        can_reset_sandbox: { type: boolean }
+        can_delete_warehouse: { type: boolean }
+        can_leave_warehouse: { type: boolean }
+
+    WarehouseSettingsView:
+      type: object
+      required: [warehouse, posture, accessible_warehouses, has_sandbox_warehouse]
+      additionalProperties: false
+      properties:
+        warehouse: { $ref: "#/components/schemas/WarehouseSummary" }
+        posture: { $ref: "#/components/schemas/WarehouseSettingsPosture" }
+        accessible_warehouses:
+          type: array
+          items: { $ref: "#/components/schemas/WarehouseSwitcherEntry" }
+        has_sandbox_warehouse: { type: boolean }
+
+    SandboxResetResponse:
+      type: object
+      required: [warehouse_id, sandbox_seeded_at]
+      additionalProperties: false
+      properties:
+        warehouse_id: { type: string, format: uuid }
+        sandbox_seeded_at: { type: string, format: date-time }
+
+    WarehouseDeleteRequest:
+      type: object
+      required: [confirmation_name]
+      additionalProperties: false
+      properties:
+        confirmation_name: { type: string, minLength: 2, maxLength: 80 }
+
+    WarehouseDeleteResponse:
+      type: object
+      required: [deleted_warehouse_id, redirect_target]
+      additionalProperties: false
+      properties:
+        deleted_warehouse_id: { type: string, format: uuid }
+        redirect_target: { type: string }
+
+    SwitchActiveRoleRequest:
+      type: object
+      required: [active_role]
+      additionalProperties: false
+      properties:
+        active_role: { $ref: "#/components/schemas/OperationalRole" }
+
+    SwitchActiveRoleResponse:
+      type: object
+      required: [warehouse_id, active_role, is_owner]
+      additionalProperties: false
+      properties:
+        warehouse_id: { type: string, format: uuid }
+        active_role: { $ref: "#/components/schemas/OperationalRole" }
+        is_owner: { type: boolean }
+
+    ZoneSummary:
+      type: object
+      required: [id, warehouse_id, code, display_name, zone_type]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        code: { type: string, pattern: "^[A-Z0-9]{2,8}$", minLength: 2, maxLength: 8 }
+        display_name: { type: string, minLength: 1, maxLength: 80 }
+        zone_type: { type: string, enum: ["receiving", "storage", "quarantine", "packing", "expedition"] }
+
+    BinSummary:
+      type: object
+      required: [id, warehouse_id, zone_id, canonical_address, is_active, is_frozen]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        warehouse_id: { type: string, format: uuid }
+        zone_id: { type: string, format: uuid }
+        canonical_address: { type: string, maxLength: 32 }
+        is_active: { type: boolean }
+        is_frozen: { type: boolean }
+
+    BinPage:
+      type: object
+      required: [items, has_next, has_prev, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/BinSummary" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+
+    TopologyDirectoryResponse:
+      type: object
+      required: [zones, bins]
+      additionalProperties: false
+      properties:
+        zones:
+          type: array
+          items: { $ref: "#/components/schemas/ZoneSummary" }
+        bins: { $ref: "#/components/schemas/BinPage" }
+
+    InventoryStockItem:
+      type: object
+      required: [sku_id, location_id, quantity_on_hand, quantity_allocated, quantity_expected, is_expired_utc]
+      additionalProperties: false
+      properties:
+        sku_id: { type: string, format: uuid }
+        location_id: { type: string, format: uuid }
+        quantity_on_hand: { type: integer, minimum: 0 }
+        quantity_allocated: { type: integer, minimum: 0 }
+        quantity_expected: { type: integer, minimum: 0 }
+        is_expired_utc: { type: boolean }
+
+    InventoryStockResponse:
+      type: object
+      required: [utc_cutoff_date, items, has_next, has_prev, next_cursor]
+      additionalProperties: false
+      properties:
+        utc_cutoff_date: { type: string, format: date }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/InventoryStockItem" }
+        has_next: { type: boolean }
+        has_prev: { type: boolean }
+        next_cursor: { type: [string, "null"], format: uuid }
+
+    GlossaryEntry:
+      type: object
+      required: [id, term, acronyms, definition]
+      additionalProperties: false
+      properties:
+        id: { type: string }
+        term: { type: string }
+        acronyms:
+          type: array
+          items: { type: string }
+        definition: { type: string }
+
+    WmsGlossaryResponse:
+      type: object
+      required: [locale, terms]
+      additionalProperties: false
+      properties:
+        locale: { $ref: "#/components/schemas/LocaleCode" }
+        terms:
+          type: array
+          items: { $ref: "#/components/schemas/GlossaryEntry" }
+
+    SystemGuideChapter:
+      type: object
+      required: [id, title, steps]
+      additionalProperties: false
+      properties:
+        id: { type: string }
+        title: { type: string }
+        steps:
+          type: array
+          items: { type: string }
+
+    SystemGuideResponse:
+      type: object
+      required: [locale, active_role, scope, chapters]
+      additionalProperties: false
+      properties:
+        locale: { $ref: "#/components/schemas/LocaleCode" }
+        active_role: { $ref: "#/components/schemas/OperationalRole" }
+        scope: { type: string, enum: ["full_a_to_z", "role_specific"] }
+        chapters:
+          type: array
+          items: { $ref: "#/components/schemas/SystemGuideChapter" }

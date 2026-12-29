@@ -116,6 +116,7 @@ export function CommandPalette({
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const itemRefs = useRef<Map<number, HTMLButtonElement>>(new Map());
   const skipFocusRestoreRef = useRef(false);
 
   const orderedFiltered = useMemo(
@@ -131,6 +132,16 @@ export function CommandPalette({
     }
     setActiveIndex(0);
   }, [open]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const target = itemRefs.current.get(activeIndex);
+    if (target && typeof target.scrollIntoView === "function") {
+      target.scrollIntoView({ block: "nearest" });
+    }
+  }, [activeIndex, open]);
 
   function closeWithFocusRestore(restoreFocus: boolean) {
     skipFocusRestoreRef.current = !restoreFocus;
@@ -197,7 +208,7 @@ export function CommandPalette({
             }
           }}
           onKeyDown={handleKeyDown}
-          className="fixed top-[12%] left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] shadow-2xl"
+          className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] shadow-2xl focus:outline-none"
         >
           <Dialog.Title className="sr-only">{title}</Dialog.Title>
 
@@ -254,10 +265,17 @@ export function CommandPalette({
                           return (
                             <li key={entry.id}>
                               <button
+                                ref={(node) => {
+                                  if (node) {
+                                    itemRefs.current.set(currentIndex, node);
+                                  } else {
+                                    itemRefs.current.delete(currentIndex);
+                                  }
+                                }}
                                 type="button"
                                 onMouseEnter={() => setActiveIndex(currentIndex)}
                                 onClick={() => executeEntry(entry)}
-                                className={`flex min-h-11 w-full items-center justify-between rounded-[var(--radius-md)] px-3 py-2 text-left text-sm transition-colors ${
+                                className={`flex min-h-11 w-full items-center justify-between rounded-[var(--radius-md)] px-3 py-2 text-left text-sm transition-colors motion-reduce:transition-none ${
                                   isSelected
                                     ? "bg-[var(--color-nav-active-surface)] font-semibold text-[var(--color-nav-active-ink)]"
                                     : "text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"

@@ -11,7 +11,6 @@ test.describe("warehouse-topology E2E (desktop + mobile Pixel 7, uk & en)", () =
 
     const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
     const email = `topo_${suffix}@example.test`;
-    const username = `tp_${suffix.slice(-10)}`;
     const warehouseName = `Topology Hub ${suffix.slice(-4)}`;
 
     // Track CLS during user interactions to assert CLS <= 0.1 (spec §6 / QG-3).
@@ -64,9 +63,8 @@ test.describe("warehouse-topology E2E (desktop + mobile Pixel 7, uk & en)", () =
     // Sign up in Ukrainian (default locale) and create workspace.
     await page.goto("/uk/sign-up");
     await page.fill('input[name="email"]', email);
-    await page.fill('input[name="username"]', username);
-    await page.fill('input[name="displayName"]', "Адмін Топології");
     await page.fill('input[name="password"]', "Password123!");
+    await page.fill('input[name="confirmPassword"]', "Password123!");
     await page.click('button[type="submit"]');
 
     await page.waitForURL("**/uk/onboarding", { timeout: 15_000 });

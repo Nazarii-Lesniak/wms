@@ -76,10 +76,12 @@ export function SignInForm({ locale, inviteToken, initialErrorKey }: SignInFormP
   return (
     <AuthCard
       title={t("auth.signInTitle")}
+      backHref={`/${locale}`}
+      backLabel={t("auth.backToHome")}
       headerAction={
         <Link
           href={`/${otherLocale}/sign-in${querySuffix}`}
-          className="inline-flex min-h-9 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+          className="inline-flex min-h-9 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs font-medium text-[var(--color-ink)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface-muted)]"
         >
           {otherLocale.toUpperCase()}
         </Link>
@@ -111,11 +113,12 @@ export function SignInForm({ locale, inviteToken, initialErrorKey }: SignInFormP
         />
       ) : null}
 
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      <form onSubmit={handleSubmit} className="space-y-3" noValidate>
         <TextField
           label={t("auth.identifierLabel")}
           name="identifier"
           autoComplete="username"
+          placeholder={t("auth.identifierPlaceholder")}
           value={identifier}
           onChange={(event) => setIdentifier(event.target.value)}
           error={identifierErrorKey ? t(identifierErrorKey) : undefined}
@@ -125,6 +128,7 @@ export function SignInForm({ locale, inviteToken, initialErrorKey }: SignInFormP
           name="password"
           type="password"
           autoComplete="current-password"
+          placeholder={t("auth.passwordPlaceholder")}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           error={passwordErrorKey ? t(passwordErrorKey) : undefined}

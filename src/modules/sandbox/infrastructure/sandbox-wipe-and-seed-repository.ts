@@ -205,7 +205,6 @@ export class SandboxWipeAndSeedRepository {
   ): Promise<{
     readonly id: string;
     readonly name: string;
-    readonly timezone: string;
     readonly sandboxSeededAt: Date | null;
     readonly createdAt: Date;
   } | null> {
@@ -213,7 +212,6 @@ export class SandboxWipeAndSeedRepository {
       .select({
         id: warehouses.id,
         name: warehouses.name,
-        timezone: warehouses.timezone,
         sandboxSeededAt: warehouses.sandboxSeededAt,
         createdAt: warehouses.createdAt,
       })

@@ -55,7 +55,6 @@ describe("T16: warehouses PostgreSQL 18 concurrency, quota, and lifecycle integr
       Array.from({ length: 5 }, (_, index) =>
         createCustomWarehouse(ownerId, {
           name: `Concurrent Hub ${index + 1}`,
-          timezone: "Europe/Kyiv",
         }),
       ),
     );
@@ -82,7 +81,6 @@ describe("T16: warehouses PostgreSQL 18 concurrency, quota, and lifecycle integr
 
       const recreated = await createCustomWarehouse(ownerId, {
         name: "Recreated Hub",
-        timezone: "Europe/Kyiv",
       });
       expect(recreated.ok).toBe(true);
       if (recreated.ok) {
@@ -105,7 +103,6 @@ describe("T16: warehouses PostgreSQL 18 concurrency, quota, and lifecycle integr
 
     const created = await createCustomWarehouse(ownerId, {
       name: "Seat Race Hub",
-      timezone: "Europe/Kyiv",
     });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
@@ -171,7 +168,6 @@ describe("T16: warehouses PostgreSQL 18 concurrency, quota, and lifecycle integr
         // Invited-only member can still create their own 1st Custom Warehouse (AC-06).
         const ownWarehouse = await createCustomWarehouse(winnerMembership.userId, {
           name: "Joiner Own Hub",
-          timezone: "Europe/Kyiv",
         });
         expect(ownWarehouse.ok).toBe(true);
         if (ownWarehouse.ok) {
@@ -258,8 +254,8 @@ describe("T16: warehouses PostgreSQL 18 concurrency, quota, and lifecycle integr
     const staffUser = await seedUser("staffU");
     const outsider = await seedUser("outU");
 
-    const whA = await createCustomWarehouse(ownerA, { name: "Alpha Hub", timezone: "Europe/Kyiv" });
-    const whB = await createCustomWarehouse(ownerB, { name: "Beta Hub", timezone: "Europe/Kyiv" });
+    const whA = await createCustomWarehouse(ownerA, { name: "Alpha Hub" });
+    const whB = await createCustomWarehouse(ownerB, { name: "Beta Hub" });
     expect(whA.ok && whB.ok).toBe(true);
     if (!whA.ok || !whB.ok) return;
 

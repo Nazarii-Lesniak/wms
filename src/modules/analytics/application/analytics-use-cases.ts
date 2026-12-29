@@ -13,7 +13,7 @@ import {
   computeZoneFillRates,
   diffCalendarDays,
   type FloorOverviewResponse,
-  formatCalendarDayInTimezone,
+  formatUtcCalendarDay,
   type ManagementOverviewResponse,
   type NavigationShortcut,
   type OperationalOverviewResponse,
@@ -165,7 +165,7 @@ export function createAnalyticsUseCases(ports: AnalyticsPorts) {
       }
 
       const now = ports.now();
-      const raw = await ports.readOverviewData(warehouseId, userId, membership.timezone, now);
+      const raw = await ports.readOverviewData(warehouseId, userId, now);
 
       if (membership.activeRole === "inventory_auditor") {
         const response: AuditorOverviewResponse = {
@@ -200,10 +200,7 @@ export function createAnalyticsUseCases(ports: AnalyticsPorts) {
         const sandboxAgeDays = membership.isSandbox
           ? Math.max(
               0,
-              diffCalendarDays(
-                formatCalendarDayInTimezone(referenceDate, membership.timezone),
-                formatCalendarDayInTimezone(now, membership.timezone),
-              ),
+              diffCalendarDays(formatUtcCalendarDay(referenceDate), formatUtcCalendarDay(now)),
             )
           : null;
 
@@ -343,7 +340,6 @@ export function createAnalyticsUseCases(ports: AnalyticsPorts) {
       const filters = parsedFilters.value;
       const data = await ports.readDashboardData({
         warehouseId,
-        timezone: membership.timezone,
         periodDays: filters.periodDays,
         deadStockDays: filters.deadStockDays,
         baseUom: filters.baseUom,
@@ -372,7 +368,6 @@ export function createAnalyticsUseCases(ports: AnalyticsPorts) {
         data.earliestRecordAt,
         filters.periodDays,
         filters.deadStockDays,
-        membership.timezone,
         now,
       );
 
@@ -387,15 +382,9 @@ export function createAnalyticsUseCases(ports: AnalyticsPorts) {
         data.zeroVolumeActiveSkusCount,
         selectedBaseUom,
       );
-      const deadStock = splitDeadStockLots(
-        data.deadStockCandidates,
-        filters.deadStockDays,
-        membership.timezone,
-        now,
-      );
+      const deadStock = splitDeadStockLots(data.deadStockCandidates, filters.deadStockDays, now);
       const flowTrends = buildContinuousDailyFlowSeries(
         filters.periodDays,
-        membership.timezone,
         now,
         data.dailyFlowBuckets,
         selectedBaseUom,
@@ -408,7 +397,6 @@ export function createAnalyticsUseCases(ports: AnalyticsPorts) {
 
       return ok({
         warehouseId,
-        timezone: membership.timezone,
         generatedAt: now.toISOString(),
         polling: { enabled: false },
         filters: {

@@ -1,4 +1,11 @@
-export { RATE_LIMIT_POLICIES, type RateLimitScope } from "./domain";
+export {
+  CANONICAL_ACCOUNT_ERROR_CODES,
+  type CanonicalAccountErrorCode,
+  isAllowedAccountCallbackPath,
+  RATE_LIMIT_POLICIES,
+  type RateLimitScope,
+  sanitizeCanonicalAccountError,
+} from "./domain";
 export { AccountSettingsClient } from "./presentation/account-settings-client";
 export {
   resolveAccountOAuthErrorKey,

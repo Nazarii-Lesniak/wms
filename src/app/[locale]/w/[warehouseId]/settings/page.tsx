@@ -1,5 +1,10 @@
 import { SandboxResetSection } from "@/modules/sandbox";
-import { RoleClampedSync, WarehouseSettingsClient } from "@/modules/warehouses";
+import {
+  countOwnedCustomWarehouses,
+  listAccessibleWarehouses,
+  RoleClampedSync,
+  WarehouseSettingsClient,
+} from "@/modules/warehouses";
 import { requireWorkspacePageContext } from "../workspace-guard";
 
 export const dynamic = "force-dynamic";
@@ -10,9 +15,23 @@ export default async function WarehouseSettingsPage({
   params: Promise<{ locale: string; warehouseId: string }>;
 }) {
   const { locale: rawLocale, warehouseId } = await params;
-  const { locale, context } = await requireWorkspacePageContext(rawLocale, warehouseId, {
+  const { locale, session, context } = await requireWorkspacePageContext(rawLocale, warehouseId, {
     consumeClampedNotice: false,
   });
+
+  const [accessibleResult, ownedCustomWarehouseCount] = await Promise.all([
+    listAccessibleWarehouses(session.user.id, { limit: 100 }),
+    countOwnedCustomWarehouses(session.user.id),
+  ]);
+
+  const accessibleWarehouses = accessibleResult.ok
+    ? accessibleResult.value.items.map((item) => ({
+        id: item.warehouse.id,
+        name: item.warehouse.name,
+        isOwner: item.membership.isOwner,
+        isSandbox: item.warehouse.isSandbox,
+      }))
+    : [];
 
   return (
     <>
@@ -22,10 +41,11 @@ export default async function WarehouseSettingsPage({
         warehouseId={context.warehouse.id}
         initialName={context.warehouse.name}
         initialAddress={context.warehouse.address ?? ""}
-        initialTimezone={context.warehouse.timezone}
         isOwner={context.isOwner}
         isSandbox={context.warehouse.isSandbox}
         activeRole={context.activeRole}
+        accessibleWarehouses={accessibleWarehouses}
+        ownedCustomWarehouseCount={ownedCustomWarehouseCount}
         sandboxResetSlot={
           context.isOwner && context.warehouse.isSandbox ? (
             <SandboxResetSection warehouseId={context.warehouse.id} locale={locale} />

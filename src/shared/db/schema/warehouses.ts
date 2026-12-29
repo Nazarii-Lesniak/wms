@@ -23,7 +23,6 @@ export const warehouses = pgTable(
       .references(() => users.id, { onDelete: "restrict" }),
     name: varchar("name", { length: 80 }).notNull(),
     address: varchar("address", { length: 255 }),
-    timezone: varchar("timezone", { length: 64 }).notNull().default("Europe/Kyiv"),
     isSandbox: boolean("is_sandbox").notNull().default(false),
     sandboxSeededAt: timestamp("sandbox_seeded_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

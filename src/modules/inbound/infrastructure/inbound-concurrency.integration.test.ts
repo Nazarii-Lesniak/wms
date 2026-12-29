@@ -70,7 +70,6 @@ describe("T13: inbound concurrency, idempotency, and RBAC integration", () => {
     const whResult = await createCustomWarehouse(ownerId, {
       name: `Inbound WH ${suffix}`,
       address: null,
-      timezone: "Europe/Kyiv",
     });
     expect(whResult.ok).toBe(true);
     if (!whResult.ok) {
@@ -293,7 +292,6 @@ describe("T13: inbound concurrency, idempotency, and RBAC integration", () => {
     const whResult = await createCustomWarehouse(ownerId, {
       name: `Quarantine WH ${suffix}`,
       address: null,
-      timezone: "Europe/Kyiv",
     });
     expect(whResult.ok).toBe(true);
     if (!whResult.ok) {

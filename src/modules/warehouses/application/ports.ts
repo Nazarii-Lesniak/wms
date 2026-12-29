@@ -7,7 +7,6 @@ export interface WarehouseEntity {
   readonly ownerId: string;
   readonly name: string;
   readonly address: string | null;
-  readonly timezone: string;
   readonly isSandbox: boolean;
   readonly sandboxSeededAt?: Date | null;
   readonly createdAt: Date;
@@ -102,13 +101,12 @@ export interface WarehousesPorts {
         readonly ownerId: string;
         readonly name: string;
         readonly address: string | null;
-        readonly timezone: string;
       },
     ): Promise<{ readonly warehouse: WarehouseEntity; readonly membership: MembershipEntity }>;
     updateWarehouseMetadata(
       transaction: unknown,
       warehouseId: string,
-      input: { readonly name: string; readonly address: string | null; readonly timezone: string },
+      input: { readonly name: string; readonly address: string | null },
     ): Promise<WarehouseEntity | null>;
     deleteWarehouseCascade(transaction: unknown, warehouseId: string): Promise<boolean>;
     acquireSandboxMutationSharedLockInTx?(

@@ -32,7 +32,7 @@ export function SelectField({
   const hintId = `${selectId}-hint`;
 
   return (
-    <div className="space-y-1.5">
+    <div className="flex min-w-0 max-w-full flex-col justify-end space-y-1.5">
       <label htmlFor={selectId} className="block text-sm font-medium text-[var(--color-ink)]">
         {label}
       </label>
@@ -40,7 +40,7 @@ export function SelectField({
         id={selectId}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : hint ? hintId : undefined}
-        className={`min-h-11 w-full rounded-[var(--radius-md)] border bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-60 ${
+        className={`min-h-11 w-full max-w-full rounded-[var(--radius-md)] border bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-60 sm:min-w-[11rem] ${
           error ? "border-[var(--color-danger)]" : "border-[var(--color-border)]"
         } ${className}`}
         {...rest}

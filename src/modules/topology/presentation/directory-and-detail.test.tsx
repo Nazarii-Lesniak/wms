@@ -146,6 +146,7 @@ describe("T11: SCR-01 TopologyDirectoryClient and SCR-03 BinDetailClient", () =>
     );
 
     expect(pickerHtml).toContain("Active Bins: 1 / 100");
+    expect(pickerHtml).toContain("md:grid-cols-2");
     expect(pickerHtml).toContain("STG-01-02-1-A");
     expect(pickerHtml).toContain("Damaged Rack / Safety Hazard");
     expect(pickerHtml).toContain("Next page");

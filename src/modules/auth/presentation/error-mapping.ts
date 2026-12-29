@@ -1,4 +1,5 @@
 import type { AppError } from "@/shared/errors";
+import { sanitizeCanonicalAccountError } from "../domain";
 
 const REASON_TO_MESSAGE_KEY: Readonly<Record<string, string>> = {
   "auth.invalid_credentials": "errors.reasons.auth_invalid_credentials",
@@ -19,7 +20,7 @@ export function resolveAuthErrorReasonKey(error: AppError): string {
 }
 
 export function resolveSignInOAuthErrorKey(rawError?: string | null): string | null {
-  const normalized = rawError?.trim();
+  const normalized = sanitizeCanonicalAccountError(rawError);
   if (!normalized) {
     return null;
   }
@@ -33,7 +34,7 @@ export function resolveSignInOAuthErrorKey(rawError?: string | null): string | n
 }
 
 export function resolveAccountOAuthErrorKey(rawError?: string | null): string | null {
-  const normalized = rawError?.trim();
+  const normalized = sanitizeCanonicalAccountError(rawError);
   if (!normalized) {
     return null;
   }

@@ -23,6 +23,17 @@ export interface FormDialogProps {
   readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }
 
+export function guardDialogOpenChange(
+  pending: boolean,
+  nextOpen: boolean,
+  onOpenChange: (open: boolean) => void,
+): void {
+  if (pending && !nextOpen) {
+    return;
+  }
+  onOpenChange(nextOpen);
+}
+
 export function FormDialog({
   open,
   onOpenChange,
@@ -39,12 +50,16 @@ export function FormDialog({
   submitDisabled = false,
   onSubmit,
 }: FormDialogProps) {
+  function handleOpenChange(nextOpen: boolean) {
+    guardDialogOpenChange(pending, nextOpen, onOpenChange);
+  }
+
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[1px]" />
-        <Dialog.Content className="fixed right-0 bottom-0 left-0 z-50 flex max-h-[92vh] w-full flex-col rounded-t-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] shadow-xl focus:outline-none sm:top-1/2 sm:right-auto sm:bottom-auto sm:left-1/2 sm:w-[calc(100vw-2rem)] sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--radius-lg)]">
-          <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] px-5 py-4">
+        <Dialog.Content className="fixed right-0 bottom-0 left-0 z-50 flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] shadow-xl focus:outline-none sm:top-1/2 sm:right-auto sm:bottom-auto sm:left-1/2 sm:w-[calc(100vw-2rem)] sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--radius-lg)]">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--color-border)] px-5 py-4">
             <div className="space-y-1">
               <Dialog.Title className="text-lg font-semibold text-[var(--color-ink)]">
                 {title}
@@ -58,8 +73,9 @@ export function FormDialog({
             <Dialog.Close asChild>
               <button
                 type="button"
+                disabled={pending}
                 aria-label={cancelLabel}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-muted)]"
+                className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-ink-muted)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)] disabled:pointer-events-none disabled:opacity-50"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -67,12 +83,12 @@ export function FormDialog({
           </div>
 
           <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4 [&_.grid]:items-end">
               {errorMessage ? <ErrorAlert variant={errorVariant} message={errorMessage} /> : null}
               {children}
             </div>
 
-            <div className="sticky bottom-0 flex flex-col-reverse gap-2 border-t border-[var(--color-border)] bg-[var(--color-surface-elevated)] px-5 py-4 sm:flex-row sm:justify-end">
+            <div className="mt-auto flex shrink-0 flex-col-reverse gap-2 border-t border-[var(--color-border)] bg-[var(--color-surface-elevated)] px-5 py-4 sm:flex-row sm:justify-end">
               <Button
                 type="button"
                 variant="secondary"

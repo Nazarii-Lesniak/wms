@@ -42,7 +42,7 @@ async function requireReceiverAndRateLimit(
   ports: InboundAppPorts,
   warehouseId: string,
   actorUserId: string,
-): Promise<Result<{ readonly timezone: string }, AppError>> {
+): Promise<Result<void, AppError>> {
   const member = await ports.requireWarehouseMember(actorUserId, warehouseId);
   if (!member.ok) {
     return member;
@@ -58,7 +58,7 @@ async function requireReceiverAndRateLimit(
       }),
     );
   }
-  return ok({ timezone: member.value.timezone });
+  return ok(undefined);
 }
 
 async function requireReceiverInTx(
@@ -244,7 +244,6 @@ export async function confirmReceiptBatchUseCase(
       batchCode: input.batchCode ?? null,
       expiryDate: input.expiryDate ?? null,
       requestedQualityStatus: input.qualityStatus,
-      warehouseTimezone: warehouse.timezone,
       now: ports.now(),
       existingBatch: existingBatch
         ? { expiryDate: existingBatch.expiryDate, isHeld: existingBatch.isHeld }

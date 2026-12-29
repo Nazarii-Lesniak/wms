@@ -137,7 +137,7 @@ function createStubPorts(
         roles: ["picker" as const],
       },
     }),
-    lockWarehouseForUpdate: async () => ({ id: "wh-1", timezone: "UTC", isSandbox: false }),
+    lockWarehouseForUpdate: async () => ({ id: "wh-1", isSandbox: false }),
     writeRateLimit: {
       consumeWriteAttempt: async () => ({
         allowed: true,

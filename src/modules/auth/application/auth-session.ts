@@ -1,7 +1,10 @@
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
 import {
   AUTH_ERROR_REASONS,
+  deriveInitialDisplayName,
   evaluateEmailCollision,
+  generateAutoUsername,
+  generateDeterministicUsername,
   normalizeIdentifier,
   signInSchema,
   signUpSchema,
@@ -10,11 +13,12 @@ import type { AuthPorts } from "./ports";
 
 export interface SignUpCommand {
   readonly email: string;
-  readonly username: string;
-  readonly displayName: string;
   readonly password: string;
+  readonly confirmPassword: string;
   readonly sourceIp: string;
 }
+
+const MAX_USERNAME_COLLISION_RETRIES = 20;
 
 export interface SignInCommand {
   readonly identifier: string;
@@ -68,19 +72,39 @@ export function createAuthSessionUseCases(ports: AuthPorts) {
         }
       }
 
-      const existingByUsername = await ports.users.findByUsername(parsed.data.username);
-      if (existingByUsername) {
-        return err(
-          createAppError("CONFLICT", "This username is already taken.", {
-            reason: AUTH_ERROR_REASONS.USERNAME_TAKEN,
-          }),
-        );
+      const displayName = deriveInitialDisplayName(parsed.data.email);
+
+      // Generate a non-empty deterministic username BEFORE Better Auth so better-auth.ts:117
+      // (`rawUsername ? "credential" : "google"`) never misclassifies credential signup (ADR-0004).
+      for (let attempt = 0; attempt < MAX_USERNAME_COLLISION_RETRIES; attempt += 1) {
+        const candidateUsername = generateDeterministicUsername(parsed.data.email, attempt);
+        const existingByUsername = await ports.users.findByUsername(candidateUsername);
+        if (existingByUsername) {
+          continue;
+        }
+
+        const outcome = await ports.provider.signUpEmail({
+          email: parsed.data.email,
+          username: candidateUsername,
+          displayName,
+          password: parsed.data.password,
+        });
+
+        if (
+          !outcome.ok &&
+          outcome.error.code === "CONFLICT" &&
+          outcome.error.details?.reason === AUTH_ERROR_REASONS.USERNAME_TAKEN
+        ) {
+          continue;
+        }
+        return outcome;
       }
 
+      const fallbackUsername = generateAutoUsername({ email: parsed.data.email });
       return ports.provider.signUpEmail({
         email: parsed.data.email,
-        username: parsed.data.username,
-        displayName: parsed.data.displayName,
+        username: fallbackUsername,
+        displayName,
         password: parsed.data.password,
       });
     },

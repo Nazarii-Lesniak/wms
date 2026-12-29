@@ -75,7 +75,6 @@ describe.skipIf(!hasDatabase)(
       const warehouseResult = await createCustomWarehouse(ownerId, {
         name: `Catalog Test WH ${ownerId.slice(0, 6)}`,
         address: "Kyiv",
-        timezone: "Europe/Kyiv",
       });
       if (!warehouseResult.ok) {
         throw new Error("Failed to seed warehouse");

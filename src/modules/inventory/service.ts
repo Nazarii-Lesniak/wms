@@ -154,7 +154,6 @@ export function buildDefaultInventoryPorts(): InventoryAppPorts {
         warehouseId: contextResult.value.warehouse.id,
         activeRole: contextResult.value.activeRole,
         isSandbox: contextResult.value.warehouse.isSandbox,
-        timezone: contextResult.value.warehouse.timezone,
       });
     },
     lockWarehouseForUpdate: async (transaction, warehouseId) => {
@@ -162,10 +161,8 @@ export function buildDefaultInventoryPorts(): InventoryAppPorts {
       if (!locked) {
         return null;
       }
-      const timezone = await lookupRepository.findWarehouseTimezoneInTx(transaction, warehouseId);
       return {
         id: locked.id,
-        timezone: timezone ?? "Europe/Kyiv",
         isSandbox: locked.isSandbox,
       };
     },

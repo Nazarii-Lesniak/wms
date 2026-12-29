@@ -1,0 +1,240 @@
+{
+  "glossary": {
+    "title": "WMS Glossary",
+    "subtitle": "Plain-language reference for RackLoop warehouse terms and operational rules.",
+    "searchPlaceholder": "Search by term, definition, or acronym (SKU, ASN, FEFO, FIFO)...",
+    "guideCta": "System Guide",
+    "emptyTitle": "No matching terms",
+    "emptyDescription": "No glossary entries matched your search query.",
+    "resetSearch": "Reset search",
+    "countLabel": "Showing {shown} of {total}",
+    "termColumn": "Term",
+    "definitionColumn": "Definition",
+    "terms": {
+      "sku": {
+        "term": "SKU (Stock Keeping Unit)",
+        "definition": "A unique catalog item with a code, base unit of measure, weight/dimension metrics, and batch or expiry tracking rules."
+      },
+      "uom": {
+        "term": "Base UoM & Packaging",
+        "definition": "The smallest indivisible counting unit for stock balances (for example, pcs or kg). Packaging tiers (box, pallet) convert automatically into Base UoM via multipliers."
+      },
+      "bin": {
+        "term": "Bin",
+        "definition": "A specific physical rack location in 5-level Zone-Aisle-Rack-Tier-Slot format (for example, STOR-01-01-1-A) with optional weight and dimension limits."
+      },
+      "zone": {
+        "term": "Zone",
+        "definition": "A logical warehouse area grouped by purpose: Storage, Receiving, Quarantine, Packing, or Expedition."
+      },
+      "pick_sequence": {
+        "term": "Pick Sequence",
+        "definition": "Numeric ordering across storage bins used to build a deterministic snake-route picking path that minimizes travel distance."
+      },
+      "asn": {
+        "term": "ASN (Advance Shipping Notice)",
+        "definition": "An inbound receiving document from a supplier listing expected SKUs and quantities scheduled to arrive at the dock."
+      },
+      "receiving": {
+        "term": "Dock Receiving",
+        "definition": "Recording arrived stock against an ASN via barcode scan, batch code, and expiry date. Confirmed good receipts automatically spawn putaway tasks."
+      },
+      "putaway": {
+        "term": "Putaway",
+        "definition": "Moving received stock from a receiving dock bin to a rule-suggested storage bin while respecting weight, dimension, and mixing rules."
+      },
+      "putaway_rule": {
+        "term": "Putaway Rule",
+        "definition": "A routing rule assigning a preferred storage bin or zone to a specific SKU or product category (static primary bin or dynamic storage)."
+      },
+      "quarantine": {
+        "term": "Quarantine",
+        "definition": "An isolated zone for damaged, held, or expired lots. Quarantined stock is excluded from outbound allocation until a manager resolves its disposition."
+      },
+      "fefo": {
+        "term": "FEFO (First Expired, First Out)",
+        "definition": "Allocation strategy for expiry-tracked SKUs that prioritizes eligible lots with the earliest non-expired UTC expiry date."
+      },
+      "fifo": {
+        "term": "FIFO (First In, First Out)",
+        "definition": "Allocation strategy for non-expiry SKUs that prioritizes stock with the earliest receipt timestamp."
+      },
+      "allocation": {
+        "term": "Allocation",
+        "definition": "Reserving available on-hand stock in storage bins for an outbound order so no other order can claim the same units."
+      },
+      "short_pick": {
+        "term": "Short-Pick",
+        "definition": "An exception recorded when a picker finds fewer units than expected. The bin is soft-frozen, a Stock Recount is queued, and alternate stock is sought."
+      },
+      "freeze_hold": {
+        "term": "Freeze Hold",
+        "definition": "A soft lock on a bin with a recorded origin (manual, cycle count, or short-pick). Held bins are excluded from new putaway and outbound allocation."
+      },
+      "putback": {
+        "term": "Putback",
+        "definition": "A mandatory task to return already-picked items back to storage when an outbound order is cancelled after picking."
+      },
+      "stock_ledger": {
+        "term": "Stock Ledger",
+        "definition": "An immutable, zero-sum movement journal recording every unit transfer between physical bins and virtual system locations."
+      },
+      "recount_queue": {
+        "term": "Recount Queue / Stock Recount",
+        "definition": "A queue of physical bin recount tasks where expected system balances are hidden from the counter to guarantee unbiased verification."
+      },
+      "discrepancy_adjustment": {
+        "term": "Discrepancy Adjustment",
+        "definition": "A variance record generated after a Stock Recount that a Warehouse Manager approves (posting write-off or surplus entries) or rejects for another recount."
+      },
+      "sandbox_warehouse": {
+        "term": "Demo Warehouse (Sandbox)",
+        "definition": "A personal demonstration warehouse with preloaded data and unrestricted 9-role switching that is excluded from your Free Custom Warehouse quota and resets in one click."
+      },
+      "utc_cutoff": {
+        "term": "UTC Standardization",
+        "definition": "All daily analytics boundaries and batch expiry date checks (YYYY-MM-DD) evaluate deterministically in UTC, while event timestamps format in your browser's local time."
+      },
+      "role_switcher": {
+        "term": "Role Switcher",
+        "definition": "A header control to switch your active operational role within your granted permissions (Warehouse Owners can switch across all 9 roles)."
+      }
+    }
+  },
+  "systemGuide": {
+    "title": "System Guide",
+    "subtitle": "Step-by-step RackLoop operational walkthrough tailored to your active role.",
+    "backToGlossary": "Back to WMS Glossary",
+    "scopeFullBadge": "Full A-to-Z Guide",
+    "scopeRoleBadge": "Role-Scoped Guide",
+    "activeRoleLabel": "Active role",
+    "chapters": {
+      "getting_started": {
+        "title": "1. Getting Started, Warehouses & Roles",
+        "summary": "Creating a warehouse, launching the Demo Warehouse, and switching roles.",
+        "steps": {
+          "s1": "Use the Warehouse Switcher inside Warehouse Settings to switch between your custom warehouse, invited warehouses, or your Demo Warehouse.",
+          "s2": "Use the Role Switcher in the top-right header to change your active operational role. Warehouse Owners can test all 9 roles.",
+          "s3": "Manage your profile, theme, and language inside Account Settings from the bottom of the workspace sidebar."
+        }
+      },
+      "topology_and_bins": {
+        "title": "2. Warehouse Topology & Bins",
+        "summary": "Structuring zones, 5-level bin addresses, and freeze holds.",
+        "steps": {
+          "s1": "Create zones (Receiving, Storage, Quarantine, Packing, Expedition) and register bins using 5-level addressing.",
+          "s2": "Click any Zone card to filter the Bin table immediately. Configure Pick Sequence numbers to optimize picking routes.",
+          "s3": "Apply a soft Freeze Hold whenever a bin needs temporary exclusion from putaway or allocation."
+        }
+      },
+      "catalog_and_partners": {
+        "title": "3. SKU Catalog, Batches & Partners",
+        "summary": "Managing SKUs, packaging conversions, suppliers, and customers.",
+        "steps": {
+          "s1": "Add suppliers and customers in Partners, then create SKUs with Base UoM, weight, and dimension metrics.",
+          "s2": "Enable batch and expiry tracking for FEFO-managed products and define packaging tier multipliers.",
+          "s3": "Attach barcodes to SKUs or packaging tiers for rapid scanning on desktop and mobile terminals."
+        }
+      },
+      "inventory_and_putaway": {
+        "title": "4. Inventory, Putaway Rules & UTC Cutoffs",
+        "summary": "Tracking three stock counters, ledger history, and putaway suggestions.",
+        "steps": {
+          "s1": "Monitor On Hand, Allocated, and Expected balances in Inventory. Use the Unplaced only filter to spot stock still sitting in receiving.",
+          "s2": "Configure Putaway Rules so RackLoop automatically suggests the right storage bin after dock receiving.",
+          "s3": "Inspect the Stock Movement Ledger for complete unit traceability. All expiry checks and daily analytics boundaries use UTC."
+        }
+      },
+      "inbound_receiving": {
+        "title": "5. Inbound ASNs & Dock Receiving",
+        "summary": "End-to-end flow from Draft ASN to storage putaway.",
+        "steps": {
+          "s1": "Create a Draft ASN, add expected SKU lines, and release it to Expected status.",
+          "s2": "Receive stock via barcode scanner, camera, or Simulate Scan, entering batch code and UTC expiry date. Expired or held lots route automatically to Quarantine.",
+          "s3": "Confirming good receipts automatically spawns Putaway tasks in the shared Tasks queue."
+        }
+      },
+      "outbound_fulfillment": {
+        "title": "6. Outbound: Picking, Checking, Packing & Shipping",
+        "summary": "Fulfilling customer orders with FEFO/FIFO allocation.",
+        "steps": {
+          "s1": "Create an outbound order and allocate available stock (FEFO for expiry-tracked SKUs, FIFO for others).",
+          "s2": "Pickers follow the snake-route picking list. Short-picks soft-freeze the bin, queue a Stock Recount, and re-allocate alternate stock.",
+          "s3": "Checkers verify picked items, Packers assemble parcels and print labels, and Loaders confirm final dispatch write-off."
+        }
+      },
+      "audit_and_recounts": {
+        "title": "7. Cycle Counts & Stock Recounts",
+        "summary": "Launching recount campaigns and resolving discrepancy adjustments.",
+        "steps": {
+          "s1": "Warehouse Managers launch cycle count campaigns by zone, bin selection, or SKU to populate the Recount Queue.",
+          "s2": "Auditors count actual bin contents without seeing expected system balances and log any unrecognized items as Unmatched Findings.",
+          "s3": "Managers review variances in Adjustments, relink unmatched findings, and approve write-offs/surplus entries or reject for a follow-up recount."
+        }
+      },
+      "analytics_and_admin": {
+        "title": "8. Analytics, Staff & Settings",
+        "summary": "Monitoring KPIs, managing seats, and administering the warehouse.",
+        "steps": {
+          "s1": "Operational Overview monitors live queues (Online/Offline status), while Analytical Dashboard reports Fill Rate, ABC Classification, Dead Stock, and Daily Stock Flows (UTC).",
+          "s2": "System Administrators invite staff, direct-add accounts, and manage granted roles (up to 5 seats on Free tier).",
+          "s3": "In Warehouse Settings, System Administrators edit name and address, while Warehouse Owners can reset the Demo Warehouse or delete a warehouse in Danger Zone."
+        }
+      },
+      "role_receiver": {
+        "title": "Receiver Workflow",
+        "summary": "Dock receiving against inbound ASNs and batch verification.",
+        "steps": {
+          "s1": "Open Inbound ASNs and select an Expected or In Receiving shipment.",
+          "s2": "Scan the SKU barcode (or use Simulate Scan), enter received quantity, batch code, and UTC expiry date.",
+          "s3": "Confirm the receipt batch: good stock spawns a Putaway task, while defective, held, or expired lots route to Quarantine."
+        }
+      },
+      "role_picker": {
+        "title": "Picker / Storekeeper Workflow",
+        "summary": "Executing putaway, snake-route picking, and putback tasks.",
+        "steps": {
+          "s1": "Open the Tasks queue and claim an available Putaway, Pick, or Putback task.",
+          "s2": "Follow the suggested bin address and Pick Sequence, scanning both bin and SKU at each stop.",
+          "s3": "If physical stock is short, report a Short-Pick so the bin is automatically held for a Stock Recount."
+        }
+      },
+      "role_checker": {
+        "title": "Checker Workflow",
+        "summary": "Verifying picked outbound orders for accuracy and quality.",
+        "steps": {
+          "s1": "Open Outbound Orders and select an order in Picked status.",
+          "s2": "Verify actual SKUs, batches, and quantities at the check station against the order lines.",
+          "s3": "Confirm verification to advance the order to Packing, or flag a discrepancy with a reason code."
+        }
+      },
+      "role_packer": {
+        "title": "Packer Workflow",
+        "summary": "Building shipping parcels and printing package labels.",
+        "steps": {
+          "s1": "Open Outbound Orders and select an order in Checked status.",
+          "s2": "Create parcels, assign verified items, and print barcode labels as needed.",
+          "s3": "Complete packing to move the order into Packed status for expedition."
+        }
+      },
+      "role_loader": {
+        "title": "Loader / Shipper Workflow",
+        "summary": "Final expedition check and outbound dispatch.",
+        "steps": {
+          "s1": "Open Outbound Orders and select an order in Packed status.",
+          "s2": "Verify parcel counts and staging readiness in the Expedition zone.",
+          "s3": "Confirm shipment to post final dispatch write-off."
+        }
+      },
+      "role_inventory_auditor": {
+        "title": "Inventory Auditor Workflow",
+        "summary": "Executing unbiased Stock Recounts with hidden expected balances.",
+        "steps": {
+          "s1": "Open the Recount Queue and claim an available Stock Recount task for a bin.",
+          "s2": "Count all physical contents in the assigned bin by scanning each SKU and entering actual quantities and batches.",
+          "s3": "Log any unrecognized item as an Unmatched Finding and submit your count for review."
+        }
+      }
+    }
+  }
+}

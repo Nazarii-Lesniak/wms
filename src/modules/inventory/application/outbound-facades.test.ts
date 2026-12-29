@@ -86,10 +86,9 @@ function createMockInventoryPorts(quants: StockQuantRecord[]): {
         warehouseId: "wh-1",
         activeRole: "picker",
         isSandbox: false,
-        timezone: "Europe/Kyiv",
       },
     }),
-    lockWarehouseForUpdate: async () => ({ id: "wh-1", timezone: "Europe/Kyiv", isSandbox: false }),
+    lockWarehouseForUpdate: async () => ({ id: "wh-1", isSandbox: false }),
     writeRateLimit: {
       consumeWriteAttempt: async () => ({
         allowed: true,

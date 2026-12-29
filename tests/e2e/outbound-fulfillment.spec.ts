@@ -35,7 +35,6 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
 
     const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
     const email = `out_${suffix}@example.test`;
-    const username = `ob_${suffix.slice(-10)}`;
     const warehouseName = `Outbound Hub ${suffix.slice(-4)}`;
 
     await page.addInitScript(() => {
@@ -93,9 +92,8 @@ test.describe("T16: outbound-fulfillment desktop & mobile (Pixel 7) E2E", () => 
     // 1. Sign up in Ukrainian (default) and complete workspace onboarding
     await page.goto("/uk/sign-up");
     await page.fill('input[name="email"]', email);
-    await page.fill('input[name="username"]', username);
-    await page.fill('input[name="displayName"]', `Outbound E2E ${suffix.slice(-4)}`);
     await page.fill('input[name="password"]', "StrongPass123!");
+    await page.fill('input[name="confirmPassword"]', "StrongPass123!");
     await page.click('button[type="submit"]');
     await page.waitForURL("**/uk/onboarding", { timeout: 15_000 });
 

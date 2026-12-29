@@ -30,7 +30,9 @@ function collectLeafEntries(record: Record<string, unknown>, prefix = ""): Map<s
 }
 
 describe("Domain-scoped bilingual locale catalogs & shared loader (AC-05, AC-06, AC-08)", () => {
-  it("stores exactly 12 paired domain JSON files per language and removes monolithic catalogs", () => {
+  it("stores exactly 13 paired domain JSON files per language including guide and removes monolithic catalogs", () => {
+    expect(LOCALE_DOMAINS).toHaveLength(13);
+    expect(LOCALE_DOMAINS).toContain("guide");
     expect(fs.existsSync(path.join(REPO_ROOT, "messages/en.json"))).toBe(false);
     expect(fs.existsSync(path.join(REPO_ROOT, "messages/uk.json"))).toBe(false);
 

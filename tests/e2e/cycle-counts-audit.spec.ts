@@ -89,14 +89,12 @@ test.describe("T20 / R4: cycle-counts-audit desktop & mobile E2E", () => {
     // 1. Sign up in Ukrainian (default) and create a workspace
     const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
     const email = `audit_e2e_${suffix}@example.test`;
-    const username = `ae2e_${suffix.slice(-10)}`;
     const warehouseName = `Audit Hub ${suffix.slice(-4)}`;
 
     await page.goto("/uk/sign-up");
     await page.fill('input[name="email"]', email);
-    await page.fill('input[name="username"]', username);
-    await page.fill('input[name="displayName"]', `Audit E2E ${suffix.slice(-4)}`);
     await page.fill('input[name="password"]', "AuditPass123!");
+    await page.fill('input[name="confirmPassword"]', "AuditPass123!");
     await page.click('button[type="submit"]');
     await page.waitForURL("**/uk/onboarding", { timeout: 15_000 });
 
@@ -180,7 +178,7 @@ test.describe("T20 / R4: cycle-counts-audit desktop & mobile E2E", () => {
     expect(await page.content()).not.toContain("expectedQuantity");
 
     await page.goto(`${warehouseBaseEn}/audit/recounts`);
-    await expect(page.locator("h1")).toContainText(/Blind Recount Queue/i);
+    await expect(page.locator("h1")).toContainText(/Recount Queue/i);
     await assertLayoutAndTouchTargets();
 
     const claimBtn = page.getByRole("button", { name: "Claim Task" }).first();
@@ -193,7 +191,7 @@ test.describe("T20 / R4: cycle-counts-audit desktop & mobile E2E", () => {
     await page.getByLabel(/Scanned SKU Code/i).fill("UNLISTED-E2E-01");
     await page.getByRole("button", { name: "Log Unmatched Finding" }).click();
     await expect(page.getByText("UNLISTED-E2E-01")).toBeVisible();
-    await page.getByRole("button", { name: "Submit Blind Count" }).click();
+    await page.getByRole("button", { name: "Submit Stock Recount" }).click();
     await page.waitForURL("**/en/w/*/audit/recounts", { timeout: 15_000 });
 
     for (const payload of auditorApiResponses) {

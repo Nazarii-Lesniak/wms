@@ -76,7 +76,6 @@ describe.skipIf(!hasDatabase)(
       // Seed dedicated 100-bin / 200-SKU / 10,000-ledger-entry benchmark warehouse
       const benchmarkWarehouse = await createCustomWarehouse(ownerId, {
         name: "Analytics 10k Benchmark WH",
-        timezone: "Europe/Kyiv",
       });
       if (!benchmarkWarehouse.ok) {
         throw new Error(benchmarkWarehouse.error.message);

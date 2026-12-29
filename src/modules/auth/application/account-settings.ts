@@ -2,6 +2,7 @@ import { type AppError, createAppError, err, ok, type Result } from "@/shared/er
 import {
   AUTH_ERROR_REASONS,
   type AuthProviderId,
+  isAllowedAccountCallbackPath,
   setOrChangePasswordSchema,
   updateProfileSchema,
 } from "../domain";
@@ -106,11 +107,79 @@ export function createAccountSettingsUseCases(ports: AuthPorts) {
     },
 
     async linkGoogleAccount(userId: string, callbackURL: string): Promise<Result<void, AppError>> {
+      if (!isAllowedAccountCallbackPath(callbackURL)) {
+        return err(
+          createAppError(
+            "VALIDATION_ERROR",
+            "Callback URL must be an in-app Account Settings path.",
+          ),
+        );
+      }
       const providers = await ports.users.listProviderIds(userId);
       if (providers.includes("google")) {
         return ok(undefined);
       }
       return ports.provider.linkGoogleAccount({ callbackURL });
+    },
+  };
+}
+
+export interface AuthHttpHandler {
+  readonly GET: (request: Request) => Promise<Response>;
+  readonly POST: (request: Request) => Promise<Response>;
+}
+
+function isLinkSocialRequest(request: Request): boolean {
+  try {
+    const pathname = new URL(request.url).pathname.replace(/\/+$/, "");
+    return pathname === "/api/auth/link-social" || pathname.endsWith("/link-social");
+  } catch {
+    return false;
+  }
+}
+
+export function wrapAuthHttpHandler(innerHandler: AuthHttpHandler): AuthHttpHandler {
+  return {
+    GET: (request) => innerHandler.GET(request),
+    POST: async (request) => {
+      if (isLinkSocialRequest(request)) {
+        let body: unknown = null;
+        try {
+          body = await request.clone().json();
+        } catch {
+          body = null;
+        }
+
+        const payload =
+          body !== null && typeof body === "object" ? (body as Record<string, unknown>) : null;
+        const callbackUrl = payload?.callbackURL;
+        const errorCallbackUrl = payload?.errorCallbackURL;
+
+        if (typeof callbackUrl !== "string" || !isAllowedAccountCallbackPath(callbackUrl)) {
+          return Response.json(
+            createAppError(
+              "VALIDATION_ERROR",
+              "Callback URL must be an in-app Account Settings path.",
+            ),
+            { status: 400 },
+          );
+        }
+
+        if (
+          errorCallbackUrl !== undefined &&
+          (typeof errorCallbackUrl !== "string" || !isAllowedAccountCallbackPath(errorCallbackUrl))
+        ) {
+          return Response.json(
+            createAppError(
+              "VALIDATION_ERROR",
+              "Error callback URL must be an in-app Account Settings path.",
+            ),
+            { status: 400 },
+          );
+        }
+      }
+
+      return innerHandler.POST(request);
     },
   };
 }

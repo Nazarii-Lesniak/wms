@@ -40,7 +40,8 @@
         "audit": "Cycle Counts",
         "analytics": "Analytics",
         "staff": "Staff & Invitations",
-        "settings": "Warehouse Settings"
+        "settings": "Warehouse Settings",
+        "glossary": "Glossary"
       }
     }
   },
@@ -69,13 +70,19 @@
   },
   "warehouseSettings": {
     "title": "Warehouse settings",
+    "switcherDescription": "Switch between accessible warehouses, open your Demo Warehouse, or create a custom warehouse.",
+    "currentWarehouseBadge": "Active",
     "metadataSection": "General details",
+    "metadataDescription": "Warehouse name and optional physical address.",
+    "metadataEditableHint": "Editable by System Administrator.",
+    "metadataReadOnlyHint": "Switch to System Administrator to edit warehouse name and address.",
     "savedNotice": "Warehouse settings saved.",
     "leaveSection": "Leave warehouse",
     "leaveDescription": "You will lose access to this warehouse and your seat will be freed immediately.",
     "leaveButton": "Leave warehouse",
     "leaveConfirmTitle": "Leave this warehouse?",
     "dangerZoneTitle": "Danger Zone",
+    "dangerZoneDescription": "Irreversible owner-only actions.",
     "deleteWarehouseButton": "Delete warehouse permanently",
     "deleteConfirmLabel": "Type the exact warehouse name to confirm"
   },
@@ -110,8 +117,9 @@
     "items": {
       "inventoryLedger": "Stock Movement Ledger",
       "putawayRules": "Putaway rules",
-      "auditRecounts": "Blind recounts",
-      "auditAdjustments": "Discrepancy adjustments"
+      "auditRecounts": "Recount Queue",
+      "auditAdjustments": "Discrepancy adjustments",
+      "systemGuide": "System Guide"
     },
     "aliases": {
       "overview": "огляд головна дашборд демо-склад overview home dashboard demo warehouse",
@@ -126,11 +134,13 @@
       "inventoryLedger": "журнал руху товарів історія переміщень stock movement ledger",
       "putawayRules": "правила розміщення putaway rules",
       "audit": "інвентаризація циклічна інвентаризація перерахунок аудит audit cycle count",
-      "auditRecounts": "сліпий перерахунок нестача при відборі recount blind short-pick",
+      "auditRecounts": "черга перерахунків контрольний перерахунок нестача при відборі recount stock recount short-pick",
       "auditAdjustments": "коригування залишків списання та надлишки розбіжності discrepancy adjustment",
       "analytics": "аналітика звіти abc неліквідні залишки заповненість analytics dead stock fill rate",
       "staff": "персонал команда запрошення ролі учасники staff members",
-      "settings": "налаштування вийти зі складу видалити власний склад settings leave custom warehouse"
+      "settings": "налаштування вийти зі складу видалити власний склад settings leave custom warehouse",
+      "glossary": "довідник терміни глосарій wms glossary sku asn fefo fifo",
+      "systemGuide": "посібник системи інструкція довідка system guide workflow"
     }
   }
 }

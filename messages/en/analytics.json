@@ -9,7 +9,7 @@
     "legacyExtraMembersNotice": "Existing extra members remain intact; new invitations are blocked.",
     "resetButton": "Reset Demo",
     "resetDialogTitle": "Reset Demo Warehouse?",
-    "resetDialogDescription": "Restores the 95-day sample dataset while preserving warehouse identity, name, timezone, and prior balance-view logs.",
+    "resetDialogDescription": "Restores the baseline sample dataset while preserving warehouse identity, name, and prior balance-view logs.",
     "resetActiveWorkWarning": "You currently have an active in-progress task or items in your cart ({count}). Resetting will clear them.",
     "resetConfirm": "Confirm Reset",
     "resetting": "Resetting...",
@@ -21,8 +21,8 @@
   "overview": {
     "title": "Operational Overview",
     "subtitle": "Live warehouse execution summary (refreshes every 9s while active)",
-    "pollingActive": "Live (9s)",
-    "pollingPaused": "Paused (idle/hidden)",
+    "pollingActive": "Online",
+    "pollingPaused": "Offline",
     "retry": "Retry",
     "stockedSkus": "Stocked active SKUs",
     "occupiedBins": "Occupied Bins",
@@ -45,16 +45,16 @@
     "myActiveWork": "My Active Task / Cart",
     "cartItemsSummary": "{count} item(s) in cart",
     "noActiveWork": "No active task or cart items",
-    "auditorTitle": "Blind Recount Queue",
-    "auditorQueued": "Queued Blind Recounts",
+    "auditorTitle": "Recount Queue",
+    "auditorQueued": "Queued Stock Recounts",
     "auditorInProgress": "In Progress by Me",
     "auditorActiveBin": "Active Recount Bin: {barcode}",
-    "resumeRecount": "Resume Blind Recount",
+    "resumeRecount": "Resume Stock Recount",
     "taskTypes": {
       "putaway": "Putaway",
       "pick": "Pick",
       "putback": "Putback",
-      "blind_recount": "Blind Recount"
+      "blind_recount": "Stock Recount"
     },
     "taskStatuses": {
       "open": "Open",
@@ -141,6 +141,7 @@
     "colCumulativePercent": "Cumul %",
     "colClass": "Class",
     "flowTrendsTitle": "Daily Stock Flows",
+    "utcBadge": "UTC",
     "inboundSeries": "Inbound Receipts",
     "outboundSeries": "Outbound Dispatches",
     "returnToSupplierSeries": "Quarantine Returns to Supplier",

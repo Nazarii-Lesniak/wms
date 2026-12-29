@@ -24,7 +24,6 @@ import type {
 export interface SandboxWarehouseSummaryDto {
   readonly id: string;
   readonly name: string;
-  readonly timezone: string;
   readonly isSandbox: true;
   readonly sandboxSeededAt: string | null;
   readonly ageDays: number;
@@ -80,28 +79,14 @@ export interface SandboxResetResultDto {
   readonly cooldown: SandboxCooldownStatusDto;
 }
 
-function formatCalendarDayInTimezone(date: Date, timezone: string): string {
-  try {
-    const formatter = new Intl.DateTimeFormat("en-CA", {
-      timeZone: timezone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    });
-    const parts = formatter.formatToParts(date);
-    const year = parts.find((part) => part.type === "year")?.value ?? "1970";
-    const month = parts.find((part) => part.type === "month")?.value ?? "01";
-    const day = parts.find((part) => part.type === "day")?.value ?? "01";
-    return `${year}-${month}-${day}`;
-  } catch {
-    return date.toISOString().slice(0, 10);
-  }
+function formatUtcCalendarDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }
 
 function computeAgeDays(warehouse: SandboxWarehouseRow, now: Date): number {
   const reference = warehouse.sandboxSeededAt ?? warehouse.createdAt;
-  const startDay = formatCalendarDayInTimezone(reference, warehouse.timezone);
-  const endDay = formatCalendarDayInTimezone(now, warehouse.timezone);
+  const startDay = formatUtcCalendarDay(reference);
+  const endDay = formatUtcCalendarDay(now);
   const startUtc = Date.parse(`${startDay}T00:00:00.000Z`);
   const endUtc = Date.parse(`${endDay}T00:00:00.000Z`);
   if (!Number.isFinite(startUtc) || !Number.isFinite(endUtc)) {
@@ -126,7 +111,6 @@ function toWarehouseSummaryDto(
   return {
     id: warehouse.id,
     name: warehouse.name,
-    timezone: warehouse.timezone,
     isSandbox: true,
     sandboxSeededAt: warehouse.sandboxSeededAt?.toISOString() ?? null,
     ageDays: computeAgeDays(warehouse, now),
@@ -176,7 +160,6 @@ export function createSandboxUseCases(ports: SandboxPorts) {
           warehouseId: candidateWarehouseId,
           ownerId: userId,
           name: "Sandbox Warehouse",
-          timezone: "Europe/Kyiv",
           now,
         });
 

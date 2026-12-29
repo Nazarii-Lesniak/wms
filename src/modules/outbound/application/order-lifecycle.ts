@@ -21,7 +21,7 @@ async function requireRoleAndRateLimit(
   userId: string,
   allowedRoles: readonly string[],
   forbiddenMessage: string,
-): Promise<Result<{ readonly activeRole: string; readonly timezone: string }, AppError>> {
+): Promise<Result<{ readonly activeRole: string }, AppError>> {
   const member = await ports.requireWarehouseMember(userId, warehouseId);
   if (!member.ok) return member;
   if (!allowedRoles.includes(member.value.activeRole)) {
@@ -37,7 +37,7 @@ async function requireRoleAndRateLimit(
       }),
     );
   }
-  return ok({ activeRole: member.value.activeRole, timezone: member.value.timezone });
+  return ok({ activeRole: member.value.activeRole });
 }
 
 async function validateOrderLinesInTx(

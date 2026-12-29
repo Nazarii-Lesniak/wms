@@ -48,14 +48,8 @@ export interface FefoFifoSelectionOutcome {
   readonly excludedReasons: readonly ExcludedAllocationLot[];
 }
 
-export function resolveWarehouseLocalDate(timezone: string, now: Date = new Date()): string {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-  return formatter.format(now);
+export function resolveUtcDate(now: Date = new Date()): string {
+  return now.toISOString().slice(0, 10);
 }
 
 function compareEligibleFefoFifo(

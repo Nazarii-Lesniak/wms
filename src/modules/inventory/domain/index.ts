@@ -46,7 +46,7 @@ export {
   type FefoExclusionReason,
   type FefoFifoCandidateQuant,
   type FefoFifoSelectionOutcome,
-  resolveWarehouseLocalDate,
+  resolveUtcDate,
   selectFefoFifoSlices,
 } from "./fefo-fifo-selector";
 export {

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { createAppError } from "@/shared/errors";
 import { AUTH_ERROR_REASONS, type AuthProviderId } from "../domain";
-import { createAccountSettingsUseCases } from "./account-settings";
+import { createAccountSettingsUseCases, wrapAuthHttpHandler } from "./account-settings";
 import { createAuthSessionUseCases } from "./auth-session";
 import type { AuthPorts, AuthUserRecord } from "./ports";
 
@@ -72,9 +73,8 @@ describe("T7: auth application use cases", () => {
     const rateLimitedUseCases = createAuthSessionUseCases(rateLimitedPorts);
     const rateLimited = await rateLimitedUseCases.signUpWithPassword({
       email: "new@warehouse.ua",
-      username: "new_user",
-      displayName: "New User",
       password: "Password123!",
+      confirmPassword: "Password123!",
       sourceIp: "203.0.113.10",
     });
     expect(rateLimited.ok).toBe(false);
@@ -97,9 +97,8 @@ describe("T7: auth application use cases", () => {
     const collisionUseCases = createAuthSessionUseCases(googleCollisionPorts);
     const collision = await collisionUseCases.signUpWithPassword({
       email: "google@warehouse.ua",
-      username: "other_user",
-      displayName: "Other User",
       password: "Password123!",
+      confirmPassword: "Password123!",
       sourceIp: "203.0.113.10",
     });
     expect(collision.ok).toBe(false);
@@ -107,6 +106,34 @@ describe("T7: auth application use cases", () => {
       expect(collision.error.code).toBe("CONFLICT");
       expect(collision.error.details?.reason).toBe(AUTH_ERROR_REASONS.GOOGLE_EMAIL_COLLISION);
     }
+
+    // Deterministic pre-Better-Auth auto-username retries on prefix collision (AC-03, ADR-0004).
+    const retryPorts = buildMockPorts();
+    vi.mocked(retryPorts.users.findByUsername)
+      .mockResolvedValueOnce({
+        id: "0194f6a0-0000-7000-8000-000000000010",
+        email: "olena@first.ua",
+        emailVerified: false,
+        username: "olena",
+        displayName: "Olena",
+        image: null,
+        lastVisitedWarehouseId: null,
+      })
+      .mockResolvedValueOnce(null);
+
+    const retryOutcome = await createAuthSessionUseCases(retryPorts).signUpWithPassword({
+      email: "olena@second.ua",
+      password: "Password123!",
+      confirmPassword: "Password123!",
+      sourceIp: "203.0.113.10",
+    });
+    expect(retryOutcome.ok).toBe(true);
+    expect(retryPorts.provider.signUpEmail).toHaveBeenCalledWith({
+      email: "olena@second.ua",
+      username: "olena_2",
+      displayName: "olena",
+      password: "Password123!",
+    });
   });
 
   it("signs in case-insensitively by username and rejects already-rate-limited buckets before checking credentials", async () => {
@@ -223,5 +250,125 @@ describe("T7: auth application use cases", () => {
       expect(raceTaken.error.code).toBe("CONFLICT");
       expect(raceTaken.error.details?.reason).toBe(AUTH_ERROR_REASONS.USERNAME_TAKEN);
     }
+
+    // Reject untrusted external OAuth callback URLs (spec §6.1).
+    const badCallback = await settings.linkGoogleAccount(
+      "0194f6a0-0000-7000-8000-000000000001",
+      "https://evil.test/steal",
+    );
+    expect(badCallback.ok).toBe(false);
+    if (!badCallback.ok) {
+      expect(badCallback.error.code).toBe("VALIDATION_ERROR");
+    }
+  });
+
+  it("retries signUpEmail on concurrent USERNAME_TAKEN conflict and falls back to generateAutoUsername after 20 collisions (F9 / AC-01)", async () => {
+    const racePorts = buildMockPorts();
+    vi.mocked(racePorts.provider.signUpEmail)
+      .mockResolvedValueOnce({
+        ok: false,
+        error: createAppError("CONFLICT", "Username already exists", {
+          reason: AUTH_ERROR_REASONS.USERNAME_TAKEN,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        value: { userId: "0194f6a0-0000-7000-8000-000000000021" },
+      });
+
+    const raceOutcome = await createAuthSessionUseCases(racePorts).signUpWithPassword({
+      email: "taras@warehouse.ua",
+      password: "Password123!",
+      confirmPassword: "Password123!",
+      sourceIp: "203.0.113.10",
+    });
+    expect(raceOutcome.ok).toBe(true);
+    expect(racePorts.provider.signUpEmail).toHaveBeenCalledTimes(2);
+    expect(racePorts.provider.signUpEmail).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ username: "taras_2" }),
+    );
+
+    const exhaustedPorts = buildMockPorts();
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      vi.mocked(exhaustedPorts.provider.signUpEmail).mockResolvedValueOnce({
+        ok: false,
+        error: createAppError("CONFLICT", "Username already exists", {
+          reason: AUTH_ERROR_REASONS.USERNAME_TAKEN,
+        }),
+      });
+    }
+    vi.mocked(exhaustedPorts.provider.signUpEmail).mockResolvedValueOnce({
+      ok: true,
+      value: { userId: "0194f6a0-0000-7000-8000-000000000022" },
+    });
+
+    const fallbackOutcome = await createAuthSessionUseCases(exhaustedPorts).signUpWithPassword({
+      email: "taras@warehouse.ua",
+      password: "Password123!",
+      confirmPassword: "Password123!",
+      sourceIp: "203.0.113.10",
+    });
+    expect(fallbackOutcome.ok).toBe(true);
+    expect(exhaustedPorts.provider.signUpEmail).toHaveBeenCalledTimes(21);
+    const fallbackCall = vi.mocked(exhaustedPorts.provider.signUpEmail).mock.calls[20]?.[0];
+    expect(fallbackCall?.username).toMatch(/^taras_[a-z0-9]{4,}$/);
+    expect(fallbackCall?.username).not.toBe("taras_21");
+  });
+
+  it("enforces isAllowedAccountCallbackPath on POST /api/auth/link-social for callbackURL and errorCallbackURL (F2 / AC-05, AC-06)", async () => {
+    const innerPost = vi.fn(
+      async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+    );
+    const innerGet = vi.fn(async () => new Response("ok", { status: 200 }));
+    const handler = wrapAuthHttpHandler({ GET: innerGet, POST: innerPost });
+
+    const badCallbackResponse = await handler.POST(
+      new Request("https://rackloop.vercel.app/api/auth/link-social", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          provider: "google",
+          callbackURL: "https://evil.example/steal",
+          errorCallbackURL: "/uk/account",
+        }),
+      }),
+    );
+    expect(badCallbackResponse.status).toBe(400);
+    const badCallbackBody = (await badCallbackResponse.json()) as Record<string, unknown>;
+    expect(badCallbackBody).toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(badCallbackBody).not.toHaveProperty("error");
+    expect(innerPost).not.toHaveBeenCalled();
+
+    const badErrorCallbackResponse = await handler.POST(
+      new Request("https://rackloop.vercel.app/api/auth/link-social", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          provider: "google",
+          callbackURL: "/uk/account",
+          errorCallbackURL: "//evil.example/phish",
+        }),
+      }),
+    );
+    expect(badErrorCallbackResponse.status).toBe(400);
+    const badErrorCallbackBody = (await badErrorCallbackResponse.json()) as Record<string, unknown>;
+    expect(badErrorCallbackBody).toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(badErrorCallbackBody).not.toHaveProperty("error");
+    expect(innerPost).not.toHaveBeenCalled();
+
+    const validResponse = await handler.POST(
+      new Request("https://rackloop.vercel.app/api/auth/link-social", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          provider: "google",
+          callbackURL: "/en/w/0194f6a0-0000-7000-8000-000000000001/account",
+          errorCallbackURL: "/en/w/0194f6a0-0000-7000-8000-000000000001/account",
+        }),
+      }),
+    );
+    expect(validResponse.status).toBe(200);
+    expect(innerPost).toHaveBeenCalledTimes(1);
   });
 });

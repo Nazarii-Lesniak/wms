@@ -130,7 +130,7 @@ test.describe("T20: sandbox-dashboards desktop & mobile E2E", () => {
     await page.goto(`${warehouseBasePath}/analytics`);
     await expect(page.getByText(/Management Role Required/i)).toBeVisible();
     await page.goto(`${warehouseBasePath}`);
-    await expect(page.getByText(/Blind Recount Queue/i)).toBeVisible();
+    await expect(page.getByText(/Recount Queue/i)).toBeVisible();
     await expect(page.getByText(/Stocked active SKUs/i)).toBeHidden();
 
     // Switch back to Warehouse Manager for settings/reset

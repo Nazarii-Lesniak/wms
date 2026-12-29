@@ -20,7 +20,6 @@ export interface AnalyticsWarehouseMembership {
   readonly activeRole: string;
   readonly isOwner: boolean;
   readonly isSandbox: boolean;
-  readonly timezone: string;
   readonly sandboxSeededAt: Date | null;
   readonly createdAt: Date;
 }
@@ -124,12 +123,7 @@ export interface AnalyticsPorts {
     readonly userId: string;
     readonly activeRole: "warehouse_manager" | "system_administrator";
   }): Promise<void>;
-  readOverviewData(
-    warehouseId: string,
-    userId: string,
-    timezone: string,
-    now: Date,
-  ): Promise<OverviewRawData>;
+  readOverviewData(warehouseId: string, userId: string, now: Date): Promise<OverviewRawData>;
   readAvailableBaseUoms(warehouseId: string): Promise<readonly BaseUomSkuCount[]>;
   consumeManualRefreshCooldown(
     warehouseId: string,
@@ -138,7 +132,6 @@ export interface AnalyticsPorts {
   ): Promise<{ readonly allowed: boolean; readonly retryAfterSeconds: number }>;
   readDashboardData(input: {
     readonly warehouseId: string;
-    readonly timezone: string;
     readonly periodDays: AllowedPeriodDays;
     readonly deadStockDays: AllowedDeadStockDays;
     readonly baseUom: string;

@@ -22,7 +22,6 @@ function makeSampleDashboard(
 ): AnalyticalDashboardResponse {
   return {
     warehouseId: "wh-1",
-    timezone: "Europe/Kyiv",
     generatedAt: "2026-12-25T12:00:00.000Z",
     polling: { enabled: false },
     filters: {
@@ -120,7 +119,6 @@ function makeSampleDashboard(
     },
     flowTrends: {
       baseUom: "piece",
-      timezone: "Europe/Kyiv",
       totals: {
         inboundSupplierReceiptQuantity: 20,
         outboundDispatchQuantity: 10,

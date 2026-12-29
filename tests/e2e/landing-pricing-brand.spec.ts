@@ -31,8 +31,8 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog.locator("input")).toHaveCount(0);
-    await dialog.getByRole("button", { name: "Continue preview" }).click();
-    await expect(dialog).toContainText("Demo preview complete");
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+    await expect(dialog.getByRole("link", { name: "Create free account" })).toBeVisible();
     await dialog.getByRole("button", { name: "Close" }).first().click();
     await expect(dialog).toBeHidden();
   });
@@ -143,14 +143,12 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
 
     const suffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
     const email = `lpb_${suffix}@example.test`;
-    const username = `lpb_${suffix.slice(-9)}`;
     const warehouseName = `RackHub ${suffix.slice(-4)}`;
 
     await page.goto("/en/sign-up");
     await page.fill('input[name="email"]', email);
-    await page.fill('input[name="username"]', username);
-    await page.fill('input[name="displayName"]', "Test Evaluator");
     await page.fill('input[name="password"]', "Password123!");
+    await page.fill('input[name="confirmPassword"]', "Password123!");
     await page.click('button[type="submit"]');
 
     await page.waitForURL("**/en/onboarding", { timeout: 15_000 });
@@ -174,12 +172,12 @@ test.describe("RackLoop landing, overview, pricing demo, SEO, and recovery", () 
       await expect(page.locator(`header a[href="${warehousePath}"]`).first()).toBeVisible();
     }
 
-    // AC-04: Confirming SimulatedUpgradeDialog as signed-in user leaves /account Free plan & quotas unchanged after reload.
+    // AC-04: Opening 1-step SimulatedUpgradeDialog as signed-in user leaves /account Free plan & quotas unchanged after reload.
     await page.getByRole("button", { name: "Preview Paid plan" }).click();
     const upgradeDialog = page.getByRole("dialog");
     await expect(upgradeDialog).toBeVisible();
-    await upgradeDialog.getByRole("button", { name: "Continue preview" }).click();
-    await expect(upgradeDialog).toContainText("Demo preview complete");
+    await expect(upgradeDialog.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+    await expect(upgradeDialog.getByRole("link", { name: "Return to workspace" })).toBeVisible();
     await upgradeDialog.getByRole("button", { name: "Close" }).first().click();
 
     await page.goto("/en/account");

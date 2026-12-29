@@ -12,7 +12,6 @@ import {
   outboundOrderAllocations,
   outboundOrderLines,
   outboundOrders,
-  warehouses,
   warehouseTasks,
 } from "@/shared/db/schema";
 import type { DatabaseTransaction } from "@/shared/db/transaction";
@@ -252,19 +251,9 @@ export const outboundTaskLifecycleProvider: OutboundTaskLifecyclePort = {
       );
     }
 
-    const whRows = await tx
-      .select({ timezone: warehouses.timezone })
-      .from(warehouses)
-      .where(eq(warehouses.id, warehouseId))
-      .limit(1);
-    const todayDate = new Intl.DateTimeFormat("en-CA", {
-      timeZone: whRows[0]?.timezone ?? "Europe/Kyiv",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date());
+    const todayDate = new Date().toISOString().slice(0, 10);
 
-    // AC-06 / AC-16b/c: re-validate live Soft Freeze, Batch Hold, and warehouse-local expiry on claim.
+    // AC-06 / AC-16b/c: re-validate live Soft Freeze, Batch Hold, and UTC expiry on claim.
     const storageAllocations = await allocRepo.listByOrderInTxForUpdate(
       transaction,
       warehouseId,

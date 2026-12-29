@@ -46,11 +46,9 @@ function makeTestPorts(overrides?: {
         warehouseId: "wh-1",
         activeRole: overrides?.activeRole ?? "system_administrator",
         isSandbox: false,
-        timezone: "Europe/Kyiv",
       }),
     lockWarehouseForUpdate: async () => ({
       id: "wh-1",
-      timezone: "Europe/Kyiv",
       isSandbox: false,
     }),
     writeRateLimit: {
