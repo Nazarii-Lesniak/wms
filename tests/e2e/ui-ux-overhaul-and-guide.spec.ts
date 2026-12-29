@@ -103,9 +103,9 @@ test.describe("UI/UX Overhaul, Timezone Retirement, Glossary & System Guide (AC-
     await paletteInput.fill("Glossary");
     await expect(paletteDialog.getByRole("button", { name: "Glossary" })).toBeVisible();
     await paletteInput.fill("System Guide");
-    await expect(paletteDialog).toContainText("System Guide");
+    await expect(paletteDialog.getByRole("button", { name: "System Guide" })).toBeVisible();
     await paletteInput.fill("Recount Queue");
-    await expect(paletteDialog).toContainText("Recount Queue");
+    await expect(paletteDialog.getByRole("button", { name: "Recount Queue" })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(paletteDialog).toHaveCount(0);
 
@@ -154,6 +154,15 @@ test.describe("UI/UX Overhaul, Timezone Retirement, Glossary & System Guide (AC-
     await expect(page.locator("main")).toContainText("Role-Scoped Guide", { timeout: 15_000 });
     await expect(page.locator("main")).toContainText("Inventory Auditor Workflow");
     await expect(page.locator("main")).not.toContainText("1. Getting Started, Warehouses & Roles");
+
+    // AC-11: Recount Queue becomes visible in CommandPalette once active role is inventory_auditor
+    await page.keyboard.press("Control+k");
+    const auditorPaletteDialog = page.getByRole("dialog", { name: /Workspace navigation/i });
+    await expect(auditorPaletteDialog).toBeVisible();
+    await auditorPaletteDialog.locator("input").first().fill("Recount Queue");
+    await expect(auditorPaletteDialog.getByRole("button", { name: "Recount Queue" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(auditorPaletteDialog).toHaveCount(0);
 
     // 0px horizontal overflow check across desktop & mobile
     const guideOverflow = await page.evaluate(
