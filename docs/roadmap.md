@@ -1,6 +1,6 @@
 ---
 status: living
-updated_at: "2026-12-28"
+updated_at: "2026-12-29"
 ---
 
 # Roadmap — wms
@@ -30,6 +30,7 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 | 9 | Evaluator Sandbox Warehouse seeder & operational/analytical dashboards (1 on-demand solo `Sandbox Warehouse` per `Account Holder`, owner-only 1-click `Sandbox Reset` preserving warehouse identity across ~35 `Bin`s / ~24 `SKU`s / 6 `Partner`s / 3 `ASN`s / 4 `Outbound Order`s / 1 `Cycle Count Campaign` / ~180–250 ~95-day relative-dated `Stock Ledger` rows, role-adapted Operational Overview with 9s idle/visibility-gated refresh & `Inventory Auditor` redaction, manual-refresh Analytical Dashboard with `Fill Rate`, `Base UoM`-isolated `ABC Classification`, age-gated `Dead Stock`, boundary flow trends, separated `Checker` vs. `Short-Pick` `Freeze Hold` counts & cycle-count accuracy) — [`sandbox-dashboards`](features/sandbox-dashboards/spec.md) | `docs/idea-brief.md` `## 2. Problem`, `## 7. Recommendation` | M | shipped |
 | 10 | Public landing page, simulated Pricing tier, `RackLoop` brand rollout, navigation command palette & SEO/recovery pages — [`landing-pricing-brand`](features/landing-pricing-brand/spec.md) | `docs/idea-brief.md` `## 5. Out of scope`, `## 8. Open questions` | M | shipped |
 | 11 | Per-domain locale split (`messages/{en,uk}/<domain>.json`), full bilingual copy & terminology audit, decorative badge cleanup, `CONTEXT.md` UI-label sync & test updates — [`locale-domains-copy-audit`](features/locale-domains-copy-audit/spec.md) | `docs/features/locale-domains-copy-audit/idea-brief.md` `## 2. Problem`, `## 5. Out of scope` | S | shipped |
+| 12 | Bilingual portfolio README (`README.md` EN root + `docs/readme/README.uk.md` UK subfolder + theme-adaptive screenshots + MIT license), adaptive cross-platform favicons & web app manifest, and repository hygiene (`.nvmrc`, `.gitattributes`, `.gitignore`, `package.json` metadata) — [`portfolio-readme-favicons`](features/portfolio-readme-favicons/spec.md) | `docs/features/portfolio-readme-favicons/spec.md` | XS | spec'd |
 
 ## Not yet specified
 
