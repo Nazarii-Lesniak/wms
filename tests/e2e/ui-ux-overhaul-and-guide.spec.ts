@@ -89,7 +89,7 @@ test.describe("UI/UX Overhaul, Timezone Retirement, Glossary & System Guide (AC-
 
     // AC-11: Centered CommandPalette, keyboard ArrowDown scrollIntoView, and Glossary/Guide/Recount entries
     await page.keyboard.press("Control+k");
-    const paletteDialog = page.getByRole("dialog", { name: /Command Palette/i });
+    const paletteDialog = page.getByRole("dialog", { name: /Workspace navigation/i });
     await expect(paletteDialog).toBeVisible();
     const viewport = page.viewportSize();
     const paletteBox = await paletteDialog.boundingBox();
@@ -101,7 +101,7 @@ test.describe("UI/UX Overhaul, Timezone Retirement, Glossary & System Guide (AC-
     await paletteInput.press("ArrowDown");
     await paletteInput.press("ArrowDown");
     await paletteInput.fill("Glossary");
-    await expect(paletteDialog).toContainText("WMS Glossary");
+    await expect(paletteDialog.getByRole("button", { name: "Glossary" })).toBeVisible();
     await paletteInput.fill("System Guide");
     await expect(paletteDialog).toContainText("System Guide");
     await paletteInput.fill("Recount Queue");

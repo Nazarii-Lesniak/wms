@@ -90,8 +90,7 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
 
     // SCR-10 Create Warehouse dialog inside Warehouse Settings displays 1-warehouse Free-tier cap (AC-07, AC-09).
     await page.goto(`${warehouseBase}/settings`);
-    await page.locator('button[aria-label="Warehouse switcher"]:visible').click();
-    await page.getByRole("menuitem", { name: "Create Custom Warehouse" }).click();
+    await page.getByRole("button", { name: "Create Custom Warehouse" }).click();
     const createDialog = page.getByRole("dialog", { name: "Create Custom Warehouse" });
     await expect(createDialog).toContainText("1 owned Custom Warehouse");
     await createDialog.getByRole("button", { name: "Close" }).click();
@@ -129,7 +128,7 @@ test.describe("auth-warehouses-shell E2E (desktop + 360px mobile, uk & en)", () 
 
     // SCR-03 Invite Redemption + Leave Warehouse + Direct-Add + Edit Roles + Remove Member (AC-04, AC-07, AC-09, AC-14).
     const joinerSuffix = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
-    const joinerUsername = `jn_${joinerSuffix.slice(-10)}`;
+    const joinerUsername = `joiner_${joinerSuffix}`;
     const joinerContext = await browser.newContext();
     const joinerPage = await joinerContext.newPage();
     try {
