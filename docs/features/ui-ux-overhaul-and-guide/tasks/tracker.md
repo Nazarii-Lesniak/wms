@@ -13,7 +13,7 @@
 | T4 | Standardize 6 operational modules to UTC and clean Sandbox Reset copy | app | Nazarii Lesniak | L | T1 | done | COMMIT |
 | T5 | Register 13th guide i18n catalog, rename Recount Queue copy, and add guide domain filter | wiring | Nazarii Lesniak | M | T3 | done | COMMIT |
 | T6 | Overhaul public pages, 1-step pricing modal, and compact skeleton-free auth screens | ui | Nazarii Lesniak | M | T2, T3 | done | COMMIT |
-| T7 | Upgrade viewport-locked WorkspaceShell, localStorage sidebar, and centered CommandPalette | ui | Nazarii Lesniak | L | T3, T5 | todo | — |
+| T7 | Upgrade viewport-locked WorkspaceShell, localStorage sidebar, and centered CommandPalette | ui | Nazarii Lesniak | L | T3, T5 | done | COMMIT |
 | T8 | Embed Account Settings in workspace shell with deterministic /account resolver and 0-warehouse fallback | ui | Nazarii Lesniak | M | T2, T3, T7 | todo | — |
 | T9 | Redesign Warehouse Settings with 9-role Switcher and timezone-free Onboarding | ui | Nazarii Lesniak | M | T1, T3, T4, T7 | todo | — |
 | T10 | Fix Topology alphabetical 2-col Zone cards, left-aligned Bin table, and Inventory toolbar/filter | ui | Nazarii Lesniak | M | T3, T4 | todo | — |

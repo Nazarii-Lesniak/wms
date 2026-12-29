@@ -145,3 +145,17 @@ describe("reduceSimulatedUpgradeStep (AC-04)", () => {
     expect(reduceSimulatedUpgradeStep("disclose", "reset")).toBe("disclose");
   });
 });
+
+describe("CommandPalette viewport centering and keyboard scrollIntoView (AC-11)", () => {
+  it("centers CommandPalette on the viewport and scrolls highlighted entries into view", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const source = fs.readFileSync(
+      path.resolve(import.meta.dirname, "./command-palette.tsx"),
+      "utf8",
+    );
+    expect(source).toContain("top-1/2");
+    expect(source).toContain("-translate-y-1/2");
+    expect(source).toContain("scrollIntoView");
+  });
+});

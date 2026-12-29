@@ -21,8 +21,8 @@
   "overview": {
     "title": "Операційний огляд",
     "subtitle": "Поточний стан складських операцій (оновлення кожні 9с під час активності)",
-    "pollingActive": "Онлайн",
-    "pollingPaused": "Офлайн",
+    "pollingActive": "Online",
+    "pollingPaused": "Offline",
     "retry": "Повторити",
     "stockedSkus": "Активні SKU із залишком",
     "occupiedBins": "Зайняті комірки",

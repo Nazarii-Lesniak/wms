@@ -143,7 +143,7 @@
         "src/modules/analytics/presentation/operational-overview-client.tsx"
       ],
       "file": "docs/features/ui-ux-overhaul-and-guide/tasks/t07-upgrade-workspace-shell-and-command-palette.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T8",
