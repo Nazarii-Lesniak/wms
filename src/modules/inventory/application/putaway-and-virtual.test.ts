@@ -90,11 +90,9 @@ function makePutawayAndVirtualPorts(overrides?: { activeRole?: string; hasFallba
         warehouseId: "wh-1",
         activeRole: overrides?.activeRole ?? "receiver",
         isSandbox: false,
-        timezone: "Europe/Kyiv",
       }),
     lockWarehouseForUpdate: async () => ({
       id: "wh-1",
-      timezone: "Europe/Kyiv",
       isSandbox: false,
     }),
     writeRateLimit: {
@@ -422,7 +420,6 @@ describe("T8: putaway commitment, soft freeze redirect, and virtual postings", (
           warehouseId: "wh-1",
           activeRole: "loader",
           isSandbox: false,
-          timezone: "Europe/Kyiv",
         }),
     };
     const overDispatch = await postVirtualLocationTransferUseCase(loaderPorts, {

@@ -48,8 +48,8 @@ function buildDefaultAnalyticsPorts(): AnalyticsPorts {
     now: () => new Date(),
     findMembership: (warehouseId, userId) => readRepo.findMembership(warehouseId, userId),
     recordManagementBalanceView: (input) => balanceViewLogger(input),
-    readOverviewData: (warehouseId, userId, timezone, now) =>
-      readRepo.readOverviewData(warehouseId, userId, timezone, now),
+    readOverviewData: (warehouseId, userId, now) =>
+      readRepo.readOverviewData(warehouseId, userId, now),
     readAvailableBaseUoms: (warehouseId) => readRepo.readAvailableBaseUoms(warehouseId),
     consumeManualRefreshCooldown: (warehouseId, userId, now) =>
       cooldownRepo.consumeManualRefresh(warehouseId, userId, now),

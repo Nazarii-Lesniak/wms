@@ -13,7 +13,6 @@ import type {
 export interface InboundMemberContext {
   readonly warehouseId: string;
   readonly activeRole: string;
-  readonly timezone: string;
 }
 
 export interface InboundAsnRecord {
@@ -114,7 +113,7 @@ export interface InboundAppPorts {
   lockWarehouseForUpdate(
     transaction: unknown,
     warehouseId: string,
-  ): Promise<{ readonly id: string; readonly timezone: string } | null>;
+  ): Promise<{ readonly id: string } | null>;
   consumeWriteRateLimit(
     warehouseId: string,
     userId: string,

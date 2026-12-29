@@ -21,7 +21,6 @@ export interface OutboundWarehouseMemberContext {
   readonly warehouseId: string;
   readonly activeRole: string;
   readonly isSandbox: boolean;
-  readonly timezone: string;
 }
 
 export interface OutboundAppPorts {
@@ -37,7 +36,6 @@ export interface OutboundAppPorts {
     warehouseId: string,
   ): Promise<{
     readonly id: string;
-    readonly timezone: string;
     readonly isSandbox: boolean;
   } | null>;
   consumeWriteRateLimit(

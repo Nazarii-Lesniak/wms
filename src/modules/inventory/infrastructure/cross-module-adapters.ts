@@ -9,7 +9,6 @@ import {
   skuPackaging,
   skus,
   stockQuants,
-  warehouses,
   zones,
 } from "@/shared/db/schema";
 
@@ -41,19 +40,6 @@ function parseNullableNumber(value: string | number | null | undefined): number 
 }
 
 export class InventoryCrossModuleLookupRepository {
-  async findWarehouseTimezoneInTx(
-    transaction: unknown,
-    warehouseId: string,
-  ): Promise<string | null> {
-    const tx = toDrizzleTransaction(transaction);
-    const rows = await tx
-      .select({ timezone: warehouses.timezone })
-      .from(warehouses)
-      .where(eq(warehouses.id, warehouseId))
-      .limit(1);
-    return rows[0]?.timezone ?? null;
-  }
-
   async findZoneByIdInTx(
     transaction: unknown,
     warehouseId: string,

@@ -100,7 +100,6 @@ describe("T12: topology PostgreSQL 18 concurrency, quota, occupancy, and securit
     const adminId = await seedUser("topo_quota");
     const whRes = await createCustomWarehouse(adminId, {
       name: "Topology Quota Hub",
-      timezone: "Europe/Kyiv",
     });
     expect(whRes.ok).toBe(true);
     if (!whRes.ok) return;
@@ -240,7 +239,6 @@ describe("T12: topology PostgreSQL 18 concurrency, quota, occupancy, and securit
 
     const whRes = await createCustomWarehouse(ownerId, {
       name: "Topology Security Hub",
-      timezone: "Europe/Kyiv",
     });
     expect(whRes.ok).toBe(true);
     if (!whRes.ok) return;
@@ -252,7 +250,6 @@ describe("T12: topology PostgreSQL 18 concurrency, quota, occupancy, and securit
       id: sandboxId,
       ownerId,
       name: "Sandbox Hub",
-      timezone: "Europe/Kyiv",
       isSandbox: true,
     });
     await getDatabase()

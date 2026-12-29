@@ -168,7 +168,6 @@ export class WarehouseRepository {
       readonly ownerId: string;
       readonly name: string;
       readonly address: string | null;
-      readonly timezone: string;
     },
   ): Promise<{
     readonly warehouse: WarehouseRecord;
@@ -184,7 +183,6 @@ export class WarehouseRepository {
         ownerId: input.ownerId,
         name: input.name,
         address: input.address,
-        timezone: input.timezone,
         isSandbox: false,
       })
       .returning();
@@ -217,14 +215,13 @@ export class WarehouseRepository {
   async updateWarehouseMetadata(
     transaction: DatabaseTransaction,
     warehouseId: string,
-    input: { readonly name: string; readonly address: string | null; readonly timezone: string },
+    input: { readonly name: string; readonly address: string | null },
   ): Promise<WarehouseRecord | null> {
     const rows = await transaction
       .update(warehouses)
       .set({
         name: input.name,
         address: input.address,
-        timezone: input.timezone,
         updatedAt: sql`NOW()`,
       })
       .where(eq(warehouses.id, warehouseId))

@@ -22,7 +22,6 @@ export default async function WarehouseSettingsPage({
         warehouseId={context.warehouse.id}
         initialName={context.warehouse.name}
         initialAddress={context.warehouse.address ?? ""}
-        initialTimezone={context.warehouse.timezone}
         isOwner={context.isOwner}
         isSandbox={context.warehouse.isSandbox}
         activeRole={context.activeRole}

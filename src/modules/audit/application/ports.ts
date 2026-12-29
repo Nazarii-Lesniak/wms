@@ -39,7 +39,6 @@ export interface ActiveAuditMembership {
   readonly userId: string;
   readonly activeRole: OperationalRole;
   readonly isSandbox: boolean;
-  readonly timezone: string;
   readonly isOwner: boolean;
   readonly grantedRoles: readonly OperationalRole[];
 }

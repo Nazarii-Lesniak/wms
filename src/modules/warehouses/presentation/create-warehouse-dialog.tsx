@@ -22,7 +22,6 @@ export function CreateWarehouseDialog({
   const t = useTranslations();
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
-  const [timezone, setTimezone] = useState("Europe/Kyiv");
   const [state, setState] = useState<WarehouseActionState>({ ok: true });
   const [isPending, startTransition] = useTransition();
 
@@ -32,7 +31,6 @@ export function CreateWarehouseDialog({
         locale,
         name,
         address,
-        timezone,
       });
       if (result) {
         setState(result);
@@ -84,12 +82,6 @@ export function CreateWarehouseDialog({
             value={address}
             onChange={(event) => setAddress(event.target.value)}
             error={state.fieldErrors?.address?.[0] ? t(state.fieldErrors.address[0]) : undefined}
-          />
-          <TextField
-            label={t("onboarding.timezoneLabel")}
-            value={timezone}
-            onChange={(event) => setTimezone(event.target.value)}
-            error={state.fieldErrors?.timezone?.[0] ? t("errors.VALIDATION_ERROR") : undefined}
           />
         </div>
       )}

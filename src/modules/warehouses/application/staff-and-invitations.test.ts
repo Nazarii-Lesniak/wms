@@ -17,7 +17,6 @@ function buildPorts(): WarehousesPorts {
     ownerId: OWNER_ID,
     name: "Kyiv Hub",
     address: null,
-    timezone: "Europe/Kyiv",
     isSandbox: false,
     createdAt: new Date(),
     updatedAt: new Date(),

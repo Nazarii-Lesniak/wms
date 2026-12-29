@@ -62,7 +62,6 @@ describe.skipIf(!hasDatabase)(
       const warehouseResult = await createCustomWarehouse(owner.id, {
         name: `Outbound Authz ${Date.now()}`,
         address: "Kyiv",
-        timezone: "Europe/Kyiv",
       });
       expect(warehouseResult.ok).toBe(true);
       if (!warehouseResult.ok) return;

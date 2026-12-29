@@ -80,7 +80,6 @@ describe("T13: tasks FOR UPDATE SKIP LOCKED concurrency & active-work guard inte
     const whResult = await createCustomWarehouse(ownerId, {
       name: `Tasks WH ${suffix}`,
       address: null,
-      timezone: "Europe/Kyiv",
     });
     expect(whResult.ok).toBe(true);
     if (!whResult.ok) {

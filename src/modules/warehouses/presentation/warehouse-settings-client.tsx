@@ -17,7 +17,6 @@ export interface WarehouseSettingsClientProps {
   readonly warehouseId: string;
   readonly initialName: string;
   readonly initialAddress: string;
-  readonly initialTimezone: string;
   readonly isOwner: boolean;
   readonly isSandbox?: boolean;
   readonly activeRole: OperationalRole;
@@ -29,7 +28,6 @@ export function WarehouseSettingsClient({
   warehouseId,
   initialName,
   initialAddress,
-  initialTimezone,
   isOwner,
   isSandbox = false,
   activeRole,
@@ -39,7 +37,6 @@ export function WarehouseSettingsClient({
   const router = useRouter();
   const [name, setName] = useState(initialName);
   const [address, setAddress] = useState(initialAddress);
-  const [timezone, setTimezone] = useState(initialTimezone);
   const [errorKey, setErrorKey] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, readonly string[]>>>({});
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -59,7 +56,6 @@ export function WarehouseSettingsClient({
         warehouseId,
         name,
         address,
-        timezone,
       });
       if (!result.ok) {
         if (result.errorKey) {
@@ -101,13 +97,6 @@ export function WarehouseSettingsClient({
             disabled={!posture.canEditMetadata || isPending}
             onChange={(event) => setAddress(event.target.value)}
             error={fieldErrors.address?.[0] ? t(fieldErrors.address[0]) : undefined}
-          />
-          <TextField
-            label={t("onboarding.timezoneLabel")}
-            value={timezone}
-            disabled={!posture.canEditMetadata || isPending}
-            onChange={(event) => setTimezone(event.target.value)}
-            error={fieldErrors.timezone?.[0] ? t("errors.VALIDATION_ERROR") : undefined}
           />
           {posture.canEditMetadata ? (
             <Button type="submit" pending={isPending} pendingLabel={t("common.saving")}>

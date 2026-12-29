@@ -25,7 +25,7 @@ export {
   type ExistingBatchSnapshot,
   evaluateBatchForReceiving,
   type ReceivingQualityStatus,
-  resolveWarehouseLocalDate,
+  resolveUtcDate,
 } from "./batch-expiry-rules";
 export {
   CLOSURE_REASON_CODES,

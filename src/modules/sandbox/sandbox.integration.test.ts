@@ -202,7 +202,6 @@ describe.skipIf(!hasDatabase)(
 
       const customWh = await createCustomWarehouse(ownerId, {
         name: "Custom Benchmark WH",
-        timezone: "Europe/Kyiv",
       });
       expect(customWh.ok).toBe(true);
       if (customWh.ok) {

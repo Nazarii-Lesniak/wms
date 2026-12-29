@@ -68,7 +68,6 @@ export function buildDefaultInboundPorts(): InboundAppPorts {
       return ok({
         warehouseId: warehouseContext.value.warehouse.id,
         activeRole: warehouseContext.value.activeRole,
-        timezone: warehouseContext.value.warehouse.timezone,
       });
     },
     lockWarehouseForUpdate: async (transaction, warehouseId) => {
@@ -77,8 +76,7 @@ export function buildDefaultInboundPorts(): InboundAppPorts {
       if (!locked) {
         return null;
       }
-      const timezone = await lookupRepo.findWarehouseTimezoneInTx(tx, warehouseId);
-      return { id: locked.id, timezone };
+      return { id: locked.id };
     },
     consumeWriteRateLimit: async (warehouseId, userId) => {
       const result = await consumeRateLimit({

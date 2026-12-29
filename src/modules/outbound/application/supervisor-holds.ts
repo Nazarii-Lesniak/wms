@@ -4,13 +4,8 @@ import type { OutboundAppPorts } from "./ports";
 import type { supervisorResolveHoldSchema } from "./schemas";
 import type { OutboundOrderAllocationEntity, OutboundOrderEntity } from "./types";
 
-function getWarehouseLocalDateString(now: Date, timezone: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone || "Europe/Kyiv",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+function getUtcDateString(now: Date): string {
+  return now.toISOString().slice(0, 10);
 }
 
 async function isAllocationBatchBlockedInTx(
@@ -436,7 +431,7 @@ export async function resolveOutboundSupervisorHoldUseCase(
       return ok(cancelled);
     }
 
-    const todayDate = getWarehouseLocalDateString(now, warehouse.timezone);
+    const todayDate = getUtcDateString(now);
 
     // Soft Freeze / Batch Hold / Expired Batch resolution (AC-03)
     if (input.action === "reallocated_resumed") {

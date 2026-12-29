@@ -5,7 +5,7 @@ import {
   computeEarliestReceiptAfterOutflow,
   computeEarliestReceiptOnInflow,
   INVENTORY_ERROR_REASONS,
-  resolveWarehouseLocalDate,
+  resolveUtcDate,
   selectFefoFifoSlices,
   sortAndDeduplicateLockKeys,
   splitManualMoveQuantities,
@@ -274,10 +274,10 @@ describe("T2: inventory domain invariants, capacity, putaway, FEFO/FIFO", () => 
     });
   });
 
-  it("selects FEFO/FIFO slices using warehouse-local calendar date and handles partial mode with zero stock", () => {
-    const localToday = resolveWarehouseLocalDate("Europe/Kyiv", new Date("2026-12-14T22:30:00Z"));
-    // 22:30 UTC on Dec 14 is 00:30 EET on Dec 15 in Europe/Kyiv
-    expect(localToday).toBe("2026-12-15");
+  it("selects FEFO/FIFO slices using UTC calendar date and handles partial mode with zero stock", () => {
+    const localToday = resolveUtcDate(new Date("2026-12-14T22:30:00Z"));
+    // 22:30 UTC on Dec 14 stays Dec 14 in UTC (even though Europe/Kyiv is already Dec 15)
+    expect(localToday).toBe("2026-12-14");
 
     const result = selectFefoFifoSlices({
       skuId: "sku-1",

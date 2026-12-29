@@ -75,7 +75,6 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
       input: {
         readonly name: string;
         readonly address?: string | null;
-        readonly timezone?: string;
       },
     ): Promise<Result<WarehouseEntity, AppError>> {
       const parsed = createWarehouseSchema.safeParse(input);
@@ -99,7 +98,6 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
           ownerId: userId,
           name: parsed.data.name,
           address: parsed.data.address,
-          timezone: parsed.data.timezone,
         });
         return ok(created.warehouse);
       });
@@ -116,7 +114,6 @@ export function createWarehouseLifecycleUseCases(ports: WarehousesPorts) {
       input: {
         readonly name: string;
         readonly address?: string | null;
-        readonly timezone?: string;
       },
     ): Promise<Result<WarehouseEntity, AppError>> {
       if (!isValidUuid(warehouseId)) {

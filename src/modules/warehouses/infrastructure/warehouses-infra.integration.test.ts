@@ -51,7 +51,6 @@ describe("T8: PostgreSQL 18 row-locked warehouses, memberships, and invitations 
         ownerId,
         name: "Kyiv Central Hub",
         address: "Kyiv, Ukraine",
-        timezone: "Europe/Kyiv",
       });
     });
 

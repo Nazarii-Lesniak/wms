@@ -48,8 +48,8 @@ describe("T2: inbound domain state machine & invariants", () => {
     ).toBe(true);
   });
 
-  it("validates Batch/expiry rules in warehouse IANA timezone and auto-quarantines expired/held lots (AC-03, AC-05)", () => {
-    const now = new Date("2026-12-15T22:30:00Z"); // 2026-12-16 00:30 in Europe/Kyiv
+  it("validates Batch/expiry rules in UTC and auto-quarantines expired/held lots (AC-03, AC-05, AC-08)", () => {
+    const now = new Date("2026-12-15T22:30:00Z"); // 2026-12-15 in UTC (2026-12-16 00:30 in Europe/Kyiv)
 
     // Untracked SKU rejects batch/expiry inputs
     const untrackedWithBatch = evaluateBatchForReceiving({
@@ -58,7 +58,6 @@ describe("T2: inbound domain state machine & invariants", () => {
       batchCode: "LOT-1",
       expiryDate: null,
       requestedQualityStatus: "good",
-      warehouseTimezone: "Europe/Kyiv",
       now,
       existingBatch: null,
     });
@@ -71,7 +70,6 @@ describe("T2: inbound domain state machine & invariants", () => {
       batchCode: "   ",
       expiryDate: null,
       requestedQualityStatus: "good",
-      warehouseTimezone: "Europe/Kyiv",
       now,
       existingBatch: null,
     });
@@ -84,27 +82,41 @@ describe("T2: inbound domain state machine & invariants", () => {
       batchCode: "LOT-1",
       expiryDate: "2027-01-10",
       requestedQualityStatus: "good",
-      warehouseTimezone: "Europe/Kyiv",
       now,
       existingBatch: { expiryDate: "2027-02-01", isHeld: false },
     });
     expect(conflictingExpiry.ok).toBe(false);
 
-    // Expired on 2026-12-15 in Europe/Kyiv (local date is 2026-12-16) auto-quarantines
-    const expiredKyiv = evaluateBatchForReceiving({
+    // Same UTC date (2026-12-15) stays good even though Kyiv local time is already 2026-12-16
+    const validUtcToday = evaluateBatchForReceiving({
       isBatchTracked: true,
       isExpiryTracked: true,
-      batchCode: "LOT-EXP",
+      batchCode: "LOT-TODAY",
       expiryDate: "2026-12-15",
       requestedQualityStatus: "good",
-      warehouseTimezone: "Europe/Kyiv",
       now,
       existingBatch: null,
     });
-    expect(expiredKyiv.ok).toBe(true);
-    if (expiredKyiv.ok) {
-      expect(expiredKyiv.value.effectiveQualityStatus).toBe("quarantine");
-      expect(expiredKyiv.value.autoQuarantinedReason).toBe("expired_batch");
+    expect(validUtcToday.ok).toBe(true);
+    if (validUtcToday.ok) {
+      expect(validUtcToday.value.effectiveQualityStatus).toBe("good");
+      expect(validUtcToday.value.autoQuarantinedReason).toBeNull();
+    }
+
+    // Expired on 2026-12-14 in UTC auto-quarantines
+    const expiredUtc = evaluateBatchForReceiving({
+      isBatchTracked: true,
+      isExpiryTracked: true,
+      batchCode: "LOT-EXP",
+      expiryDate: "2026-12-14",
+      requestedQualityStatus: "good",
+      now,
+      existingBatch: null,
+    });
+    expect(expiredUtc.ok).toBe(true);
+    if (expiredUtc.ok) {
+      expect(expiredUtc.value.effectiveQualityStatus).toBe("quarantine");
+      expect(expiredUtc.value.autoQuarantinedReason).toBe("expired_batch");
     }
 
     // Held batch auto-quarantines
@@ -114,7 +126,6 @@ describe("T2: inbound domain state machine & invariants", () => {
       batchCode: "LOT-HOLD",
       expiryDate: "2027-06-01",
       requestedQualityStatus: "good",
-      warehouseTimezone: "Europe/Kyiv",
       now,
       existingBatch: { expiryDate: "2027-06-01", isHeld: true },
     });
@@ -131,7 +142,6 @@ describe("T2: inbound domain state machine & invariants", () => {
       batchCode: "LOT-OPT",
       expiryDate: "2027-06-01",
       requestedQualityStatus: "good",
-      warehouseTimezone: "Europe/Kyiv",
       now,
       existingBatch: null,
     });
@@ -145,7 +155,6 @@ describe("T2: inbound domain state machine & invariants", () => {
         batchCode: "LOT-BADDATE",
         expiryDate: "2026-02-31",
         requestedQualityStatus: "good",
-        warehouseTimezone: "Europe/Kyiv",
         now,
         existingBatch: null,
       }).ok,
@@ -159,7 +168,6 @@ describe("T2: inbound domain state machine & invariants", () => {
         batchCode: "LOT-NOEXP",
         expiryDate: null,
         requestedQualityStatus: "good",
-        warehouseTimezone: "Europe/Kyiv",
         now,
         existingBatch: null,
       }).ok,
@@ -171,7 +179,6 @@ describe("T2: inbound domain state machine & invariants", () => {
         batchCode: "LOT-MISMATCH",
         expiryDate: "2027-06-01",
         requestedQualityStatus: "good",
-        warehouseTimezone: "Europe/Kyiv",
         now,
         existingBatch: { expiryDate: null, isHeld: false },
       }).ok,

@@ -4,17 +4,8 @@ import type { OutboundAppPorts } from "./ports";
 import type { confirmPickStopSchema, dropOffPickToPackingSchema } from "./schemas";
 import type { OutboundOrderAllocationEntity, OutboundOrderEntity } from "./types";
 
-function resolveWarehouseLocalDate(timezone: string, now: Date): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: timezone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(now);
-  } catch {
-    return now.toISOString().slice(0, 10);
-  }
+function resolveUtcDate(now: Date): string {
+  return now.toISOString().slice(0, 10);
 }
 
 export async function recordPickTransferUseCase(
@@ -193,10 +184,7 @@ export async function recordPickTransferUseCase(
       );
       if (batch?.isHeld) {
         blockedKind = "batch_hold";
-      } else if (
-        batch?.expiryDate &&
-        batch.expiryDate < resolveWarehouseLocalDate(warehouse.timezone, ports.now())
-      ) {
+      } else if (batch?.expiryDate && batch.expiryDate < resolveUtcDate(ports.now())) {
         blockedKind = "expired_batch";
       }
     }

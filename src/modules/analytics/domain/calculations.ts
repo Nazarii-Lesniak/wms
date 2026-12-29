@@ -134,14 +134,8 @@ export interface DeadStockCandidateInput {
   readonly hadOutboundInWindow?: boolean;
 }
 
-export function formatCalendarDayInTimezone(date: Date, timezone: string): string {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-  return formatter.format(date);
+export function formatUtcCalendarDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }
 
 function parseCalendarDayUtcMs(day: string): number {
@@ -162,50 +156,21 @@ function addCalendarDays(day: string, delta: number): string {
 }
 
 /**
- * Computes the UTC instant corresponding to 00:00:00 local midnight in `timezone`
- * `offsetDays` before `now`'s local calendar day.
+ * Computes the UTC instant corresponding to 00:00:00 UTC
+ * `offsetDays` before `now`'s UTC calendar day.
  */
-export function startOfCalendarDayInTimezone(now: Date, timezone: string, offsetDays = 0): Date {
-  const targetDay = addCalendarDays(formatCalendarDayInTimezone(now, timezone), -offsetDays);
+export function startOfUtcCalendarDay(now: Date, offsetDays = 0): Date {
+  const targetDay = addCalendarDays(formatUtcCalendarDay(now), -offsetDays);
   const [yearStr, monthStr, dayStr] = targetDay.split("-");
-  const utcGuess = Date.UTC(Number(yearStr), Number(monthStr) - 1, Number(dayStr), 0, 0, 0);
-  const tzParts = new Intl.DateTimeFormat("en-US", {
-    timeZone: timezone,
-    hour12: false,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  })
-    .formatToParts(new Date(utcGuess))
-    .reduce<Record<string, number>>((acc, part) => {
-      if (part.type !== "literal") {
-        acc[part.type] = Number(part.value);
-      }
-      return acc;
-    }, {});
-  const hour = tzParts.hour === 24 ? 0 : (tzParts.hour ?? 0);
-  const renderedUtc = Date.UTC(
-    tzParts.year ?? Number(yearStr),
-    (tzParts.month ?? Number(monthStr)) - 1,
-    tzParts.day ?? Number(dayStr),
-    hour,
-    tzParts.minute ?? 0,
-    tzParts.second ?? 0,
-  );
-  const offsetMs = renderedUtc - utcGuess;
-  return new Date(utcGuess - offsetMs);
+  return new Date(Date.UTC(Number(yearStr), Number(monthStr) - 1, Number(dayStr), 0, 0, 0));
 }
 
 export function splitDeadStockLots(
   candidates: readonly DeadStockCandidateInput[],
   thresholdDays: AllowedDeadStockDays,
-  timezone: string,
   now: Date = new Date(),
 ): DeadStockResult {
-  const todayDay = formatCalendarDayInTimezone(now, timezone);
+  const todayDay = formatUtcCalendarDay(now);
   const actionableLots: DeadStockLotItem[] = [];
   const excludedLots: DeadStockLotItem[] = [];
 
@@ -213,7 +178,7 @@ export function splitDeadStockLots(
     if (lot.hadOutboundInWindow) {
       continue;
     }
-    const receiptDay = formatCalendarDayInTimezone(lot.earliestReceiptAt, timezone);
+    const receiptDay = formatUtcCalendarDay(lot.earliestReceiptAt);
     const ageDays = Math.max(0, diffCalendarDays(receiptDay, todayDay));
     if (ageDays < thresholdDays) {
       continue;
@@ -262,12 +227,11 @@ export interface DailyFlowBucketInput {
 
 export function buildContinuousDailyFlowSeries(
   periodDays: AllowedPeriodDays,
-  timezone: string,
   now: Date,
   buckets: readonly DailyFlowBucketInput[],
   baseUom: string | null = null,
 ): DailyFlowSeriesResult {
-  const todayDay = formatCalendarDayInTimezone(now, timezone);
+  const todayDay = formatUtcCalendarDay(now);
   const bucketMap = new Map(buckets.map((bucket) => [bucket.day, bucket]));
 
   const points: DailyFlowPoint[] = [];
@@ -297,7 +261,6 @@ export function buildContinuousDailyFlowSeries(
 
   return {
     baseUom,
-    timezone,
     totals: {
       inboundSupplierReceiptQuantity,
       outboundDispatchQuantity,
@@ -311,7 +274,6 @@ export function computeHistorySpanDays(
   earliestRecordAt: Date,
   periodDays: number,
   deadStockDays: number,
-  timezone: string,
   now: Date = new Date(),
 ): {
   readonly earliestRecordAt: string;
@@ -319,8 +281,8 @@ export function computeHistorySpanDays(
   readonly isShortForPeriod: boolean;
   readonly isShortForDeadStock: boolean;
 } {
-  const earliestDay = formatCalendarDayInTimezone(earliestRecordAt, timezone);
-  const todayDay = formatCalendarDayInTimezone(now, timezone);
+  const earliestDay = formatUtcCalendarDay(earliestRecordAt);
+  const todayDay = formatUtcCalendarDay(now);
   const recordedCalendarDays = Math.max(1, diffCalendarDays(earliestDay, todayDay) + 1);
   return {
     earliestRecordAt: earliestRecordAt.toISOString(),

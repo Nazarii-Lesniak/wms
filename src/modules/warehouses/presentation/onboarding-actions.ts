@@ -16,7 +16,6 @@ export async function createCustomWarehouseAction(input: {
   readonly locale: string;
   readonly name: string;
   readonly address?: string;
-  readonly timezone?: string;
 }): Promise<WarehouseActionState> {
   const safeLocale = normalizeLocale(input.locale);
   const auth = await requireAuth();
@@ -27,7 +26,6 @@ export async function createCustomWarehouseAction(input: {
   const outcome = await createCustomWarehouse(auth.value.user.id, {
     name: input.name,
     address: input.address ?? null,
-    timezone: input.timezone || "Europe/Kyiv",
   });
 
   if (!outcome.ok) {

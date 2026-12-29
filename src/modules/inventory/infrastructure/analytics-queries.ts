@@ -254,7 +254,6 @@ export async function getDailyExternalFlowBuckets(
   warehouseId: string,
   options: {
     readonly baseUom: string;
-    readonly timezone: string;
     readonly fromUtc: Date;
     readonly toUtc: Date;
   },
@@ -267,7 +266,7 @@ export async function getDailyExternalFlowBuckets(
     return_to_supplier_quantity: string;
   }>(sql`
     SELECT
-      to_char(sle.created_at AT TIME ZONE ${options.timezone}, 'YYYY-MM-DD') AS day,
+      to_char(sle.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
       SUM(CASE WHEN sle.movement_kind = 'receipt' AND sle.from_location_type = 'external_supplier' THEN sle.quantity ELSE 0 END)::text AS inbound_quantity,
       SUM(CASE WHEN sle.movement_kind = 'dispatch' AND sle.to_location_type = 'shipped' THEN sle.quantity ELSE 0 END)::text AS outbound_quantity,
       SUM(CASE WHEN sle.to_location_type = 'external_supplier' AND sle.reason_code = 'quarantine_return_to_supplier' THEN sle.quantity ELSE 0 END)::text AS return_to_supplier_quantity

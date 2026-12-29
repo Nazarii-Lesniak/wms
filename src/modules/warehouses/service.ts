@@ -295,7 +295,7 @@ export async function resolvePostLoginLanding(
 
 export async function createCustomWarehouse(
   userId: string,
-  input: { readonly name: string; readonly address?: string | null; readonly timezone?: string },
+  input: { readonly name: string; readonly address?: string | null },
 ): Promise<Result<WarehouseEntity, AppError>> {
   return createWarehouseLifecycleUseCases(buildDefaultWarehousesPorts()).createCustomWarehouse(
     userId,
@@ -306,7 +306,7 @@ export async function createCustomWarehouse(
 export async function updateWarehouseMetadata(
   userId: string,
   warehouseId: string,
-  input: { readonly name: string; readonly address?: string | null; readonly timezone?: string },
+  input: { readonly name: string; readonly address?: string | null },
 ): Promise<Result<WarehouseEntity, AppError>> {
   return createWarehouseLifecycleUseCases(buildDefaultWarehousesPorts()).updateWarehouseMetadata(
     userId,

@@ -12,27 +12,17 @@ import type {
   OutboundOrderEntity,
 } from "./types";
 
-function resolveWarehouseLocalDate(timezone: string, now: Date): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: timezone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(now);
-  } catch {
-    return now.toISOString().slice(0, 10);
-  }
+function resolveUtcDate(now: Date): string {
+  return now.toISOString().slice(0, 10);
 }
 
 export async function detectBatchHoldOrExpiryInTx(
   ports: OutboundAppPorts,
   transaction: unknown,
   warehouseId: string,
-  timezone: string,
   allocations: readonly OutboundOrderAllocationEntity[],
 ): Promise<{ readonly holdKind: OutboundHoldKind; readonly reasonCode: string } | null> {
-  const todayLocal = resolveWarehouseLocalDate(timezone, ports.now());
+  const todayLocal = resolveUtcDate(ports.now());
   const seenBatches = new Set<string>();
 
   for (const allocation of allocations) {
@@ -143,7 +133,6 @@ export async function verifyPickedOrderUseCase(
       ports,
       transaction,
       warehouseId,
-      warehouse.timezone,
       stagedAllocations,
     );
     const now = ports.now();

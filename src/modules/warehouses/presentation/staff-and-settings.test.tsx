@@ -113,7 +113,6 @@ describe("T15 & T17: staff invitations, solo Sandbox settings, and Danger Zone p
           warehouseId="wh-sbx-1"
           initialName="Sandbox Warehouse"
           initialAddress=""
-          initialTimezone="Europe/Kyiv"
           isOwner
           isSandbox
           activeRole="system_administrator"

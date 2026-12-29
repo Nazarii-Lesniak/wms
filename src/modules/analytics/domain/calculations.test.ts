@@ -205,7 +205,6 @@ describe("T5: analytics domain rules, strict filters, and role-discriminated DTO
         },
       ],
       30,
-      "Europe/Kyiv",
       now,
     );
 
@@ -215,11 +214,10 @@ describe("T5: analytics domain rules, strict filters, and role-discriminated DTO
     expect(result.excludedLots.map((lot) => lot.skuCode)).toEqual(["SKU-3", "SKU-4"]);
   });
 
-  it("builds DST-safe continuous daily flows and measures history span in warehouse timezone", () => {
-    const now = new Date("2026-10-26T10:00:00.000Z"); // right after Europe/Kyiv fall-back DST
+  it("builds UTC continuous daily flows and measures history span in UTC", () => {
+    const now = new Date("2026-10-26T10:00:00.000Z");
     const series = buildContinuousDailyFlowSeries(
       7,
-      "Europe/Kyiv",
       now,
       [
         {
@@ -238,13 +236,7 @@ describe("T5: analytics domain rules, strict filters, and role-discriminated DTO
     expect(series.points[5]?.quarantineReturnToSupplierQuantity).toBe(2);
     expect(series.points[0]?.inboundSupplierReceiptQuantity).toBe(0);
 
-    const history = computeHistorySpanDays(
-      new Date("2026-10-16T08:00:00.000Z"),
-      30,
-      30,
-      "Europe/Kyiv",
-      now,
-    );
+    const history = computeHistorySpanDays(new Date("2026-10-16T08:00:00.000Z"), 30, 30, now);
     expect(history.recordedCalendarDays).toBe(11);
     expect(history.isShortForPeriod).toBe(true);
     expect(history.isShortForDeadStock).toBe(true);

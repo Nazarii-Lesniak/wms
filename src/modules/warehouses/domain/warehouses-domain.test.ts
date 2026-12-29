@@ -160,22 +160,34 @@ describe("T4: warehouses domain roles, quotas, invariants, and ActiveWorkProvide
     expect(resolveActiveWorkBanner("receiver", activeWork)).toEqual(activeWork);
   });
 
-  it("validates warehouse create and update payloads", () => {
-    expect(
-      createWarehouseSchema.safeParse({
-        name: "  Kyiv Central Hub  ",
+  it("validates warehouse create and update payloads without timezone", () => {
+    const created = createWarehouseSchema.safeParse({
+      name: "  Kyiv Central Hub  ",
+      address: "Kyiv, Ukraine",
+    });
+    expect(created.success).toBe(true);
+    if (created.success) {
+      expect(created.data).toEqual({
+        name: "Kyiv Central Hub",
         address: "Kyiv, Ukraine",
-        timezone: "Europe/Kyiv",
-      }).success,
-    ).toBe(true);
+      });
+      expect("timezone" in created.data).toBe(false);
+    }
+
     expect(createWarehouseSchema.safeParse({ name: "A" }).success).toBe(false);
-    expect(
-      updateWarehouseSchema.safeParse({
+
+    const updated = updateWarehouseSchema.safeParse({
+      name: "Updated Hub",
+      address: null,
+    });
+    expect(updated.success).toBe(true);
+    if (updated.success) {
+      expect(updated.data).toEqual({
         name: "Updated Hub",
         address: null,
-        timezone: "UTC",
-      }).success,
-    ).toBe(true);
+      });
+      expect("timezone" in updated.data).toBe(false);
+    }
   });
 
   it("enables the audit navigation destination for all 9 operational roles", async () => {

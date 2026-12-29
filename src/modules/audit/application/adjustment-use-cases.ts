@@ -10,14 +10,8 @@ import {
 } from "../domain";
 import type { AuditPorts } from "./ports";
 
-function formatLocalDateIso(date: Date, timezone: string): string {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-  return formatter.format(date);
+function formatUtcDateIso(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }
 
 export function createAdjustmentAndHoldUseCases(ports: AuditPorts) {
@@ -293,7 +287,7 @@ export function createAdjustmentAndHoldUseCases(ports: AuditPorts) {
           binId: adjustment.binId,
           actorUserId: command.callerUserId,
           discrepancyAdjustmentId: adjustment.id,
-          warehouseLocalDateIso: formatLocalDateIso(now, membership.timezone),
+          warehouseLocalDateIso: formatUtcDateIso(now),
           defaultQuarantineBinId,
           lines: lines.map((line) => {
             const batchSafety = line.batchId ? batchSafetyMap.get(line.batchId) : undefined;

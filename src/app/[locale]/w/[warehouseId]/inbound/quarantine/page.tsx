@@ -80,9 +80,7 @@ export default async function WarehouseQuarantinePage({
         }))
     : [];
 
-  const warehouseLocalDate = new Intl.DateTimeFormat("en-CA", {
-    timeZone: context.warehouse.timezone,
-  }).format(new Date());
+  const warehouseLocalDate = new Date().toISOString().slice(0, 10);
 
   return (
     <div className="space-y-4">

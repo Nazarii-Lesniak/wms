@@ -40,11 +40,9 @@ function buildMockPorts(role = "wms_operator"): {
         warehouseId: "wh-1",
         activeRole: role,
         isSandbox: false,
-        timezone: "Europe/Kyiv",
       }),
     lockWarehouseForUpdate: async () => ({
       id: "wh-1",
-      timezone: "Europe/Kyiv",
       isSandbox: false,
     }),
     consumeWriteRateLimit: async () => ({ allowed: true, retryAfterSeconds: 0 }),

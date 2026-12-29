@@ -18,8 +18,8 @@ files_hint:
 owner: "Nazarii Lesniak"
 estimate: "L"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T4 — Standardize 6 operational modules to UTC and clean Sandbox Reset copy

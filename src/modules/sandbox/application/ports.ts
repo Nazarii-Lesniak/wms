@@ -5,7 +5,6 @@ export interface SandboxWarehouseRow {
   readonly id: string;
   readonly ownerId: string;
   readonly name: string;
-  readonly timezone: string;
   readonly isSandbox: boolean;
   readonly sandboxSeededAt: Date | null;
   readonly createdAt: Date;
@@ -59,7 +58,6 @@ export interface SandboxPorts {
       readonly warehouseId: string;
       readonly ownerId: string;
       readonly name: string;
-      readonly timezone: string;
       readonly now: Date;
     },
   ): Promise<{ readonly created: boolean; readonly warehouse: SandboxWarehouseRow }>;

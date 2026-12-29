@@ -14,7 +14,6 @@ export interface BatchReceivingEvaluationInput {
   batchCode: string | null;
   expiryDate: string | null;
   requestedQualityStatus: ReceivingQualityStatus;
-  warehouseTimezone: string;
   now?: Date;
   existingBatch: ExistingBatchSnapshot | null;
 }
@@ -45,16 +44,8 @@ function isValidIsoCalendarDate(value: string): boolean {
   );
 }
 
-export function resolveWarehouseLocalDate(
-  warehouseTimezone: string,
-  now: Date = new Date(),
-): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: warehouseTimezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+export function resolveUtcDate(now: Date = new Date()): string {
+  return now.toISOString().slice(0, 10);
 }
 
 export function evaluateBatchForReceiving(
@@ -146,8 +137,8 @@ export function evaluateBatchForReceiving(
     effectiveQualityStatus = "quarantine";
     autoQuarantinedReason = "batch_hold";
   } else if (normalizedExpiryDate !== null) {
-    const warehouseToday = resolveWarehouseLocalDate(input.warehouseTimezone, input.now);
-    if (normalizedExpiryDate < warehouseToday) {
+    const utcToday = resolveUtcDate(input.now);
+    if (normalizedExpiryDate < utcToday) {
       effectiveQualityStatus = "quarantine";
       autoQuarantinedReason = "expired_batch";
     }

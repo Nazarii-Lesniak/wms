@@ -108,7 +108,6 @@ function buildDefaultAuditPorts(): AuditPorts {
           userId: callerUserId,
           activeRole: shell.value.activeRole,
           isSandbox: shell.value.warehouse.isSandbox,
-          timezone: shell.value.warehouse.timezone,
           isOwner: shell.value.isOwner,
           grantedRoles: shell.value.grantedRoles,
         });

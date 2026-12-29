@@ -207,7 +207,6 @@ export async function updateWarehouseMetadataAction(input: {
   readonly warehouseId: string;
   readonly name: string;
   readonly address?: string;
-  readonly timezone?: string;
 }): Promise<StaffActionResult> {
   const safeLocale = normalizeLocale(input.locale);
   const auth = await requireAuth();
@@ -218,7 +217,6 @@ export async function updateWarehouseMetadataAction(input: {
   const outcome = await updateWarehouseMetadata(auth.value.user.id, input.warehouseId, {
     name: input.name,
     address: input.address ?? null,
-    timezone: input.timezone || "Europe/Kyiv",
   });
   if (!outcome.ok) {
     await redirectIfWarehouseAccessLost(safeLocale, auth.value.user.id, outcome.error);

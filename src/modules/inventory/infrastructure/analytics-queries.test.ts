@@ -122,7 +122,6 @@ describe("T8: inventory read-only analytics projection facade", () => {
 
     const flows = await getDailyExternalFlowBuckets("wh-1", {
       baseUom: "piece",
-      timezone: "Europe/Kyiv",
       fromUtc,
       toUtc,
     });

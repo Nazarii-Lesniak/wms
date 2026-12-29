@@ -21,7 +21,7 @@ import {
 } from "@/modules/tasks";
 import { applyAutomaticShortPickFreeze } from "@/modules/topology";
 import { lockWarehouseForUpdate, requireWarehouseContext } from "@/modules/warehouses";
-import { batches, bins, partners, skuPackaging, skus, warehouses, zones } from "@/shared/db/schema";
+import { batches, bins, partners, skuPackaging, skus, zones } from "@/shared/db/schema";
 import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/transaction";
 import { createAppError, err, ok } from "@/shared/errors";
 import { generateUuidV7, isValidUuid } from "@/shared/ids";
@@ -76,21 +76,14 @@ export function buildDefaultOutboundPorts(): OutboundAppPorts {
         warehouseId: context.value.warehouse.id,
         activeRole: context.value.activeRole,
         isSandbox: context.value.warehouse.isSandbox,
-        timezone: context.value.warehouse.timezone,
       });
     },
     lockWarehouseForUpdate: async (transaction, warehouseId) => {
       const locked = await lockWarehouseForUpdate(transaction as DatabaseTransaction, warehouseId);
       if (!locked) return null;
-      const rows = await toDrizzleTransaction(transaction)
-        .select({ timezone: warehouses.timezone })
-        .from(warehouses)
-        .where(eq(warehouses.id, warehouseId))
-        .limit(1);
       return {
         id: locked.id,
         isSandbox: locked.isSandbox,
-        timezone: rows[0]?.timezone ?? "Europe/Kyiv",
       };
     },
     consumeWriteRateLimit: async (warehouseId, userId) => {

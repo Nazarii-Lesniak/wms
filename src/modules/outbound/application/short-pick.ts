@@ -4,13 +4,8 @@ import type { OutboundAppPorts } from "./ports";
 import type { finalizeShortPickSchema, reportShortPickSchema } from "./schemas";
 import type { OutboundOrderEntity } from "./types";
 
-function getWarehouseLocalDateString(now: Date, timezone: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone || "Europe/Kyiv",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+function getUtcDateString(now: Date): string {
+  return now.toISOString().slice(0, 10);
 }
 
 export async function reportShortPickUseCase(
@@ -135,7 +130,7 @@ export async function reportShortPickUseCase(
           warehouseId,
           targetAllocation.batchId,
         );
-        const todayDate = getWarehouseLocalDateString(ports.now(), warehouse.timezone);
+        const todayDate = getUtcDateString(ports.now());
         if (
           batch &&
           (batch.isHeld || (batch.expiryDate !== null && batch.expiryDate < todayDate))

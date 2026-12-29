@@ -1,18 +1,8 @@
 import { and, eq } from "drizzle-orm";
-import { batches, bins, partners, skuPackaging, skus, warehouses, zones } from "@/shared/db/schema";
+import { batches, bins, partners, skuPackaging, skus, zones } from "@/shared/db/schema";
 import type { DatabaseTransaction } from "@/shared/db/transaction";
 
 export class InboundLookupRepository {
-  async findWarehouseTimezoneInTx(transaction: unknown, warehouseId: string): Promise<string> {
-    const tx = transaction as DatabaseTransaction;
-    const rows = await tx
-      .select({ timezone: warehouses.timezone })
-      .from(warehouses)
-      .where(eq(warehouses.id, warehouseId))
-      .limit(1);
-    return rows[0]?.timezone ?? "Europe/Kyiv";
-  }
-
   async findActiveSupplierPartnerInTx(
     transaction: unknown,
     warehouseId: string,
