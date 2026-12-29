@@ -95,8 +95,8 @@
       "findingKindLabel": "Finding Kind",
       "scannedSkuCodeLabel": "Scanned SKU Code",
       "scannedBatchCodeLabel": "Scanned Batch Code (optional)",
-      "submitCount": "Submit Blind Count",
-      "submittedToast": "Blind count submitted.",
+      "submitCount": "Submit Stock Recount",
+      "submittedToast": "Stock recount submitted.",
       "sameAuditorBadge": "Same-auditor recount",
       "findingKinds": {
         "defect_in_storage": "Defect in Storage",

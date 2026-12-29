@@ -191,7 +191,7 @@ test.describe("T20 / R4: cycle-counts-audit desktop & mobile E2E", () => {
     await page.getByLabel(/Scanned SKU Code/i).fill("UNLISTED-E2E-01");
     await page.getByRole("button", { name: "Log Unmatched Finding" }).click();
     await expect(page.getByText("UNLISTED-E2E-01")).toBeVisible();
-    await page.getByRole("button", { name: "Submit Blind Count" }).click();
+    await page.getByRole("button", { name: "Submit Stock Recount" }).click();
     await page.waitForURL("**/en/w/*/audit/recounts", { timeout: 15_000 });
 
     for (const payload of auditorApiResponses) {

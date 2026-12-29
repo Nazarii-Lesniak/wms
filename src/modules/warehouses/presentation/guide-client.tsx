@@ -28,7 +28,7 @@ export function GuideClient({ locale, warehouseId, activeRole }: GuideClientProp
       <div className="space-y-3">
         <Link
           href={`/${locale}/w/${warehouseId}/glossary`}
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] px-3 text-xs font-medium text-[var(--color-ink)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface-muted)]"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] px-3 text-xs font-medium text-[var(--color-ink)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface-muted)]"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{t("systemGuide.backToGlossary")}</span>

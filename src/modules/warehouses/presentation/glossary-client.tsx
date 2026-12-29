@@ -75,7 +75,7 @@ export function GlossaryClient({ locale, warehouseId }: GlossaryClientProps) {
               type="button"
               onClick={() => setQuery("")}
               aria-label={t("glossary.resetSearch")}
-              className="absolute right-1 inline-flex min-h-9 min-w-9 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]"
+              className="absolute right-0 inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

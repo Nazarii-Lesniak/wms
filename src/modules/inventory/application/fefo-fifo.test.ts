@@ -13,7 +13,6 @@ import { previewFefoFifoAllocationQuery } from "./queries";
 function makeFefoPorts(overrides?: {
   activeRole?: string;
   isMember?: boolean;
-  timezone?: string;
   skuActive?: boolean;
   skuRequiresExpiry?: boolean;
   allocatedInitial?: number;
@@ -70,11 +69,9 @@ function makeFefoPorts(overrides?: {
             warehouseId: "wh-1",
             activeRole: overrides?.activeRole ?? "wms_operator",
             isSandbox: false,
-            timezone: overrides?.timezone ?? "Europe/Kyiv",
           }),
     lockWarehouseForUpdate: async () => ({
       id: "wh-1",
-      timezone: overrides?.timezone ?? "Europe/Kyiv",
       isSandbox: false,
     }),
     writeRateLimit: {

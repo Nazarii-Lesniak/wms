@@ -1,7 +1,8 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { guardDialogOpenChange } from "./form-dialog";
 import {
   ActiveCartBanner,
   AuthCard,
@@ -214,8 +215,23 @@ describe("T11: 13 shared UI primitives and design-system registration", () => {
     expect(html).toContain('href="/uk"');
     expect(html).toContain('aria-label="Back to home"');
     expect(html).toContain("max-w-sm");
+    expect(existsSync(path.join(REPO_ROOT, "src/app/[locale]/(auth)/sign-in/loading.tsx"))).toBe(
+      false,
+    );
+    expect(existsSync(path.join(REPO_ROOT, "src/app/[locale]/(auth)/sign-up/loading.tsx"))).toBe(
+      false,
+    );
     expect(
       readFileSync(path.join(REPO_ROOT, "src/shared/ui/simulated-upgrade-dialog.tsx"), "utf8"),
     ).not.toContain('step === "confirmed"');
+  });
+
+  it("blocks FormDialog Escape/overlay close while pending (F6)", () => {
+    const onOpenChange = vi.fn();
+    guardDialogOpenChange(true, false, onOpenChange);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    guardDialogOpenChange(false, false, onOpenChange);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });
