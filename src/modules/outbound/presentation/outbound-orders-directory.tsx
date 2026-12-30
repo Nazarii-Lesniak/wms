@@ -27,6 +27,7 @@ import {
   cancelOutboundOrderAction,
   setOutboundOrderVipAction,
 } from "./actions";
+import { mapOutboundActionError } from "./outbound-error-mapper";
 import {
   OutboundOrderFormDialog,
   type OutboundPartnerOption,
@@ -175,7 +176,7 @@ export function OutboundOrdersDirectory({
     try {
       const result = await allocateOutboundOrderAction(warehouseId, orderId);
       if (!result.ok) {
-        setActionError(result.errorMessage);
+        setActionError(mapOutboundActionError(t as never, result));
         return;
       }
       setToastMessage(t("actions.allocate"));
@@ -193,7 +194,7 @@ export function OutboundOrdersDirectory({
         isVip: !order.isVip,
       });
       if (!result.ok) {
-        setActionError(result.errorMessage);
+        setActionError(mapOutboundActionError(t as never, result));
         return;
       }
       setToastMessage(t("actions.toggleVip"));
@@ -211,7 +212,7 @@ export function OutboundOrdersDirectory({
         reasonCode: "customer_cancelled",
       });
       if (!result.ok) {
-        setActionError(result.errorMessage);
+        setActionError(mapOutboundActionError(t as never, result));
         return;
       }
       setToastMessage(t("actions.cancel"));

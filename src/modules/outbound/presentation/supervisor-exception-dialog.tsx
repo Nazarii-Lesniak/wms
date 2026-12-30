@@ -22,6 +22,7 @@ import {
   reclaimOutboundTaskAction,
   resolveOutboundSupervisorHoldAction,
 } from "./actions";
+import { mapOutboundActionError } from "./outbound-error-mapper";
 
 const PUTAWAY_RECLAIM_REASON_CODES = [
   "worker_off_shift",
@@ -281,7 +282,7 @@ export function SupervisorExceptionDialog({
           reasonExplanation: reasonExplanation.trim() || null,
         });
         if (!result.ok) {
-          setErrorMessage(result.errorMessage);
+          setErrorMessage(mapOutboundActionError(t as never, result));
           return;
         }
       } else if (isTaskReclaim) {
@@ -291,7 +292,7 @@ export function SupervisorExceptionDialog({
           reasonExplanation: reasonExplanation.trim() || null,
         });
         if (!result.ok) {
-          setErrorMessage(result.errorMessage);
+          setErrorMessage(mapOutboundActionError(t as never, result));
           return;
         }
       } else if (requiresCartConfirm) {
@@ -302,7 +303,7 @@ export function SupervisorExceptionDialog({
           confirmCartReassignment,
         );
         if (!result.ok) {
-          setErrorMessage(result.errorMessage);
+          setErrorMessage(mapOutboundActionError(t as never, result));
           return;
         }
       } else {
@@ -314,7 +315,7 @@ export function SupervisorExceptionDialog({
           cancelReasonCode: mode === "cancelled" ? cancelReasonCode : null,
         });
         if (!result.ok) {
-          setErrorMessage(result.errorMessage);
+          setErrorMessage(mapOutboundActionError(t as never, result));
           return;
         }
       }

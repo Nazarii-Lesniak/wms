@@ -21,6 +21,7 @@ import {
   recordPickTransferAction,
   reportShortPickAction,
 } from "./actions";
+import { mapOutboundActionError } from "./outbound-error-mapper";
 
 export interface PackingBinOption {
   readonly id: string;
@@ -145,7 +146,7 @@ export function PickingTerminal({
         quantity: Number.isNaN(parsedQuantity) ? activeStop.quantity : parsedQuantity,
       });
       if (!result.ok) {
-        setErrorMessage(result.errorMessage);
+        setErrorMessage(mapOutboundActionError(t as never, result));
         return;
       }
       setStatusMessage(t("picking.pickedSuccess"));
@@ -166,7 +167,7 @@ export function PickingTerminal({
         foundQuantity: Number.isNaN(parsedQuantity) ? 0 : parsedQuantity,
       });
       if (!result.ok) {
-        setErrorMessage(result.errorMessage);
+        setErrorMessage(mapOutboundActionError(t as never, result));
         return;
       }
       setShortPickStopId(null);
@@ -186,7 +187,7 @@ export function PickingTerminal({
         reasonExplanation: shortShipExplanation.trim() || null,
       });
       if (!result.ok) {
-        setErrorMessage(result.errorMessage);
+        setErrorMessage(mapOutboundActionError(t as never, result));
         return;
       }
       await reloadOrderDetail();
@@ -204,7 +205,7 @@ export function PickingTerminal({
         packingBinId,
       });
       if (!result.ok) {
-        setErrorMessage(result.errorMessage);
+        setErrorMessage(mapOutboundActionError(t as never, result));
         return;
       }
       router.push(`/${locale}/w/${warehouseId}/tasks`);
@@ -282,7 +283,10 @@ export function PickingTerminal({
                 <span className="font-mono font-semibold">
                   #{index + 1} · {stop.canonicalAddress}
                 </span>
-                <span className="ml-2 text-xs text-[var(--color-ink-muted)]">
+                <span aria-hidden="true" className="mx-1.5 text-[var(--color-ink-muted)]">
+                  ·
+                </span>
+                <span className="text-xs text-[var(--color-ink-muted)]">
                   {stop.skuCode}
                   {stop.batchNumber ? ` · ${stop.batchNumber}` : ""}
                 </span>
@@ -298,15 +302,19 @@ export function PickingTerminal({
           <BarcodeScanInput
             label={t("picking.scanSourceLabel")}
             placeholder={activeStop.canonicalAddress}
-            scanLabel={t("picking.confirmPick")}
+            scanLabel={t("picking.scanBinAction")}
             cameraLabel="QR"
             simulateLabel={t("picking.simulateScan")}
             matchedLabel={(address) => address}
             notFoundLabel={activeStop.canonicalAddress}
-            options={storageStops.map((stop) => ({
-              id: stop.locationId,
-              label: `${stop.canonicalAddress} ${stop.skuCode}`,
-            }))}
+            options={Array.from(
+              new Map(
+                storageStops.map((stop) => [
+                  stop.locationId,
+                  { id: stop.locationId, label: stop.canonicalAddress },
+                ]),
+              ).values(),
+            )}
             value={scannedBinId}
             onSelectId={setScannedBinId}
           />
@@ -318,7 +326,7 @@ export function PickingTerminal({
                 ? `${activeStop.skuCode} · ${activeStop.batchNumber}`
                 : activeStop.skuCode
             }
-            scanLabel={t("picking.confirmPick")}
+            scanLabel={t("picking.scanSkuAction")}
             cameraLabel="QR"
             simulateLabel={t("picking.simulateScan")}
             matchedLabel={(itemLabel) => itemLabel}

@@ -16,6 +16,7 @@ import {
 } from "@/shared/ui";
 import type { OutboundOrderDetailDto } from "../application/types";
 import { packAndStageOrderAction } from "./actions";
+import { mapOutboundActionError } from "./outbound-error-mapper";
 
 export interface ExpeditionBinOption {
   readonly id: string;
@@ -206,7 +207,7 @@ export function PackerTerminal({
         parcels,
       });
       if (!result.ok) {
-        setErrorMessage(result.errorMessage);
+        setErrorMessage(mapOutboundActionError(t as never, result));
         return;
       }
       if (result.data.order.holdKind) {
