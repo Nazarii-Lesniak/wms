@@ -21,6 +21,7 @@ import {
   overridePutawayTargetAction,
   pickupPutawayTaskAction,
 } from "./actions";
+import { mapTaskActionError } from "./task-error-mapper";
 
 export interface PutawayExecutionClientProps {
   readonly warehouseId: string;
@@ -36,6 +37,7 @@ export function PutawayExecutionClient({
   storageBins,
 }: PutawayExecutionClientProps) {
   const t = useTranslations("tasks");
+  const tInventory = useTranslations("inventory");
   const tScan = useTranslations("inventory.scan");
   const router = useRouter();
 
@@ -49,23 +51,13 @@ export function PutawayExecutionClient({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  function mapErrorMessage(errorCode?: string): string {
-    if (
-      errorCode &&
-      [
-        "UNAUTHORIZED",
-        "FORBIDDEN",
-        "NOT_FOUND",
-        "CONFLICT",
-        "TASK_ALREADY_CLAIMED",
-        "LOCATION_FROZEN",
-        "RATE_LIMITED",
-        "VALIDATION_ERROR",
-      ].includes(errorCode)
-    ) {
-      return t(`errors.${errorCode}` as "errors.GENERIC");
-    }
-    return t("errors.GENERIC");
+  function mapErrorMessage(errorCode?: string, errorReason?: string): string {
+    return mapTaskActionError(
+      (key) => t(key as "errors.GENERIC"),
+      (key) => tInventory(key as "errors.skuWeightRequiredForBin"),
+      errorCode,
+      errorReason,
+    );
   }
 
   function matchesBin(rawInput: string, binId: string | null, binAddress: string | null): boolean {
@@ -90,7 +82,12 @@ export function PutawayExecutionClient({
     try {
       const result = await pickupPutawayTaskAction(warehouseId, task.id, task.sourceBinId);
       if (!result.ok) {
-        setErrorMessage(mapErrorMessage(result.errorCode));
+        setErrorMessage(
+          mapErrorMessage(
+            result.errorCode,
+            "errorReason" in result ? result.errorReason : undefined,
+          ),
+        );
         if (result.errorCode === "LOCATION_FROZEN") {
           router.refresh();
         }
@@ -124,7 +121,12 @@ export function PutawayExecutionClient({
           }
           setFieldErrors(localized);
         }
-        setErrorMessage(mapErrorMessage(result.errorCode));
+        setErrorMessage(
+          mapErrorMessage(
+            result.errorCode,
+            "errorReason" in result ? result.errorReason : undefined,
+          ),
+        );
         if (result.errorCode === "LOCATION_FROZEN") {
           router.refresh();
         }
@@ -150,7 +152,12 @@ export function PutawayExecutionClient({
     try {
       const result = await completePutawayTaskAction(warehouseId, task.id, task.targetBinId);
       if (!result.ok) {
-        setErrorMessage(mapErrorMessage(result.errorCode));
+        setErrorMessage(
+          mapErrorMessage(
+            result.errorCode,
+            "errorReason" in result ? result.errorReason : undefined,
+          ),
+        );
         if (result.errorCode === "LOCATION_FROZEN") {
           router.refresh();
         }
@@ -169,7 +176,12 @@ export function PutawayExecutionClient({
     try {
       const result = await abortPutawayTaskAction(warehouseId, task.id);
       if (!result.ok) {
-        setErrorMessage(mapErrorMessage(result.errorCode));
+        setErrorMessage(
+          mapErrorMessage(
+            result.errorCode,
+            "errorReason" in result ? result.errorReason : undefined,
+          ),
+        );
         return;
       }
       router.push(`/${locale}/w/${warehouseId}/tasks`);

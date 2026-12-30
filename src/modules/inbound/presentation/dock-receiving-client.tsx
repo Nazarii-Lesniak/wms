@@ -108,6 +108,7 @@ export function DockReceivingClient({
   warehouseLocalDate,
 }: DockReceivingClientProps) {
   const t = useTranslations("inbound");
+  const tInventory = useTranslations("inventory");
   const tScan = useTranslations("inventory.scan");
   const router = useRouter();
 
@@ -130,6 +131,10 @@ export function DockReceivingClient({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Readonly<Record<string, string>>>({});
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [lastSpawnedTask, setLastSpawnedTask] = useState<{
+    readonly taskId: string;
+    readonly needsTargetBin: boolean;
+  } | null>(null);
   const [pending, setPending] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
@@ -235,7 +240,16 @@ export function DockReceivingClient({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isLocked, handleBarcodeScan]);
 
-  function mapErrorMessage(errorCode?: string): string {
+  function mapErrorMessage(errorCode?: string, errorReason?: string): string {
+    if (errorReason === "SKU_WEIGHT_REQUIRED_FOR_BIN") {
+      return tInventory("errors.skuWeightRequiredForBin");
+    }
+    if (errorReason === "BIN_WEIGHT_CAPACITY_EXCEEDED") {
+      return tInventory("errors.binWeightCapacityExceeded");
+    }
+    if (errorReason === "BIN_DIMENSION_CAPACITY_EXCEEDED") {
+      return tInventory("errors.binDimensionCapacityExceeded");
+    }
     if (
       errorCode &&
       [
@@ -305,12 +319,25 @@ export function DockReceivingClient({
           }
           setFieldErrors(localized);
         }
-        setErrorMessage(mapErrorMessage(result.errorCode));
+        setErrorMessage(
+          mapErrorMessage(
+            result.errorCode,
+            "errorReason" in result ? result.errorReason : undefined,
+          ),
+        );
         return;
       }
 
       if (result.data.receiptBatch.autoQuarantinedReason) {
         setWarningMessage(t("autoQuarantineWarning"));
+      }
+      if (result.data.spawnedTaskId) {
+        setLastSpawnedTask({
+          taskId: result.data.spawnedTaskId,
+          needsTargetBin: result.data.needsTargetBin,
+        });
+      } else {
+        setLastSpawnedTask(null);
       }
       setToastMessage(result.data.deduplicated ? t("receiptDeduplicated") : t("receiptConfirmed"));
       setIdempotencyKey(crypto.randomUUID());
@@ -385,6 +412,36 @@ export function DockReceivingClient({
         />
       ) : null}
       {warningMessage ? <ErrorAlert variant="warning" message={warningMessage} /> : null}
+      {lastSpawnedTask ? (
+        <div
+          data-testid="spawned-putaway-task-banner"
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border px-4 py-3 text-sm ${
+            lastSpawnedTask.needsTargetBin
+              ? "border-[var(--color-warning)]/40 bg-[var(--color-warning-surface)] text-[var(--color-warning)]"
+              : "border-[var(--color-success)]/40 bg-[var(--color-success-surface)] text-[var(--color-success)]"
+          }`}
+        >
+          <span>
+            {lastSpawnedTask.needsTargetBin
+              ? t("putawayTaskNeedsTargetBin")
+              : t("putawayTaskCreated")}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/${locale}/w/${warehouseId}/tasks/${lastSpawnedTask.taskId}`}
+              className="inline-flex min-h-9 items-center rounded-[var(--radius-sm)] border border-current px-3 py-1 font-medium hover:opacity-80"
+            >
+              {t("openPutawayTask")}
+            </Link>
+            <Link
+              href={`/${locale}/w/${warehouseId}/tasks`}
+              className="inline-flex min-h-9 items-center rounded-[var(--radius-sm)] border border-current/50 px-3 py-1 font-medium hover:opacity-80"
+            >
+              {t("openTasksQueue")}
+            </Link>
+          </div>
+        </div>
+      ) : null}
       {scanFeedback ? <ErrorAlert variant="warning" message={scanFeedback} /> : null}
       {errorMessage ? <ErrorAlert variant="error" message={errorMessage} /> : null}
 
