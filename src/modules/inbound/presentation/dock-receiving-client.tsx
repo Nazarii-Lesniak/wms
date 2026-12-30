@@ -428,14 +428,8 @@ export function DockReceivingClient({
           </span>
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              href={`/${locale}/w/${warehouseId}/tasks/${lastSpawnedTask.taskId}`}
-              className="inline-flex min-h-9 items-center rounded-[var(--radius-sm)] border border-current px-3 py-1 font-medium hover:opacity-80"
-            >
-              {t("openPutawayTask")}
-            </Link>
-            <Link
               href={`/${locale}/w/${warehouseId}/tasks`}
-              className="inline-flex min-h-9 items-center rounded-[var(--radius-sm)] border border-current/50 px-3 py-1 font-medium hover:opacity-80"
+              className="inline-flex min-h-11 items-center rounded-[var(--radius-sm)] border border-current px-3 py-1 font-medium hover:opacity-80"
             >
               {t("openTasksQueue")}
             </Link>

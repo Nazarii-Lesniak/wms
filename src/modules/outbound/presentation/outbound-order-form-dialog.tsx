@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useState } from "react";
 import { Button, FormDialog, SelectField, TextAreaField, TextField } from "@/shared/ui";
 import type { OutboundOrderDetailDto, OutboundOrderDirectoryItem } from "../application/types";
+import { mapOutboundActionError } from "./outbound-error-mapper";
 
 export interface OutboundPartnerOption {
   readonly id: string;
@@ -230,9 +231,24 @@ export function OutboundOrderFormDialog({
 
       if (response.status < 200 || response.status >= 300) {
         const body = (await response.json().catch(() => null)) as {
-          readonly message?: string;
+          readonly code?: string;
+          readonly details?: {
+            readonly reason?: string;
+            readonly requestedQuantity?: number;
+            readonly availableQuantity?: number;
+            readonly shortfall?: number;
+            readonly nonStorageAvailableQuantity?: number;
+          };
         } | null;
-        setErrorMessage(body?.message ?? t("errors.saveFailed"));
+        setErrorMessage(
+          body?.code
+            ? mapOutboundActionError(t as never, {
+                errorCode: body.code,
+                errorReason: body.details?.reason,
+                errorDetails: body.details,
+              })
+            : t("errors.saveFailed"),
+        );
         return;
       }
 

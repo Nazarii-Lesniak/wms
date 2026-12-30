@@ -20,6 +20,7 @@ import {
   overridePutawayTargetAction,
   pickupPutbackTaskAction,
 } from "./actions";
+import { mapTaskActionError } from "./task-error-mapper";
 
 export interface PutbackTerminalProps {
   readonly warehouseId: string;
@@ -31,7 +32,17 @@ export interface PutbackTerminalProps {
 export function PutbackTerminal({ warehouseId, locale, task, storageBins }: PutbackTerminalProps) {
   const t = useTranslations("outbound");
   const tTasks = useTranslations("tasks");
+  const tInventory = useTranslations("inventory");
   const router = useRouter();
+
+  function mapErrorMessage(errorCode?: string, errorReason?: string): string {
+    return mapTaskActionError(
+      (key) => tTasks(key as "errors.GENERIC"),
+      (key) => tInventory(key as "errors.skuWeightRequiredForBin"),
+      errorCode,
+      errorReason,
+    );
+  }
 
   const isCartOrigin = task.sourceOrigin === "outbound_cancel_cart";
   const isPickedUp = isCartOrigin || Boolean(task.pickedUpAt);
@@ -58,7 +69,12 @@ export function PutbackTerminal({ warehouseId, locale, task, storageBins }: Putb
         scannedSourceBinId ? { scannedSourceBinId } : undefined,
       );
       if (!result.ok) {
-        setErrorMessage(result.errorMessage);
+        setErrorMessage(
+          mapErrorMessage(
+            result.errorCode,
+            "errorReason" in result ? result.errorReason : undefined,
+          ),
+        );
         return;
       }
       router.refresh();
@@ -80,7 +96,12 @@ export function PutbackTerminal({ warehouseId, locale, task, storageBins }: Putb
         reasonExplanation: reasonExplanation.trim() || null,
       });
       if (!result.ok) {
-        setErrorMessage(result.errorMessage);
+        setErrorMessage(
+          mapErrorMessage(
+            result.errorCode,
+            "errorReason" in result ? result.errorReason : undefined,
+          ),
+        );
         return;
       }
       setShowOverride(false);
@@ -96,7 +117,12 @@ export function PutbackTerminal({ warehouseId, locale, task, storageBins }: Putb
     try {
       const result = await completePutbackTaskAction(warehouseId, task.id);
       if (!result.ok) {
-        setErrorMessage(result.errorMessage);
+        setErrorMessage(
+          mapErrorMessage(
+            result.errorCode,
+            "errorReason" in result ? result.errorReason : undefined,
+          ),
+        );
         return;
       }
       if (result.data.promotedTask) {
@@ -116,7 +142,12 @@ export function PutbackTerminal({ warehouseId, locale, task, storageBins }: Putb
     try {
       const result = await abortPutbackTaskAction(warehouseId, task.id);
       if (!result.ok) {
-        setErrorMessage(result.errorMessage);
+        setErrorMessage(
+          mapErrorMessage(
+            result.errorCode,
+            "errorReason" in result ? result.errorReason : undefined,
+          ),
+        );
         return;
       }
       router.push(`/${locale}/w/${warehouseId}/tasks`);

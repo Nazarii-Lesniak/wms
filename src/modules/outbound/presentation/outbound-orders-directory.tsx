@@ -232,9 +232,24 @@ export function OutboundOrdersDirectory({
       });
       if (response.status < 200 || response.status >= 300) {
         const body = (await response.json().catch(() => null)) as {
-          readonly message?: string;
+          readonly code?: string;
+          readonly details?: {
+            readonly reason?: string;
+            readonly requestedQuantity?: number;
+            readonly availableQuantity?: number;
+            readonly shortfall?: number;
+            readonly nonStorageAvailableQuantity?: number;
+          };
         } | null;
-        setActionError(body?.message ?? t("errors.deleteFailed"));
+        setActionError(
+          body?.code
+            ? mapOutboundActionError(t as never, {
+                errorCode: body.code,
+                errorReason: body.details?.reason,
+                errorDetails: body.details,
+              })
+            : t("errors.deleteFailed"),
+        );
         return;
       }
       setDeleteTarget(null);
@@ -255,9 +270,24 @@ export function OutboundOrdersDirectory({
       );
       if (response.status < 200 || response.status >= 300) {
         const body = (await response.json().catch(() => null)) as {
-          readonly message?: string;
+          readonly code?: string;
+          readonly details?: {
+            readonly reason?: string;
+            readonly requestedQuantity?: number;
+            readonly availableQuantity?: number;
+            readonly shortfall?: number;
+            readonly nonStorageAvailableQuantity?: number;
+          };
         } | null;
-        setActionError(body?.message ?? t("errors.loadFailed"));
+        setActionError(
+          body?.code
+            ? mapOutboundActionError(t as never, {
+                errorCode: body.code,
+                errorReason: body.details?.reason,
+                errorDetails: body.details,
+              })
+            : t("errors.loadFailed"),
+        );
         return;
       }
       const meta = (await response.json()) as {

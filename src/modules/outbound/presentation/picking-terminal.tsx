@@ -331,10 +331,22 @@ export function PickingTerminal({
             simulateLabel={t("picking.simulateScan")}
             matchedLabel={(itemLabel) => itemLabel}
             notFoundLabel={activeStop.skuCode}
-            options={storageStops.map((stop) => ({
-              id: `${stop.skuId}|${stop.batchId ?? ""}`,
-              label: stop.batchNumber ? `${stop.skuCode} · ${stop.batchNumber}` : stop.skuCode,
-            }))}
+            options={Array.from(
+              new Map(
+                storageStops.map((stop) => {
+                  const key = `${stop.skuId}|${stop.batchId ?? ""}`;
+                  return [
+                    key,
+                    {
+                      id: key,
+                      label: stop.batchNumber
+                        ? `${stop.skuCode} · ${stop.batchNumber}`
+                        : stop.skuCode,
+                    },
+                  ] as const;
+                }),
+              ).values(),
+            )}
             value={scannedItemKey}
             onSelectId={setScannedItemKey}
           />

@@ -48,7 +48,7 @@ test.describe("Production Turbopack cross-module flow: Receive -> Putaway -> All
       const zoneDialog = page.getByRole("dialog", { name: "Create Zone" });
       await zoneDialog.getByLabel(/Zone code/i).fill(code);
       await zoneDialog.getByLabel(/Display name/i).fill(name);
-      await zoneDialog.getByLabel(/Zone type/i).selectOption(zoneType);
+      await zoneDialog.getByLabel(/Operational type/i).selectOption(zoneType);
       await zoneDialog.getByRole("button", { name: "Save" }).click();
       await expect(page.getByText("Zone created.")).toBeVisible({ timeout: 10_000 });
 
@@ -71,7 +71,7 @@ test.describe("Production Turbopack cross-module flow: Receive -> Putaway -> All
     const partnerDialog = page.getByRole("dialog");
     await partnerDialog.getByLabel(/Code/i).fill(`PRT-${suffix.slice(-4)}`);
     await partnerDialog.getByLabel(/Name/i).fill("Prod Flow Partner");
-    await partnerDialog.getByLabel(/Role/i).selectOption("both");
+    await partnerDialog.getByLabel(/Partner Type/i).selectOption("both");
     await partnerDialog.getByRole("button", { name: "Save" }).click();
 
     const skuCode = `SKU-${suffix.slice(-4)}`;
@@ -120,29 +120,24 @@ test.describe("Production Turbopack cross-module flow: Receive -> Putaway -> All
       .getByRole("button", { name: /Simulate Scan/i })
       .first()
       .click();
-    await page.getByRole("button", { name: /Confirm Pickup/i }).click();
-    await expect(page.getByRole("button", { name: /Confirm Placement/i })).toBeVisible({
+    await expect(page.getByRole("button", { name: /Confirm Storage Placement/i })).toBeVisible({
       timeout: 10_000,
     });
     await page
       .getByRole("button", { name: /Simulate Scan/i })
       .first()
       .click();
-    await page.getByRole("button", { name: /Confirm Placement/i }).click();
     await page.waitForURL("**/tasks", { timeout: 15_000 });
 
     // 7. Operator creates and allocates Outbound Order
     const orderNumber = `ORD-${suffix.slice(-5)}`;
     await page.goto(`${warehouseBaseEn}/outbound`);
     await switchRole("wms_operator");
-    await page
-      .getByRole("button", { name: /Create Order/i })
-      .first()
-      .click();
+    await page.getByTestId("create-outbound-order-button").click();
     const orderDialog = page.getByRole("dialog");
     await orderDialog.getByLabel(/Order Number/i).fill(orderNumber);
     await orderDialog.getByLabel(/Quantity/i).fill("3");
-    await orderDialog.getByRole("button", { name: /Save/i }).click();
+    await orderDialog.getByRole("button", { name: /Create Order/i }).click();
     await expect(page.getByText(orderNumber)).toBeVisible({ timeout: 10_000 });
 
     await page

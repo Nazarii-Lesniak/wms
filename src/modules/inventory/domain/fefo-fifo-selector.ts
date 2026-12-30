@@ -117,7 +117,16 @@ export function selectFefoFifoSlices(params: {
       continue;
     }
     if (candidate.zoneType !== "storage" || !candidate.isBinActive) {
-      if (candidate.isBinActive && candidate.qualityStatus === "good" && !candidate.isBinFrozen) {
+      const isExpired =
+        candidate.batchExpiryDate !== null &&
+        candidate.batchExpiryDate < params.warehouseLocalToday;
+      if (
+        candidate.isBinActive &&
+        candidate.qualityStatus === "good" &&
+        !candidate.isBinFrozen &&
+        !candidate.isBatchHeld &&
+        !isExpired
+      ) {
         nonStorageAvailableQuantity += available;
       }
       continue;

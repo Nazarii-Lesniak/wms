@@ -62,11 +62,17 @@ function resolveInboundTaskCreationProvider(): InboundTaskCreationPort {
     return registered;
   }
   if (isStrictRuntimeProviderMode()) {
+    const missingProviderError = (): never => {
+      throw new Error(
+        "Cross-module provider 'inbound:taskCreationProvider' is not registered. Ensure src/instrumentation.ts register() has executed.",
+      );
+    };
     return {
       async createPutawayTaskInTx() {
-        throw new Error(
-          "Cross-module provider 'inbound:taskCreationProvider' is not registered. Ensure src/instrumentation.ts register() has executed.",
-        );
+        return missingProviderError();
+      },
+      async findSpawnedTaskByReceiptBatchInTx() {
+        return missingProviderError();
       },
     };
   }
