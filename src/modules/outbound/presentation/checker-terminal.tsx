@@ -16,6 +16,7 @@ import {
 import type { OutboundOrderDetailDto } from "../application/types";
 import { CHECKER_DISCREPANCY_REASON_CODES } from "../domain";
 import { reportCheckerDiscrepancyAction, verifyPickedOrderAction } from "./actions";
+import { mapOutboundActionError } from "./outbound-error-mapper";
 
 export interface CheckerTerminalProps {
   readonly warehouseId: string;
@@ -84,7 +85,7 @@ export function CheckerTerminal({ warehouseId, locale, initialDetail }: CheckerT
         verifiedItems,
       });
       if (!result.ok) {
-        setErrorMessage(result.errorMessage);
+        setErrorMessage(mapOutboundActionError(t as never, result));
         return;
       }
       if (result.data.holdKind) {
@@ -116,7 +117,7 @@ export function CheckerTerminal({ warehouseId, locale, initialDetail }: CheckerT
         reasonExplanation: discrepancyNotes.trim() || null,
       });
       if (!result.ok) {
-        setErrorMessage(result.errorMessage);
+        setErrorMessage(mapOutboundActionError(t as never, result));
         return;
       }
       router.push(`/${locale}/w/${warehouseId}/outbound`);

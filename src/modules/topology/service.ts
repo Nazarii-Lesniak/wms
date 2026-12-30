@@ -3,6 +3,11 @@ import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/tra
 import { type AppError, err, type Result } from "@/shared/errors";
 import { generateUuidV7, isValidUuid } from "@/shared/ids";
 import {
+  CROSS_MODULE_PROVIDER_KEYS,
+  getCrossModuleProviderOrDefault,
+  setCrossModuleProvider,
+} from "@/shared/runtime";
+import {
   type BinDeactivateResult,
   type BinReactivateResult,
   createBinLifecycleUseCases,
@@ -50,18 +55,14 @@ import {
   ZoneRepository,
 } from "./infrastructure";
 
-let occupancyProvider: BinOccupancyPort = noopBinOccupancyProvider;
-let inventoryFreezeRedirectProvider: InventoryFreezeRedirectPort =
-  noopInventoryFreezeRedirectProvider;
-
 export { noopBinOccupancyProvider, noopInventoryFreezeRedirectProvider };
 
 export function setBinOccupancyProvider(provider: BinOccupancyPort): void {
-  occupancyProvider = provider;
+  setCrossModuleProvider(CROSS_MODULE_PROVIDER_KEYS.TOPOLOGY_BIN_OCCUPANCY, provider);
 }
 
 export function setInventoryFreezeRedirectProvider(provider: InventoryFreezeRedirectPort): void {
-  inventoryFreezeRedirectProvider = provider;
+  setCrossModuleProvider(CROSS_MODULE_PROVIDER_KEYS.TOPOLOGY_FREEZE_REDIRECT, provider);
 }
 
 export function buildDefaultTopologyPorts(): TopologyExtendedPorts {
@@ -90,8 +91,14 @@ export function buildDefaultTopologyPorts(): TopologyExtendedPorts {
     },
     lockWarehouseForUpdate: (transaction, warehouseId) =>
       lockWarehouseForUpdate(transaction as DatabaseTransaction, warehouseId),
-    occupancyProvider,
-    inventoryFreezeRedirectProvider,
+    occupancyProvider: getCrossModuleProviderOrDefault<BinOccupancyPort>(
+      CROSS_MODULE_PROVIDER_KEYS.TOPOLOGY_BIN_OCCUPANCY,
+      noopBinOccupancyProvider,
+    ),
+    inventoryFreezeRedirectProvider: getCrossModuleProviderOrDefault<InventoryFreezeRedirectPort>(
+      CROSS_MODULE_PROVIDER_KEYS.TOPOLOGY_FREEZE_REDIRECT,
+      noopInventoryFreezeRedirectProvider,
+    ),
     bulkRateLimit: {
       consumeBulkAttempt: (userId, now) => bulkRateLimitRepository.consumeBulkAttempt(userId, now),
     },

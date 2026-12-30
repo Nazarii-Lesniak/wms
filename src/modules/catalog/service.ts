@@ -3,6 +3,11 @@ import { lockWarehouseForUpdate, requireWarehouseContext } from "@/modules/wareh
 import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/transaction";
 import { type AppError, err, type Result } from "@/shared/errors";
 import { generateUuidV7, isValidUuid } from "@/shared/ids";
+import {
+  CROSS_MODULE_PROVIDER_KEYS,
+  getCrossModuleProviderOrDefault,
+  setCrossModuleProvider,
+} from "@/shared/runtime";
 import { createUploadThingStoragePort } from "@/shared/storage";
 import {
   type BatchHoldTransitionResult,
@@ -63,13 +68,11 @@ import {
   UploadRateLimitRepository,
 } from "./infrastructure";
 
-let catalogUsageProvider: CatalogUsagePort = noopCatalogUsageProvider;
-
 /**
  * Registers the live cross-module usage provider (`inventory`, `inbound`, `outbound` in Steps 5-7).
  */
 export function setCatalogUsageProvider(provider: CatalogUsagePort): void {
-  catalogUsageProvider = provider;
+  setCrossModuleProvider(CROSS_MODULE_PROVIDER_KEYS.CATALOG_USAGE, provider);
 }
 
 function buildDefaultCatalogPorts(): CatalogAppPorts {
@@ -108,7 +111,10 @@ function buildDefaultCatalogPorts(): CatalogAppPorts {
         warehouseId,
         normalizedBarcode,
       ),
-    usageProvider: catalogUsageProvider,
+    usageProvider: getCrossModuleProviderOrDefault<CatalogUsagePort>(
+      CROSS_MODULE_PROVIDER_KEYS.CATALOG_USAGE,
+      noopCatalogUsageProvider,
+    ),
     storage,
     uploadRateLimit: {
       consumeUploadAttempt: (accountHolderId, now) =>

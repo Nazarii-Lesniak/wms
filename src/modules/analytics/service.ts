@@ -1,5 +1,10 @@
 import type { AppError, Result } from "@/shared/errors";
 import {
+  CROSS_MODULE_PROVIDER_KEYS,
+  getCrossModuleProviderOrDefault,
+  setCrossModuleProvider,
+} from "@/shared/runtime";
+import {
   type AnalyticalDashboardQueryInput,
   createAnalyticsUseCases,
 } from "./application/analytics-use-cases";
@@ -12,10 +17,10 @@ export type AnalyticsBalanceViewLogger = (input: {
   readonly activeRole: "warehouse_manager" | "system_administrator";
 }) => Promise<void>;
 
-let balanceViewLogger: AnalyticsBalanceViewLogger = async () => {};
+const noopAnalyticsBalanceViewLogger: AnalyticsBalanceViewLogger = async () => {};
 
 export function setAnalyticsBalanceViewLogger(logger: AnalyticsBalanceViewLogger): void {
-  balanceViewLogger = logger;
+  setCrossModuleProvider(CROSS_MODULE_PROVIDER_KEYS.ANALYTICS_BALANCE_VIEW_LOGGER, logger);
 }
 
 function withAnalyticsLog<T>(
@@ -47,7 +52,11 @@ function buildDefaultAnalyticsPorts(): AnalyticsPorts {
   return {
     now: () => new Date(),
     findMembership: (warehouseId, userId) => readRepo.findMembership(warehouseId, userId),
-    recordManagementBalanceView: (input) => balanceViewLogger(input),
+    recordManagementBalanceView: (input) =>
+      getCrossModuleProviderOrDefault<AnalyticsBalanceViewLogger>(
+        CROSS_MODULE_PROVIDER_KEYS.ANALYTICS_BALANCE_VIEW_LOGGER,
+        noopAnalyticsBalanceViewLogger,
+      )(input),
     readOverviewData: (warehouseId, userId, now) =>
       readRepo.readOverviewData(warehouseId, userId, now),
     readAvailableBaseUoms: (warehouseId) => readRepo.readAvailableBaseUoms(warehouseId),

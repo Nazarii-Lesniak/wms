@@ -106,16 +106,29 @@ export function selectFefoFifoSlices(params: {
 
   const eligible: FefoFifoCandidateQuant[] = [];
   const excludedReasons: ExcludedAllocationLot[] = [];
+  let nonStorageAvailableQuantity = 0;
 
   for (const candidate of params.candidates) {
     if (candidate.skuId !== params.skuId) {
       continue;
     }
-    if (candidate.zoneType !== "storage" || !candidate.isBinActive) {
-      continue;
-    }
     const available = candidate.quantityOnHand - candidate.quantityAllocated;
     if (available <= 0) {
+      continue;
+    }
+    if (candidate.zoneType !== "storage" || !candidate.isBinActive) {
+      const isExpired =
+        candidate.batchExpiryDate !== null &&
+        candidate.batchExpiryDate < params.warehouseLocalToday;
+      if (
+        candidate.isBinActive &&
+        candidate.qualityStatus === "good" &&
+        !candidate.isBinFrozen &&
+        !candidate.isBatchHeld &&
+        !isExpired
+      ) {
+        nonStorageAvailableQuantity += available;
+      }
       continue;
     }
 
@@ -193,6 +206,7 @@ export function selectFefoFifoSlices(params: {
           availableQuantity: allocatedQuantity,
           shortfall,
           excludedReasons,
+          ...(nonStorageAvailableQuantity > 0 ? { nonStorageAvailableQuantity } : {}),
         },
       ),
     );

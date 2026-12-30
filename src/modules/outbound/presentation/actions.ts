@@ -41,13 +41,37 @@ function toFailure(error: AppError) {
         readonly reason?: string;
         readonly field?: string;
         readonly fieldErrors?: Readonly<Record<string, string>>;
+        readonly requestedQuantity?: number;
+        readonly availableQuantity?: number;
+        readonly shortfall?: number;
+        readonly nonStorageAvailableQuantity?: number;
       }
     | undefined;
+  const errorDetails =
+    details &&
+    (typeof details.requestedQuantity === "number" ||
+      typeof details.availableQuantity === "number" ||
+      typeof details.shortfall === "number" ||
+      typeof details.nonStorageAvailableQuantity === "number")
+      ? {
+          ...(typeof details.requestedQuantity === "number"
+            ? { requestedQuantity: details.requestedQuantity }
+            : {}),
+          ...(typeof details.availableQuantity === "number"
+            ? { availableQuantity: details.availableQuantity }
+            : {}),
+          ...(typeof details.shortfall === "number" ? { shortfall: details.shortfall } : {}),
+          ...(typeof details.nonStorageAvailableQuantity === "number"
+            ? { nonStorageAvailableQuantity: details.nonStorageAvailableQuantity }
+            : {}),
+        }
+      : undefined;
   return {
     ok: false as const,
     errorCode: error.code,
     errorMessage: error.message,
     ...(details?.reason ? { errorReason: details.reason } : {}),
+    ...(errorDetails ? { errorDetails } : {}),
     ...(details?.fieldErrors ? { fieldErrors: details.fieldErrors } : {}),
   };
 }

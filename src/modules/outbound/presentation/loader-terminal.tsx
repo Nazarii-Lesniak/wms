@@ -8,6 +8,7 @@ import { LabelPrintDialog } from "@/shared/labels";
 import { BarcodeScanInput, Button, ErrorAlert, StatusBadge } from "@/shared/ui";
 import type { OutboundOrderDetailDto } from "../application/types";
 import { confirmOrderShipmentAction } from "./actions";
+import { mapOutboundActionError } from "./outbound-error-mapper";
 
 export interface LoaderTerminalProps {
   readonly warehouseId: string;
@@ -52,7 +53,7 @@ export function LoaderTerminal({ warehouseId, locale, initialDetail }: LoaderTer
         scannedParcelBarcodes: [...scannedBarcodes],
       });
       if (!result.ok) {
-        setErrorMessage(result.errorMessage);
+        setErrorMessage(mapOutboundActionError(t as never, result));
         return;
       }
       if (result.data.holdKind) {
