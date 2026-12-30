@@ -33,3 +33,20 @@
 - **Rollback:** Run `pnpm db:rollback` to revert `0033` down to `0026` in reverse order and revert the deploy.
 
 **Acceptance criteria delivered:** `AC-01`..`AC-14` (`AC-14a`–`AC-14f`). Final clean-context review verdict: `PASS` ([review-2026-12-21-r3.md](_review/review-2026-12-21-r3.md)).
+
+## 2026-12-30 — Turbopack cross-module provider registry, receiving putaway banner & capacity `errorReason` localization
+
+**What:**
+- Replaced module-level `let` provider/logger variables across all 8 module services and `src/instrumentation.ts` with a shared `globalThis[Symbol.for("wms.crossModuleProviders.v1")]` registry (`src/shared/runtime/provider-registry.ts`) plus strict non-test runtime guards against silent `noop` execution.
+- Surfaced spawned putaway task status (and explicit `Needs Target Bin` warnings) on dock receiving (`SCR-03`) with a 44px mobile-safe link to `/tasks`.
+- Routed putaway and putback capacity conflict `errorReason` codes (`SKU_WEIGHT_REQUIRED_FOR_BIN`, `BIN_WEIGHT_CAPACITY_EXCEEDED`, `BIN_DIMENSION_CAPACITY_EXCEEDED`) to localized `uk`/`en` `inventory.errors.*` messages.
+- Added a production-build Playwright E2E regression test (`tests/e2e/production-cross-module-flow.spec.ts`) with `PLAYWRIGHT_FRESH_SERVER=1` support.
+
+**Why:** Fixes production Next.js 16 + Turbopack split-runtime `moduleCache` and setter tree-shaking that prevented `Putaway Task` creation on `good` receipts ([spec](spec.md) `AC-03`, `AC-10`, `AC-14`; [ADR-0007](adr/0007-compose-cross-module-ioc-ports-in-instrumentation-root.md); fix record [_fixes/2026-12-30-turbopack-providers-and-receiving-putaway-ux.md](_fixes/2026-12-30-turbopack-providers-and-receiving-putaway-ux.md)).
+
+**Operational notes:**
+- **Migrations:** None.
+- **Feature flag / config:** Optional `PLAYWRIGHT_FRESH_SERVER=1` disables `reuseExistingServer` in `playwright.config.ts`.
+- **Rollback:** Revert the deploy commit; no schema rollback required.
+
+**Review verdict:** `PASS` ([review-2026-12-30.md](_review/review-2026-12-30.md)).
