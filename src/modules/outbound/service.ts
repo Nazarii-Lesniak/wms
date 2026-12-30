@@ -368,10 +368,22 @@ export type OutboundBalanceViewLogger = (input: {
   readonly activeRole: string;
 }) => Promise<void>;
 
-let balanceViewLogger: OutboundBalanceViewLogger | null = null;
+import {
+  CROSS_MODULE_PROVIDER_KEYS,
+  getCrossModuleProvider,
+  setCrossModuleProvider,
+} from "@/shared/runtime";
 
 export function setBalanceViewLogger(logger: OutboundBalanceViewLogger | null): void {
-  balanceViewLogger = logger;
+  setCrossModuleProvider(CROSS_MODULE_PROVIDER_KEYS.OUTBOUND_BALANCE_VIEW_LOGGER, logger);
+}
+
+function getOutboundBalanceViewLogger(): OutboundBalanceViewLogger | null {
+  return (
+    getCrossModuleProvider<OutboundBalanceViewLogger | null>(
+      CROSS_MODULE_PROVIDER_KEYS.OUTBOUND_BALANCE_VIEW_LOGGER,
+    ) ?? null
+  );
 }
 
 export async function listOutboundOrders(
@@ -400,7 +412,7 @@ export async function listOutboundOrders(
   if (result.ok) {
     const ctx = await requireWarehouseContext(userId, warehouseId);
     if (ctx.ok && ctx.value.activeRole !== "inventory_auditor") {
-      await balanceViewLogger?.({
+      await getOutboundBalanceViewLogger()?.({
         warehouseId,
         userId,
         activeRole: ctx.value.activeRole,
@@ -421,7 +433,7 @@ export async function getOutboundOrderDetail(userId: string, warehouseId: string
   if (result.ok) {
     const ctx = await requireWarehouseContext(userId, warehouseId);
     if (ctx.ok && ctx.value.activeRole !== "inventory_auditor") {
-      await balanceViewLogger?.({
+      await getOutboundBalanceViewLogger()?.({
         warehouseId,
         userId,
         activeRole: ctx.value.activeRole,

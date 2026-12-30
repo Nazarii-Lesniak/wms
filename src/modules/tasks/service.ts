@@ -14,6 +14,12 @@ import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/tra
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
 import { generateUuidV7, isValidUuid } from "@/shared/ids";
 import {
+  CROSS_MODULE_PROVIDER_KEYS,
+  getCrossModuleProvider,
+  isStrictRuntimeProviderMode,
+  setCrossModuleProvider,
+} from "@/shared/runtime";
+import {
   abortPutawayTaskUseCase,
   abortPutbackTaskUseCase,
   claimOutboundTaskUseCase,
@@ -37,10 +43,36 @@ import {
   WarehouseTaskRepository,
 } from "./infrastructure";
 
-let outboundTaskLifecycleProvider: OutboundTaskLifecyclePort | undefined;
-
 export function setOutboundTaskLifecycleProvider(provider: OutboundTaskLifecyclePort): void {
-  outboundTaskLifecycleProvider = provider;
+  setCrossModuleProvider(CROSS_MODULE_PROVIDER_KEYS.TASKS_OUTBOUND_LIFECYCLE, provider);
+}
+
+function resolveOutboundTaskLifecycleProvider(): OutboundTaskLifecyclePort | undefined {
+  const registered = getCrossModuleProvider<OutboundTaskLifecyclePort>(
+    CROSS_MODULE_PROVIDER_KEYS.TASKS_OUTBOUND_LIFECYCLE,
+  );
+  if (registered) {
+    return registered;
+  }
+  if (isStrictRuntimeProviderMode()) {
+    const missingProviderError = () =>
+      Promise.resolve(
+        err(
+          createAppError(
+            "INTERNAL_ERROR",
+            "Cross-module provider 'tasks:outboundTaskLifecycleProvider' is not registered. Ensure src/instrumentation.ts register() has executed.",
+          ),
+        ),
+      );
+    return {
+      onPickTaskClaimedInTx: missingProviderError,
+      onPickTaskReclaimedEmptyInTx: missingProviderError,
+      onPickTaskReclaimedWithCartInTx: missingProviderError,
+      onPutbackCompletedInTx: missingProviderError,
+      onCartPutbackReassignedInTx: missingProviderError,
+    };
+  }
+  return undefined;
 }
 
 export function buildDefaultTasksPorts(): TasksAppPorts {
@@ -128,7 +160,7 @@ export function buildDefaultTasksPorts(): TasksAppPorts {
       promoteNextBoundPendingPutbackInTx: (tx, warehouseId, workerUserId, now) =>
         taskRepo.promoteNextBoundPendingPutbackInTx(tx, warehouseId, workerUserId, now),
     },
-    outboundLifecycle: outboundTaskLifecycleProvider,
+    outboundLifecycle: resolveOutboundTaskLifecycleProvider(),
   };
 }
 

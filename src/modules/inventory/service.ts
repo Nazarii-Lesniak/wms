@@ -5,6 +5,13 @@ import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/tra
 import { type AppError, err, ok, type Result } from "@/shared/errors";
 import { generateUuidV7, isValidUuid } from "@/shared/ids";
 import {
+  CROSS_MODULE_PROVIDER_KEYS,
+  getCrossModuleProvider,
+  getCrossModuleProviderOrDefault,
+  hasCrossModuleProvider,
+  setCrossModuleProvider,
+} from "@/shared/runtime";
+import {
   redactInventoryLedgerForRole,
   redactInventoryQuantsForRole,
   type SettleAuditDiscrepancyInput,
@@ -120,16 +127,12 @@ import {
   WriteRateLimitRepository,
 } from "./infrastructure";
 
-let reservationRelocationProvider: ReservationRelocationPort = noopReservationRelocationPort;
-let stagedPutawayGuardProvider: StagedPutawayGuardPort = noopStagedPutawayGuardPort;
-let crossModuleProvidersRegistered = false;
-
 export function setReservationRelocationProvider(provider: ReservationRelocationPort): void {
-  reservationRelocationProvider = provider;
+  setCrossModuleProvider(CROSS_MODULE_PROVIDER_KEYS.INVENTORY_RESERVATION_RELOCATION, provider);
 }
 
 export function setStagedPutawayGuardProvider(provider: StagedPutawayGuardPort): void {
-  stagedPutawayGuardProvider = provider;
+  setCrossModuleProvider(CROSS_MODULE_PROVIDER_KEYS.INVENTORY_STAGED_PUTAWAY_GUARD, provider);
 }
 
 export function buildDefaultInventoryPorts(): InventoryAppPorts {
@@ -254,8 +257,14 @@ export function buildDefaultInventoryPorts(): InventoryAppPorts {
       redirectCommitmentBinInTx: (transaction, warehouseId, commitmentId, patch) =>
         expectedRepository.redirectCommitmentBinInTx(transaction, warehouseId, commitmentId, patch),
     },
-    reservationRelocation: reservationRelocationProvider,
-    stagedPutawayGuard: stagedPutawayGuardProvider,
+    reservationRelocation: getCrossModuleProviderOrDefault<ReservationRelocationPort>(
+      CROSS_MODULE_PROVIDER_KEYS.INVENTORY_RESERVATION_RELOCATION,
+      noopReservationRelocationPort,
+    ),
+    stagedPutawayGuard: getCrossModuleProviderOrDefault<StagedPutawayGuardPort>(
+      CROSS_MODULE_PROVIDER_KEYS.INVENTORY_STAGED_PUTAWAY_GUARD,
+      noopStagedPutawayGuardPort,
+    ),
     queries: {
       listStockQuants: (warehouseId, queryFilters) =>
         queryRepository.listStockQuants(
@@ -307,13 +316,13 @@ export const liveInventoryFreezeRedirectProvider: InventoryFreezeRedirectPort =
   createInventoryFreezeRedirectProvider(buildDefaultInventoryPorts());
 
 export function registerInventoryCrossModuleProviders(): void {
-  if (crossModuleProvidersRegistered) {
+  if (hasCrossModuleProvider(CROSS_MODULE_PROVIDER_KEYS.INVENTORY_REGISTERED)) {
     return;
   }
   setBinOccupancyProvider(liveBinOccupancyProvider);
   setInventoryFreezeRedirectProvider(liveInventoryFreezeRedirectProvider);
   setCatalogUsageProvider(liveCatalogUsageProvider);
-  crossModuleProvidersRegistered = true;
+  setCrossModuleProvider(CROSS_MODULE_PROVIDER_KEYS.INVENTORY_REGISTERED, true);
 }
 
 async function withInventoryAuditLog<TValue>(
@@ -358,10 +367,16 @@ export type BalanceViewLogger = (input: {
   readonly activeRole: string;
 }) => Promise<void>;
 
-let balanceViewLogger: BalanceViewLogger | null = null;
-
 export function setBalanceViewLogger(logger: BalanceViewLogger | null): void {
-  balanceViewLogger = logger;
+  setCrossModuleProvider(CROSS_MODULE_PROVIDER_KEYS.INVENTORY_BALANCE_VIEW_LOGGER, logger);
+}
+
+function getInventoryBalanceViewLogger(): BalanceViewLogger | null {
+  return (
+    getCrossModuleProvider<BalanceViewLogger | null>(
+      CROSS_MODULE_PROVIDER_KEYS.INVENTORY_BALANCE_VIEW_LOGGER,
+    ) ?? null
+  );
 }
 
 export async function listStockQuants(
@@ -409,7 +424,7 @@ export async function listStockQuants(
         },
       };
     }
-    await balanceViewLogger?.({
+    await getInventoryBalanceViewLogger()?.({
       warehouseId,
       userId: actorUserId,
       activeRole: memberResult.value.activeRole,
@@ -454,7 +469,7 @@ export async function listStockLedgerEntries(
         },
       };
     }
-    await balanceViewLogger?.({
+    await getInventoryBalanceViewLogger()?.({
       warehouseId,
       userId: actorUserId,
       activeRole: memberResult.value.activeRole,

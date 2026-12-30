@@ -18,6 +18,12 @@ import { type DatabaseTransaction, withResultTransaction } from "@/shared/db/tra
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
 import { generateUuidV7, isValidUuid } from "@/shared/ids";
 import {
+  CROSS_MODULE_PROVIDER_KEYS,
+  getCrossModuleProvider,
+  isStrictRuntimeProviderMode,
+  setCrossModuleProvider,
+} from "@/shared/runtime";
+import {
   type ConfirmReceiptBatchInput,
   type CreateOrUpdateAsnInput,
   cancelAsnUseCase,
@@ -44,10 +50,27 @@ import {
   ReceiptBatchRepository,
 } from "./infrastructure";
 
-let inboundTaskCreationProvider: InboundTaskCreationPort = noopInboundTaskCreationPort;
-
 export function setInboundTaskCreationProvider(provider: InboundTaskCreationPort): void {
-  inboundTaskCreationProvider = provider;
+  setCrossModuleProvider(CROSS_MODULE_PROVIDER_KEYS.INBOUND_TASK_CREATION, provider);
+}
+
+function resolveInboundTaskCreationProvider(): InboundTaskCreationPort {
+  const registered = getCrossModuleProvider<InboundTaskCreationPort>(
+    CROSS_MODULE_PROVIDER_KEYS.INBOUND_TASK_CREATION,
+  );
+  if (registered) {
+    return registered;
+  }
+  if (isStrictRuntimeProviderMode()) {
+    return {
+      async createPutawayTaskInTx() {
+        throw new Error(
+          "Cross-module provider 'inbound:taskCreationProvider' is not registered. Ensure src/instrumentation.ts register() has executed.",
+        );
+      },
+    };
+  }
+  return noopInboundTaskCreationPort;
 }
 
 export function buildDefaultInboundPorts(): InboundAppPorts {
@@ -149,7 +172,7 @@ export function buildDefaultInboundPorts(): InboundAppPorts {
     quarantineDispositions: {
       insertDispositionInTx: (tx, input) => dispositionRepo.insertDispositionInTx(tx, input),
     },
-    taskCreation: inboundTaskCreationProvider,
+    taskCreation: resolveInboundTaskCreationProvider(),
   };
 }
 
@@ -340,10 +363,16 @@ export type InboundBalanceViewLogger = (input: {
   readonly activeRole: string;
 }) => Promise<void>;
 
-let balanceViewLogger: InboundBalanceViewLogger | null = null;
-
 export function setBalanceViewLogger(logger: InboundBalanceViewLogger | null): void {
-  balanceViewLogger = logger;
+  setCrossModuleProvider(CROSS_MODULE_PROVIDER_KEYS.INBOUND_BALANCE_VIEW_LOGGER, logger);
+}
+
+function getInboundBalanceViewLogger(): InboundBalanceViewLogger | null {
+  return (
+    getCrossModuleProvider<InboundBalanceViewLogger | null>(
+      CROSS_MODULE_PROVIDER_KEYS.INBOUND_BALANCE_VIEW_LOGGER,
+    ) ?? null
+  );
 }
 
 export async function listAsns(
@@ -365,7 +394,7 @@ export async function listAsns(
   return withInboundAuditLog("listAsns", warehouseId, userId, async () => {
     const page = await new InboundQueryRepository().listAsns(warehouseId, filters);
     if (warehouseContext.value.activeRole !== "inventory_auditor") {
-      await balanceViewLogger?.({
+      await getInboundBalanceViewLogger()?.({
         warehouseId,
         userId,
         activeRole: warehouseContext.value.activeRole,
@@ -389,7 +418,7 @@ export async function getAsnDetail(userId: string, warehouseId: string, asnId: s
       return err(createAppError("NOT_FOUND", "ASN not found."));
     }
     if (warehouseContext.value.activeRole !== "inventory_auditor") {
-      await balanceViewLogger?.({
+      await getInboundBalanceViewLogger()?.({
         warehouseId,
         userId,
         activeRole: warehouseContext.value.activeRole,
@@ -419,7 +448,7 @@ export async function listQuarantineDispositions(
       filters,
     );
     if (warehouseContext.value.activeRole !== "inventory_auditor") {
-      await balanceViewLogger?.({
+      await getInboundBalanceViewLogger()?.({
         warehouseId,
         userId,
         activeRole: warehouseContext.value.activeRole,

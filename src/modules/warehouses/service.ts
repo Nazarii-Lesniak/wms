@@ -100,15 +100,20 @@ export {
   getVisibleCommandPaletteItems,
   getVisibleGuideChapterIds,
   getVisibleNavigationGroups,
+  noopActiveWorkProvider,
   OPERATIONAL_ROLES,
   resolveSystemGuideScope,
   WAREHOUSE_ERROR_REASONS,
 };
 
-let activeWorkProvider: ActiveWorkProviderPort = noopActiveWorkProvider;
+import {
+  CROSS_MODULE_PROVIDER_KEYS,
+  getCrossModuleProviderOrDefault,
+  setCrossModuleProvider,
+} from "@/shared/runtime";
 
 export function setActiveWorkProvider(provider: ActiveWorkProviderPort): void {
-  activeWorkProvider = provider;
+  setCrossModuleProvider(CROSS_MODULE_PROVIDER_KEYS.WAREHOUSES_ACTIVE_WORK, provider);
 }
 
 export function buildDefaultWarehousesPorts(): WarehousesPorts {
@@ -260,7 +265,10 @@ export function buildDefaultWarehousesPorts(): WarehousesPorts {
       consumeRateLimit,
       updateLastVisitedWarehouse,
     },
-    activeWorkProvider,
+    activeWorkProvider: getCrossModuleProviderOrDefault<ActiveWorkProviderPort>(
+      CROSS_MODULE_PROVIDER_KEYS.WAREHOUSES_ACTIVE_WORK,
+      noopActiveWorkProvider,
+    ),
   };
 }
 

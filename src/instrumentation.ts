@@ -47,10 +47,14 @@ import { setBinOccupancyProvider, setInventoryFreezeRedirectProvider } from "@/m
 import { setActiveWorkProvider } from "@/modules/warehouses";
 import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
 
-let workspaceProvidersRegistered = false;
+import {
+  CROSS_MODULE_PROVIDER_KEYS,
+  hasCrossModuleProvider,
+  setCrossModuleProvider,
+} from "@/shared/runtime";
 
 export function registerWorkspaceCrossModuleProviders(): void {
-  if (workspaceProvidersRegistered) {
+  if (hasCrossModuleProvider(CROSS_MODULE_PROVIDER_KEYS.WORKSPACE_REGISTERED)) {
     return;
   }
 
@@ -262,7 +266,7 @@ export function registerWorkspaceCrossModuleProviders(): void {
   setOutboundBalanceViewLogger((input) => recordNonRedactedBalanceViewInTx(input as never));
   setAnalyticsBalanceViewLogger((input) => recordManagementDashboardBalanceView(input));
 
-  workspaceProvidersRegistered = true;
+  setCrossModuleProvider(CROSS_MODULE_PROVIDER_KEYS.WORKSPACE_REGISTERED, true);
 }
 
 export async function register(): Promise<void> {
