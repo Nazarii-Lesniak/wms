@@ -9,8 +9,8 @@ files_hint: ["src/shared/labels/label-print-dialog.tsx", "src/shared/labels/barc
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T8 — Rebuild LabelPrintDialog, SVG preview, and PDF layout into 820px 2-column print tool

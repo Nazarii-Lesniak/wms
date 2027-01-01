@@ -5,6 +5,7 @@ import {
   renderLabelSvg,
   sanitizeLabelText,
   validateLabelPrintRequest,
+  wrapLabelLines,
 } from "./barcode-svg";
 
 const MM_TO_POINTS = 72 / 25.4;
@@ -299,11 +300,15 @@ async function drawLabelInBox(input: {
     return;
   }
 
+  const isDuplicateSecondary =
+    secondaryText.toLowerCase() === primaryText.toLowerCase() || secondaryText.length === 0;
+  const secondaryLines = isDuplicateSecondary ? [] : wrapLabelLines(secondaryText, 34, 2);
+
   await drawTextLineInBox({
     pdfDoc: input.pdfDoc,
     page,
     text: primaryText,
-    maxLength: 26,
+    maxLength: 28,
     xPt: xPt + pad,
     yPt: yPt + heightPt - pad - 9,
     maxWidthPt: innerW,
@@ -312,23 +317,29 @@ async function drawLabelInBox(input: {
     bold: true,
     colorRgb: [0.06, 0.06, 0.06],
   });
-  await drawTextLineInBox({
-    pdfDoc: input.pdfDoc,
-    page,
-    text: secondaryText,
-    maxLength: 30,
-    xPt: xPt + pad,
-    yPt: yPt + heightPt - pad - 18,
-    maxWidthPt: innerW,
-    fontSizePt: 6.5,
-    font,
-    colorRgb: [0.28, 0.28, 0.28],
-  });
+  for (let lineIdx = 0; lineIdx < secondaryLines.length; lineIdx += 1) {
+    const line = secondaryLines[lineIdx];
+    if (!line) {
+      continue;
+    }
+    await drawTextLineInBox({
+      pdfDoc: input.pdfDoc,
+      page,
+      text: line,
+      maxLength: 36,
+      xPt: xPt + pad,
+      yPt: yPt + heightPt - pad - 18 - lineIdx * 8,
+      maxWidthPt: innerW,
+      fontSizePt: 6.5,
+      font,
+      colorRgb: [0.25, 0.25, 0.25],
+    });
+  }
 
   const bits = matrix.code128Bits ?? "1101001000011";
   const barWidth = innerW / (bits.length + 12);
   const barcodeStartX = xPt + pad + 6 * barWidth;
-  const barHeight = Math.max(10, innerH * 0.45);
+  const barHeight = Math.max(10, innerH * (secondaryLines.length > 1 ? 0.36 : 0.44));
   const barY = yPt + pad + 10;
 
   for (let index = 0; index < bits.length; index += 1) {

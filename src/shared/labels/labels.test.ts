@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildStructuredBatchQrPayload,
@@ -9,9 +11,13 @@ import {
   LABEL_MIN_WIDTH_MM,
   parseStructuredBatchQrPayload,
   renderLabelSvg,
+  resolveLabelDialogState,
   sanitizeLabelText,
   validateLabelPrintRequest,
+  wrapLabelLines,
 } from "./index";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 
 describe("T3: browser-local label generator (AC-06, AC-07)", () => {
   it("encodes and parses structured QR payloads for batch-bearing SKUs and falls back to SKU code for Code128 (AC-06)", () => {
@@ -334,5 +340,56 @@ describe("T3: browser-local label generator (AC-06, AC-07)", () => {
       ],
     });
     expect(String.fromCharCode(...pdfBytes.slice(0, 5))).toBe("%PDF-");
+  });
+
+  it("wraps long label titles into 2 lines, avoids duplicate code line, and enforces 0-selected & 50-label dialog states (AC-11, AC-12)", () => {
+    const wrapped = wrapLabelLines("Кава в зернах Арабіка Преміум 1кг Україна", 24, 2);
+    expect(wrapped).toHaveLength(2);
+    expect(wrapped[0]?.length).toBeLessThanOrEqual(24);
+
+    const longSkuSvg = renderLabelSvg({
+      kind: "sku",
+      code: "SKU-LONG-1",
+      title: "Бездротова ігрова миша Logitech G Pro Superlight",
+      barcode: "4820001122334",
+      batchCode: null,
+      expiryDate: null,
+    });
+    expect(longSkuSvg.svgMarkup).toContain("4820001122334");
+    expect(longSkuSvg.svgMarkup).toContain("Superlight");
+
+    const zeroState = resolveLabelDialogState({
+      selectedCount: 0,
+      copiesPerItem: 1,
+      isGenerating: false,
+    });
+    expect(zeroState.actionsDisabled).toBe(true);
+    expect(zeroState.showEmptyPreviewHint).toBe(true);
+    expect(zeroState.exceedsCap).toBe(false);
+
+    const preSelectedState = resolveLabelDialogState({
+      selectedCount: 1,
+      copiesPerItem: 1,
+      isGenerating: false,
+    });
+    expect(preSelectedState.actionsDisabled).toBe(false);
+    expect(preSelectedState.showEmptyPreviewHint).toBe(false);
+    expect(preSelectedState.totalLabels).toBe(1);
+
+    const overCapState = resolveLabelDialogState({
+      selectedCount: 26,
+      copiesPerItem: 2,
+      isGenerating: false,
+    });
+    expect(overCapState.exceedsCap).toBe(true);
+    expect(overCapState.actionsDisabled).toBe(true);
+
+    const dialogSource = readFileSync(
+      path.join(REPO_ROOT, "src/shared/labels/label-print-dialog.tsx"),
+      "utf8",
+    );
+    expect(dialogSource).toContain("max-w-[820px]");
+    expect(dialogSource).toContain("window.print()");
+    expect(dialogSource).toContain("#FFFFFF");
   });
 });

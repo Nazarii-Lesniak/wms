@@ -16,6 +16,13 @@ export {
   type StructuredBatchQrPayload,
   sanitizeLabelText,
   validateLabelPrintRequest,
+  wrapLabelLines,
 } from "./barcode-svg";
-export { LabelPrintDialog, type LabelPrintDialogProps } from "./label-print-dialog";
+export {
+  type LabelDialogResolvedState,
+  type LabelDialogStateInput,
+  LabelPrintDialog,
+  type LabelPrintDialogProps,
+  resolveLabelDialogState,
+} from "./label-print-dialog";
 export { generateLabelsPdf } from "./pdf-generator";
