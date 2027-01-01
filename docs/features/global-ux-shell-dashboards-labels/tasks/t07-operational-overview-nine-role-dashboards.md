@@ -9,8 +9,8 @@ files_hint: ["src/modules/analytics/presentation/operational-overview-client.tsx
 owner: "Nazarii Lesniak"
 estimate: "L"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T7 — Rebuild Operational Overview dashboards for all 9 roles and remove 9s copy

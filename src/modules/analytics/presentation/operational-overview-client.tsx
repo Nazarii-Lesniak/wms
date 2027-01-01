@@ -1,23 +1,40 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { ArrowRight, RefreshCw, ScanBarcode } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { useIdleVisibilityGate } from "@/shared/polling";
-import { Button, EmptyState, ErrorAlert, MetricCard, PageSkeleton, StatusBadge } from "@/shared/ui";
+import {
+  Button,
+  EmptyState,
+  ErrorAlert,
+  LocalTimestamp,
+  MetricCard,
+  PageSkeleton,
+  StatusBadge,
+} from "@/shared/ui";
 import {
   type AuditorOverviewResponse,
+  type FloorOrderQueueItem,
   type FloorOverviewResponse,
   type FloorRoleQueue,
   type ManagementOverviewResponse,
   type OperationalOverviewResponse,
   OVERVIEW_IDLE_TIMEOUT_MS,
   OVERVIEW_POLL_INTERVAL_MS,
+  type OverviewScanResponse,
 } from "../domain";
 
 export function resolveOverviewRefetchInterval(isPollingActive: boolean): number | false {
   return isPollingActive ? OVERVIEW_POLL_INTERVAL_MS : false;
+}
+
+export function formatOccupiedBinsMetric(occupied: number, total: number): string {
+  const percent = total > 0 ? Math.round((occupied / total) * 100) : 0;
+  return `${occupied} / ${total} · ${percent}%`;
 }
 
 export interface OperationalOverviewClientProps {
@@ -76,6 +93,38 @@ function ManagementOverviewView({
   const totalOpenShortages =
     data.shortageAlerts.openOutboundShortageCount + data.shortageAlerts.openOutboundDamagedCount;
 
+  const inboundStages = [
+    { key: "draft", count: data.documentProgress.asns.draft, status: "draft" },
+    { key: "expected", count: data.documentProgress.asns.expected, status: "expected" },
+    {
+      key: "inReceiving",
+      count: data.documentProgress.asns.inReceiving,
+      status: "in_receiving",
+    },
+    {
+      key: "discrepancy",
+      count: data.documentProgress.asns.discrepancy,
+      status: "discrepancy",
+    },
+  ] as const;
+
+  const outboundStages = [
+    { key: "new", count: data.documentProgress.outboundOrders.new, status: "new" },
+    {
+      key: "allocated",
+      count: data.documentProgress.outboundOrders.allocated,
+      status: "allocated",
+    },
+    {
+      key: "inPicking",
+      count: data.documentProgress.outboundOrders.inPicking,
+      status: "in_picking",
+    },
+    { key: "picked", count: data.documentProgress.outboundOrders.picked, status: "picked" },
+    { key: "checked", count: data.documentProgress.outboundOrders.checked, status: "checked" },
+    { key: "packed", count: data.documentProgress.outboundOrders.packed, status: "packed" },
+  ] as const;
+
   return (
     <div className="space-y-6">
       {data.sandboxAgeNotice ? (
@@ -101,7 +150,10 @@ function ManagementOverviewView({
         />
         <MetricCard
           label={t("overview.occupiedBins")}
-          value={data.stockSummary.occupiedStorageBinCount}
+          value={formatOccupiedBinsMetric(
+            data.stockSummary.occupiedStorageBinCount,
+            data.stockSummary.activeStorageBinCount,
+          )}
           tone="success"
           href={`/${locale}/w/${data.warehouseId}/topology`}
         />
@@ -109,18 +161,19 @@ function ManagementOverviewView({
           label={t("overview.frozenBins")}
           value={data.frozenBins.totalFrozenCount}
           tone={data.frozenBins.totalFrozenCount > 0 ? "warning" : "neutral"}
-          href={`/${locale}/w/${data.warehouseId}/topology`}
+          href={`/${locale}/w/${data.warehouseId}/topology?frozen=true`}
         />
         <MetricCard
           label={t("overview.shortPickFreezes")}
           value={data.frozenBins.byOrigin.shortPick}
           tone={data.frozenBins.byOrigin.shortPick > 0 ? "warning" : "neutral"}
+          href={`/${locale}/w/${data.warehouseId}/topology?frozen=true`}
         />
         <MetricCard
           label={t("overview.pendingAdjustments")}
           value={data.pendingDiscrepancyAdjustmentCount}
           tone={data.pendingDiscrepancyAdjustmentCount > 0 ? "warning" : "neutral"}
-          href={`/${locale}/w/${data.warehouseId}/audit`}
+          href={`/${locale}/w/${data.warehouseId}/audit?tab=adjustments`}
         />
         <MetricCard
           label={t("overview.shortageAlerts")}
@@ -131,10 +184,35 @@ function ManagementOverviewView({
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <section className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
-          <h2 className="mb-3 text-sm font-semibold text-[var(--color-ink)]">
+        <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
+          <h2 className="text-sm font-semibold text-[var(--color-ink)]">
             {t("overview.activeTasks")}
           </h2>
+
+          <div
+            data-shift-activity="true"
+            className="grid grid-cols-3 gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-muted)]/60 p-3 text-center"
+          >
+            <div>
+              <p className="text-lg font-semibold text-[var(--color-ink)] tabular-nums">
+                {data.shiftActivity.activeFloorWorkerCount}
+              </p>
+              <p className="text-xs text-[var(--color-ink-muted)]">{t("overview.shiftWorkers")}</p>
+            </div>
+            <div>
+              <p className="text-lg font-semibold text-[var(--color-ink)] tabular-nums">
+                {data.shiftActivity.activeCartCount}
+              </p>
+              <p className="text-xs text-[var(--color-ink-muted)]">{t("overview.shiftCarts")}</p>
+            </div>
+            <div>
+              <p className="text-lg font-semibold text-[var(--color-ink)] tabular-nums">
+                {data.shiftActivity.activeTaskCount}
+              </p>
+              <p className="text-xs text-[var(--color-ink-muted)]">{t("overview.shiftTasks")}</p>
+            </div>
+          </div>
+
           {data.taskCounts.byTypeAndStatus.length === 0 ? (
             <p className="text-xs text-[var(--color-ink-muted)]">{t("overview.noActiveWork")}</p>
           ) : (
@@ -157,69 +235,81 @@ function ManagementOverviewView({
           )}
         </section>
 
-        <section className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
-          <h2 className="mb-3 text-sm font-semibold text-[var(--color-ink)]">
+        <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
+          <h2 className="text-sm font-semibold text-[var(--color-ink)]">
             {t("overview.documentProgress")}
           </h2>
-          <div className="space-y-2 text-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-[var(--color-ink-muted)]">
-                {t("overview.asnProgressLabel")}
-              </span>
-              <span className="font-semibold text-[var(--color-ink)] tabular-nums">
-                {data.documentProgress.asns.draft}/{data.documentProgress.asns.expected}/
-                {data.documentProgress.asns.inReceiving}/{data.documentProgress.asns.discrepancy}
-              </span>
+
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-[var(--color-ink-muted)]">
+                {t("overview.inboundFunnelTitle")}
+              </p>
+              <div data-document-funnel="inbound" className="flex flex-wrap items-center gap-1.5">
+                {inboundStages.map((stage) => (
+                  <Link
+                    key={stage.key}
+                    href={`/${locale}/w/${data.warehouseId}/inbound?status=${stage.status}`}
+                    className={`inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-md)] border px-2.5 py-1 text-xs font-medium transition-colors hover:border-[var(--color-accent)] ${
+                      stage.key === "discrepancy" && stage.count > 0
+                        ? "border-[var(--color-warning)]/40 bg-[var(--color-warning-surface)] text-[var(--color-warning)]"
+                        : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-ink)]"
+                    }`}
+                  >
+                    <span>{t(`overview.stages.${stage.key}`)}</span>
+                    <span className="font-semibold tabular-nums">{stage.count}</span>
+                  </Link>
+                ))}
+              </div>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-[var(--color-ink-muted)]">
-                {t("overview.outboundProgressLabel")}
-              </span>
-              <span className="font-semibold text-[var(--color-ink)] tabular-nums">
-                {data.documentProgress.outboundOrders.new}/
-                {data.documentProgress.outboundOrders.allocated}/
-                {data.documentProgress.outboundOrders.inPicking}/
-                {data.documentProgress.outboundOrders.picked}/
-                {data.documentProgress.outboundOrders.checked}/
-                {data.documentProgress.outboundOrders.packed}
-              </span>
+
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-[var(--color-ink-muted)]">
+                {t("overview.outboundFunnelTitle")}
+              </p>
+              <div data-document-funnel="outbound" className="flex flex-wrap items-center gap-1.5">
+                {outboundStages.map((stage) => (
+                  <Link
+                    key={stage.key}
+                    href={`/${locale}/w/${data.warehouseId}/outbound?status=${stage.status}`}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1 text-xs font-medium text-[var(--color-ink)] transition-colors hover:border-[var(--color-accent)]"
+                  >
+                    <span>{t(`overview.stages.${stage.key}`)}</span>
+                    <span className="font-semibold tabular-nums">{stage.count}</span>
+                  </Link>
+                ))}
+              </div>
             </div>
-            <div className="flex flex-wrap gap-3 text-xs text-[var(--color-ink-muted)]">
-              <span>
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              <StatusBadge
+                variant={
+                  data.documentProgress.outboundOrders.onHoldCount > 0 ? "warning" : "neutral"
+                }
+              >
                 {t("overview.outboundOnHold", {
                   count: data.documentProgress.outboundOrders.onHoldCount,
                 })}
-              </span>
-              <span>
+              </StatusBadge>
+              <StatusBadge
+                variant={data.documentProgress.outboundOrders.vipOpenCount > 0 ? "info" : "neutral"}
+              >
                 {t("overview.outboundVipOpen", {
                   count: data.documentProgress.outboundOrders.vipOpenCount,
                 })}
-              </span>
-              <span>
+              </StatusBadge>
+              <StatusBadge
+                variant={data.shortageAlerts.shortShippedLast30DaysCount > 0 ? "danger" : "neutral"}
+              >
                 {t("overview.shortShipped30d", {
                   count: data.shortageAlerts.shortShippedLast30DaysCount,
                 })}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-3 text-xs text-[var(--color-ink-muted)]">
-              <span>
-                {t("overview.freezeOriginManual", { count: data.frozenBins.byOrigin.manual })}
-              </span>
-              <span>
-                {t("overview.freezeOriginCycleCount", {
-                  count: data.frozenBins.byOrigin.cycleCount,
-                })}
-              </span>
-              <span>
-                {t("overview.freezeOriginShortPick", {
-                  count: data.frozenBins.byOrigin.shortPick,
-                })}
-              </span>
+              </StatusBadge>
             </div>
           </div>
 
           {data.frozenBins.shortPickReasons.length > 0 ? (
-            <div className="mt-4 border-t border-[var(--color-border)] pt-3">
+            <div className="border-t border-[var(--color-border)] pt-3">
               <h3 className="mb-2 text-xs font-semibold text-[var(--color-ink)]">
                 {t("overview.frozenReasonsTitle")}
               </h3>
@@ -260,6 +350,170 @@ function ManagementOverviewView({
   );
 }
 
+function InstantScanStagePanel({
+  locale,
+  warehouseId,
+  role,
+  nextOrders,
+  completedTodayCount,
+}: {
+  readonly locale: string;
+  readonly warehouseId: string;
+  readonly role: "checker" | "packer" | "loader";
+  readonly nextOrders: readonly FloorOrderQueueItem[];
+  readonly completedTodayCount: number;
+}) {
+  const t = useTranslations();
+  const router = useRouter();
+  const [scanCode, setScanCode] = useState("");
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const stageSegment = role === "checker" ? "verify" : role === "packer" ? "pack" : "ship";
+
+  async function handleScanSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = scanCode.trim();
+    if (!trimmed) {
+      setScanError(t("overview.instantScanErrorEmpty"));
+      return;
+    }
+
+    setScanError(null);
+    setSubmitting(true);
+    try {
+      const response = await fetch(`/api/w/${warehouseId}/analytics/overview/scan`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: trimmed }),
+      });
+
+      if (response.status === 200) {
+        const payload = (await response.json()) as OverviewScanResponse;
+        router.push(`/${locale}${payload.redirectPath}`);
+        return;
+      }
+
+      if (response.status === 400) {
+        setScanError(t("overview.instantScanErrorEmpty"));
+        return;
+      }
+
+      setScanError(t("overview.instantScanErrorNotFound"));
+    } catch {
+      setScanError(t("errors.INTERNAL_ERROR"));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <section
+          data-instant-scan="true"
+          className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4 lg:col-span-2"
+        >
+          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-[var(--color-ink)]">
+            <ScanBarcode className="h-4 w-4 text-[var(--color-accent)]" aria-hidden="true" />
+            <span>{t("overview.instantScanTitle")}</span>
+          </h2>
+          <form onSubmit={handleScanSubmit} className="flex flex-col gap-2 sm:flex-row">
+            <input
+              type="text"
+              data-barcode-input="true"
+              value={scanCode}
+              onChange={(event) => {
+                setScanCode(event.target.value);
+                if (scanError) {
+                  setScanError(null);
+                }
+              }}
+              placeholder={t("overview.instantScanPlaceholder")}
+              aria-label={t("overview.instantScanTitle")}
+              className="min-h-11 flex-1 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]"
+            />
+            <Button type="submit" variant="primary" pending={submitting}>
+              {t("overview.instantScanButton")}
+            </Button>
+          </form>
+          {scanError ? (
+            <p role="alert" className="mt-2 text-xs font-medium text-[var(--color-danger)]">
+              {scanError}
+            </p>
+          ) : null}
+        </section>
+
+        <MetricCard
+          label={t("overview.completedTodayLabel")}
+          value={completedTodayCount}
+          tone={completedTodayCount > 0 ? "success" : "neutral"}
+        />
+      </div>
+
+      <section className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
+        <h2 className="mb-3 text-sm font-semibold text-[var(--color-ink)]">
+          {t("overview.nextOrdersTitle")}
+        </h2>
+        {nextOrders.length === 0 ? (
+          <EmptyState
+            title={t("overview.nextOrdersTitle")}
+            description={t("overview.nextOrdersEmpty")}
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead className="border-b border-[var(--color-border)] text-xs font-semibold uppercase tracking-wide text-[var(--color-ink-muted)]">
+                <tr>
+                  <th className="px-3 py-2">{t("overview.orderColumn")}</th>
+                  <th className="px-3 py-2">{t("overview.partnerColumn")}</th>
+                  <th className="px-3 py-2 text-right">{t("overview.linesColumn")}</th>
+                  {role === "loader" ? (
+                    <th className="px-3 py-2 text-right">{t("overview.parcelsColumn")}</th>
+                  ) : null}
+                  <th className="px-3 py-2">{t("overview.createdColumn")}</th>
+                  <th className="w-px whitespace-nowrap px-3 py-2 text-right" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--color-border)]">
+                {nextOrders.map((order) => (
+                  <tr key={order.orderId} className="hover:bg-[var(--color-surface-muted)]/60">
+                    <td className="px-3 py-2.5 font-medium text-[var(--color-ink)]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>{order.orderNumber}</span>
+                        {order.isVip ? <StatusBadge variant="warning">VIP</StatusBadge> : null}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-[var(--color-ink-muted)]">
+                      {order.partnerName || "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-right tabular-nums">{order.lineCount}</td>
+                    {role === "loader" ? (
+                      <td className="px-3 py-2.5 text-right tabular-nums">{order.parcelCount}</td>
+                    ) : null}
+                    <td className="px-3 py-2.5">
+                      <LocalTimestamp value={order.createdAt} />
+                    </td>
+                    <td className="w-px whitespace-nowrap px-3 py-2.5 text-right">
+                      <Link
+                        href={`/${locale}/w/${warehouseId}/outbound/${order.orderId}/${stageSegment}`}
+                        className="inline-flex min-h-9 items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs font-medium text-[var(--color-ink)] hover:border-[var(--color-accent)] hover:bg-[var(--color-surface-muted)]"
+                      >
+                        <span>{t("overview.openOrderAction")}</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
 function FloorOverviewView({
   locale,
   data,
@@ -269,6 +523,15 @@ function FloorOverviewView({
 }) {
   const t = useTranslations();
   const entries = getFloorQueueEntries(data.roleQueue);
+  const isScanStageRole =
+    data.roleQueue.queueRole === "checker" ||
+    data.roleQueue.queueRole === "packer" ||
+    data.roleQueue.queueRole === "loader";
+
+  const metricGridClass =
+    data.roleQueue.queueRole === "picker"
+      ? "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      : "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3";
 
   return (
     <div className="space-y-6">
@@ -295,10 +558,21 @@ function FloorOverviewView({
         )}
       </section>
 
-      {entries.length === 0 ? (
+      {isScanStageRole &&
+      (data.roleQueue.queueRole === "checker" ||
+        data.roleQueue.queueRole === "packer" ||
+        data.roleQueue.queueRole === "loader") ? (
+        <InstantScanStagePanel
+          locale={locale}
+          warehouseId={data.warehouseId}
+          role={data.roleQueue.queueRole}
+          nextOrders={data.roleQueue.nextOrders}
+          completedTodayCount={data.roleQueue.completedTodayCount}
+        />
+      ) : entries.length === 0 ? (
         <EmptyState title={t("overview.title")} description={t("overview.noActiveWork")} />
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className={metricGridClass}>
           {entries.map((entry) => (
             <MetricCard
               key={entry.key}
@@ -311,15 +585,23 @@ function FloorOverviewView({
       )}
 
       <div className="flex flex-wrap gap-2">
-        {data.shortcuts.map((shortcut) => (
-          <Link
-            key={shortcut.key}
-            href={`/${locale}${shortcut.href}`}
-            className="inline-flex min-h-11 items-center rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 text-sm font-medium text-white hover:opacity-90"
-          >
-            {t(`overview.actionLabels.${shortcut.key}`)}
-          </Link>
-        ))}
+        {data.shortcuts.map((shortcut, index) => {
+          const isPrimary = index === 0;
+          return (
+            <Link
+              key={shortcut.key}
+              href={`/${locale}${shortcut.href}`}
+              data-cta-tier={isPrimary ? "primary" : "secondary"}
+              className={
+                isPrimary
+                  ? "inline-flex min-h-11 items-center rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 text-sm font-medium text-[var(--color-accent-ink)] hover:bg-[var(--color-accent-hover)]"
+                  : "inline-flex min-h-11 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+              }
+            >
+              {t(`overview.actionLabels.${shortcut.key}`)}
+            </Link>
+          );
+        })}
       </div>
     </div>
   );
@@ -336,21 +618,18 @@ function AuditorOverviewView({
 
   return (
     <div className="space-y-6">
-      <h2 className="text-base font-semibold text-[var(--color-ink)]">
-        {t("overview.auditorTitle")}
-      </h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <MetricCard
           label={t("overview.auditorQueued")}
           value={data.recountQueue.openBlindRecountCount}
           tone="info"
-          href={`/${locale}/w/${data.warehouseId}/audit`}
+          href={`/${locale}/w/${data.warehouseId}/audit?tab=recounts`}
         />
         <MetricCard
           label={t("overview.auditorInProgress")}
           value={data.recountQueue.myInProgressRecountTaskId ? 1 : 0}
           tone={data.recountQueue.hasActiveWork ? "warning" : "neutral"}
-          href={`/${locale}/w/${data.warehouseId}/audit`}
+          href={`/${locale}/w/${data.warehouseId}/audit?tab=recounts`}
         />
       </div>
 
@@ -362,14 +641,53 @@ function AuditorOverviewView({
         </p>
       ) : null}
 
-      {data.recountQueue.myInProgressRecountTaskId ? (
-        <Link
-          href={`/${locale}/w/${data.warehouseId}/audit/recounts/${data.recountQueue.myInProgressRecountTaskId}`}
-          className="inline-flex min-h-11 items-center rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 text-sm font-medium text-white hover:opacity-90"
-        >
-          {t("overview.resumeRecount")}
-        </Link>
+      {data.recountQueue.assignedBins.length > 0 ? (
+        <section className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4">
+          <h2 className="mb-3 text-sm font-semibold text-[var(--color-ink)]">
+            {t("overview.assignedBinsTitle")}
+          </h2>
+          <ul className="divide-y divide-[var(--color-border)] text-sm">
+            {data.recountQueue.assignedBins.map((bin) => (
+              <li key={bin.taskId} className="flex items-center justify-between gap-2 py-2">
+                <span className="font-mono font-medium text-[var(--color-ink)]">
+                  {bin.binBarcode}
+                </span>
+                <div className="flex items-center gap-2">
+                  <StatusBadge variant={bin.status === "in_progress" ? "warning" : "info"}>
+                    {t(`overview.taskStatuses.${bin.status}`)}
+                  </StatusBadge>
+                  <Link
+                    href={`/${locale}/w/${data.warehouseId}/audit/recounts/${bin.taskId}`}
+                    className="inline-flex min-h-9 items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs font-medium text-[var(--color-ink)] hover:border-[var(--color-accent)]"
+                  >
+                    <span>{t("overview.openOrderAction")}</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
+
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href={`/${locale}/w/${data.warehouseId}/audit?tab=recounts`}
+          data-cta-tier="primary"
+          className="inline-flex min-h-11 items-center rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 text-sm font-medium text-[var(--color-accent-ink)] hover:bg-[var(--color-accent-hover)]"
+        >
+          {t("overview.actionLabels.open_recount_queue")}
+        </Link>
+        {data.recountQueue.myInProgressRecountTaskId ? (
+          <Link
+            href={`/${locale}/w/${data.warehouseId}/audit/recounts/${data.recountQueue.myInProgressRecountTaskId}`}
+            data-cta-tier="secondary"
+            className="inline-flex min-h-11 items-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]"
+          >
+            {t("overview.resumeRecount")}
+          </Link>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -413,9 +731,23 @@ export function OperationalOverviewClient({
         </div>
         <div className="flex items-center gap-2">
           <StatusBadge variant={isPollingActive ? "success" : "neutral"}>
-            {isPollingActive ? t("overview.pollingActive") : t("overview.pollingPaused")}
+            {isPollingActive
+              ? t("overview.pollingActiveUpdatedJustNow")
+              : t("overview.pollingPaused")}
           </StatusBadge>
-          <StatusBadge variant="info">{t(`roles.${initialData.activeRole}`)}</StatusBadge>
+          <button
+            type="button"
+            onClick={() => void query.refetch()}
+            disabled={query.isFetching}
+            aria-label={t("overview.refreshManual")}
+            title={t("overview.refreshManual")}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-ink-muted)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)] disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+          </button>
         </div>
       </div>
 
