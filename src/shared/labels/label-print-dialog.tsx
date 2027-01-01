@@ -569,6 +569,9 @@ export function LabelPrintDialog({
                 >
                   {showPickerColumn ? (
                     <div className="flex min-w-0 flex-col space-y-3">
+                      <p className="text-xs font-semibold text-[var(--color-ink)]">
+                        {t("pickerTitle", { maxCount: LABEL_MAX_COUNT_PER_SHEET })}
+                      </p>
                       <div className="grid grid-cols-2 gap-2">
                         <SelectField
                           label={t("pickerKindLabel")}
@@ -754,7 +757,10 @@ export function LabelPrintDialog({
                           </div>
                         </>
                       ) : (
-                        <div className="flex min-h-[140px] items-center justify-center rounded-[var(--radius-sm)] border border-dashed border-[var(--color-border)] p-4 text-center text-xs text-[var(--color-ink-muted)]">
+                        <div className="flex min-h-[140px] flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] border border-dashed border-[var(--color-border)] p-4 text-center text-xs text-[var(--color-ink-muted)]">
+                          <span className="font-medium text-[var(--color-ink)]">
+                            {t("emptyPreview")}
+                          </span>
                           <span>{t("emptyPreviewPrompt")}</span>
                         </div>
                       )}

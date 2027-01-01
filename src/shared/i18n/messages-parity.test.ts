@@ -161,4 +161,16 @@ describe("Domain-scoped bilingual locale catalogs & shared loader (AC-05, AC-06,
       );
     }
   });
+
+  it("removes all 9s / 9с technical polling-interval copy across both uk and en catalogs (AC-07)", () => {
+    for (const locale of ["uk", "en"] as const) {
+      const merged = loadLocaleMessages(locale);
+      const entries = collectLeafEntries(merged);
+      for (const [keyPath, value] of entries) {
+        expect(value, `Found prohibited 9s polling copy at ${locale}:${keyPath}`).not.toMatch(
+          /\b9\s?(?:s|с|sec|сек)\b/iu,
+        );
+      }
+    }
+  });
 });

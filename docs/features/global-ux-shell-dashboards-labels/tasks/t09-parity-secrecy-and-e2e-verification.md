@@ -9,8 +9,8 @@ files_hint: ["tests/e2e/global-ux-shell-dashboards-labels.spec.ts", "src/shared/
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T9 — Run bilingual parity, WCAG contrast, integration secrecy/scan, and desktop/mobile E2E verification
