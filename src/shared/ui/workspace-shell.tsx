@@ -359,7 +359,7 @@ export function WorkspaceShell({
         className="relative hidden shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-surface-elevated)] lg:flex lg:h-full lg:overflow-hidden"
       >
         <div
-          className={`flex shrink-0 border-b border-[var(--color-border)] p-3 ${
+          className={`flex shrink-0 border-b border-[var(--color-border)] px-3 py-2 lg:h-16 ${
             collapsed ? "items-center justify-center" : "items-center justify-between gap-2"
           }`}
         >
@@ -443,7 +443,7 @@ export function WorkspaceShell({
 
       {/* Main workspace column */}
       <div className="flex min-w-0 flex-1 flex-col lg:h-full lg:overflow-hidden">
-        <header className="sticky top-0 z-30 flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)] px-3 py-2 sm:px-4">
+        <header className="sticky top-0 z-30 flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)] px-3 py-2 sm:px-4 lg:h-16 lg:flex-nowrap">
           <div className="flex min-w-0 items-center gap-2">
             <button
               ref={mobileMenuButtonRef}

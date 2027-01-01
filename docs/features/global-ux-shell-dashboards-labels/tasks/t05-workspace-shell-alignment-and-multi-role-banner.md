@@ -9,8 +9,8 @@ files_hint: ["src/shared/ui/workspace-shell.tsx", "src/shared/ui/active-cart-ban
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T5 — Align Workspace Shell header/sidebar and upgrade localized multi-role ActiveCartBanner
