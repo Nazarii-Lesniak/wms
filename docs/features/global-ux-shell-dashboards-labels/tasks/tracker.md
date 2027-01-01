@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|---|---|
 | T1 | Add LocalTimestamp and standardize shared form, filter, modal, and table primitives | ui | Nazarii Lesniak | M | — | done | COMMIT |
 | T2 | Upgrade ConfirmDialog with permanent-delete autofocus and pre-check blocker support | ui | Nazarii Lesniak | S | — | done | COMMIT |
-| T3 | Refactor ActiveWorkProviderPort to structured ActiveWorkItem[] and wire task + cart lookup | wiring | Nazarii Lesniak | M | — | todo | — |
+| T3 | Refactor ActiveWorkProviderPort to structured ActiveWorkItem[] and wire task + cart lookup | wiring | Nazarii Lesniak | M | — | done | COMMIT |
 | T4 | Extend Operational Overview projections and add role-gated instant-scan lookup | app | Nazarii Lesniak | M | — | todo | — |
 | T5 | Align Workspace Shell header/sidebar and upgrade localized multi-role ActiveCartBanner | ui | Nazarii Lesniak | M | T1, T3 | todo | — |
 | T6 | Preserve /settings on warehouse switch and enforce Settings metadata/quota UX | ui | Nazarii Lesniak | S | — | todo | — |

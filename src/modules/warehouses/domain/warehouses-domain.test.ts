@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  type ActiveWorkBannerPayload,
+  type ActiveWorkItem,
   noopActiveWorkProvider,
   resolveActiveWorkBanner,
 } from "./active-work-port";
@@ -158,20 +158,31 @@ describe("T4: warehouses domain roles, quotas, invariants, and ActiveWorkProvide
     expect(matchesWarehouseNameVerbatim("Kyiv Hub", "Kyiv Hub ")).toBe(false);
   });
 
-  it("resolves Active Task/Cart Banner only when owningRole differs from activeRole", async () => {
+  it("resolves structured multi-role ActiveWorkItem[] excluding only the activeRole (AC-05)", async () => {
     const emptyWork = await noopActiveWorkProvider.getActiveWorkForMember("u1", "w1");
-    expect(emptyWork).toBeNull();
-    expect(resolveActiveWorkBanner("picker", emptyWork)).toBeNull();
+    expect(emptyWork).toEqual([]);
+    expect(resolveActiveWorkBanner("picker", emptyWork)).toEqual([]);
 
-    const activeWork: ActiveWorkBannerPayload = {
-      kind: "cart",
+    const recountItem: ActiveWorkItem = {
+      kind: "recount_task",
+      owningRole: "inventory_auditor",
+      taskId: "01940000-0000-7000-8000-000000000901",
+      binAddress: "STOR-01-02-1-A",
+      shortId: "01940000",
+      resumePath: "/w/w1/audit/recounts/01940000-0000-7000-8000-000000000901",
+    };
+    const cartItem: ActiveWorkItem = {
+      kind: "virtual_cart",
       owningRole: "picker",
-      summary: "3 items in picking cart",
-      resumePath: "/uk/w/w1/outbound",
+      resumePath: "/w/w1/tasks",
     };
 
-    expect(resolveActiveWorkBanner("picker", activeWork)).toBeNull();
-    expect(resolveActiveWorkBanner("receiver", activeWork)).toEqual(activeWork);
+    const allWork: readonly ActiveWorkItem[] = [recountItem, cartItem];
+    expect(resolveActiveWorkBanner("warehouse_manager", allWork)).toEqual([recountItem, cartItem]);
+    expect(resolveActiveWorkBanner("picker", allWork)).toEqual([recountItem]);
+    expect(resolveActiveWorkBanner("inventory_auditor", allWork)).toEqual([cartItem]);
+    expect("summary" in recountItem).toBe(false);
+    expect("summary" in cartItem).toBe(false);
   });
 
   it("validates warehouse create and update payloads without timezone", () => {

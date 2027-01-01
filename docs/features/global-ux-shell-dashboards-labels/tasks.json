@@ -51,7 +51,7 @@
         "src/app/[locale]/w/[warehouseId]/layout.tsx"
       ],
       "file": "docs/features/global-ux-shell-dashboards-labels/tasks/t03-active-work-provider-multi-role-wiring.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T4",

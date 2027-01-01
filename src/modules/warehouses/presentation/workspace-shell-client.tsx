@@ -39,6 +39,7 @@ import {
   WorkspaceShell,
 } from "@/shared/ui";
 import {
+  type ActiveWorkItem,
   getVisibleCommandPaletteItems,
   getVisibleNavigationGroups,
   type OperationalRole,
@@ -63,7 +64,7 @@ export interface WorkspaceShellClientProps {
   readonly activeRole: OperationalRole;
   readonly switchableRoles: readonly OperationalRole[];
   readonly roleClamped: boolean;
-  readonly activeWorkBanner: ActiveCartBannerItem | null;
+  readonly activeWorkBanner: readonly ActiveWorkItem[];
   readonly accessibleWarehouses: readonly ShellWarehouseOption[];
   readonly ownedCustomWarehouseCount: number;
   readonly children: ReactNode;
@@ -433,11 +434,25 @@ export function WorkspaceShellClient({
     </div>
   );
 
+  const primaryBannerItem: ActiveCartBannerItem | null = activeWorkBanner[0]
+    ? {
+        kind: activeWorkBanner[0].kind === "virtual_cart" ? "cart" : "task",
+        owningRole: activeWorkBanner[0].owningRole,
+        summary:
+          activeWorkBanner[0].kind === "pick_task"
+            ? (activeWorkBanner[0].orderNumber ?? activeWorkBanner[0].shortId)
+            : activeWorkBanner[0].kind === "virtual_cart"
+              ? t(`roles.${activeWorkBanner[0].owningRole}`)
+              : (activeWorkBanner[0].binAddress ?? activeWorkBanner[0].shortId),
+        resumePath: activeWorkBanner[0].resumePath,
+      }
+    : null;
+
   const bannerSlot = (
     <div className="space-y-2">
       {errorKey ? <ErrorAlert variant="error" message={t(errorKey)} /> : null}
       <ActiveCartBanner
-        banner={activeWorkBanner}
+        banner={primaryBannerItem}
         title={t("shell.activeCartBannerTitle")}
         resumeLabel={t("shell.activeCartBannerResume")}
         pending={isPending}
@@ -454,7 +469,7 @@ export function WorkspaceShellClient({
         sidebarFooter={sidebarFooter}
         collapsedSidebarFooter={collapsedSidebarFooter}
         topBar={topBar}
-        bannerSlot={errorKey || activeWorkBanner ? bannerSlot : undefined}
+        bannerSlot={errorKey || activeWorkBanner.length > 0 ? bannerSlot : undefined}
         collapseLabel={t("shell.collapseSidebar")}
         expandLabel={t("shell.expandSidebar")}
         openMenuLabel={t("shell.openMenu")}

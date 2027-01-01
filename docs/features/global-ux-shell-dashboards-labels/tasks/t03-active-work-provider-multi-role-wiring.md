@@ -9,8 +9,8 @@ files_hint: ["src/modules/warehouses/domain/active-work-port.ts", "src/instrumen
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T3 — Refactor ActiveWorkProviderPort to structured ActiveWorkItem[] and wire task + cart lookup
