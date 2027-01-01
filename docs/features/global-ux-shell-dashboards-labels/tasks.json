@@ -69,7 +69,7 @@
         "src/app/api/w/[warehouseId]/analytics/overview/scan/route.ts"
       ],
       "file": "docs/features/global-ux-shell-dashboards-labels/tasks/t04-overview-projections-and-instant-scan-api.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T5",

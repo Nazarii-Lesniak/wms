@@ -9,8 +9,8 @@ files_hint: ["src/modules/analytics/domain/types.ts", "src/modules/analytics/inf
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T4 — Extend Operational Overview projections and add role-gated instant-scan lookup

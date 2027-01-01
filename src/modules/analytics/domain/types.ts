@@ -45,6 +45,41 @@ export interface SandboxAgeNotice {
   readonly canReset: true;
 }
 
+export interface ShiftActivitySummary {
+  readonly activeFloorWorkerCount: number;
+  readonly activeCartCount: number;
+  readonly activeTaskCount: number;
+}
+
+export interface FloorOrderQueueItem {
+  readonly orderId: string;
+  readonly orderNumber: string;
+  readonly partnerName: string;
+  readonly isVip: boolean;
+  readonly status: "picked" | "checked" | "packed";
+  readonly lineCount: number;
+  readonly parcelCount: number;
+  readonly createdAt: string;
+}
+
+export interface AuditorAssignedBinItem {
+  readonly taskId: string;
+  readonly binId: string;
+  readonly binBarcode: string;
+  readonly pickSequence: number | null;
+  readonly status: "open" | "in_progress";
+}
+
+export type OverviewScanStage = "verify" | "pack" | "ship";
+
+export interface OverviewScanResponse {
+  readonly matched: true;
+  readonly orderId: string;
+  readonly orderNumber: string;
+  readonly targetStage: OverviewScanStage;
+  readonly redirectPath: string;
+}
+
 export interface ManagementOverviewResponse {
   readonly viewKind: "management";
   readonly warehouseId: string;
@@ -53,6 +88,7 @@ export interface ManagementOverviewResponse {
   readonly isOwner: boolean;
   readonly generatedAt: string;
   readonly polling: OverviewPollingConfig;
+  readonly shiftActivity: ShiftActivitySummary;
   readonly taskCounts: {
     readonly byTypeAndStatus: readonly {
       readonly taskType: string;
@@ -121,14 +157,20 @@ export type FloorRoleQueue =
   | {
       readonly queueRole: "checker";
       readonly pickedOrderCount: number;
+      readonly completedTodayCount: number;
+      readonly nextOrders: readonly FloorOrderQueueItem[];
     }
   | {
       readonly queueRole: "packer";
       readonly checkedOrderCount: number;
+      readonly completedTodayCount: number;
+      readonly nextOrders: readonly FloorOrderQueueItem[];
     }
   | {
       readonly queueRole: "loader";
       readonly packedOrderCount: number;
+      readonly completedTodayCount: number;
+      readonly nextOrders: readonly FloorOrderQueueItem[];
     };
 
 export interface FloorOverviewResponse {
@@ -161,6 +203,7 @@ export interface AuditorOverviewResponse {
     readonly myInProgressRecountTaskId: string | null;
     readonly myInProgressRecountBinBarcode: string | null;
     readonly hasActiveWork: boolean;
+    readonly assignedBins: readonly AuditorAssignedBinItem[];
   };
   readonly shortcuts: readonly NavigationShortcut[];
 }

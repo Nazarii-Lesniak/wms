@@ -62,6 +62,11 @@ describe("T18: SCR-04 Operational Overview UI and 9s/90s idle-gated polling", ()
         isOwner: true,
         generatedAt: "2026-12-25T12:00:00.000Z",
         polling: { enabled: true, intervalMs: 9000, idleTimeoutMs: 90000 },
+        shiftActivity: {
+          activeFloorWorkerCount: 2,
+          activeCartCount: 1,
+          activeTaskCount: 1,
+        },
         taskCounts: {
           byTypeAndStatus: [{ taskType: "putaway", status: "open", count: 2 }],
           totalOpenCount: 2,
@@ -179,6 +184,7 @@ describe("T18: SCR-04 Operational Overview UI and 9s/90s idle-gated polling", ()
         myInProgressRecountTaskId: "task-99",
         myInProgressRecountBinBarcode: "STG-01-01-1-A",
         hasActiveWork: true,
+        assignedBins: [],
       },
       shortcuts: [{ key: "open_recount_queue", href: "/w/wh-1/audit?tab=recounts" }],
     });

@@ -8,9 +8,12 @@ import type {
   AllowedDeadStockDays,
   AllowedPeriodDays,
   AsnProgressCounts,
+  AuditorAssignedBinItem,
   BaseUomSkuCount,
+  FloorOrderQueueItem,
   OutboundOrderProgressCounts,
   SelfApprovedRecordSummary,
+  ShiftActivitySummary,
   ZoneFillRateInput,
 } from "../domain";
 
@@ -30,6 +33,7 @@ export interface OverviewRawData {
     readonly status: string;
     readonly count: number;
   }[];
+  readonly shiftActivity: ShiftActivitySummary;
   readonly asnProgressCounts: AsnProgressCounts;
   readonly outboundProgressCounts: OutboundOrderProgressCounts;
   readonly stockedActiveSkusCount: number;
@@ -66,6 +70,12 @@ export interface OverviewRawData {
     readonly pickedOrdersAwaitingCheck: number;
     readonly checkedOrdersAwaitingPack: number;
     readonly packedOrdersAwaitingLoad: number;
+    readonly checkerCompletedTodayCount: number;
+    readonly packerCompletedTodayCount: number;
+    readonly loaderCompletedTodayCount: number;
+    readonly nextPickedOrders: readonly FloorOrderQueueItem[];
+    readonly nextCheckedOrders: readonly FloorOrderQueueItem[];
+    readonly nextPackedOrders: readonly FloorOrderQueueItem[];
   };
   readonly activeTaskOrCart: {
     readonly hasActiveWork: boolean;
@@ -79,6 +89,7 @@ export interface OverviewRawData {
     readonly myInProgressRecountTaskId: string | null;
     readonly myInProgressRecountBinBarcode: string | null;
     readonly hasActiveWork: boolean;
+    readonly assignedBins: readonly AuditorAssignedBinItem[];
   };
 }
 
@@ -124,6 +135,11 @@ export interface AnalyticsPorts {
     readonly activeRole: "warehouse_manager" | "system_administrator";
   }): Promise<void>;
   readOverviewData(warehouseId: string, userId: string, now: Date): Promise<OverviewRawData>;
+  findOverviewScanTarget(input: {
+    readonly warehouseId: string;
+    readonly role: "checker" | "packer" | "loader";
+    readonly code: string;
+  }): Promise<{ readonly orderId: string; readonly orderNumber: string } | null>;
   readAvailableBaseUoms(warehouseId: string): Promise<readonly BaseUomSkuCount[]>;
   consumeManualRefreshCooldown(
     warehouseId: string,
