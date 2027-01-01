@@ -39,8 +39,12 @@ test.describe("Global UX, Workspace Shell, 9-Role Dashboards & Label Printing (A
     const roleSelect = page.locator("#role-switcher-select");
     await roleSelect.selectOption("checker");
     await expect(main.locator('[data-instant-scan="true"]')).toBeVisible({ timeout: 15_000 });
-    await main.locator('[data-barcode-input="true"]').fill("UNKNOWN-CODE-404");
-    await main.locator('[data-instant-scan="true"] button[type="submit"]').click();
+    await main
+      .locator('[data-instant-scan="true"] [data-barcode-input="true"] input')
+      .fill("UNKNOWN-CODE-404");
+    await main
+      .locator('[data-instant-scan="true"] [data-barcode-input="true"] input')
+      .press("Enter");
     await expect(main.locator('[data-instant-scan="true"] [role="alert"]')).toBeVisible({
       timeout: 10_000,
     });

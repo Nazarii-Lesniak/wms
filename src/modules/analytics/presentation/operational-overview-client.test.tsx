@@ -217,6 +217,8 @@ describe("T18: SCR-04 Operational Overview UI and 9s/90s idle-gated polling", ()
     });
 
     expect(checkerHtml).toContain('data-instant-scan="true"');
+    expect(checkerHtml).toContain('data-barcode-input="true"');
+    expect(checkerHtml).toContain("Simulate Scan");
     expect(checkerHtml).toContain("OUT-0001");
     expect(checkerHtml).toContain("Rozetka");
     expect(checkerHtml).toContain('href="/en/w/wh-1/outbound/ord-1/verify"');

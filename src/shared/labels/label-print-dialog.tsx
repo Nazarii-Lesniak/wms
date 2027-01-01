@@ -3,7 +3,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Download, Printer, X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Button, ErrorAlert, SelectField, TextField, Toast } from "@/shared/ui";
 import {
   LABEL_MAX_COUNT_PER_SHEET,
@@ -241,18 +241,22 @@ export function LabelPrintDialog({
 }: LabelPrintDialogProps) {
   const t = useTranslations("labels");
 
+  const initialPickerKind: "sku" | "bin" = items[0]?.kind === "bin" ? "bin" : "sku";
+  const initialPreselectedCodesKey = items.map((entry) => entry.code).join("\u0000");
+
   const [layout, setLayout] = useState<LabelLayout>("thermal_58x40");
   const [parcelBarcodeFormat, setParcelBarcodeFormat] = useState<"code128" | "qr">("code128");
   const [widthInput, setWidthInput] = useState("58");
   const [heightInput, setHeightInput] = useState("40");
   const [copiesInput, setCopiesInput] = useState("1");
-  const [pickerKind, setPickerKind] = useState<"sku" | "bin">("sku");
+  const [pickerKind, setPickerKind] = useState<"sku" | "bin">(initialPickerKind);
   const [pickerSearch, setPickerSearch] = useState("");
   const [batchOverride, setBatchOverride] = useState("");
   const [expiryOverride, setExpiryOverride] = useState("");
   const [metadataItems, setMetadataItems] = useState<readonly LabelMetadataApiItem[]>([]);
   const [selectedMetadataKeys, setSelectedMetadataKeys] = useState<readonly string[]>([]);
   const [hasModifiedSelection, setHasModifiedSelection] = useState(false);
+  const hasModifiedSelectionRef = useRef(false);
   const [pickerLoading, setPickerLoading] = useState(false);
   const [pickerError, setPickerError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -266,12 +270,20 @@ export function LabelPrintDialog({
 
   useEffect(() => {
     if (!open) {
+      hasModifiedSelectionRef.current = false;
       setHasModifiedSelection(false);
       setSelectedMetadataKeys([]);
+      setPickerKind(initialPickerKind);
       setErrorMessage(null);
       return;
     }
-    if (!showPickerColumn || !warehouseId) {
+    if (!hasModifiedSelectionRef.current) {
+      setPickerKind(initialPickerKind);
+    }
+  }, [open, initialPickerKind]);
+
+  useEffect(() => {
+    if (!open || !showPickerColumn || !warehouseId) {
       return;
     }
     let cancelled = false;
@@ -296,8 +308,8 @@ export function LabelPrintDialog({
         if (!cancelled) {
           const loaded = payload.items ?? [];
           setMetadataItems(loaded);
-          if (!hasModifiedSelection && items.length > 0) {
-            const preselectedCodes = new Set(items.map((entry) => entry.code));
+          if (!hasModifiedSelectionRef.current && initialPreselectedCodesKey.length > 0) {
+            const preselectedCodes = new Set(initialPreselectedCodesKey.split("\u0000"));
             const matchingKeys = loaded
               .filter((meta) => preselectedCodes.has(meta.primaryCode))
               .map((meta) => `${meta.entityType}:${meta.entityId}`);
@@ -327,8 +339,7 @@ export function LabelPrintDialog({
     showPickerColumn,
     pickerKind,
     pickerSearch,
-    hasModifiedSelection,
-    items,
+    initialPreselectedCodesKey,
     t,
   ]);
 
@@ -387,6 +398,7 @@ export function LabelPrintDialog({
   }, [previewItem, mode, parcelBarcodeFormat]);
 
   function toggleMetadataSelection(key: string): void {
+    hasModifiedSelectionRef.current = true;
     setHasModifiedSelection(true);
     setSelectedMetadataKeys((prev) => {
       if (prev.includes(key)) {
@@ -400,6 +412,7 @@ export function LabelPrintDialog({
   }
 
   function handleSelectAllToggle(): void {
+    hasModifiedSelectionRef.current = true;
     setHasModifiedSelection(true);
     const allKeys = metadataItems
       .slice(0, LABEL_MAX_COUNT_PER_SHEET)
@@ -577,6 +590,7 @@ export function LabelPrintDialog({
                           label={t("pickerKindLabel")}
                           value={pickerKind}
                           onChange={(event) => {
+                            hasModifiedSelectionRef.current = true;
                             setPickerKind(event.target.value as "sku" | "bin");
                             setHasModifiedSelection(true);
                             setSelectedMetadataKeys([]);
@@ -798,7 +812,7 @@ export function LabelPrintDialog({
                     pending={isGenerating}
                     pendingLabel={t("pending")}
                     disabled={dialogState.actionsDisabled}
-                    className="!text-[#FFFFFF]"
+                    className="!bg-[#2563eb] !text-[#FFFFFF] hover:!bg-[#1d4ed8]"
                   >
                     <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>{t("downloadPdfWithCount", { count: effectiveItems.length })}</span>

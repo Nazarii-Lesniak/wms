@@ -13,15 +13,18 @@ export async function POST(
     return unauthorizedNoStore();
   }
 
-  let body: { code?: unknown };
+  let body: unknown;
   try {
-    body = (await request.json()) as { code?: unknown };
+    body = await request.json();
   } catch {
     return errorNoStore(createAppError("VALIDATION_ERROR", "Invalid JSON payload."));
   }
 
+  const code =
+    typeof body === "object" && body !== null ? (body as { code?: unknown }).code : undefined;
+
   const { warehouseId } = await context.params;
-  const result = await resolveOverviewScanTarget(warehouseId, session.user.id, body.code);
+  const result = await resolveOverviewScanTarget(warehouseId, session.user.id, code);
   if (!result.ok) {
     return errorNoStore(result.error);
   }

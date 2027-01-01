@@ -391,5 +391,28 @@ describe("T3: browser-local label generator (AC-06, AC-07)", () => {
     expect(dialogSource).toContain("max-w-[820px]");
     expect(dialogSource).toContain("window.print()");
     expect(dialogSource).toContain("#FFFFFF");
+    expect(dialogSource).toContain("#2563eb");
+  });
+
+  it("generates a valid PDF for batch-bearing QR SKU labels with wrapped title and barcode text (AC-11)", async () => {
+    const result = await generateLabelsPdf({
+      layout: "thermal_58x40",
+      widthMm: 58,
+      heightMm: 40,
+      items: [
+        {
+          kind: "sku",
+          code: "SKU-QR-01",
+          title: "Arabica Espresso Roast Premium Whole Bean 1kg",
+          barcode: "4820001122999",
+          batchCode: "LOT-2027-01",
+          expiryDate: "31.12.2027",
+          copies: 1,
+        },
+      ],
+    });
+    expect(result).toBeInstanceOf(Uint8Array);
+    expect(result.byteLength).toBeGreaterThan(500);
+    expect(new TextDecoder().decode(result.slice(0, 5))).toBe("%PDF-");
   });
 });

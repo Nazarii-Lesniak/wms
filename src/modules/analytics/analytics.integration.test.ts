@@ -12,6 +12,7 @@ import { closeDatabase, getDatabase } from "@/shared/db/client";
 import {
   auditBalanceViewLogs,
   bins,
+  outboundOrders,
   skus,
   stockLedgerEntries,
   users,
@@ -19,7 +20,7 @@ import {
 } from "@/shared/db/schema";
 import { withTransaction } from "@/shared/db/transaction";
 import { generateUuidV7 } from "@/shared/ids";
-import { getAnalyticalDashboard, getOperationalOverview } from "./index";
+import { getAnalyticalDashboard, getOperationalOverview, resolveOverviewScanTarget } from "./index";
 import { buildAnalyticsBenchmarkShape } from "./infrastructure/analytics-benchmark.fixture";
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
@@ -339,6 +340,67 @@ describe.skipIf(!hasDatabase)(
         "idx_stock_ledger_entries_warehouse_movement_created",
         "idx_warehouse_tasks_warehouse_type_status_completed",
       ]);
+    });
+
+    it("enforces stage-scoped matching and cross-tenant 404 isolation on resolveOverviewScanTarget (AC-08, AC-09)", async () => {
+      const db = getDatabase();
+      const pickedRows = await db
+        .select({ id: outboundOrders.id, orderNumber: outboundOrders.orderNumber })
+        .from(outboundOrders)
+        .where(
+          and(eq(outboundOrders.warehouseId, warehouseId), eq(outboundOrders.status, "picked")),
+        )
+        .limit(1);
+
+      const pickedOrder = pickedRows[0];
+      if (!pickedOrder) {
+        return;
+      }
+
+      const toChecker = await switchActiveRole(warehouseId, ownerId, { targetRole: "checker" });
+      expect(toChecker.ok).toBe(true);
+
+      const checkerMatch = await resolveOverviewScanTarget(
+        warehouseId,
+        ownerId,
+        pickedOrder.orderNumber,
+      );
+      expect(checkerMatch.ok).toBe(true);
+      if (checkerMatch.ok) {
+        expect(checkerMatch.value.targetStage).toBe("verify");
+        expect(checkerMatch.value.orderId).toBe(pickedOrder.id);
+      }
+
+      // Cross-tenant probe from benchmarkWarehouseId must return 404 (hide-existence)
+      const toBenchmarkChecker = await switchActiveRole(benchmarkWarehouseId, ownerId, {
+        targetRole: "checker",
+      });
+      expect(toBenchmarkChecker.ok).toBe(true);
+      const crossTenantProbe = await resolveOverviewScanTarget(
+        benchmarkWarehouseId,
+        ownerId,
+        pickedOrder.orderNumber,
+      );
+      expect(crossTenantProbe.ok).toBe(false);
+      if (!crossTenantProbe.ok) {
+        expect(crossTenantProbe.error.code).toBe("NOT_FOUND");
+      }
+
+      // Wrong-stage probe (packer scanning a picked order) must return 404
+      const toPacker = await switchActiveRole(warehouseId, ownerId, { targetRole: "packer" });
+      expect(toPacker.ok).toBe(true);
+      const wrongStageProbe = await resolveOverviewScanTarget(
+        warehouseId,
+        ownerId,
+        pickedOrder.orderNumber,
+      );
+      expect(wrongStageProbe.ok).toBe(false);
+      if (!wrongStageProbe.ok) {
+        expect(wrongStageProbe.error.code).toBe("NOT_FOUND");
+      }
+
+      await switchActiveRole(warehouseId, ownerId, { targetRole: "warehouse_manager" });
+      await switchActiveRole(benchmarkWarehouseId, ownerId, { targetRole: "warehouse_manager" });
     });
   },
 );

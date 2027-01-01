@@ -544,14 +544,9 @@ export function AnalyticalDashboardClient({
 
           <section className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold text-[var(--color-ink)]">
-                  {t("analytics.flowTrendsTitle")}
-                </h2>
-                <span className="inline-flex items-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--color-ink-muted)]">
-                  {t("analytics.utcBadge")}
-                </span>
-              </div>
+              <h2 className="text-base font-semibold text-[var(--color-ink)]">
+                {t("analytics.flowTrendsTitle")}
+              </h2>
               <span className="text-xs text-[var(--color-ink-muted)] tabular-nums">
                 {t("analytics.returnToSupplierTotal", {
                   count: data.flowTrends.points.reduce(

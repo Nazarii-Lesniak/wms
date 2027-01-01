@@ -393,7 +393,7 @@ components:
           type: string
           maxLength: 64
         pickSequence:
-          type: integer
+          type: [integer, "null"]
         status:
           type: string
           enum: [open, in_progress]

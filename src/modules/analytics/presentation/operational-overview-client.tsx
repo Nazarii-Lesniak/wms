@@ -5,10 +5,13 @@ import { ArrowRight, RefreshCw, ScanBarcode } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useIdleVisibilityGate } from "@/shared/polling";
 import {
+  BarcodeScanInput,
   Button,
+  DataTable,
+  type DataTableColumn,
   EmptyState,
   ErrorAlert,
   LocalTimestamp,
@@ -365,15 +368,14 @@ function InstantScanStagePanel({
 }) {
   const t = useTranslations();
   const router = useRouter();
-  const [scanCode, setScanCode] = useState("");
+  const [selectedOrderId, setSelectedOrderId] = useState("");
   const [scanError, setScanError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const stageSegment = role === "checker" ? "verify" : role === "packer" ? "pack" : "ship";
 
-  async function handleScanSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmed = scanCode.trim();
+  async function submitScanCode(rawCode: string) {
+    const trimmed = rawCode.trim();
     if (!trimmed) {
       setScanError(t("overview.instantScanErrorEmpty"));
       return;
@@ -407,36 +409,103 @@ function InstantScanStagePanel({
     }
   }
 
+  const scanOptions = nextOrders.map((order) => ({
+    id: order.orderId,
+    label: order.orderNumber,
+  }));
+
+  const orderColumns: readonly DataTableColumn<FloorOrderQueueItem>[] = [
+    {
+      key: "order",
+      header: t("overview.orderColumn"),
+      renderCell: (order) => (
+        <span className="inline-flex items-center gap-1.5 font-medium text-[var(--color-ink)]">
+          <span>{order.orderNumber}</span>
+          {order.isVip ? <StatusBadge variant="warning">VIP</StatusBadge> : null}
+        </span>
+      ),
+    },
+    {
+      key: "partner",
+      header: t("overview.partnerColumn"),
+      renderCell: (order) => (
+        <span className="text-[var(--color-ink-muted)]">{order.partnerName || "—"}</span>
+      ),
+    },
+    {
+      key: "lines",
+      header: t("overview.linesColumn"),
+      align: "right",
+      renderCell: (order) => <span className="tabular-nums">{order.lineCount}</span>,
+    },
+    ...(role === "loader"
+      ? [
+          {
+            key: "parcels",
+            header: t("overview.parcelsColumn"),
+            align: "right" as const,
+            renderCell: (order: FloorOrderQueueItem) => (
+              <span className="tabular-nums">{order.parcelCount}</span>
+            ),
+          },
+        ]
+      : []),
+    {
+      key: "created",
+      header: t("overview.createdColumn"),
+      renderCell: (order) => <LocalTimestamp value={order.createdAt} />,
+    },
+    {
+      key: "actions",
+      header: "",
+      align: "right",
+      compactActions: true,
+      renderCell: (order) => (
+        <Link
+          href={`/${locale}/w/${warehouseId}/outbound/${order.orderId}/${stageSegment}`}
+          className="inline-flex min-h-9 items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs font-medium text-[var(--color-ink)] hover:border-[var(--color-accent)] hover:bg-[var(--color-surface-muted)]"
+        >
+          <span>{t("overview.openOrderAction")}</span>
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <section
           data-instant-scan="true"
+          aria-busy={submitting}
           className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] p-4 lg:col-span-2"
         >
           <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-[var(--color-ink)]">
             <ScanBarcode className="h-4 w-4 text-[var(--color-accent)]" aria-hidden="true" />
             <span>{t("overview.instantScanTitle")}</span>
           </h2>
-          <form onSubmit={handleScanSubmit} className="flex flex-col gap-2 sm:flex-row">
-            <input
-              type="text"
-              data-barcode-input="true"
-              value={scanCode}
-              onChange={(event) => {
-                setScanCode(event.target.value);
-                if (scanError) {
-                  setScanError(null);
-                }
-              }}
-              placeholder={t("overview.instantScanPlaceholder")}
-              aria-label={t("overview.instantScanTitle")}
-              className="min-h-11 flex-1 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]"
-            />
-            <Button type="submit" variant="primary" pending={submitting}>
-              {t("overview.instantScanButton")}
-            </Button>
-          </form>
+          <BarcodeScanInput
+            label={t("overview.instantScanTitle")}
+            placeholder={t("overview.instantScanPlaceholder")}
+            scanLabel={t("overview.instantScanButton")}
+            cameraLabel={t("overview.instantScanCamera")}
+            simulateLabel={t("overview.instantScanSimulate")}
+            matchedLabel={(code) => t("overview.instantScanMatched", { code })}
+            notFoundLabel={t("overview.instantScanErrorNotFound")}
+            options={scanOptions}
+            value={selectedOrderId}
+            onSelectId={(orderId) => {
+              setSelectedOrderId(orderId);
+              const matched = nextOrders.find((order) => order.orderId === orderId);
+              if (matched) {
+                void submitScanCode(matched.orderNumber);
+              }
+            }}
+            onRawScan={(rawCode) => {
+              void submitScanCode(rawCode);
+              return true;
+            }}
+          />
           {scanError ? (
             <p role="alert" className="mt-2 text-xs font-medium text-[var(--color-danger)]">
               {scanError}
@@ -455,60 +524,39 @@ function InstantScanStagePanel({
         <h2 className="mb-3 text-sm font-semibold text-[var(--color-ink)]">
           {t("overview.nextOrdersTitle")}
         </h2>
-        {nextOrders.length === 0 ? (
-          <EmptyState
-            title={t("overview.nextOrdersTitle")}
-            description={t("overview.nextOrdersEmpty")}
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead className="border-b border-[var(--color-border)] text-xs font-semibold uppercase tracking-wide text-[var(--color-ink-muted)]">
-                <tr>
-                  <th className="px-3 py-2">{t("overview.orderColumn")}</th>
-                  <th className="px-3 py-2">{t("overview.partnerColumn")}</th>
-                  <th className="px-3 py-2 text-right">{t("overview.linesColumn")}</th>
-                  {role === "loader" ? (
-                    <th className="px-3 py-2 text-right">{t("overview.parcelsColumn")}</th>
-                  ) : null}
-                  <th className="px-3 py-2">{t("overview.createdColumn")}</th>
-                  <th className="w-px whitespace-nowrap px-3 py-2 text-right" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--color-border)]">
-                {nextOrders.map((order) => (
-                  <tr key={order.orderId} className="hover:bg-[var(--color-surface-muted)]/60">
-                    <td className="px-3 py-2.5 font-medium text-[var(--color-ink)]">
-                      <span className="inline-flex items-center gap-1.5">
-                        <span>{order.orderNumber}</span>
-                        {order.isVip ? <StatusBadge variant="warning">VIP</StatusBadge> : null}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 text-[var(--color-ink-muted)]">
-                      {order.partnerName || "—"}
-                    </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums">{order.lineCount}</td>
-                    {role === "loader" ? (
-                      <td className="px-3 py-2.5 text-right tabular-nums">{order.parcelCount}</td>
-                    ) : null}
-                    <td className="px-3 py-2.5">
-                      <LocalTimestamp value={order.createdAt} />
-                    </td>
-                    <td className="w-px whitespace-nowrap px-3 py-2.5 text-right">
-                      <Link
-                        href={`/${locale}/w/${warehouseId}/outbound/${order.orderId}/${stageSegment}`}
-                        className="inline-flex min-h-9 items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs font-medium text-[var(--color-ink)] hover:border-[var(--color-accent)] hover:bg-[var(--color-surface-muted)]"
-                      >
-                        <span>{t("overview.openOrderAction")}</span>
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <DataTable
+          columns={orderColumns}
+          rows={nextOrders}
+          getRowKey={(order) => order.orderId}
+          emptyState={
+            <EmptyState
+              title={t("overview.nextOrdersTitle")}
+              description={t("overview.nextOrdersEmpty")}
+            />
+          }
+          renderMobileCard={(order) => (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--color-ink)]">
+                  <span>{order.orderNumber}</span>
+                  {order.isVip ? <StatusBadge variant="warning">VIP</StatusBadge> : null}
+                </span>
+                <LocalTimestamp value={order.createdAt} />
+              </div>
+              <p className="text-xs text-[var(--color-ink-muted)]">
+                {order.partnerName || "—"} · {t("overview.linesColumn")}: {order.lineCount}
+                {role === "loader" ? ` · ${t("overview.parcelsColumn")}: ${order.parcelCount}` : ""}
+              </p>
+              <Link
+                href={`/${locale}/w/${warehouseId}/outbound/${order.orderId}/${stageSegment}`}
+                className="inline-flex min-h-9 items-center gap-1 rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs font-medium text-[var(--color-ink)] hover:border-[var(--color-accent)] hover:bg-[var(--color-surface-muted)]"
+              >
+                <span>{t("overview.openOrderAction")}</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+          )}
+        />
       </section>
     </div>
   );

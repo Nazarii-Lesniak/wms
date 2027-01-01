@@ -233,20 +233,35 @@ export class AnalyticsReadRepository {
         created_at: Date;
       }>(sql`
         SELECT
-          o.id AS order_id,
-          o.order_number,
-          COALESCE(p.name, '') AS partner_name,
-          o.is_vip,
-          o.status,
-          (SELECT COUNT(*)::text FROM outbound_order_lines l WHERE l.warehouse_id = o.warehouse_id AND l.outbound_order_id = o.id) AS line_count,
-          (SELECT COUNT(*)::text FROM outbound_shipping_parcels sp WHERE sp.warehouse_id = o.warehouse_id AND sp.outbound_order_id = o.id AND sp.status = 'active') AS parcel_count,
-          o.created_at
-        FROM outbound_orders o
-        LEFT JOIN partners p ON p.warehouse_id = o.warehouse_id AND p.id = o.partner_id
-        WHERE o.warehouse_id = ${warehouseId}
-          AND o.status IN ('picked', 'checked', 'packed')
-        ORDER BY o.is_vip DESC, o.created_at ASC
-        LIMIT 30
+          ranked.order_id,
+          ranked.order_number,
+          ranked.partner_name,
+          ranked.is_vip,
+          ranked.status,
+          ranked.line_count,
+          ranked.parcel_count,
+          ranked.created_at
+        FROM (
+          SELECT
+            o.id AS order_id,
+            o.order_number,
+            COALESCE(p.name, '') AS partner_name,
+            o.is_vip,
+            o.status,
+            (SELECT COUNT(*)::text FROM outbound_order_lines l WHERE l.warehouse_id = o.warehouse_id AND l.outbound_order_id = o.id) AS line_count,
+            (SELECT COUNT(*)::text FROM outbound_shipping_parcels sp WHERE sp.warehouse_id = o.warehouse_id AND sp.outbound_order_id = o.id AND sp.status = 'active') AS parcel_count,
+            o.created_at,
+            ROW_NUMBER() OVER (
+              PARTITION BY o.status
+              ORDER BY o.is_vip DESC, o.created_at ASC
+            ) AS stage_rank
+          FROM outbound_orders o
+          LEFT JOIN partners p ON p.warehouse_id = o.warehouse_id AND p.id = o.partner_id
+          WHERE o.warehouse_id = ${warehouseId}
+            AND o.status IN ('picked', 'checked', 'packed')
+        ) ranked
+        WHERE ranked.stage_rank <= 5
+        ORDER BY ranked.is_vip DESC, ranked.created_at ASC
       `),
     ]);
 
