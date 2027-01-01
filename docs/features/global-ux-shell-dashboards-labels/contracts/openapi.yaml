@@ -1,0 +1,611 @@
+openapi: 3.1.0
+
+info:
+  title: Global UX, Workspace Shell, Role Dashboards & Label Printing API
+  version: 0.1.0
+  description: |
+    Derived interface contract for Step 14 (`global-ux-shell-dashboards-labels`) of RackLoop WMS.
+    Covers the extended Operational Overview projection (management shift activity, Checker/Packer/Loader
+    next-5 eligible orders queue + completed-today count, and strictly blind-redacted Inventory Auditor
+    view), role-gated Overview instant-scan resolution, structured multi-role ActiveWorkProviderPort
+    items, and Warehouse Settings metadata/creation authorization boundaries.
+
+    Transport & convention notes:
+    - Legal no-schema-change fast-lane skip for `data-model`: zero PostgreSQL schema migrations in Step 14;
+      all typed fields derive from existing live DDL (`src/shared/db/schema/*` and `migrations/*`).
+    - All flows are synchronous request-response (no message bus, webhooks, or async jobs; `events.md` N/A).
+    - Error responses use the repository's unified envelope `{ code, message, details? }` where `code` is one
+      of the 11 canonical `APP_ERROR_CODES` and `details.reason` carries neutral snake_case `module.error_name`.
+    - Client-side label PDF generation (`SCR-09`) reuses existing `/api/w/{warehouseId}/inbound/labels/metadata`
+      without adding new server endpoints.
+
+servers:
+  - url: https://wms.example.test
+    description: Production (Vercel Free)
+  - url: http://localhost:3000
+    description: Local development
+
+security:
+  - BearerAuth: []
+
+paths:
+  /api/w/{warehouseId}/analytics/overview:
+    get:
+      summary: Load role-adapted Operational Overview
+      description: |
+        Returns management shift activity, clickable stage counts, and 6 KPI aggregates for
+        `system_administrator` / `warehouse_manager`; role-specific queues (including next-5 eligible
+        orders and completed-today count for `checker`, `packer`, `loader`) for floor roles; and a
+        strictly blind-redacted recount summary for `inventory_auditor` (`US-06`, `US-07`, `AC-07`,
+        `AC-08`, `AC-10`).
+      operationId: getOperationalOverview
+      tags: [Overview]
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      responses:
+        "200":
+          description: Role-adapted Operational Overview payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationalOverviewResponse"
+              examples:
+                management:
+                  summary: Management overview with shift activity
+                  value:
+                    viewKind: management
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    activeRole: warehouse_manager
+                    isSandbox: true
+                    isOwner: true
+                    generatedAt: "2027-01-01T14:00:00.000Z"
+                    polling:
+                      enabled: true
+                      intervalMs: 9000
+                      idleTimeoutMs: 90000
+                    shiftActivity:
+                      activeFloorWorkerCount: 2
+                      activeCartCount: 1
+                      activeTaskCount: 3
+                    stockSummary:
+                      stockedActiveSkuCount: 18
+                      activeStorageBinCount: 13
+                      occupiedStorageBinCount: 1
+                      quarantineLotCount: 1
+                checkerFloor:
+                  summary: Checker floor overview with next-5 orders queue
+                  value:
+                    viewKind: floor
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    activeRole: checker
+                    isSandbox: true
+                    generatedAt: "2027-01-01T14:00:00.000Z"
+                    polling:
+                      enabled: true
+                      intervalMs: 9000
+                      idleTimeoutMs: 90000
+                    roleQueue:
+                      queueRole: checker
+                      pickedOrderCount: 2
+                      completedTodayCount: 4
+                      nextOrders:
+                        - orderId: "01940000-0000-7000-8000-000000000101"
+                          orderNumber: "OUT-0001"
+                          partnerName: "Rozetka"
+                          isVip: true
+                          status: picked
+                          lineCount: 4
+                          parcelCount: 0
+                          createdAt: "2027-01-01T11:16:00.000Z"
+                auditorRedacted:
+                  summary: Blind-redacted Inventory Auditor overview
+                  value:
+                    viewKind: auditor
+                    warehouseId: "01940000-0000-7000-8000-000000000001"
+                    activeRole: inventory_auditor
+                    isSandbox: true
+                    generatedAt: "2027-01-01T14:00:00.000Z"
+                    polling:
+                      enabled: true
+                      intervalMs: 9000
+                      idleTimeoutMs: 90000
+                    recountQueue:
+                      openBlindRecountCount: 2
+                      myInProgressRecountTaskId: null
+                      myInProgressRecountBinBarcode: null
+                      hasActiveWork: false
+                      assignedBins:
+                        - taskId: "01940000-0000-7000-8000-000000000201"
+                          binId: "01940000-0000-7000-8000-000000000301"
+                          binBarcode: "STG-01-01-1-A"
+                          pickSequence: 10
+                          status: open
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/w/{warehouseId}/analytics/overview/scan:
+    post:
+      summary: Resolve an Overview instant-scan barcode to an eligible floor execution screen
+      description: |
+        Role- and tenant-scoped scan lookup for `checker` (cart code or order number in `picked`
+        stage), `packer` (order number in `checked` stage), and `loader` (parcel barcode or order
+        number in `packed` stage). Never reveals orders from other warehouses (`US-07`, `AC-08`, `AC-09`).
+      operationId: resolveOverviewScanTarget
+      tags: [Overview]
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OverviewScanRequest"
+            example:
+              code: "OUT-0001"
+      responses:
+        "200":
+          description: Matched order navigation target for the caller's active role stage
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverviewScanResponse"
+              example:
+                matched: true
+                orderId: "01940000-0000-7000-8000-000000000101"
+                orderNumber: "OUT-0001"
+                targetStage: verify
+                redirectPath: "/w/01940000-0000-7000-8000-000000000001/outbound/01940000-0000-7000-8000-000000000101/verify"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/w/{warehouseId}/active-work:
+    get:
+      summary: List structured unfinished work items across other operational roles
+      description: |
+        Contract backing `ActiveWorkProviderPort.getActiveWorkForMember` (wired in
+        `src/instrumentation.ts`). Checks both active `in_progress` tasks (joined with human-readable
+        `bins.canonical_address` or `outbound_orders.order_number`) and non-empty virtual carts in one
+        transaction, excluding items belonging to the caller's current active role (`US-04`, `AC-05`).
+      operationId: getActiveWorkItems
+      tags: [WorkspaceShell]
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      responses:
+        "200":
+          description: Zero or more structured active-work items in other roles
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActiveWorkListResponse"
+              example:
+                items:
+                  - kind: recount_task
+                    owningRole: inventory_auditor
+                    taskId: "01940000-0000-7000-8000-000000000201"
+                    shortId: "01a2c0e3"
+                    binAddress: "AAA-01-01-1-A"
+                    resumePath: "/w/01940000-0000-7000-8000-000000000001/audit/recounts/01940000-0000-7000-8000-000000000201"
+                  - kind: virtual_cart
+                    owningRole: picker
+                    itemCount: 3
+                    resumePath: "/w/01940000-0000-7000-8000-000000000001/tasks"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/w/{warehouseId}/settings:
+    patch:
+      summary: Update warehouse name and optional address (System Administrator only)
+      description: |
+        Server Action contract (`updateWarehouseMetadataAction`). Restricted strictly to an active
+        `system_administrator` in the target warehouse (`US-05`, `AC-06`).
+      operationId: updateWarehouseMetadata
+      tags: [WarehouseSettings]
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateWarehouseMetadataRequest"
+            example:
+              name: "Kyiv Central Hub"
+              address: "Kyiv, 12 Industrial St."
+      responses:
+        "200":
+          description: Warehouse metadata updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseSummary"
+              example:
+                id: "01940000-0000-7000-8000-000000000001"
+                name: "Kyiv Central Hub"
+                address: "Kyiv, 12 Industrial St."
+                isSandbox: false
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/warehouses:
+    post:
+      summary: Create a new Custom Warehouse within the Account Holder's plan quota
+      description: |
+        Server Action contract (`createCustomWarehouseAction`). Available to any authenticated
+        Account Holder whose owned Custom Warehouse count is below the Free-tier quota (`< 1`),
+        regardless of their active operational role in another warehouse (`US-05`, `AC-06`).
+      operationId: createCustomWarehouse
+      tags: [WarehouseSettings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWarehouseRequest"
+            example:
+              name: "Lviv West Depot"
+              address: "Lviv, 4 Logistics Ave."
+      responses:
+        "201":
+          description: Custom Warehouse created and owner membership provisioned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarehouseSummary"
+              example:
+                id: "01940000-0000-7000-8000-000000000009"
+                name: "Lviv West Depot"
+                address: "Lviv, 4 Logistics Ave."
+                isSandbox: false
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/QuotaExceeded"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: SessionCookie
+
+  parameters:
+    WarehouseId:
+      name: warehouseId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    OperationalRole:
+      type: string
+      enum:
+        - system_administrator
+        - warehouse_manager
+        - wms_operator
+        - receiver
+        - picker
+        - checker
+        - packer
+        - loader
+        - inventory_auditor
+
+    ErrorEnvelope:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum:
+            - INSUFFICIENT_STOCK
+            - LOCATION_FROZEN
+            - TASK_ALREADY_CLAIMED
+            - QUOTA_EXCEEDED
+            - VALIDATION_ERROR
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - NOT_FOUND
+            - CONFLICT
+            - RATE_LIMITED
+            - INTERNAL_ERROR
+        message:
+          type: string
+        details:
+          type: object
+          properties:
+            reason:
+              type: string
+              pattern: "^[a-z_]+\\.[a-z_]+$"
+          additionalProperties: true
+
+    ShiftActivitySummary:
+      type: object
+      required: [activeFloorWorkerCount, activeCartCount, activeTaskCount]
+      properties:
+        activeFloorWorkerCount:
+          type: integer
+          minimum: 0
+        activeCartCount:
+          type: integer
+          minimum: 0
+        activeTaskCount:
+          type: integer
+          minimum: 0
+
+    FloorOrderQueueItem:
+      type: object
+      required: [orderId, orderNumber, partnerName, isVip, status, lineCount, parcelCount, createdAt]
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        orderNumber:
+          type: string
+          maxLength: 40
+        partnerName:
+          type: string
+          maxLength: 120
+        isVip:
+          type: boolean
+        status:
+          type: string
+          enum: [picked, checked, packed]
+        lineCount:
+          type: integer
+          minimum: 0
+        parcelCount:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+
+    AuditorAssignedBinItem:
+      type: object
+      required: [taskId, binId, binBarcode, pickSequence, status]
+      properties:
+        taskId:
+          type: string
+          format: uuid
+        binId:
+          type: string
+          format: uuid
+        binBarcode:
+          type: string
+          maxLength: 64
+        pickSequence:
+          type: integer
+        status:
+          type: string
+          enum: [open, in_progress]
+
+    OperationalOverviewResponse:
+      type: object
+      required: [viewKind, warehouseId, activeRole, isSandbox, generatedAt]
+      properties:
+        viewKind:
+          type: string
+          enum: [management, floor, auditor]
+        warehouseId:
+          type: string
+          format: uuid
+        activeRole:
+          $ref: "#/components/schemas/OperationalRole"
+        isSandbox:
+          type: boolean
+        generatedAt:
+          type: string
+          format: date-time
+        shiftActivity:
+          $ref: "#/components/schemas/ShiftActivitySummary"
+        roleQueue:
+          type: object
+          properties:
+            completedTodayCount:
+              type: integer
+              minimum: 0
+            nextOrders:
+              type: array
+              maxItems: 5
+              items:
+                $ref: "#/components/schemas/FloorOrderQueueItem"
+          additionalProperties: true
+        recountQueue:
+          type: object
+          properties:
+            openBlindRecountCount:
+              type: integer
+              minimum: 0
+            assignedBins:
+              type: array
+              maxItems: 5
+              items:
+                $ref: "#/components/schemas/AuditorAssignedBinItem"
+          additionalProperties: true
+
+    OverviewScanRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 64
+
+    OverviewScanResponse:
+      type: object
+      required: [matched, orderId, orderNumber, targetStage, redirectPath]
+      properties:
+        matched:
+          type: boolean
+          const: true
+        orderId:
+          type: string
+          format: uuid
+        orderNumber:
+          type: string
+          maxLength: 40
+        targetStage:
+          type: string
+          enum: [verify, pack, ship]
+        redirectPath:
+          type: string
+
+    ActiveWorkItem:
+      type: object
+      required: [kind, owningRole, resumePath]
+      properties:
+        kind:
+          type: string
+          enum: [pick_task, putback_task, putaway_task, recount_task, virtual_cart]
+        owningRole:
+          $ref: "#/components/schemas/OperationalRole"
+        taskId:
+          type: [string, "null"]
+          format: uuid
+        shortId:
+          type: [string, "null"]
+          maxLength: 8
+        orderNumber:
+          type: [string, "null"]
+          maxLength: 40
+        binAddress:
+          type: [string, "null"]
+          maxLength: 64
+        quantity:
+          type: [integer, "null"]
+          minimum: 1
+        itemCount:
+          type: [integer, "null"]
+          minimum: 1
+        resumePath:
+          type: string
+
+    ActiveWorkListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActiveWorkItem"
+
+    UpdateWarehouseMetadataRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        address:
+          type: [string, "null"]
+          maxLength: 255
+
+    CreateWarehouseRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        address:
+          type: [string, "null"]
+          maxLength: 255
+
+    WarehouseSummary:
+      type: object
+      required: [id, name, address, isSandbox]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 120
+        address:
+          type: [string, "null"]
+          maxLength: 255
+        isSandbox:
+          type: boolean
+
+  responses:
+    ValidationError:
+      description: Request payload failed schema or business validation
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            code: VALIDATION_ERROR
+            message: "Scan code is required."
+            details:
+              reason: "analytics.scan_code_empty"
+
+    Unauthorized:
+      description: Missing or expired authentication session
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            code: UNAUTHORIZED
+            message: "Authentication required."
+            details:
+              reason: "auth.session_required"
+
+    Forbidden:
+      description: Caller lacks warehouse membership or required active operational role
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            code: FORBIDDEN
+            message: "Active role System Administrator is required."
+            details:
+              reason: "warehouses.admin_role_required"
+
+    NotFound:
+      description: Resource does not exist in the caller's active warehouse or is ineligible for the current stage
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            code: NOT_FOUND
+            message: "No eligible order found for the scanned code."
+            details:
+              reason: "analytics.scan_target_not_found"
+
+    QuotaExceeded:
+      description: Account Holder reached the Free-tier Custom Warehouse ownership quota
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+          example:
+            code: QUOTA_EXCEEDED
+            message: "Custom warehouse quota reached."
+            details:
+              reason: "warehouses.custom_quota_exceeded"
