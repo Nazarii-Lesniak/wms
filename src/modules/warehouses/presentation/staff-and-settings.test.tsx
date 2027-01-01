@@ -149,4 +149,53 @@ describe("T15 & T17: staff invitations, solo Sandbox settings, and Danger Zone p
     expect(pickerHtml).not.toContain("Danger Zone");
     expect(pickerHtml).not.toContain("Timezone");
   });
+
+  it("preserves /settings on warehouse switch, locks metadata for non-admin, and enforces account-quota creation (AC-06)", () => {
+    const managerHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="UTC">
+        <WarehouseSettingsClient
+          locale="en"
+          warehouseId="wh-sbx-1"
+          initialName="Demo Warehouse"
+          initialAddress=""
+          isOwner
+          isSandbox
+          activeRole="warehouse_manager"
+          accessibleWarehouses={[
+            { id: "wh-sbx-1", name: "Demo Warehouse", isOwner: true, isSandbox: true },
+            { id: "wh-custom-2", name: "Lviv Depot", isOwner: false, isSandbox: false },
+          ]}
+          ownedCustomWarehouseCount={0}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(managerHtml).toContain('href="/en/w/wh-custom-2/settings"');
+    expect(managerHtml).toContain("Create Custom Warehouse");
+    expect(managerHtml).toContain(
+      "Switch to System Administrator to edit warehouse name and address.",
+    );
+
+    const quotaReachedHtml = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={enMessages} timeZone="UTC">
+        <WarehouseSettingsClient
+          locale="en"
+          warehouseId="wh-custom-1"
+          initialName="Kyiv Hub"
+          initialAddress="Kyiv"
+          isOwner
+          isSandbox={false}
+          activeRole="system_administrator"
+          accessibleWarehouses={[
+            { id: "wh-custom-1", name: "Kyiv Hub", isOwner: true, isSandbox: false },
+            { id: "wh-sbx-1", name: "Demo Warehouse", isOwner: true, isSandbox: true },
+          ]}
+          ownedCustomWarehouseCount={1}
+        />
+      </NextIntlClientProvider>,
+    );
+
+    expect(quotaReachedHtml).toContain('href="/en/w/wh-sbx-1/settings"');
+    expect(quotaReachedHtml).toContain('data-custom-quota-reached="true"');
+  });
 });

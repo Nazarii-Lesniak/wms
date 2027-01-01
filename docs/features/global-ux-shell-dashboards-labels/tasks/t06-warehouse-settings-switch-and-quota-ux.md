@@ -9,8 +9,8 @@ files_hint: ["src/modules/warehouses/presentation/warehouse-settings-client.tsx"
 owner: "Nazarii Lesniak"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T6 — Preserve /settings on warehouse switch and enforce Settings metadata/quota UX

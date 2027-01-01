@@ -104,7 +104,7 @@
         "messages/en/warehouses.json"
       ],
       "file": "docs/features/global-ux-shell-dashboards-labels/tasks/t06-warehouse-settings-switch-and-quota-ux.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T7",

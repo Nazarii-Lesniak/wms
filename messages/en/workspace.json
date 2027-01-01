@@ -79,6 +79,7 @@
   "warehouseSettings": {
     "title": "Warehouse settings",
     "switcherDescription": "Switch between accessible warehouses, open your Demo Warehouse, or create a custom warehouse.",
+    "customQuotaReachedHint": "Free-tier quota reached (1 custom warehouse owned). Upgrade or delete your existing custom warehouse to create another.",
     "currentWarehouseBadge": "Active",
     "metadataSection": "General details",
     "metadataDescription": "Warehouse name and optional physical address.",
