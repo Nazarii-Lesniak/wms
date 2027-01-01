@@ -32,10 +32,18 @@ export function FilterBar({
 }: FilterBarProps) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
+  const hasActiveState = activeFilterCount > 0 || searchValue.trim().length > 0;
+  const resetContent = (
+    <>
+      <span>{resetLabel}</span>
+      {activeFilterCount > 0 ? <span className="tabular-nums">({activeFilterCount})</span> : null}
+    </>
+  );
+
   return (
-    <div className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
-      <div className="flex flex-col gap-2 md:flex-row md:items-center">
-        <div className="relative flex-1">
+    <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
+      <div className="flex flex-col gap-2 md:flex-row md:items-end md:gap-3">
+        <div className="relative flex-1 md:basis-[40%] md:min-w-[220px] md:max-w-[45%]">
           <Search
             aria-hidden="true"
             className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--color-ink-muted)]"
@@ -48,6 +56,20 @@ export function FilterBar({
             aria-label={searchAriaLabel}
             className="min-h-11 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] pr-3 pl-9 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]"
           />
+        </div>
+
+        <div className="hidden min-w-0 flex-1 md:flex md:flex-wrap md:items-end md:gap-2">
+          {filters}
+          {hasActiveState ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={onReset}
+              className="shrink-0 whitespace-nowrap"
+            >
+              {resetContent}
+            </Button>
+          ) : null}
         </div>
 
         <div className="flex items-center gap-2 md:hidden">
@@ -103,20 +125,11 @@ export function FilterBar({
             </Dialog.Portal>
           </Dialog.Root>
 
-          {activeFilterCount > 0 ? (
+          {hasActiveState ? (
             <Button type="button" variant="ghost" onClick={onReset}>
-              {resetLabel}
+              {resetContent}
             </Button>
           ) : null}
-        </div>
-      </div>
-
-      <div className="hidden md:grid md:grid-cols-[repeat(auto-fit,minmax(160px,1fr))] md:items-end md:gap-3">
-        {filters}
-        <div className="flex items-end">
-          <Button type="button" variant="secondary" onClick={onReset} className="w-full md:w-auto">
-            {resetLabel}
-          </Button>
         </div>
       </div>
     </div>

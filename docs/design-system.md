@@ -81,6 +81,7 @@ updated_at: "2026-12-25"
 | `PublicFooter` | `src/shared/ui/public-footer.tsx:10` | default (`uk` / `en`) | Uncluttered bilingual footer linking to product overview, pricing, auth, and GitHub repo. |
 | `SimulatedUpgradeDialog` | `src/shared/ui/simulated-upgrade-dialog.tsx:29` | disclose (1-step) | Single-step portfolio concept-simulation Radix Dialog with zero payment inputs, full-width primary CTA, no Cancel button, and `>= 44 px` close button. |
 | `CommandPalette` | `src/shared/ui/command-palette.tsx:86` | empty query / filtered / empty match / dismissed | In-memory role-filtered Radix Dialog (`event.code === "KeyK"`), bilingual aliases, scanner-safe guard, focus trap & trigger restore. |
+| `LocalTimestamp` | `src/shared/ui/local-timestamp.tsx:62` | valid (`dd.mm.yyyy` + `HH:mm` + `UTC` tooltip) / null or invalid (`—`) | Hydration-safe browser-local two-line timestamp primitive with `tabular-nums` fixed width and exact ISO/UTC hover tooltip. |
 
 ## Interaction & writing conventions
 

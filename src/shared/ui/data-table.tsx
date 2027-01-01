@@ -1,10 +1,43 @@
-import type { ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 export interface DataTableColumn<TRow> {
   readonly key: string;
   readonly header: string;
   readonly align?: "left" | "right";
+  readonly compactActions?: boolean;
   readonly renderCell: (row: TRow) => ReactNode;
+}
+
+export interface DataTableActionButtonProps
+  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title" | "aria-label"> {
+  readonly label: string;
+  readonly variant?: "default" | "danger";
+  readonly children: ReactNode;
+}
+
+export function DataTableActionButton({
+  label,
+  variant = "default",
+  className = "",
+  children,
+  ...rest
+}: DataTableActionButtonProps) {
+  const variantClasses =
+    variant === "danger"
+      ? "text-[var(--color-danger)] hover:bg-[var(--color-danger-surface)]"
+      : "text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]";
+
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      className={`inline-flex min-h-9 min-w-9 items-center justify-center rounded-[var(--radius-sm)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-40 ${variantClasses} ${className}`}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
 }
 
 export interface DataTableProps<TRow> {
@@ -39,7 +72,7 @@ export function DataTable<TRow>({
                   scope="col"
                   className={`border-b border-[var(--color-border)] px-4 py-3 ${
                     column.align === "right" ? "text-right tabular-nums" : "text-left"
-                  }`}
+                  } ${column.compactActions ? "w-px whitespace-nowrap text-right" : ""}`}
                 >
                   {column.header}
                 </th>
@@ -54,7 +87,7 @@ export function DataTable<TRow>({
                     key={column.key}
                     className={`px-4 py-3 align-middle text-[var(--color-ink)] ${
                       column.align === "right" ? "text-right tabular-nums" : "text-left"
-                    }`}
+                    } ${column.compactActions ? "w-px whitespace-nowrap text-right" : ""}`}
                   >
                     {column.renderCell(row)}
                   </td>

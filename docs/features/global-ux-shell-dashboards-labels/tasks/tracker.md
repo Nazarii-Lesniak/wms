@@ -8,7 +8,7 @@
 
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
-| T1 | Add LocalTimestamp and standardize shared form, filter, modal, and table primitives | ui | Nazarii Lesniak | M | — | todo | — |
+| T1 | Add LocalTimestamp and standardize shared form, filter, modal, and table primitives | ui | Nazarii Lesniak | M | — | done | COMMIT |
 | T2 | Upgrade ConfirmDialog with permanent-delete autofocus and pre-check blocker support | ui | Nazarii Lesniak | S | — | todo | — |
 | T3 | Refactor ActiveWorkProviderPort to structured ActiveWorkItem[] and wire task + cart lookup | wiring | Nazarii Lesniak | M | — | todo | — |
 | T4 | Extend Operational Overview projections and add role-gated instant-scan lookup | app | Nazarii Lesniak | M | — | todo | — |

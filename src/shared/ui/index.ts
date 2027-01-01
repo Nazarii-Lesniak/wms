@@ -40,12 +40,29 @@ export {
   type DailyFlowChartPoint,
   type DailyFlowChartProps,
 } from "./daily-flow-chart";
-export { DataTable, type DataTableColumn, type DataTableProps } from "./data-table";
+export {
+  DataTable,
+  DataTableActionButton,
+  type DataTableActionButtonProps,
+  type DataTableColumn,
+  type DataTableProps,
+} from "./data-table";
 export { EmptyState, type EmptyStateProps } from "./empty-state";
 export { ErrorAlert, type ErrorAlertProps, type ErrorAlertVariant } from "./error-alert";
 export { FilterBar, type FilterBarProps } from "./filter-bar";
-export { FormDialog, type FormDialogProps } from "./form-dialog";
+export {
+  FormDialog,
+  type FormDialogProps,
+  formatFormDialogTitle,
+  isFormDialogSubmitDisabled,
+} from "./form-dialog";
 export { ImageUploadField, type ImageUploadFieldProps } from "./image-upload-field";
+export {
+  formatLocalTimestampParts,
+  LocalTimestamp,
+  type LocalTimestampParts,
+  type LocalTimestampProps,
+} from "./local-timestamp";
 export { MediaThumbnail, type MediaThumbnailProps } from "./media-thumbnail";
 export { MetricCard, type MetricCardProps, type MetricCardTone } from "./metric-card";
 export { PageSkeleton, type PageSkeletonProps } from "./page-skeleton";

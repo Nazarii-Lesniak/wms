@@ -9,8 +9,8 @@ files_hint: ["src/shared/ui/local-timestamp.tsx", "src/shared/ui/filter-bar.tsx"
 owner: "Nazarii Lesniak"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T1 — Add LocalTimestamp and standardize shared form, filter, modal, and table primitives
