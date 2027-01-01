@@ -184,12 +184,13 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
   it("surfaces pending role-clamped notice and clears it on next shell load (F-06)", async () => {
     const ports = buildPorts({
       activeWorkProvider: {
-        getActiveWorkForMember: vi.fn(async () => ({
-          kind: "cart" as const,
-          owningRole: "picker" as const,
-          summary: "2 items in cart",
-          resumePath: `/uk/w/${W1_ID}/outbound`,
-        })),
+        getActiveWorkForMember: vi.fn(async () => [
+          {
+            kind: "virtual_cart" as const,
+            owningRole: "picker" as const,
+            resumePath: `/w/${W1_ID}/tasks`,
+          },
+        ]),
       },
     });
     vi.mocked(ports.memberships.findByWarehouseAndUser).mockResolvedValueOnce({
@@ -210,7 +211,7 @@ describe("T9: warehouse lifecycle and shell context use cases", () => {
     if (context.ok) {
       expect(context.value.activeRole).toBe("receiver");
       expect(context.value.roleClamped).toBe(true);
-      expect(context.value.activeWorkBanner?.owningRole).toBe("picker");
+      expect(context.value.activeWorkBanner[0]?.owningRole).toBe("picker");
     }
     expect(ports.memberships.clearRoleClampedNotice).toHaveBeenCalledWith(W1_ID, U2_ID);
 

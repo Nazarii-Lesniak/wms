@@ -1,7 +1,7 @@
 import { type AppError, createAppError, err, ok, type Result } from "@/shared/errors";
 import { isValidUuid } from "@/shared/ids";
 import {
-  type ActiveWorkBannerPayload,
+  type ActiveWorkItem,
   canActivateRole,
   clampActiveRole,
   FREE_TIER_QUOTAS,
@@ -21,7 +21,7 @@ export interface WarehouseShellContext {
   readonly switchableRoles: readonly OperationalRole[];
   readonly activeRole: OperationalRole;
   readonly roleClamped: boolean;
-  readonly activeWorkBanner: ActiveWorkBannerPayload | null;
+  readonly activeWorkBanner: readonly ActiveWorkItem[];
   readonly seatsUsed: number;
   readonly seatsLimit: number;
   readonly accessibleWarehouses: readonly AccessibleWarehouseItem[];

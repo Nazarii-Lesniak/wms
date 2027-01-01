@@ -1,0 +1,159 @@
+{
+  "slug": "global-ux-shell-dashboards-labels",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Add LocalTimestamp and standardize shared form, filter, modal, and table primitives",
+      "layer": "ui",
+      "deps": [],
+      "acs": ["AC-01", "AC-02"],
+      "dod": "LocalTimestamp primitive is implemented in src/shared/ui/local-timestamp.tsx, exported in src/shared/ui/index.ts, and registered in docs/design-system.md; FilterBar, SelectField, TextField, TextAreaField, FormDialog, DataTable, and globals.css implement Block A rules (single-row filter + conditional Reset, ellipsis selects, unified disabled/lock, spinner-free numeric inputs with inner unit suffix, resize-none textarea, code-in-title dirty-state Save gating, compact icon-only Actions with View/dash, thin dark scrollbars); unit tests pass with zero regressions.",
+      "files_hint": [
+        "src/shared/ui/local-timestamp.tsx",
+        "src/shared/ui/filter-bar.tsx",
+        "src/shared/ui/select-field.tsx",
+        "src/shared/ui/text-field.tsx",
+        "src/shared/ui/text-area-field.tsx",
+        "src/shared/ui/form-dialog.tsx",
+        "src/shared/ui/data-table.tsx",
+        "src/shared/ui/index.ts",
+        "src/app/globals.css",
+        "docs/design-system.md"
+      ],
+      "file": "docs/features/global-ux-shell-dashboards-labels/tasks/t01-shared-ui-primitives-and-local-timestamp.md",
+      "status": "done"
+    },
+    {
+      "id": "T2",
+      "title": "Upgrade ConfirmDialog with permanent-delete autofocus and pre-check blocker support",
+      "layer": "ui",
+      "deps": [],
+      "acs": ["AC-03"],
+      "dod": "ConfirmDialog supports operational permanent-delete mode (red warning icon left, initial autofocus on Cancel, consequences + safe alternative copy, immediate pre-check blocker warning banner disabling destructive CTA + optional Deactivate instead action) while preserving opt-in hideCancel for Settings/Danger Zone; unit tests cover every SCR-04 state and pass.",
+      "files_hint": [
+        "src/shared/ui/confirm-dialog.tsx",
+        "src/shared/ui/confirm-dialog.test.tsx"
+      ],
+      "file": "docs/features/global-ux-shell-dashboards-labels/tasks/t02-confirm-dialog-precheck-and-autofocus.md",
+      "status": "done"
+    },
+    {
+      "id": "T3",
+      "title": "Refactor ActiveWorkProviderPort to structured ActiveWorkItem[] and wire task + cart lookup",
+      "layer": "wiring",
+      "deps": [],
+      "acs": ["AC-05"],
+      "dod": "ActiveWorkProviderPort returns readonly ActiveWorkItem[] (discriminated union for pick/putback/putaway/recount/virtual_cart) without raw English summary strings; src/instrumentation.ts queries both active in-progress task (joined with bins.canonical_address / outbound_orders.order_number) and non-empty virtual cart in one transaction; resolveActiveWorkBanner filters out activeRole; unit and wiring tests pass.",
+      "files_hint": [
+        "src/modules/warehouses/domain/active-work-port.ts",
+        "src/instrumentation.ts",
+        "src/modules/warehouses/service.ts",
+        "src/app/[locale]/w/[warehouseId]/layout.tsx"
+      ],
+      "file": "docs/features/global-ux-shell-dashboards-labels/tasks/t03-active-work-provider-multi-role-wiring.md",
+      "status": "done"
+    },
+    {
+      "id": "T4",
+      "title": "Extend Operational Overview projections and add role-gated instant-scan lookup",
+      "layer": "app",
+      "deps": [],
+      "acs": ["AC-07", "AC-08", "AC-09", "AC-10"],
+      "dod": "getOperationalOverview returns shiftActivity for management roles, nextOrders (limit 5) + completedTodayCount for checker/packer/loader, and strictly blind-redacted recountQueue + assignedBins (zero expected stock/SKU/discrepancy/short-pick fields) for inventory_auditor; POST /api/w/[warehouseId]/analytics/overview/scan resolves tenant- and stage-scoped cart/order/parcel barcodes and returns 400/403/404 as specified; unit and integration tests pass.",
+      "files_hint": [
+        "src/modules/analytics/domain/types.ts",
+        "src/modules/analytics/infrastructure/analytics-read-repository.ts",
+        "src/modules/analytics/application/analytics-use-cases.ts",
+        "src/modules/analytics/service.ts",
+        "src/app/api/w/[warehouseId]/analytics/overview/route.ts",
+        "src/app/api/w/[warehouseId]/analytics/overview/scan/route.ts"
+      ],
+      "file": "docs/features/global-ux-shell-dashboards-labels/tasks/t04-overview-projections-and-instant-scan-api.md",
+      "status": "done"
+    },
+    {
+      "id": "T5",
+      "title": "Align Workspace Shell header/sidebar and upgrade localized multi-role ActiveCartBanner",
+      "layer": "ui",
+      "deps": ["T1", "T3"],
+      "acs": ["AC-04", "AC-05"],
+      "dod": "WorkspaceShell aligns sidebar logo container height to Header height, places Warehouse: <Name> left in Header, widens and centers CommandPalette trigger, keeps Role Switcher right, and highlights active sidebar items including nested routes; ActiveCartBanner renders localized next-intl copy for 1 role or multi-role switch-and-resume chips/rows; messages/{uk,en}/shell.json updated and unit tests pass.",
+      "files_hint": [
+        "src/shared/ui/workspace-shell.tsx",
+        "src/shared/ui/active-cart-banner.tsx",
+        "src/shared/ui/command-palette.tsx",
+        "src/modules/warehouses/presentation/workspace-shell-client.tsx",
+        "messages/uk/shell.json",
+        "messages/en/shell.json"
+      ],
+      "file": "docs/features/global-ux-shell-dashboards-labels/tasks/t05-workspace-shell-alignment-and-multi-role-banner.md",
+      "status": "done"
+    },
+    {
+      "id": "T6",
+      "title": "Preserve /settings on warehouse switch and enforce Settings metadata/quota UX",
+      "layer": "ui",
+      "deps": [],
+      "acs": ["AC-06"],
+      "dod": "Switching warehouses from Warehouse Settings keeps the user on /[locale]/w/[newWarehouseId]/settings; warehouse name/address editing is enabled strictly for active system_administrator; + Create warehouse remains available to any Account Holder with ownedCustomWarehouseCount < 1 and displays a localized quota notice when reached; unit tests pass.",
+      "files_hint": [
+        "src/modules/warehouses/presentation/warehouse-settings-client.tsx",
+        "src/modules/warehouses/presentation/settings-posture.ts",
+        "src/modules/warehouses/presentation/staff-and-settings.test.tsx",
+        "messages/uk/warehouses.json",
+        "messages/en/warehouses.json"
+      ],
+      "file": "docs/features/global-ux-shell-dashboards-labels/tasks/t06-warehouse-settings-switch-and-quota-ux.md",
+      "status": "done"
+    },
+    {
+      "id": "T7",
+      "title": "Rebuild Operational Overview dashboards for all 9 roles and remove 9s copy",
+      "layer": "ui",
+      "deps": ["T1", "T4"],
+      "acs": ["AC-07", "AC-08", "AC-09", "AC-10"],
+      "dod": "OperationalOverviewClient renders warehouse context header without duplicate role badge, compact Online (updated just now) + manual refresh icon with zero 9s copy across messages/{uk,en}/, Management clickable Inbound/Outbound funnels + threshold exceptions + shift activity + 6 clickable KPI cards (Occupied Bins ratio & %), single Primary CTA for Operator/Picker (4-col Picker grid), Checker/Packer/Loader instant scan (direct navigation on match, inline localized error on failure) + next-5 queue + completed-today count, and blind-redacted Auditor view without orphan heading; unit tests pass.",
+      "files_hint": [
+        "src/modules/analytics/presentation/operational-overview-client.tsx",
+        "src/modules/analytics/presentation/operational-overview-client.test.tsx",
+        "messages/uk/analytics.json",
+        "messages/en/analytics.json",
+        "messages/uk/common.json",
+        "messages/en/common.json"
+      ],
+      "file": "docs/features/global-ux-shell-dashboards-labels/tasks/t07-operational-overview-nine-role-dashboards.md",
+      "status": "done"
+    },
+    {
+      "id": "T8",
+      "title": "Rebuild LabelPrintDialog, SVG preview, and PDF layout into 820px 2-column print tool",
+      "layer": "ui",
+      "deps": ["T1"],
+      "acs": ["AC-11", "AC-12"],
+      "dod": "LabelPrintDialog renders in a max-w-[820px] 2-column layout without double scrollbars, clean filters, Expiry date (dd.mm.yyyy), 8-10 unclipped rows, Select all (N), Selected: X / 50, deterministic 0-selected preview hint + disabled Download PDF/Print vs pre-selected 1 item from specific row, fixed SVG + PDF label layout (bold code, 1-2 line unwrapped name, barcode + human-readable text below, optional batch/expiry), high-contrast #FFFFFF Download PDF (selected: N) + adjacent window.print() button, and 50-label cap enforcement; unit tests pass.",
+      "files_hint": [
+        "src/shared/labels/label-print-dialog.tsx",
+        "src/shared/labels/barcode-svg.ts",
+        "src/shared/labels/pdf-generator.ts",
+        "messages/uk/inbound.json",
+        "messages/en/inbound.json"
+      ],
+      "file": "docs/features/global-ux-shell-dashboards-labels/tasks/t08-label-print-dialog-two-column-overhaul.md",
+      "status": "done"
+    },
+    {
+      "id": "T9",
+      "title": "Run bilingual parity, WCAG contrast, integration secrecy/scan, and desktop/mobile E2E verification",
+      "layer": "tests",
+      "deps": ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8"],
+      "acs": ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-07", "AC-08", "AC-09", "AC-10", "AC-11", "AC-12"],
+      "dod": "Zero 9s polling copy or UTC header badges remain in messages/{uk,en}/; messages-parity.test.ts, WCAG contrast tests, polling idle/visibility tests, integration secrecy/scan/settings tests, and Playwright desktop + mobile E2E covering SCR-01..SCR-09 all pass alongside pnpm typecheck, pnpm lint, and pnpm build.",
+      "files_hint": [
+        "tests/e2e/global-ux-shell-dashboards-labels.spec.ts",
+        "src/shared/i18n/messages-parity.test.ts"
+      ],
+      "file": "docs/features/global-ux-shell-dashboards-labels/tasks/t09-parity-secrecy-and-e2e-verification.md",
+      "status": "done"
+    }
+  ]
+}

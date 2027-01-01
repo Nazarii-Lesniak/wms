@@ -64,6 +64,7 @@ export function WarehouseSettingsClient({
 
   const posture = resolveSettingsPosture({ isOwner, activeRole });
   const existingSandbox = accessibleWarehouses.find((item) => item.isSandbox) ?? null;
+  const customQuotaReached = ownedCustomWarehouseCount >= FREE_TIER_QUOTAS.maxOwnedCustomWarehouses;
 
   async function handleLaunchSandbox() {
     if (sandboxLaunchPending) {
@@ -132,12 +133,19 @@ export function WarehouseSettingsClient({
       <SettingsSectionCard
         title={t("shell.warehouseSwitcher")}
         description={t("warehouseSettings.switcherDescription")}
+        footerGuidance={
+          customQuotaReached ? (
+            <span data-custom-quota-reached="true">
+              {t("warehouseSettings.customQuotaReachedHint")}
+            </span>
+          ) : undefined
+        }
         footerAction={
           <div className="flex flex-wrap items-center gap-2">
             {existingSandbox ? (
               existingSandbox.id !== warehouseId ? (
                 <Link
-                  href={`/${locale}/w/${existingSandbox.id}`}
+                  href={`/${locale}/w/${existingSandbox.id}/settings`}
                   className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-sm font-medium text-[var(--color-ink)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface-muted)]"
                 >
                   <Building2 className="h-4 w-4 shrink-0 text-[var(--color-accent)]" />
@@ -171,7 +179,7 @@ export function WarehouseSettingsClient({
             return (
               <Link
                 key={item.id}
-                href={`/${locale}/w/${item.id}`}
+                href={`/${locale}/w/${item.id}/settings`}
                 aria-current={isCurrent ? "page" : undefined}
                 className={`flex min-h-11 items-center justify-between gap-3 rounded-[var(--radius-md)] border px-3.5 py-2.5 text-sm transition-colors motion-reduce:transition-none ${
                   isCurrent
@@ -323,7 +331,7 @@ export function WarehouseSettingsClient({
         open={createDialogOpen}
         onOpenChange={setCreateDialogOpen}
         locale={locale}
-        capReached={ownedCustomWarehouseCount >= FREE_TIER_QUOTAS.maxOwnedCustomWarehouses}
+        capReached={customQuotaReached}
       />
 
       <Toast

@@ -71,12 +71,14 @@ export class AnalyticsReadRepository {
   async readOverviewData(warehouseId: string, userId: string, now: Date): Promise<OverviewRawData> {
     const db = getDatabase();
     const thirtyDaysAgo = startOfUtcCalendarDay(now, 29);
+    const startOfToday = startOfUtcCalendarDay(now, 0);
 
     const [
       stockSummary,
       storageBinsCountRes,
       cartItemCount,
       taskCountsRes,
+      shiftActivityRes,
       needsTargetBinRes,
       myActiveTaskRes,
       asnCountsRes,
@@ -86,6 +88,8 @@ export class AnalyticsReadRepository {
       shortageAlertsRes,
       pendingAdjRes,
       auditorTaskRes,
+      completedTodayRes,
+      nextFloorOrdersRes,
     ] = await Promise.all([
       getOverviewStockSummary(warehouseId),
       db.execute<{ cnt: string }>(sql`
@@ -103,6 +107,18 @@ export class AnalyticsReadRepository {
         WHERE warehouse_id = ${warehouseId}
           AND status IN ('open', 'in_progress', 'bound_pending')
         GROUP BY task_type, status
+      `),
+      db.execute<{
+        active_workers: string;
+        active_carts: string;
+        active_tasks: string;
+      }>(sql`
+        SELECT
+          COUNT(DISTINCT assigned_to_user_id) FILTER (WHERE status = 'in_progress' AND assigned_to_user_id IS NOT NULL)::text AS active_workers,
+          COUNT(DISTINCT assigned_to_user_id) FILTER (WHERE status = 'in_progress' AND assigned_to_user_id IS NOT NULL AND task_type IN ('pick', 'putback', 'putaway'))::text AS active_carts,
+          COUNT(*) FILTER (WHERE status = 'in_progress')::text AS active_tasks
+        FROM warehouse_tasks
+        WHERE warehouse_id = ${warehouseId}
       `),
       db.execute<{ cnt: string }>(sql`
         SELECT COUNT(*)::text AS cnt
@@ -181,15 +197,71 @@ export class AnalyticsReadRepository {
       db.execute<{
         id: string;
         status: string;
+        bin_id: string | null;
         bin_barcode: string | null;
+        pick_sequence: number | null;
       }>(sql`
-        SELECT wt.id, wt.status, b.canonical_address AS bin_barcode
+        SELECT wt.id, wt.status, wt.source_bin_id AS bin_id, b.canonical_address AS bin_barcode, b.pick_sequence
         FROM warehouse_tasks wt
         LEFT JOIN bins b ON b.warehouse_id = wt.warehouse_id AND b.id = wt.source_bin_id
         WHERE wt.warehouse_id = ${warehouseId}
           AND wt.task_type = 'blind_recount'
           AND wt.status IN ('open', 'in_progress')
           AND (wt.status = 'open' OR wt.assigned_to_user_id = ${userId})
+        ORDER BY CASE WHEN wt.status = 'in_progress' THEN 0 ELSE 1 END, b.pick_sequence ASC NULLS LAST, b.canonical_address ASC NULLS LAST
+      `),
+      db.execute<{
+        checked_today: string;
+        packed_today: string;
+        shipped_today: string;
+      }>(sql`
+        SELECT
+          COUNT(*) FILTER (WHERE checked_at >= ${startOfToday})::text AS checked_today,
+          COUNT(*) FILTER (WHERE packed_at >= ${startOfToday})::text AS packed_today,
+          COUNT(*) FILTER (WHERE shipped_at >= ${startOfToday})::text AS shipped_today
+        FROM outbound_orders
+        WHERE warehouse_id = ${warehouseId}
+      `),
+      db.execute<{
+        order_id: string;
+        order_number: string;
+        partner_name: string;
+        is_vip: boolean;
+        status: "picked" | "checked" | "packed";
+        line_count: string;
+        parcel_count: string;
+        created_at: Date;
+      }>(sql`
+        SELECT
+          ranked.order_id,
+          ranked.order_number,
+          ranked.partner_name,
+          ranked.is_vip,
+          ranked.status,
+          ranked.line_count,
+          ranked.parcel_count,
+          ranked.created_at
+        FROM (
+          SELECT
+            o.id AS order_id,
+            o.order_number,
+            COALESCE(p.name, '') AS partner_name,
+            o.is_vip,
+            o.status,
+            (SELECT COUNT(*)::text FROM outbound_order_lines l WHERE l.warehouse_id = o.warehouse_id AND l.outbound_order_id = o.id) AS line_count,
+            (SELECT COUNT(*)::text FROM outbound_shipping_parcels sp WHERE sp.warehouse_id = o.warehouse_id AND sp.outbound_order_id = o.id AND sp.status = 'active') AS parcel_count,
+            o.created_at,
+            ROW_NUMBER() OVER (
+              PARTITION BY o.status
+              ORDER BY o.is_vip DESC, o.created_at ASC
+            ) AS stage_rank
+          FROM outbound_orders o
+          LEFT JOIN partners p ON p.warehouse_id = o.warehouse_id AND p.id = o.partner_id
+          WHERE o.warehouse_id = ${warehouseId}
+            AND o.status IN ('picked', 'checked', 'packed')
+        ) ranked
+        WHERE ranked.stage_rank <= 5
+        ORDER BY ranked.is_vip DESC, ranked.created_at ASC
       `),
     ]);
 
@@ -230,8 +302,25 @@ export class AnalyticsReadRepository {
     const myRecounts = auditorTaskRes.rows.filter((r) => r.status === "in_progress");
     const myActiveTask = myActiveTaskRes.rows[0] ?? null;
 
+    const mapFloorOrder = (row: (typeof nextFloorOrdersRes.rows)[number]) => ({
+      orderId: row.order_id,
+      orderNumber: row.order_number,
+      partnerName: row.partner_name,
+      isVip: Boolean(row.is_vip),
+      status: row.status,
+      lineCount: Number(row.line_count),
+      parcelCount: Number(row.parcel_count),
+      createdAt:
+        row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+    });
+
     return {
       activeTaskCounts: taskCounts,
+      shiftActivity: {
+        activeFloorWorkerCount: Number(shiftActivityRes.rows[0]?.active_workers ?? 0),
+        activeCartCount: Number(shiftActivityRes.rows[0]?.active_carts ?? 0),
+        activeTaskCount: Number(shiftActivityRes.rows[0]?.active_tasks ?? 0),
+      },
       asnProgressCounts: {
         draft: asnMap.get("draft") ?? 0,
         expected: asnMap.get("expected") ?? 0,
@@ -289,6 +378,21 @@ export class AnalyticsReadRepository {
         pickedOrdersAwaitingCheck: outboundMap.get("picked") ?? 0,
         checkedOrdersAwaitingPack: outboundMap.get("checked") ?? 0,
         packedOrdersAwaitingLoad: outboundMap.get("packed") ?? 0,
+        checkerCompletedTodayCount: Number(completedTodayRes.rows[0]?.checked_today ?? 0),
+        packerCompletedTodayCount: Number(completedTodayRes.rows[0]?.packed_today ?? 0),
+        loaderCompletedTodayCount: Number(completedTodayRes.rows[0]?.shipped_today ?? 0),
+        nextPickedOrders: nextFloorOrdersRes.rows
+          .filter((row) => row.status === "picked")
+          .slice(0, 5)
+          .map(mapFloorOrder),
+        nextCheckedOrders: nextFloorOrdersRes.rows
+          .filter((row) => row.status === "checked")
+          .slice(0, 5)
+          .map(mapFloorOrder),
+        nextPackedOrders: nextFloorOrdersRes.rows
+          .filter((row) => row.status === "packed")
+          .slice(0, 5)
+          .map(mapFloorOrder),
       },
       activeTaskOrCart: {
         hasActiveWork: myActiveTask !== null || cartItemCount > 0,
@@ -302,8 +406,67 @@ export class AnalyticsReadRepository {
         myInProgressRecountTaskId: myRecounts[0]?.id ?? null,
         myInProgressRecountBinBarcode: myRecounts[0]?.bin_barcode ?? null,
         hasActiveWork: myRecounts.length > 0,
+        assignedBins: auditorTaskRes.rows
+          .filter((row) => row.bin_id && row.bin_barcode)
+          .slice(0, 5)
+          .map((row) => ({
+            taskId: row.id,
+            binId: row.bin_id as string,
+            binBarcode: row.bin_barcode as string,
+            pickSequence: row.pick_sequence ?? null,
+            status: row.status === "in_progress" ? ("in_progress" as const) : ("open" as const),
+          })),
       },
     };
+  }
+
+  async findOverviewScanTarget(input: {
+    readonly warehouseId: string;
+    readonly role: "checker" | "packer" | "loader";
+    readonly code: string;
+  }): Promise<{ readonly orderId: string; readonly orderNumber: string } | null> {
+    const db = getDatabase();
+    const expectedStatus =
+      input.role === "checker" ? "picked" : input.role === "packer" ? "checked" : "packed";
+    const normalizedCode = input.code.trim().toUpperCase();
+
+    if (input.role === "loader") {
+      const res = await db.execute<{ id: string; order_number: string }>(sql`
+        SELECT o.id, o.order_number
+        FROM outbound_orders o
+        WHERE o.warehouse_id = ${input.warehouseId}
+          AND o.status = ${expectedStatus}
+          AND (
+            UPPER(o.order_number) = ${normalizedCode}
+            OR UPPER(o.id::text) = ${normalizedCode}
+            OR EXISTS (
+              SELECT 1
+              FROM outbound_shipping_parcels sp
+              WHERE sp.warehouse_id = o.warehouse_id
+                AND sp.outbound_order_id = o.id
+                AND sp.status = 'active'
+                AND UPPER(sp.parcel_barcode) = ${normalizedCode}
+            )
+          )
+        LIMIT 1
+      `);
+      const row = res.rows[0];
+      return row ? { orderId: row.id, orderNumber: row.order_number } : null;
+    }
+
+    const res = await db.execute<{ id: string; order_number: string }>(sql`
+      SELECT o.id, o.order_number
+      FROM outbound_orders o
+      WHERE o.warehouse_id = ${input.warehouseId}
+        AND o.status = ${expectedStatus}
+        AND (
+          UPPER(o.order_number) = ${normalizedCode}
+          OR UPPER(o.id::text) = ${normalizedCode}
+        )
+      LIMIT 1
+    `);
+    const row = res.rows[0];
+    return row ? { orderId: row.id, orderNumber: row.order_number } : null;
   }
 
   async readDashboardData(input: {

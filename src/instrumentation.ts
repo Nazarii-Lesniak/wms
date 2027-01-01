@@ -1,3 +1,4 @@
+import { and, eq } from "drizzle-orm";
 import { setAnalyticsBalanceViewLogger } from "@/modules/analytics";
 import {
   inspectActiveAuditBlockersInTx,
@@ -44,7 +45,9 @@ import {
   syncTasksAfterSoftFreezeInTx,
 } from "@/modules/tasks";
 import { setBinOccupancyProvider, setInventoryFreezeRedirectProvider } from "@/modules/topology";
-import { setActiveWorkProvider } from "@/modules/warehouses";
+import { type ActiveWorkItem, setActiveWorkProvider } from "@/modules/warehouses";
+import { outboundOrders } from "@/shared/db/schema/outbound";
+import { bins } from "@/shared/db/schema/topology";
 import { type DatabaseTransaction, withTransaction } from "@/shared/db/transaction";
 
 import {
@@ -207,49 +210,105 @@ export function registerWorkspaceCrossModuleProviders(): void {
   setActiveWorkProvider({
     getActiveWorkForMember: async (userId, warehouseId) => {
       return withTransaction(async (tx) => {
-        const activeTask = await findActiveTaskForWorkerInTx(tx, warehouseId, userId);
+        const [activeTask, hasCart] = await Promise.all([
+          findActiveTaskForWorkerInTx(tx, warehouseId, userId),
+          hasNonEmptyVirtualCartInTx(tx, warehouseId, userId),
+        ]);
+
+        const items: ActiveWorkItem[] = [];
+
         if (activeTask) {
+          const shortId = activeTask.id.slice(0, 8);
           if (activeTask.taskType === "pick" && activeTask.outboundOrderId) {
-            return {
-              kind: "task",
+            const [orderRow] = await tx
+              .select({ orderNumber: outboundOrders.orderNumber })
+              .from(outboundOrders)
+              .where(
+                and(
+                  eq(outboundOrders.warehouseId, warehouseId),
+                  eq(outboundOrders.id, activeTask.outboundOrderId),
+                ),
+              )
+              .limit(1);
+            items.push({
+              kind: "pick_task",
               owningRole: "picker",
-              summary: `Picking order ${activeTask.outboundOrderId.slice(0, 8)}`,
+              taskId: activeTask.id,
+              orderNumber: orderRow?.orderNumber ?? null,
+              shortId,
               resumePath: `/w/${warehouseId}/outbound/${activeTask.outboundOrderId}/pick`,
-            };
-          }
-          if (activeTask.taskType === "putback") {
-            return {
-              kind: "task",
+            });
+          } else if (activeTask.taskType === "putback") {
+            const targetBinId = activeTask.targetBinId ?? activeTask.sourceBinId;
+            const binRow = targetBinId
+              ? (
+                  await tx
+                    .select({ canonicalAddress: bins.canonicalAddress })
+                    .from(bins)
+                    .where(and(eq(bins.warehouseId, warehouseId), eq(bins.id, targetBinId)))
+                    .limit(1)
+                )[0]
+              : undefined;
+            items.push({
+              kind: "putback_task",
               owningRole: "picker",
-              summary: `Putback task ${activeTask.id.slice(0, 8)} (${activeTask.quantity} units)`,
+              taskId: activeTask.id,
+              binAddress: binRow?.canonicalAddress ?? null,
+              quantity: activeTask.quantity,
+              shortId,
               resumePath: `/w/${warehouseId}/tasks/${activeTask.id}/putback`,
-            };
-          }
-          if (activeTask.taskType === "blind_recount") {
-            return {
-              kind: "task",
+            });
+          } else if (activeTask.taskType === "blind_recount") {
+            const recountBinId = activeTask.sourceBinId ?? activeTask.targetBinId;
+            const binRow = recountBinId
+              ? (
+                  await tx
+                    .select({ canonicalAddress: bins.canonicalAddress })
+                    .from(bins)
+                    .where(and(eq(bins.warehouseId, warehouseId), eq(bins.id, recountBinId)))
+                    .limit(1)
+                )[0]
+              : undefined;
+            items.push({
+              kind: "recount_task",
               owningRole: "inventory_auditor",
-              summary: `Blind recount task ${activeTask.id.slice(0, 8)}`,
+              taskId: activeTask.id,
+              binAddress: binRow?.canonicalAddress ?? null,
+              shortId,
               resumePath: `/w/${warehouseId}/audit/recounts/${activeTask.id}`,
-            };
+            });
+          } else {
+            const putawayBinId = activeTask.targetBinId ?? activeTask.sourceBinId;
+            const binRow = putawayBinId
+              ? (
+                  await tx
+                    .select({ canonicalAddress: bins.canonicalAddress })
+                    .from(bins)
+                    .where(and(eq(bins.warehouseId, warehouseId), eq(bins.id, putawayBinId)))
+                    .limit(1)
+                )[0]
+              : undefined;
+            items.push({
+              kind: "putaway_task",
+              owningRole: "picker",
+              taskId: activeTask.id,
+              binAddress: binRow?.canonicalAddress ?? null,
+              quantity: activeTask.quantity,
+              shortId,
+              resumePath: `/w/${warehouseId}/tasks/${activeTask.id}`,
+            });
           }
-          return {
-            kind: "task",
-            owningRole: "picker",
-            summary: `Putaway task ${activeTask.id.slice(0, 8)} (${activeTask.quantity} units)`,
-            resumePath: `/w/${warehouseId}/tasks/${activeTask.id}`,
-          };
         }
-        const hasCart = await hasNonEmptyVirtualCartInTx(tx, warehouseId, userId);
-        if (hasCart) {
-          return {
-            kind: "cart",
+
+        if (hasCart && !items.some((item) => item.owningRole === "picker")) {
+          items.push({
+            kind: "virtual_cart",
             owningRole: "picker",
-            summary: "Active stock in virtual cart",
             resumePath: `/w/${warehouseId}/tasks`,
-          };
+          });
         }
-        return null;
+
+        return items;
       });
     },
     hasActiveWorkInTx: async (transaction, warehouseId, userId) => {

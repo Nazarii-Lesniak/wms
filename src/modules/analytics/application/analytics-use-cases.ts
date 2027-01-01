@@ -6,6 +6,9 @@ import {
   type AuditorOverviewResponse,
   analyticsManagementRoleRequiredError,
   analyticsRefreshCooldownActiveError,
+  analyticsScanCodeEmptyError,
+  analyticsScanRoleNotAllowedError,
+  analyticsScanTargetNotFoundError,
   buildContinuousDailyFlowSeries,
   computeAbcClassification,
   computeCycleCountAccuracy,
@@ -18,6 +21,8 @@ import {
   type NavigationShortcut,
   type OperationalOverviewResponse,
   type OverviewPollingConfig,
+  type OverviewScanResponse,
+  type OverviewScanStage,
   parseDashboardFilters,
   pickDefaultBaseUom,
   splitDeadStockLots,
@@ -124,6 +129,8 @@ function buildFloorQueueAndShortcuts(
         roleQueue: {
           queueRole: "checker",
           pickedOrderCount: raw.pickedOrdersAwaitingCheck,
+          completedTodayCount: raw.checkerCompletedTodayCount,
+          nextOrders: raw.nextPickedOrders.slice(0, 5),
         },
         shortcuts: [...activeShortcut, { key: "check_orders", href: `/w/${warehouseId}/outbound` }],
       };
@@ -132,6 +139,8 @@ function buildFloorQueueAndShortcuts(
         roleQueue: {
           queueRole: "packer",
           checkedOrderCount: raw.checkedOrdersAwaitingPack,
+          completedTodayCount: raw.packerCompletedTodayCount,
+          nextOrders: raw.nextCheckedOrders.slice(0, 5),
         },
         shortcuts: [...activeShortcut, { key: "pack_orders", href: `/w/${warehouseId}/outbound` }],
       };
@@ -140,6 +149,8 @@ function buildFloorQueueAndShortcuts(
         roleQueue: {
           queueRole: "loader",
           packedOrderCount: raw.packedOrdersAwaitingLoad,
+          completedTodayCount: raw.loaderCompletedTodayCount,
+          nextOrders: raw.nextPackedOrders.slice(0, 5),
         },
         shortcuts: [...activeShortcut, { key: "load_orders", href: `/w/${warehouseId}/outbound` }],
       };
@@ -180,6 +191,7 @@ export function createAnalyticsUseCases(ports: AnalyticsPorts) {
             myInProgressRecountTaskId: raw.auditorQueues.myInProgressRecountTaskId,
             myInProgressRecountBinBarcode: raw.auditorQueues.myInProgressRecountBinBarcode,
             hasActiveWork: raw.auditorQueues.hasActiveWork,
+            assignedBins: raw.auditorQueues.assignedBins.slice(0, 5),
           },
           shortcuts: [{ key: "open_recount_queue", href: `/w/${warehouseId}/audit?tab=recounts` }],
         };
@@ -228,6 +240,7 @@ export function createAnalyticsUseCases(ports: AnalyticsPorts) {
           isOwner: membership.isOwner,
           generatedAt: now.toISOString(),
           polling: OVERVIEW_POLLING_CONFIG,
+          shiftActivity: raw.shiftActivity,
           taskCounts: {
             byTypeAndStatus: raw.activeTaskCounts,
             totalOpenCount,
@@ -288,6 +301,62 @@ export function createAnalyticsUseCases(ports: AnalyticsPorts) {
         shortcuts,
       };
       return ok(response);
+    },
+
+    async resolveOverviewScanTarget(
+      warehouseId: string,
+      userId: string,
+      rawCode: unknown,
+    ): Promise<Result<OverviewScanResponse, AppError>> {
+      if (!isValidUuid(userId)) {
+        return err(createAppError("UNAUTHORIZED", "Authentication required."));
+      }
+      if (!isValidUuid(warehouseId)) {
+        return err(createAppError("NOT_FOUND", "Warehouse not found."));
+      }
+
+      const code = typeof rawCode === "string" ? rawCode.trim() : "";
+      if (code.length === 0 || code.length > 64) {
+        return err(analyticsScanCodeEmptyError());
+      }
+
+      const membership = await ports.findMembership(warehouseId, userId);
+      if (!membership) {
+        return err(createAppError("NOT_FOUND", "Warehouse not found."));
+      }
+
+      if (
+        membership.activeRole !== "checker" &&
+        membership.activeRole !== "packer" &&
+        membership.activeRole !== "loader"
+      ) {
+        return err(analyticsScanRoleNotAllowedError());
+      }
+
+      const matched = await ports.findOverviewScanTarget({
+        warehouseId,
+        role: membership.activeRole,
+        code,
+      });
+
+      if (!matched) {
+        return err(analyticsScanTargetNotFoundError());
+      }
+
+      const targetStage: OverviewScanStage =
+        membership.activeRole === "checker"
+          ? "verify"
+          : membership.activeRole === "packer"
+            ? "pack"
+            : "ship";
+
+      return ok({
+        matched: true,
+        orderId: matched.orderId,
+        orderNumber: matched.orderNumber,
+        targetStage,
+        redirectPath: `/w/${warehouseId}/outbound/${matched.orderId}/${targetStage}`,
+      });
     },
 
     async getAnalyticalDashboard(

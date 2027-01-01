@@ -30,6 +30,11 @@ function makePorts(
     ]),
     readOverviewData: vi.fn().mockResolvedValue({
       activeTaskCounts: [{ taskType: "putaway", status: "open", count: 2 }],
+      shiftActivity: {
+        activeFloorWorkerCount: 1,
+        activeCartCount: 1,
+        activeTaskCount: 1,
+      },
       asnProgressCounts: {
         draft: 0,
         expected: 1,
@@ -82,6 +87,12 @@ function makePorts(
         pickedOrdersAwaitingCheck: 0,
         checkedOrdersAwaitingPack: 1,
         packedOrdersAwaitingLoad: 1,
+        checkerCompletedTodayCount: 0,
+        packerCompletedTodayCount: 0,
+        loaderCompletedTodayCount: 0,
+        nextPickedOrders: [],
+        nextCheckedOrders: [],
+        nextPackedOrders: [],
       },
       activeTaskOrCart: {
         hasActiveWork: true,
@@ -95,8 +106,10 @@ function makePorts(
         myInProgressRecountTaskId: "task-recount-1",
         myInProgressRecountBinBarcode: "STG-01-01-1-A",
         hasActiveWork: true,
+        assignedBins: [],
       },
     }),
+    findOverviewScanTarget: vi.fn().mockResolvedValue(null),
     consumeManualRefreshCooldown: vi.fn().mockResolvedValue({
       allowed: true,
       retryAfterSeconds: 0,

@@ -38,7 +38,7 @@ import {
   type PostLoginLandingResult,
 } from "./application/warehouse-lifecycle";
 import {
-  type ActiveWorkBannerPayload,
+  type ActiveWorkItem,
   type ActiveWorkProviderPort,
   FLOOR_GUIDE_CHAPTER_IDS,
   FREE_TIER_QUOTAS,
@@ -72,7 +72,7 @@ import { WarehouseRepository } from "./infrastructure/warehouse-repository";
 
 export type {
   AccessibleWarehouseItem,
-  ActiveWorkBannerPayload,
+  ActiveWorkItem,
   ActiveWorkProviderPort,
   GlossaryTermId,
   GuideChapterId,

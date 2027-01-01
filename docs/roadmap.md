@@ -1,6 +1,6 @@
 ---
 status: living
-updated_at: "2026-12-29"
+updated_at: "2027-01-01"
 ---
 
 # Roadmap — wms
@@ -32,12 +32,13 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 | 11 | Per-domain locale split (`messages/{en,uk}/<domain>.json`), full bilingual copy & terminology audit, decorative badge cleanup, `CONTEXT.md` UI-label sync & test updates — [`locale-domains-copy-audit`](features/locale-domains-copy-audit/spec.md) | `docs/features/locale-domains-copy-audit/idea-brief.md` `## 2. Problem`, `## 5. Out of scope` | S | shipped |
 | 12 | Bilingual portfolio README (`README.md` EN root + `docs/readme/README.uk.md` UK subfolder + theme-adaptive screenshots + MIT license), adaptive cross-platform favicons & web app manifest, and repository hygiene (`.nvmrc`, `.gitattributes`, `.gitignore`, `package.json` metadata) — [`portfolio-readme-favicons`](features/portfolio-readme-favicons/spec.md) | `docs/features/portfolio-readme-favicons/spec.md` | XS | shipped |
 | 13 | UI/UX visual overhaul, settings & per-warehouse timezone retirement, independent-scroll workspace shell, modal/Topology/Inventory ergonomics, recount label cleanup, and bilingual searchable `WMS Glossary` + role-scoped `System Guide` — [`ui-ux-overhaul-and-guide`](features/ui-ux-overhaul-and-guide/spec.md) | `docs/features/ui-ux-overhaul-and-guide/idea-brief.md` `## 1. Raw idea`, `## 5. Out of scope`, `## 7. Recommendation` | L | shipped |
+| 14 | Global UX patterns, workspace shell, role dashboards & barcode label printing (Blocks A, B, C, F: single-row filter bars, `<select>` truncation, disabled/dirty-state forms, modal geometry, compact icon-only actions, browser-local `dd.mm.yyyy` timestamps with `UTC` tooltip, Header/Sidebar height sync & warehouse name move, multi-role localized `ActiveWorkProviderPort`, `/settings` switch retention & account-quota `+ Create warehouse`, 9-role dashboards without `9s` copy, and 820px 2-column label printing with 0-selected state) — [`global-ux-shell-dashboards-labels`](features/global-ux-shell-dashboards-labels/spec.md) | `docs/features/ux-audit-and-sandbox-overhaul/idea-brief.md` `## 5. Out of scope`, `## 7. Recommendation` | L | shipped |
+| 15 | Operational modules UX, targeted schema & RBAC upgrades (Blocks D, E, G, H, I, J, K: paired SQL migrations for `partners.tax_id`, `partners.delivery_note`, and `outbound_orders.desired_ship_date`; `warehouse_manager` outbound order prep with Supervisor-only VIP; read-side confirmation pre-checks; Topology/Bin modals & detail page; SKU Catalog/Categories/Packaging/Partners overhaul; persistent Inventory & Cycle Counts tabs; Ledger date-range filter & `inventory_auditor`-safe CSV export; Putaway Rule priority reorder; Dock Receiving, 3-step Picking Terminal, Exception Resolution & prioritized Task Queue) — `operational-modules-ux-schema-rbac` | `docs/features/ux-audit-and-sandbox-overhaul/idea-brief.md` `## 5. Out of scope`, `## 7. Recommendation` | L | idea |
+| 16 | Clean-start Ukrainian Demo Warehouse seed redesign (Block L: zero pre-claimed `in_progress` tasks, empty user cart, zero blocking bin collisions, independent open queues for every operational role with varied multi-line ~2/~8/~15-line documents, 3-month historical ledger for Analytics, realistic Ukrainian brands & electronics spanning `>= 2` `Base UoM` families, and locale-aware `uk`/`en` zone/category/campaign names) — `sandbox-ukrainian-clean-seed` | `docs/features/ux-audit-and-sandbox-overhaul/idea-brief.md` `## 5. Out of scope`, `## 7. Recommendation` | M | idea |
 
 ## Not yet specified
 
-| Area | What we'd have to learn | Blocks | How it gets sharpened |
-|---|---|:---:|---|
-| Public landing page, simulated Pricing tier & visual brand polish | Final `uk`/`en` marketing copy (D4), simulated `$0` Free vs. `$19.99` Paid Pricing upgrade UX, global search scope, and applying locked `RackLoop` brand tokens/fonts/3D isometric box-loop logo from `docs/design-system.md` | 10 | `/sdd:specify` for Step 10 using the locked brand canon in `docs/design-system.md` |
+None — all planned steps (Steps 14–16) are formulated and sized.
 
 ## Out of scope
 
@@ -47,12 +48,11 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 - Mandatory nested LPN container hierarchies (`Pallet -> Box -> SKU`) and partner returnable-tare debt tracking — stock sits directly in bins and moves via virtual transit locations.
 - 3PL multi-depositor (`Owner`) accounting/tariffs, standalone Customer Returns (RMA) documents, and automatic child-backorder document splitting — explicitly cut to keep solo MVP state machines clean.
 - Mandatory signup email verification gates, outbound transactional email servers, persistent WebSocket/SSE notification inboxes, offline IndexedDB sync engines, multi-photo damage galleries, custom dynamic RBAC matrix builders, piece-rate payroll billing, separate DB projects per warehouse, strict SPA Feature-Sliced Design (FSD), hover-flyout sidebars, and WebGL/Three.js 3D scenes — violate `$0` hosting limits or rejected architectural/UX patterns (`docs/idea-brief.md` `## 5. Out of scope`).
+- Restoring `warehouses.timezone` in PostgreSQL, granting `wms_operator` VIP priority authority, restricting account-level `+ Create warehouse` inside Warehouse Settings to `system_administrator`, or generating oversized 150-line Sandbox Seed documents (`docs/features/ux-audit-and-sandbox-overhaul/idea-brief.md` `## 5. Out of scope`).
 
 ## Open decisions
 
-| # | Question | Type | Owner | Blocks |
-|---|---|:---:|:---:|:---:|
-| D4 | What final Ukrainian (`uk`) and English (`en`) marketing copy and feature comparison matrix belong on the Landing Page and simulated `$0` Free vs. `$19.99` Paid Pricing page? | grilling | human | 10 |
+None — all consequential decisions for Steps 14–16 are locked in `docs/features/ux-audit-and-sandbox-overhaul/idea-brief.md`.
 
 ## Decisions so far
 
@@ -65,6 +65,7 @@ A technical evaluator or small manual-rack warehouse team can run a full, biling
 - Barcode label printing (Open Decision D2) resolved as non-blocking, on-demand client-side vector Code128/QR preview and exact-dimension PDF generation supporting thermal presets (`58x40 mm`, `100x50 mm`), custom user-defined millimeter dimensions within scannable bounds, and A4 sheet layouts — zero server overhead and reusable across Step 6 receiving and Step 7 packing → [`docs/features/inbound-receiving/spec.md`](features/inbound-receiving/spec.md)
 - Sandbox Warehouse dataset shape & reset trigger (Open Decision D3) resolved as 1 on-demand solo `Sandbox Warehouse` per `Account Holder` (~35 active `Bin`s, ~24 `SKU`s, 6 `Partner`s, ~15–20 `Putaway Rule`s, 3 `ASN`s, 1 `Quarantine` lot, 4 `Outbound Order`s, 1 `Cycle Count Campaign` / `Blind Recount Task`, 1 frozen `Bin`, and ~180–250 ~95-day relative-dated `Stock Ledger` entries) with owner-only, cooldown-protected 1-click `Sandbox Reset` preserving warehouse identity → [`docs/features/sandbox-dashboards/spec.md`](features/sandbox-dashboards/spec.md)
 - Visual brand canon, color palette, typography, and service name (Open Decision D1) locked as **RackLoop**, **Industrial Slate + Cobalt** (Light + Dark, WCAG 2.1 AA contrast-verified), **Manrope** (display) + **Inter** (UI/tables, verified full `cyrillic` + `latin` + `tabular-nums`; updated from `Plus Jakarta Sans` after verifying missing base `cyrillic` subset), and pure SVG/CSS + Motion 12 **3D isometric box-loop** animated logo → [`docs/design-system.md`](design-system.md)
+- Post-MVP UX audit & Sandbox Seed overhaul (Blocks A–L) decomposed into 3 sequential steps (Steps 14–16) with 3 optional PostgreSQL columns (`partners.tax_id`, `partners.delivery_note`, `outbound_orders.desired_ship_date`), `warehouse_manager` outbound order preparation with preserved Supervisor-only VIP, account-quota `+ Create warehouse` in Settings, structured multi-role `ActiveWorkProviderPort`, and a clean-start Ukrainian electronics Demo Warehouse seed with 3-month history and varied multi-line documents → [`docs/features/ux-audit-and-sandbox-overhaul/idea-brief.md`](features/ux-audit-and-sandbox-overhaul/idea-brief.md)
 
 ## Dependency graph
 
@@ -80,10 +81,13 @@ flowchart LR
   s6 -->|shared SKIP LOCKED task queue & 3-way barcode input| s7
   s5 -->|lost_and_found compensating ledger entries| s8["8 · Blind cycle counts & audit"]
   s7 -->|short-pick recount triggers & frozen bins| s8
-  s6 -->|inbound ASN & putaway domain tables| s9["9 · Sandbox seeder & dashboards (spec'd)"]
+  s6 -->|inbound ASN & putaway domain tables| s9["9 · Sandbox seeder & dashboards"]
   s7 -->|outbound order & picking domain tables| s9
   s8 -->|blind recounts, freeze holds & balance view logs| s9
-  s2 -->|auth signup & Free vs. Paid warehouse quotas| s10["10 · Landing, Pricing & brand polish (spec'd)"]
+  s2 -->|auth signup & Free vs. Paid warehouse quotas| s10["10 · Landing, Pricing & brand polish"]
+  s13["13 · UI/UX overhaul, settings & glossary"] -->|viewport shell, settings cards & UTC retirement| s14["14 · Global UX, shell, dashboards & labels"]
+  s14 -->|shared UI primitives, local-time formatter & ActiveWorkProviderPort| s15["15 · Operational modules UX, schema & RBAC"]
+  s15 -->|partners/outbound columns & updated operational queues| s16["16 · Clean-start Ukrainian Sandbox seed"]
 ```
 
 ## Execution path
@@ -96,6 +100,9 @@ flowchart LR
 | 4 | 5 | 5: `src/modules/inventory (new)` | 6, 7 |
 | 5 | 6 | 6: `src/modules/inbound (new)`, `src/modules/tasks (new)`, `src/app/[locale]/(workspace)/inbound/ (new)`, `src/app/[locale]/(workspace)/tasks/ (new)` | 7 |
 | 6 | 7 | 7: `src/modules/outbound (new)`, `src/modules/tasks (new)`, `src/app/[locale]/(workspace)/outbound/ (new)` | 8, 9 (recon) |
+| 7 | 14 | 14: `src/shared/ui/`, `src/shared/labels/`, `src/modules/warehouses/`, `src/modules/analytics/`, `src/instrumentation.ts`, `messages/` | 15 |
+| 8 | 15 | 15: `migrations/`, `src/shared/db/schema/`, `src/modules/topology/`, `src/modules/catalog/`, `src/modules/inventory/`, `src/modules/inbound/`, `src/modules/outbound/`, `src/modules/tasks/`, `src/modules/audit/`, `messages/` | 16 |
+| 9 | 16 | 16: `src/modules/sandbox/`, `messages/` | — |
 
 ## Shipped
 
@@ -114,3 +121,4 @@ flowchart LR
 | 11 · Per-domain locale split (`messages/{en,uk}/<domain>.json`), full bilingual copy & terminology audit, decorative badge cleanup, `CONTEXT.md` UI-label sync & test updates (`locale-domains-copy-audit`) | 2026-12-28 | [changelog](features/locale-domains-copy-audit/changelog.md) |
 | 12 · Bilingual portfolio README, adaptive cross-platform favicons & repository hygiene (`portfolio-readme-favicons`) | 2026-12-29 | [changelog](features/portfolio-readme-favicons/changelog.md) |
 | 13 · UI/UX overhaul, settings & timezone retirement, independent-scroll shell, and bilingual WMS Glossary + System Guide (`ui-ux-overhaul-and-guide`) | 2026-12-29 | [changelog](features/ui-ux-overhaul-and-guide/changelog.md) |
+| 14 · Global UX patterns, workspace shell alignment, 9-role Operational Overview dashboards & 2-column barcode label printing (`global-ux-shell-dashboards-labels`) | 2027-01-01 | [changelog](features/global-ux-shell-dashboards-labels/changelog.md) |

@@ -39,6 +39,7 @@ import {
   WorkspaceShell,
 } from "@/shared/ui";
 import {
+  type ActiveWorkItem,
   getVisibleCommandPaletteItems,
   getVisibleNavigationGroups,
   type OperationalRole,
@@ -63,7 +64,7 @@ export interface WorkspaceShellClientProps {
   readonly activeRole: OperationalRole;
   readonly switchableRoles: readonly OperationalRole[];
   readonly roleClamped: boolean;
-  readonly activeWorkBanner: ActiveCartBannerItem | null;
+  readonly activeWorkBanner: readonly ActiveWorkItem[];
   readonly accessibleWarehouses: readonly ShellWarehouseOption[];
   readonly ownedCustomWarehouseCount: number;
   readonly children: ReactNode;
@@ -75,6 +76,14 @@ const GROUP_ICONS: Readonly<Record<string, ReactNode>> = {
   inventory: <Boxes className="h-4 w-4" />,
   administration: <Shield className="h-4 w-4" />,
 };
+
+export function isNavItemActive(pathname: string, href: string, segment: string): boolean {
+  const baseHref = href.split("?")[0] ?? href;
+  if (pathname === baseHref) {
+    return true;
+  }
+  return segment !== "" && pathname.startsWith(`${baseHref}/`);
+}
 
 export function WorkspaceShellClient({
   locale,
@@ -140,7 +149,7 @@ export function WorkspaceShellClient({
         label: t(item.messageKey),
         href,
         badge: item.availableInStep2 ? undefined : t("common.comingSoon"),
-        active: pathname === href || (item.segment !== "" && pathname.startsWith(`${href}/`)),
+        active: isNavItemActive(pathname, href, item.segment),
       };
     }),
   }));
@@ -301,7 +310,7 @@ export function WorkspaceShellClient({
   const footerContextBadge = isOwner ? t("common.ownerBadge") : t(`roles.${activeRole}`);
 
   const sidebarHeader = (
-    <div className="min-w-0 space-y-0.5">
+    <div className="min-w-0">
       <Link
         href={workspaceOverviewHref}
         onClick={(event) => {
@@ -319,9 +328,6 @@ export function WorkspaceShellClient({
       >
         <RackLoopLogo variant="static" size="sm" showWordmark />
       </Link>
-      <p className="truncate px-0.5 text-xs font-medium text-[var(--color-ink-muted)]">
-        {warehouseName}
-      </p>
     </div>
   );
 
@@ -393,25 +399,38 @@ export function WorkspaceShellClient({
   );
 
   const topBar = (
-    <div className="flex w-full items-center justify-between gap-2">
-      <button
-        ref={paletteTriggerRef}
-        type="button"
-        onClick={() => {
-          setOpenedFromDrawer(false);
-          setPaletteOpen(true);
-        }}
-        aria-label={t("commandPalette.triggerLabel")}
-        className="inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs font-medium text-[var(--color-ink)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface-muted)]"
-      >
-        <Search className="h-4 w-4 shrink-0 text-[var(--color-ink-muted)]" />
-        <span className="hidden md:inline">{t("commandPalette.triggerLabel")}</span>
-        <kbd className="hidden rounded bg-[var(--color-surface-muted)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-ink-muted)] lg:inline">
-          {t("commandPalette.triggerShortcut")}
-        </kbd>
-      </button>
+    <div className="flex w-full min-w-0 items-center justify-between gap-3">
+      <div className="hidden min-w-0 max-w-[220px] items-center gap-1.5 text-sm md:flex lg:max-w-[260px]">
+        <span className="shrink-0 text-xs font-medium text-[var(--color-ink-muted)]">
+          {t("shell.warehousePrefix")}:
+        </span>
+        <span className="truncate font-semibold text-[var(--color-ink)]" title={warehouseName}>
+          {warehouseName}
+        </span>
+      </div>
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="flex min-w-0 flex-1 justify-center">
+        <button
+          ref={paletteTriggerRef}
+          type="button"
+          onClick={() => {
+            setOpenedFromDrawer(false);
+            setPaletteOpen(true);
+          }}
+          aria-label={t("commandPalette.triggerLabel")}
+          className="inline-flex min-h-11 w-full max-w-md items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs font-medium text-[var(--color-ink-muted)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <Search className="h-4 w-4 shrink-0 text-[var(--color-ink-muted)]" />
+            <span className="truncate">{t("commandPalette.triggerLabel")}</span>
+          </span>
+          <kbd className="hidden shrink-0 rounded bg-[var(--color-surface-muted)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-ink-muted)] sm:inline">
+            {t("commandPalette.triggerShortcut")}
+          </kbd>
+        </button>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2">
         <label htmlFor="role-switcher-select" className="sr-only">
           {t("shell.roleSwitcher")}
         </label>
@@ -421,7 +440,7 @@ export function WorkspaceShellClient({
           value={activeRole}
           disabled={isPending}
           onChange={(event) => handleRoleSwitch(event.target.value as OperationalRole)}
-          className="min-h-11 max-w-[200px] rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-xs font-medium text-[var(--color-ink)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface-muted)] sm:max-w-xs sm:text-sm"
+          className="min-h-11 max-w-[190px] truncate rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-xs font-medium text-[var(--color-ink)] transition-colors motion-reduce:transition-none hover:bg-[var(--color-surface-muted)] sm:max-w-[230px] sm:text-sm"
         >
           {switchableRoles.map((role) => (
             <option key={role} value={role}>
@@ -433,12 +452,56 @@ export function WorkspaceShellClient({
     </div>
   );
 
+  const localizedBannerItems: readonly ActiveCartBannerItem[] = activeWorkBanner.map((item) => {
+    const roleLabel = t(`roles.${item.owningRole}`);
+    let summary: string;
+    switch (item.kind) {
+      case "pick_task":
+        summary = t("shell.activeWorkPickOrder", {
+          order: item.orderNumber ?? item.shortId,
+        });
+        break;
+      case "putback_task":
+        summary = t("shell.activeWorkPutbackBin", {
+          bin: item.binAddress ?? item.shortId,
+        });
+        break;
+      case "putaway_task":
+        summary = t("shell.activeWorkPutawayBin", {
+          bin: item.binAddress ?? item.shortId,
+        });
+        break;
+      case "recount_task":
+        summary = t("shell.activeWorkRecountBin", {
+          bin: item.binAddress ?? item.shortId,
+        });
+        break;
+      case "virtual_cart":
+        summary = t("shell.activeWorkVirtualCart");
+        break;
+    }
+
+    return {
+      kind: item.kind === "virtual_cart" ? "cart" : "task",
+      owningRole: item.owningRole,
+      roleLabel,
+      summary,
+      resumeLabel: t("shell.activeWorkSwitchTo", { role: roleLabel }),
+      resumePath: item.resumePath,
+    };
+  });
+
+  const bannerTitle =
+    localizedBannerItems.length > 1
+      ? t("shell.activeWorkBannerMultiTitle", { count: localizedBannerItems.length })
+      : t("shell.activeCartBannerTitle");
+
   const bannerSlot = (
     <div className="space-y-2">
       {errorKey ? <ErrorAlert variant="error" message={t(errorKey)} /> : null}
       <ActiveCartBanner
-        banner={activeWorkBanner}
-        title={t("shell.activeCartBannerTitle")}
+        items={localizedBannerItems}
+        title={bannerTitle}
         resumeLabel={t("shell.activeCartBannerResume")}
         pending={isPending}
         onResume={handleResumeActiveWork}
@@ -454,7 +517,7 @@ export function WorkspaceShellClient({
         sidebarFooter={sidebarFooter}
         collapsedSidebarFooter={collapsedSidebarFooter}
         topBar={topBar}
-        bannerSlot={errorKey || activeWorkBanner ? bannerSlot : undefined}
+        bannerSlot={errorKey || activeWorkBanner.length > 0 ? bannerSlot : undefined}
         collapseLabel={t("shell.collapseSidebar")}
         expandLabel={t("shell.expandSidebar")}
         openMenuLabel={t("shell.openMenu")}

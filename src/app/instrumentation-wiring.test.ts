@@ -32,6 +32,16 @@ describe("T14: instrumentation hook, lifted PollingQueryProvider, nav access, an
     expect(source).toContain("recordManagementDashboardBalanceView");
   });
 
+  it("wires structured ActiveWorkItem[] lookup without hardcoded English summary strings (AC-05)", () => {
+    const source = readFileSync(path.join(REPO_ROOT, "src/instrumentation.ts"), "utf8");
+    expect(source).not.toContain("Blind recount task ");
+    expect(source).not.toContain("Active stock in virtual cart");
+    expect(source).toContain("recount_task");
+    expect(source).toContain("virtual_cart");
+    expect(source).toContain("canonicalAddress");
+    expect(source).toContain("orderNumber");
+  });
+
   it("lifts PollingQueryProvider above WorkspaceShellClient in warehouse layout", () => {
     const layoutSource = readFileSync(
       path.join(REPO_ROOT, "src/app/[locale]/w/[warehouseId]/layout.tsx"),

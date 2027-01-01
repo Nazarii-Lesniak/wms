@@ -59,6 +59,7 @@ function buildDefaultAnalyticsPorts(): AnalyticsPorts {
       )(input),
     readOverviewData: (warehouseId, userId, now) =>
       readRepo.readOverviewData(warehouseId, userId, now),
+    findOverviewScanTarget: (input) => readRepo.findOverviewScanTarget(input),
     readAvailableBaseUoms: (warehouseId) => readRepo.readAvailableBaseUoms(warehouseId),
     consumeManualRefreshCooldown: (warehouseId, userId, now) =>
       cooldownRepo.consumeManualRefresh(warehouseId, userId, now),
@@ -71,6 +72,20 @@ export async function getOperationalOverview(warehouseId: string, userId: string
     createAnalyticsUseCases(buildDefaultAnalyticsPorts()).getOperationalOverview(
       warehouseId,
       userId,
+    ),
+  );
+}
+
+export async function resolveOverviewScanTarget(
+  warehouseId: string,
+  userId: string,
+  code: unknown,
+) {
+  return withAnalyticsLog("resolveOverviewScanTarget", warehouseId, userId, () =>
+    createAnalyticsUseCases(buildDefaultAnalyticsPorts()).resolveOverviewScanTarget(
+      warehouseId,
+      userId,
+      code,
     ),
   );
 }

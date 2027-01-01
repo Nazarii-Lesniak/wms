@@ -185,6 +185,45 @@ function truncateText(value: string, maxLength: number): string {
   return `${trimmed.slice(0, Math.max(1, maxLength - 1))}…`;
 }
 
+export function wrapLabelLines(
+  value: string,
+  maxCharsPerLine: number,
+  maxLines = 2,
+): readonly string[] {
+  const normalized = sanitizeLabelText(value);
+  if (!normalized) {
+    return [];
+  }
+  const words = normalized.split(" ");
+  const lines: string[] = [];
+  let current = "";
+
+  for (const word of words) {
+    if (lines.length === maxLines) {
+      break;
+    }
+    const candidate = current ? `${current} ${word}` : word;
+    if (candidate.length <= maxCharsPerLine) {
+      current = candidate;
+    } else if (!current) {
+      lines.push(truncateText(word, maxCharsPerLine));
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+
+  if (current && lines.length < maxLines) {
+    lines.push(truncateText(current, maxCharsPerLine));
+  } else if (current && lines.length === maxLines) {
+    const lastIndex = maxLines - 1;
+    const combined = `${lines[lastIndex] ?? ""} ${current}`.trim();
+    lines[lastIndex] = truncateText(combined, maxCharsPerLine);
+  }
+
+  return lines;
+}
+
 function encodeCode128Bits(value: string): string {
   // Code128 only supports printable ASCII (0x20..0x7E); strip non-ASCII so JsBarcode never throws.
   const asciiOnly = value.replace(/[^\x20-\x7E]/g, "").trim();
@@ -297,8 +336,10 @@ export function renderLabelSvg(item: {
 
   const hasBatch =
     item.kind === "sku" && Boolean(item.batchCode && item.batchCode.trim().length > 0);
-  const titleText = escapeXml(truncateText(sanitizeLabelText(item.title), 28));
-  const codeText = escapeXml(truncateText(sanitizeLabelText(item.code), 26));
+  const sanitizedCode = sanitizeLabelText(item.code);
+  const sanitizedTitle = sanitizeLabelText(item.title);
+  const isDuplicateTitle = sanitizedTitle.toLowerCase() === sanitizedCode.toLowerCase();
+  const codeText = escapeXml(truncateText(sanitizedCode, 28));
 
   if (hasBatch && item.batchCode) {
     const payload = buildStructuredBatchQrPayload({
@@ -321,16 +362,22 @@ export function renderLabelSvg(item: {
       }
     }
 
+    const titleLines = isDuplicateTitle ? [] : wrapLabelLines(sanitizedTitle, 22, 2);
     const batchLine = escapeXml(
       truncateText(item.expiryDate ? `${item.batchCode} · ${item.expiryDate}` : item.batchCode, 28),
     );
+    const humanBarcode = escapeXml(truncateText(item.barcode?.trim() || sanitizedCode, 24));
     const svgMarkup = [
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 120" role="img" aria-label="${codeText}">`,
       `<rect width="220" height="120" fill="#ffffff" />`,
-      `<svg x="10" y="10" width="84" height="84" viewBox="0 0 ${total} ${total}" fill="#111111">${rects.join("")}</svg>`,
-      `<text x="104" y="30" font-family="sans-serif" font-size="11" font-weight="700" fill="#111111">${codeText}</text>`,
-      `<text x="104" y="50" font-family="sans-serif" font-size="10" fill="#333333">${titleText}</text>`,
-      `<text x="104" y="72" font-family="sans-serif" font-size="9" fill="#555555">${batchLine}</text>`,
+      `<svg x="10" y="10" width="82" height="82" viewBox="0 0 ${total} ${total}" fill="#111111">${rects.join("")}</svg>`,
+      `<text x="102" y="24" font-family="sans-serif" font-size="11" font-weight="700" fill="#111111">${codeText}</text>`,
+      ...titleLines.map(
+        (line, index) =>
+          `<text x="102" y="${39 + index * 12}" font-family="sans-serif" font-size="9" fill="#333333">${escapeXml(line)}</text>`,
+      ),
+      `<text x="102" y="${titleLines.length > 1 ? 68 : 58}" font-family="sans-serif" font-size="8.5" fill="#555555">${batchLine}</text>`,
+      `<text x="51" y="106" text-anchor="middle" font-family="monospace" font-size="8" fill="#111111">${humanBarcode}</text>`,
       `</svg>`,
     ].join("");
 
@@ -350,17 +397,23 @@ export function renderLabelSvg(item: {
   const barRects: string[] = [];
   for (let index = 0; index < bits.length; index += 1) {
     if (bits[index] === "1") {
-      barRects.push(`<rect x="${index + quiet}" y="0" width="1" height="48" />`);
+      barRects.push(`<rect x="${index + quiet}" y="0" width="1" height="44" />`);
     }
   }
 
+  const titleLines = isDuplicateTitle ? [] : wrapLabelLines(sanitizedTitle, 34, 2);
+  const barcodeY = titleLines.length > 1 ? 48 : 38;
+  const barcodeHeight = titleLines.length > 1 ? 44 : 52;
   const svgMarkup = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 120" role="img" aria-label="${codeText}">`,
     `<rect width="220" height="120" fill="#ffffff" />`,
-    `<text x="12" y="22" font-family="sans-serif" font-size="11" font-weight="700" fill="#111111">${codeText}</text>`,
-    `<text x="12" y="36" font-family="sans-serif" font-size="9" fill="#444444">${titleText}</text>`,
-    `<svg x="12" y="44" width="196" height="50" viewBox="0 0 ${totalWidth} 48" preserveAspectRatio="none" fill="#111111">${barRects.join("")}</svg>`,
-    `<text x="110" y="108" text-anchor="middle" font-family="monospace" font-size="9" fill="#111111">${escapeXml(truncateText(encodedValue, 28))}</text>`,
+    `<text x="12" y="18" font-family="sans-serif" font-size="11" font-weight="700" fill="#111111">${codeText}</text>`,
+    ...titleLines.map(
+      (line, index) =>
+        `<text x="12" y="${31 + index * 11}" font-family="sans-serif" font-size="8.5" fill="#333333">${escapeXml(line)}</text>`,
+    ),
+    `<svg x="12" y="${barcodeY}" width="196" height="${barcodeHeight}" viewBox="0 0 ${totalWidth} 44" preserveAspectRatio="none" fill="#111111">${barRects.join("")}</svg>`,
+    `<text x="110" y="110" text-anchor="middle" font-family="monospace" font-size="9" fill="#111111">${escapeXml(truncateText(encodedValue, 32))}</text>`,
     `</svg>`,
   ].join("");
 
