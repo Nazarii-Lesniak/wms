@@ -167,6 +167,213 @@ sequenceDiagram
     end
 ```
 
+### Flow 3: List filtering, local-time display, and dirty-state edit submission (`US-01`, `AC-01`, `AC-02`)
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI
+    participant Service
+    participant DataStore
+
+    Note over User,UI: Precondition: Account Holder opens a workspace list screen (SCR-02)
+    User->>UI: Enter search query or select filter option
+    UI->>Service: Request filtered list for active warehouse
+    Service->>DataStore: Read tenant-scoped records
+    DataStore-->>Service: Matching rows with universal timestamps
+    Service-->>UI: Return filtered rows
+    UI-->>User: Render single-row filter bar, Reset button, compact icon actions, and browser-local timestamps (UTC tooltip)
+
+    User->>UI: Click Edit icon to open edit modal (SCR-03)
+    UI-->>User: Render code-in-title modal with Save disabled (clean state)
+    User->>UI: Modify form fields and attempt Save
+    alt Unchanged values or missing required field
+        UI-->>User: Keep Save disabled or show localized inline validation error
+    else Dirty and valid required fields
+        UI->>Service: Submit updated entity fields
+        Note over Service,DataStore: persists updated entity record
+        Service->>DataStore: Update entity within active warehouse
+        DataStore-->>Service: Updated record
+        Service-->>UI: Confirm save
+        UI-->>User: Close modal and refresh SCR-02 list
+    end
+```
+
+### Flow 4: Operational confirmation modal with pre-check blockers and safe deactivation (`US-02`, `AC-03`)
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI
+    participant Service
+    participant DataStore
+
+    Note over User,UI: Precondition: Authorized actor clicks Deactivate or Permanent Delete on SCR-02
+    User->>UI: Open operational confirmation modal (SCR-04)
+    alt Pre-check blocker present (stock, active tasks, or history)
+        UI-->>User: Show blocker warning banner, disable destructive button, and offer Deactivate instead
+        opt Actor pivots to Deactivate instead
+            User->>UI: Click Deactivate instead
+            UI->>Service: Request soft deactivation
+            Note over Service,DataStore: persists entity inactive state
+            Service->>DataStore: Mark entity inactive
+            DataStore-->>Service: Deactivated
+            Service-->>UI: Confirm deactivation
+            UI-->>User: Close SCR-04 and refresh SCR-02
+        end
+    else No blockers present
+        UI-->>User: Show entity identifier, consequences, and autofocus Cancel on permanent delete
+        User->>UI: Confirm action
+        UI->>Service: Execute deactivation or permanent deletion
+        Note over Service,DataStore: persists entity state change or removal
+        Service->>DataStore: Apply mutation inside tenant boundary
+        DataStore-->>Service: Confirmed
+        Service-->>UI: Return success
+        UI-->>User: Close SCR-04 and refresh SCR-02
+    end
+```
+
+### Flow 5: Workspace shell navigation, Settings warehouse switch, metadata edit, and quota-gated warehouse creation (`US-03`, `US-05`, `AC-04`, `AC-06`)
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI
+    participant Service
+    participant DataStore
+
+    Note over User,UI: Precondition: Authenticated Account Holder uses aligned shell (SCR-01) and opens Warehouse Settings (SCR-05)
+    User->>UI: Navigate via sidebar or Command Palette
+    UI-->>User: Highlight active sidebar section (including nested routes) and render warehouse name left in header
+    alt Switch to another accessible warehouse from SCR-05
+        User->>UI: Select target warehouse in Warehouse Switcher
+        UI->>Service: Verify membership for target warehouse
+        Service->>DataStore: Read target warehouse settings context
+        DataStore-->>Service: Target warehouse settings
+        Service-->>UI: Return target Settings view
+        UI-->>User: Stay on SCR-05 for newly selected warehouse
+    else Edit warehouse name or address
+        User->>UI: Submit updated warehouse metadata
+        UI->>Service: Request warehouse metadata update
+        alt Active role is System Administrator
+            Note over Service,DataStore: persists warehouse metadata
+            Service->>DataStore: Update warehouse name and address
+            DataStore-->>Service: Updated warehouse
+            Service-->>UI: Confirm save
+            UI-->>User: Show updated metadata and toast
+        else Non-administrator active role
+            Service-->>UI: Deny with authorization error
+            UI-->>User: Keep metadata read-only and show localized error
+        end
+    else Create new Custom Warehouse
+        User->>UI: Submit new warehouse form from SCR-05
+        UI->>Service: Request Custom Warehouse creation for Account Holder
+        Service->>DataStore: Count owned Custom Warehouses
+        alt Owned Custom Warehouses below Free-tier cap
+            Note over Service,DataStore: persists new warehouse and owner membership
+            Service->>DataStore: Create warehouse and owner membership
+            DataStore-->>Service: Created warehouse
+            Service-->>UI: Return new warehouse context
+            UI-->>User: Open newly created workspace
+        else Owned Custom Warehouse cap reached
+            Service-->>UI: Reject with quota-exceeded error
+            UI-->>User: Show localized quota limit message and block creation
+        end
+    end
+```
+
+### Flow 6: Role-adapted Operational Overview load and Inventory Auditor secrecy (`US-06`, `US-07`, `AC-07`, `AC-08`, `AC-10`)
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI
+    participant Service
+    participant DataStore
+
+    Note over User,UI: Precondition: Account Holder opens or manually refreshes Operational Overview (SCR-06 / SCR-07)
+    User->>UI: Open Overview or click manual refresh icon
+    UI->>Service: Request Operational Overview for active warehouse and active role
+    Service->>DataStore: Verify active membership and active role
+    alt Management role (System Administrator or Warehouse Manager / Supervisor)
+        Service->>DataStore: Read Inbound/Outbound stage counts, exception counts, shift activity, and 6 KPI aggregates
+        DataStore-->>Service: Management overview data
+        Service-->>UI: Return management projection
+        UI-->>User: Render SCR-06 with clickable funnels, threshold exceptions, shift activity, 6 KPI links, and Online relative status
+    else Floor operational role (Operator, Receiver, Picker, Checker, Packer, Loader)
+        Service->>DataStore: Read role metrics, next-5 eligible orders queue, and completed-today count
+        DataStore-->>Service: Floor queue data
+        Service-->>UI: Return floor-role projection
+        UI-->>User: Render SCR-07 with single Primary CTA or instant scan + next-5 queue
+    else Inventory Auditor
+        Service->>DataStore: Read open/in-progress recount counts and assigned bins only
+        DataStore-->>Service: Redacted recount summary
+        Service-->>UI: Return blind-redacted projection (no expected stock, SKU lists, pending discrepancy counts, or short-pick hints)
+        UI-->>User: Render SCR-07 with clickable recount counters, primary queue CTA, and active task context
+    end
+```
+
+### Flow 7: Barcode Label Printing pre-selection, zero-selected guard, PDF download, and direct print (`US-08`, `AC-11`, `AC-12`)
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI
+    participant Service
+    participant DataStore
+    participant ExternalSystem
+
+    Note over User,UI: Precondition: Authorized actor opens Barcode Label Printing (SCR-09) from SCR-02 or SCR-08
+    User->>UI: Open Barcode Label Printing dialog
+    UI->>Service: Request selectable SKU or Bin label metadata (when opened as general tool)
+    Service->>DataStore: Read tenant-scoped label metadata
+    DataStore-->>Service: Label metadata items
+    Service-->>UI: Return metadata list
+    alt Zero items selected (general open or all unchecked)
+        UI-->>User: Show zero-selected preview prompt and disable Download PDF and Print buttons
+    else 1 to 50 labels selected (or opened from specific SKU/bin/row)
+        UI-->>User: Render wide 2-column dialog with live preview (bold code, 1-2 line name, barcode + human-readable text) and enabled buttons
+        alt Click Download PDF
+            User->>UI: Click Download PDF (selected: N)
+            UI->>ExternalSystem: Generate and download client-side PDF matching preview
+            ExternalSystem-->>User: Save PDF file
+        else Click Direct Print
+            User->>UI: Click Print
+            UI->>ExternalSystem: Invoke native browser print dialog
+            ExternalSystem-->>User: Print labels
+        end
+    else Requested total labels exceed 50-label cap
+        UI-->>User: Block action and show localized 50-label sheet limit error
+    end
+```
+
+**Runtime coverage matrix (§4 US & §5 AC → §6 flows):**
+
+| Spec Item | Covered By | Branch / Note |
+|---|---|---|
+| US-01 | Flow 3 | `SCR-02` filtering/local-time & `SCR-03` dirty-state edit |
+| US-02 | Flow 4 | `SCR-04` pre-check blockers, deactivation pivot & permanent-delete confirm |
+| US-03 | Flow 5 | `SCR-01` aligned header/sidebar navigation & active highlight |
+| US-04 | Critical flow 1 (seeded) | `SCR-01` multi-role localized Active Task/Cart Banner |
+| US-05 | Flow 5 | `SCR-05` Settings-preserving switch, admin metadata edit & account-quota creation |
+| US-06 | Flow 6 | `SCR-06` Management funnels, shift activity, threshold exceptions & 6 KPI links |
+| US-07 | Flow 6 + Critical flow 2 (seeded) | `SCR-07` role-adapted dashboards, instant scan (`SCR-08`) & Auditor secrecy |
+| US-08 | Flow 7 | `SCR-09` 2-column label printing, 0-selected guard, PDF download & direct print |
+| AC-01 | Flow 3 | Happy path (`SCR-02` + `SCR-03`) |
+| AC-02 | Flow 3 | `alt Unchanged values or missing required field` |
+| AC-03 | Flow 4 | `alt Pre-check blocker present` & `else No blockers present` |
+| AC-04 | Flow 5 | Opening shell navigation & active sidebar highlight |
+| AC-05 | Critical flow 1 (seeded) | Multi-role active task + virtual cart banner |
+| AC-06 | Flow 5 | `alt Switch` / `else Edit metadata` / `else Create new Custom Warehouse` |
+| AC-07 | Flow 6 | `alt Management role` |
+| AC-08 | Flow 6 + Critical flow 2 (seeded) | `else Floor operational role` + `alt Valid match for active role stage` |
+| AC-09 | Critical flow 2 (seeded) | `else Unknown code or ineligible stage` |
+| AC-10 | Flow 6 | `else Inventory Auditor` (server-side blind redaction) |
+| AC-11 | Flow 7 | `else 1 to 50 labels selected` → Download PDF / Direct Print |
+| AC-12 | Flow 7 | `alt Zero items selected` & `else Requested total labels exceed 50-label cap` |
+
+> **Flagged notes for downstream:** Zero new database tables, columns, or indexes are required in Step 14 (no schema change — `data-model` is N/A on the `standard` route). All 5 new flows use only generic participants matching §5 containers + client `ExternalSystem` (`Browser Print & PDF`).
+
 ## 7. Deployment view
 
 Reuses the existing single Next.js 16 deployment unit on Vercel Free and existing PostgreSQL 18 database on Neon Free (local Docker in dev) with zero new runtime services, zero background workers, and zero DB migrations.
