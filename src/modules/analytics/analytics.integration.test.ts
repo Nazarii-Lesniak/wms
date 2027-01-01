@@ -13,6 +13,7 @@ import {
   auditBalanceViewLogs,
   bins,
   outboundOrders,
+  partners,
   skus,
   stockLedgerEntries,
   users,
@@ -352,12 +353,42 @@ describe.skipIf(!hasDatabase)(
         )
         .limit(1);
 
-      const pickedOrder = pickedRows[0];
+      let pickedOrder = pickedRows[0];
       if (!pickedOrder) {
-        return;
+        const existingPartners = await db
+          .select({ id: partners.id })
+          .from(partners)
+          .where(eq(partners.warehouseId, warehouseId))
+          .limit(1);
+        let partnerId = existingPartners[0]?.id;
+        if (!partnerId) {
+          partnerId = generateUuidV7();
+          await db.insert(partners).values({
+            id: partnerId,
+            warehouseId,
+            roleType: "customer",
+            partnerCode: `CUST-SCAN-${partnerId.slice(-6).toUpperCase()}`,
+            name: "Overview Scan Test Customer",
+            isActive: true,
+          });
+        }
+        const seededOrderId = generateUuidV7();
+        const seededOrderNumber = `ORD-SCAN-${seededOrderId.slice(-6).toUpperCase()}`;
+        await db.insert(outboundOrders).values({
+          id: seededOrderId,
+          warehouseId,
+          orderNumber: seededOrderNumber,
+          partnerId,
+          status: "picked",
+          isVip: false,
+          createdByUserId: ownerId,
+          pickedAt: new Date(),
+        });
+        pickedOrder = { id: seededOrderId, orderNumber: seededOrderNumber };
       }
+      expect(pickedOrder).toBeDefined();
 
-      const toChecker = await switchActiveRole(warehouseId, ownerId, { targetRole: "checker" });
+      const toChecker = await switchActiveRole(ownerId, warehouseId, { targetRole: "checker" });
       expect(toChecker.ok).toBe(true);
 
       const checkerMatch = await resolveOverviewScanTarget(
@@ -372,7 +403,7 @@ describe.skipIf(!hasDatabase)(
       }
 
       // Cross-tenant probe from benchmarkWarehouseId must return 404 (hide-existence)
-      const toBenchmarkChecker = await switchActiveRole(benchmarkWarehouseId, ownerId, {
+      const toBenchmarkChecker = await switchActiveRole(ownerId, benchmarkWarehouseId, {
         targetRole: "checker",
       });
       expect(toBenchmarkChecker.ok).toBe(true);
@@ -387,7 +418,7 @@ describe.skipIf(!hasDatabase)(
       }
 
       // Wrong-stage probe (packer scanning a picked order) must return 404
-      const toPacker = await switchActiveRole(warehouseId, ownerId, { targetRole: "packer" });
+      const toPacker = await switchActiveRole(ownerId, warehouseId, { targetRole: "packer" });
       expect(toPacker.ok).toBe(true);
       const wrongStageProbe = await resolveOverviewScanTarget(
         warehouseId,
@@ -399,8 +430,8 @@ describe.skipIf(!hasDatabase)(
         expect(wrongStageProbe.error.code).toBe("NOT_FOUND");
       }
 
-      await switchActiveRole(warehouseId, ownerId, { targetRole: "warehouse_manager" });
-      await switchActiveRole(benchmarkWarehouseId, ownerId, { targetRole: "warehouse_manager" });
+      await switchActiveRole(ownerId, warehouseId, { targetRole: "warehouse_manager" });
+      await switchActiveRole(ownerId, benchmarkWarehouseId, { targetRole: "warehouse_manager" });
     });
   },
 );
