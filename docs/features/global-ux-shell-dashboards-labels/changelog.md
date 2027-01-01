@@ -1,0 +1,30 @@
+# Changelog — `global-ux-shell-dashboards-labels`
+
+## `global-ux-shell-dashboards-labels` — Global UX patterns, workspace shell alignment, 9-role Operational Overview dashboards & 2-column barcode label printing
+
+**What:** Standardizes workspace-wide form, confirmation, navigation, dashboard, and barcode label-printing ergonomics across Ukrainian (`uk` default) and English (`en`) locales with zero database schema migrations:
+
+- **Shared UI primitives & browser-local timestamps (`AC-01`, `AC-02`):** Adds hydration-safe `<LocalTimestamp />` displaying two-line browser-local `dd.mm.yyyy` / `HH:mm` timestamps with exact ISO/UTC hover tooltips and removes legacy `UTC` header badges (including the Analytical Dashboard badge removed during review and guarded in `messages-parity.test.ts`). Standardizes single-row `FilterBar` with conditional reset, ellipsis-safe `SelectField`, muted disabled inputs/selects, spinner-free numeric `TextField` with inline units (`kg`, `cm`, `pcs`), non-resizable modal `TextAreaField`, dirty-state and required-field Save gating in `FormDialog` (with entity code in edit titles), and compact icon-only `DataTable` row actions.
+- **Destructive confirmation safeguards (`AC-03`):** Upgrades `ConfirmDialog` with warning icon and Cancel autofocus on permanent delete, immediate pre-check blocker warning banner disabling destructive submission, and optional `Deactivate instead` fallback while preserving `hideCancel` for the compact Settings Danger Zone dialog.
+- **Workspace Shell alignment & multi-role Active Task/Cart Banner (`AC-04`, `AC-05`):** Synchronizes sidebar logo header height with the top header (`lg:h-16`), positions `Warehouse: <Name>` left of the wider centered Command Palette and right-aligned Role Switcher, highlights active sidebar items across nested routes, and refactors `ActiveWorkProviderPort` to return structured `readonly ActiveWorkItem[]` rendered by `ActiveCartBanner` with localized human-readable bin addresses and order numbers across one or multiple affected roles in a single DB transaction.
+- **Warehouse Settings switch retention & quota notice (`AC-06`):** Preserves `/w/[newWarehouseId]/settings` when switching warehouses from Settings, restricts name/address editing strictly to `System Administrator`, and surfaces localized account-level Custom Warehouse quota guidance (`+ Create warehouse` remains quota-based rather than role-locked).
+- **Role-adapted Operational Overview dashboards & instant scan (`AC-07`, `AC-08`, `AC-09`, `AC-10`):** Removes legacy `9s` polling copy and duplicate role badges across both locales, adds clickable Inbound/Outbound stage funnels, threshold-highlighted exceptions, management shift activity summary, and 6 clickable KPI cards (including Occupied Bins ratio and percentage). Tailors all floor roles: single primary CTA for Operator/Dispatcher and Picker/Storekeeper (4 symmetrical Picker cards), instant scan entry (`POST /api/w/[warehouseId]/analytics/overview/scan`) plus SQL-partitioned top-5 eligible orders queue and completed-today counter for Checker, Packer, and Loader/Shipper with inline plain-language errors on unrecognized or wrong-stage barcodes, and clickable recount counters with strict server-side blind-count secrecy redaction for `Inventory Auditor`.
+- **Two-column Barcode Label Printing (`AC-11`, `AC-12`):** Rebuilds `LabelPrintDialog` into an `820px` two-column print tool without double scrollbars featuring deterministic pre-selection vs. zero-selected empty state, clean filters, `Expiry date` (`dd.mm.yyyy`), `Select all`, `Selected: X / 50`, live SVG preview + matching PDF layout with bold entity code, 1–2 line wrapped name, and human-readable barcode text below, WCAG 2.1 AA high-contrast `Download PDF (selected: N)` + adjacent direct `Print` buttons, and hard enforcement of the 50-label sheet cap.
+
+**Why:** Resolves the recurring ergonomic, navigation, dashboard, and label-printing friction identified in the screen-by-screen audit ([spec](spec.md) §1/§2) and establishes the shared foundation for Step 15 (`operational-modules-ux-schema-rbac`) and Step 16 (`sandbox-ukrainian-clean-seed`). Key architectural decisions:
+
+- [ADR-0001](adr/0001-return-structured-multi-role-active-work-items.md) — return structured `readonly ActiveWorkItem[]` from `ActiveWorkProviderPort` and localize in `ActiveCartBanner`.
+- [ADR-0002](adr/0002-serve-role-gated-overview-queues-and-scan-lookup-server-side.md) — compute role-gated Overview queues, `Inventory Auditor` secrecy redaction, and instant-scan lookup server-side.
+- [ADR-0003](adr/0003-format-local-browser-timestamps-in-hydration-safe-client-primitive.md) — format browser-local timestamps in a hydration-safe `<LocalTimestamp />` client primitive while keeping server/DB purely UTC.
+
+**How to use:**
+- **Instant scan endpoint:** `POST /api/w/[warehouseId]/analytics/overview/scan` with JSON body `{ "code": "<barcode-or-order-number>" }` (returns `200` with matched stage target for active `checker` / `packer` / `loader`, `401` unauthenticated, `403`/`404` on wrong role, cross-tenant probe, or ineligible code). See [openapi.yaml](contracts/openapi.yaml).
+- **Operational Overview & Shell:** Navigate to `/[locale]/w/[warehouseId]`, switch roles via `#role-switcher-select`, and switch warehouses from `/[locale]/w/[warehouseId]/settings` to retain the Settings view.
+- **Barcode Label Printing:** Open from any SKU, Bin, or row label action; pick items or uncheck all to confirm the safe zero-selected prompt before downloading PDF or printing directly.
+
+**Operational notes:**
+- **Migration:** None — zero PostgreSQL schema migrations in Step 14.
+- **Feature flag / config:** None.
+- **Rollback:** Revert the feature branch merge commit on `main` (no database rollback required).
+
+**Acceptance criteria delivered:** `AC-01` through `AC-12` (`US-01` through `US-08`). Final independent clean-context Pass-3 review verdict: `PASS` (`REVIEW_CLEAN: global-ux-shell-dashboards-labels (ba7e8ea..9b2a7c5)`, [review-2027-01-01-r3.md](_review/review-2027-01-01-r3.md)).
