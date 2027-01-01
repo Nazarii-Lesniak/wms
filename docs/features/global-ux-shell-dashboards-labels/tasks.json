@@ -35,7 +35,7 @@
         "src/shared/ui/confirm-dialog.test.tsx"
       ],
       "file": "docs/features/global-ux-shell-dashboards-labels/tasks/t02-confirm-dialog-precheck-and-autofocus.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T3",

@@ -9,8 +9,8 @@ files_hint: ["src/shared/ui/confirm-dialog.tsx", "src/shared/ui/confirm-dialog.t
 owner: "Nazarii Lesniak"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 # T2 — Upgrade ConfirmDialog with permanent-delete autofocus and pre-check blocker support
